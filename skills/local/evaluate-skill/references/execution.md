@@ -26,9 +26,10 @@ The preparer uses two extra fields: `fixture` names a directory relative to
 refer to by relative path. `with-skill` preparation checks `./` and `../` paths
 and bare paths with a `..` segment in copied Markdown. It recognizes a
 standalone parent in forms such as `[all](..)` and `..#index` and ignores
-ordinary uses such as `cd ..` and `<base>..<head>`. Both `%2F` and `%2f` count
-as separators. Literal whitespace and quotes inside path names can truncate
-the scan. Use percent encoding for these characters in a recognized path form.
+ordinary uses such as `cd ..` and `<base>..<head>`. In relative paths containing
+a parent segment, `%2F` and `%2f` count as separators. Literal whitespace and
+quotes inside path names can truncate the scan. Use percent encoding for these
+characters in a recognized path form.
 
 Preparation fails when a reference resolves to an existing unsupplied skill,
 the skills root, or a path the copy skips, such as `evals/`. An existing bare

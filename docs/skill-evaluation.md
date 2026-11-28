@@ -52,10 +52,10 @@ Markdown file the helper copies (each supplied skill, without `evals/`). It
 checks `./` and `../` paths and bare paths with a `..` segment, such as
 `references/../../helper/SKILL.md`, in links, code, HTML attributes, or prose.
 Standalone parent references such as `[all](..)` and `..#index` are checked.
-Ordinary uses such as `cd ..` and `<base>..<head>` are ignored. The scan
-treats `%2F` and `%2f` as path separators. Literal whitespace and quotes
-inside a path name can truncate the scan. Use percent encoding for these
-characters in a recognized path form.
+Ordinary uses such as `cd ..` and `<base>..<head>` are ignored. In relative
+paths containing a parent segment, `%2F` and `%2f` count as separators.
+Literal whitespace and quotes inside a path name can truncate the scan. Use
+percent encoding for these characters in a recognized path form.
 
 Preparation fails when a checked path resolves to an existing unsupplied skill,
 the skills root, or a path the copy skips, such as `evals/`. The error names

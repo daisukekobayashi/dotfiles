@@ -213,13 +213,15 @@ class SkillEvaluationTests(unittest.TestCase):
             "See [helper](../helper/SKILL.md#use), [local](references/a.md), "
             "[site](https://example.com/x.md), and [top](#top).\n"
             "For the code examples, run `cd ..` or compare `<base>..<head>`.\n")
-        (target / "references/a.md").write_text("See notes/../../../outside/SKILL.md.\n")
+        (target / "references/a.md").write_text("See notes/%2f../../../outside/SKILL.md.\n")
         (target / "evals/files/case").mkdir(parents=True)
         (target / "evals/notes.md").write_text("[ignored](../../outside/SKILL.md)\n")
         suite = target / "evals/evals.json"
         suite.write_text(json.dumps({"skill_name": "target", "supporting_skills": ["helper"],
                                      "evals": [{"id": 1, "prompt": "Task.", "fixture": "files/case"}]}))
-        with self.assertRaisesRegex(ValueError, r"target/references/a\.md -> notes/\.\./\.\./\.\./outside/SKILL\.md"):
+        with self.assertRaisesRegex(
+            ValueError, r"target/references/a\.md -> notes/%2f\.\./\.\./\.\./outside/SKILL\.md",
+        ):
             PREPARE.prepare(suite, 1, "claude", "with-skill", self.root / "refused")
         self.assertFalse((self.root / "refused").exists())
         self.workspaces.append(Path(PREPARE.prepare(
@@ -228,6 +230,11 @@ class SkillEvaluationTests(unittest.TestCase):
                                      "evals": [{"id": 1, "prompt": "Task.", "fixture": "files/case"}]}))
         self.workspaces.append(Path(PREPARE.prepare(
             suite, 1, "claude", "with-skill", self.root / "closed")["workspace"]))
+        for reference in ('<A HREF="..">all</A>', '<form action=..>', r"[all\]]: .."):
+            with self.subTest(reference=reference):
+                (target / "SKILL.md").write_text(reference + "\n")
+                with self.assertRaisesRegex(ValueError, r"target/SKILL\.md -> \.\."):
+                    PREPARE.prepare(suite, 1, "claude", "with-skill", self.root / "root_refused")
 
     def test_link_closure_reads_relative_paths_in_any_syntax(self):
         skills = self.root / "skills"
@@ -253,9 +260,13 @@ class SkillEvaluationTests(unittest.TestCase):
             "percent-encoded quote": "[x](../it%27s%20quoted/SKILL.md)\n",
             "percent-encoded hash": "[x](..%2fwith%23anchor/SKILL.md#section)\n",
             "bare parent segment": "Read references/../../outside/SKILL.md.\n",
+            "bare doubled literal separator": "Read references//../../outside/SKILL.md.\n",
+            "bare doubled encoded separator": "Read references%2F%2f../../outside/SKILL.md.\n",
+            "bare mixed separators": "Read references%2F/../../outside/SKILL.md.\n",
             "bare encoded parent segment": "Read references%2f..%2F..%2foutside/SKILL.md.\n",
             "bare path with equals": "Read references/a=b/../../../outside/SKILL.md.\n",
             "bare skills root": "See references/../.., then continue.\n",
+            "bare skills root with doubled separator": "See references//../.., then continue.\n",
             "skills root": "[all](../)\n",
             # Restored from 33c82e1, where the root link had no trailing slash.
             "skills root without slash": "[all](..)\n",
@@ -263,8 +274,15 @@ class SkillEvaluationTests(unittest.TestCase):
             "skills root in multiline destination": "[all](\n  ..\n)\n",
             "skills root in reference": "[x][o]\n\n> [o]:\n>   ..\n",
             "skills root in reference without indentation": "[x][o]\n\n[o]:\n..\n",
+            "skills root in escaped reference label": r"[all\[\]]: .." + "\n",
             "skills root in href": '<a href="..">all</a>\n',
             "skills root in unquoted href": '<a href=..>all</a>\n',
+            "skills root in uppercase href": '<A HREF="..">all</A>\n',
+            "skills root in uppercase src": '<IMG SRC="..">\n',
+            "skills root in action": '<form action="..">\n',
+            "skills root in unquoted action": '<form action=..>\n',
+            "skills root in poster": "<video Poster='..'>\n",
+            "skills root in data": '<object data="..">\n',
             "skills root with anchor": "[all](..#index), then\n",
             "skills root with bare anchor": "See ..#index for all skills.\n",
             "uncopied evals": "[cases](./evals/evals.json)\n",
@@ -301,6 +319,9 @@ class SkillEvaluationTests(unittest.TestCase):
         (skills / "target/SKILL.md").write_text(
             "Run `cd ..` or compare `<base>..<head>`. In prose, .. is an ellipsis.\n"
             "Use (..) in prose too.\n"
+            "Keep the value `data=..` as text.\n"
+            '<a title=".." data-href="..">Literal dots</a>\n'
+            '<a data-note.v1="Example HREF=..">Literal dots</a>\n'
             "[web](https://example.com/references/../../outside/SKILL.md)\n"
             "[web](https://example.com/?path=references/../../outside/SKILL.md)\n"
             "[abs](/references/../../outside/SKILL.md)\n"
@@ -309,8 +330,32 @@ class SkillEvaluationTests(unittest.TestCase):
             "[home](~user/../../outside/SKILL.md)\n"
             "<a href=/../../outside/SKILL.md>Absolute</a>\n"
             "<a href=~user/../../outside/SKILL.md>Home</a>\n"
+            "[bare](evals%2Fevals.json)\n"
             "[raw](<../two words/SKILL.md>) [raw](<../it's quoted/SKILL.md>)\n")
         self.assertEqual(PREPARE.unsupplied_links([skills / "target"]), [])
+
+    def test_link_closure_ignores_nonrelative_tokens_without_hiding_adjacent_links(self):
+        skills = self.root / "skills"
+        target = skills / "target"
+        (skills / "outside").mkdir(parents=True)
+        target.mkdir()
+        page = target / "SKILL.md"
+        for markup in (
+            "[web](https://example.com/?filter=path(references/../../outside/SKILL.md))",
+            "[web](https://example.com/?path[]=references/../../outside/SKILL.md)",
+            "[web](https://[2001:db8::1]/?path[0]=references/../../outside/SKILL.md)",
+            "[absolute](/path(group[references/../../outside/SKILL.md]))",
+            "[drive](C:/path(references/../../outside/SKILL.md))",
+            "[home](~user/path(references/../../outside/SKILL.md))",
+            '<a href="https://example.com/path(references/../../outside/SKILL.md)">web</a>',
+            "<a href =/path(references/../../outside/SKILL.md)>absolute</a>",
+        ):
+            with self.subTest(markup=markup):
+                page.write_text(markup + "\n")
+                self.assertEqual(PREPARE.unsupplied_links([target]), [])
+                page.write_text(markup + "[local](../outside/SKILL.md)\n")
+                self.assertEqual(PREPARE.unsupplied_links([target]),
+                                 ["target/SKILL.md -> ../outside/SKILL.md"])
 
     def test_snapshot_reference_to_a_sibling_missing_from_the_snapshot_is_refused(self):
         canon, snap = self.root / "canon", self.root / "snap"

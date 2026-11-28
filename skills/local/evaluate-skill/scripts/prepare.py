@@ -22,24 +22,30 @@ PATH_SEPARATOR = r"(?:/|%2[fF])"
 PATH_COMPONENT = rf"(?:[^/{PATH_END}#?:\\%]|%(?!2[fF]))+"
 LINK_SPACE = r"[ \t]*(?:\r?\n[ \t>]*)?"
 RELATIVE_PATH = re.compile(
-    # Consume each URL or absolute path as one token, including unquoted values.
-    rf"{PATH_START}(?:[\w-]+=)?(?:"
-    rf"(?:[A-Za-z][A-Za-z0-9+.-]*:|{PATH_SEPARATOR}|[~\\]){PATH_TAIL}"
+    rf"{PATH_START}(?:[\w-]+\s*=\s*)?(?:"
+    rf"(?P<nonrelative>[A-Za-z][A-Za-z0-9+.-]*:|{PATH_SEPARATOR}|[~\\])"
     # Capture dot-prefixed paths and parent paths with an anchor or query.
     rf"|((?:\.\.?{PATH_SEPARATOR}|\.\.[#?]){PATH_TAIL}))"
     # Bare paths with a parent segment, keeping the prefix for normalization.
-    rf"|(?<![^{PATH_END}])((?:{PATH_COMPONENT}{PATH_SEPARATOR})+\.\."
+    rf"|(?<![^{PATH_END}])((?:{PATH_COMPONENT}{PATH_SEPARATOR}+)+\.\."
     rf"(?={PATH_SEPARATOR}|[{PATH_END}#?,;:!]|$){PATH_TAIL})"
-    # A standalone parent needs a link destination or a path attribute.
-    rf"|(?:(?:\]\(|\[[^\[\]\r\n]+\]:){LINK_SPACE}<?"
-    r"""|\b(?:href|src)\s*=\s*["']?)"""
+    # Match standalone parent destinations, including escaped reference labels.
+    rf"|(?:\]\(|\[(?:\\[^\r\n]|[^\\\[\]\r\n])+\]:){LINK_SPACE}<?"
     r"""(\.\.)(?=$|[\s>"')])"""
 )
+HTML_TAG = re.compile(r"""<[A-Za-z][\w:.-]*(?=\s)((?:[^<>"']|"[^"]*"|'[^']*')*)>""")
+HTML_ATTRIBUTE = re.compile(r"""\s+([^\s=/"'<>]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'<>]+))?""")
+HTML_PATH_ATTRIBUTES = {
+    "action", "archive", "background", "cite", "classid", "codebase", "data",
+    "formaction", "href", "icon", "longdesc", "manifest", "ping", "poster",
+    "profile", "src", "srcset", "usemap", "xlink:href",
+}
 COPY_IGNORED = {"evals", "__pycache__"}
 # A bare relative path through a part the guidance copy skips, such as evals/x.
 BARE_IGNORED_PATH = re.compile(
     r"(?<![\w./~%:-])(?:[\w.-]+/)*(?:evals|__pycache__)/[^\s`'\"<>()\[\]{}|*]*")
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
+BALANCED_DELIMITERS = {"(": ")", "[": "]", "{": "}"}
 
 
 def digest_tree(root):
@@ -95,6 +101,37 @@ def path_text(text):
     return path
 
 
+def nonrelative_path_end(content, offset):
+    """Skip punctuation inside a nonrelative token up to its enclosing delimiter."""
+    closers = []
+    for index in range(offset, len(content)):
+        char = content[index]
+        if char.isspace() or char in """`"'<>|""":
+            return index
+        if char in BALANCED_DELIMITERS:
+            closers.append(BALANCED_DELIMITERS[char])
+        elif char in ")]}":
+            if not closers or char != closers.pop():
+                return index
+    return len(content)
+
+
+def relative_paths(content):
+    offset = 0
+    while match := RELATIVE_PATH.search(content, offset):
+        offset = match.end()
+        nonrelative, prefixed, bare, standalone = match.groups()
+        if nonrelative:
+            offset = nonrelative_path_end(content, offset)
+        else:
+            yield prefixed or bare or standalone
+
+    for attributes in HTML_TAG.findall(content):
+        for name, value in HTML_ATTRIBUTE.findall(attributes):
+            if name.lower() in HTML_PATH_ATTRIBUTES and value in ("..", '".."', "'..'"):
+                yield ".."
+
+
 def unsupplied_links(supplied, canonical_root=None):
     """Return relative path references in the supplied guidance to sibling skill
     content that the guidance copy does not contain. A sibling exists when it is
@@ -112,10 +149,7 @@ def unsupplied_links(supplied, canonical_root=None):
             for text in BARE_IGNORED_PATH.findall(content):
                 if (page.parent / path_text(text)).exists():
                     missing.add(f"{page.relative_to(root)} -> {text}")
-            for prefixed, bare, standalone in RELATIVE_PATH.findall(content):
-                text = prefixed or bare or standalone
-                if not text:
-                    continue
+            for text in relative_paths(content):
                 path = unquote(path_text(text))
                 resolved = Path(os.path.normpath(page.parent / path))
                 if not resolved.is_relative_to(root):
