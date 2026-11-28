@@ -349,6 +349,11 @@ class SkillEvaluationTests(unittest.TestCase):
             "[home](~user/path(references/../../outside/SKILL.md))",
             '<a href="https://example.com/path(references/../../outside/SKILL.md)">web</a>',
             "<a href =/path(references/../../outside/SKILL.md)>absolute</a>",
+            # An outer quote or angle bracket ends the token despite unmatched closers.
+            '<a href="https://example.com/?q=)references/../../outside/SKILL.md">web</a>',
+            "<a href='/path)references/../../outside/SKILL.md'>absolute</a>",
+            "[web](<https://example.com/?q=)references/../../outside/SKILL.md>)",
+            "[web](<https://example.com/?q=]references/../../outside/SKILL.md>)",
         ):
             with self.subTest(markup=markup):
                 page.write_text(markup + "\n")
@@ -356,6 +361,10 @@ class SkillEvaluationTests(unittest.TestCase):
                 page.write_text(markup + "[local](../outside/SKILL.md)\n")
                 self.assertEqual(PREPARE.unsupplied_links([target]),
                                  ["target/SKILL.md -> ../outside/SKILL.md"])
+        # A Markdown link opening ends a prose absolute path.
+        page.write_text("See /external/path[local](../outside/SKILL.md).\n")
+        self.assertEqual(PREPARE.unsupplied_links([target]),
+                         ["target/SKILL.md -> ../outside/SKILL.md"])
 
     def test_snapshot_reference_to_a_sibling_missing_from_the_snapshot_is_refused(self):
         canon, snap = self.root / "canon", self.root / "snap"
