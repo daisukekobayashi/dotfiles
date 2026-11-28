@@ -23,12 +23,17 @@ Keep durable cases under `skills/local/<name>/evals/evals.json`. Each case has
 The preparer uses two extra fields: `fixture` names a directory relative to
 `evals/`, and optional `overlay` supplies case-specific files on top of it.
 `supporting_skills` lists every sibling skill that the supplied instructions
-refer to by relative path. `with-skill` preparation fails when `./`, `../`, or
-`..` path text in any syntax of a copied Markdown file resolves to an existing skill
-that is not supplied, to the skills root, or into a path the copy skips, such
-as `evals/`; an existing bare path such as `evals/evals.json` fails the same way.
-With `--skill-source`, a sibling exists when the snapshot or the suite's skills
-directory has it.
+refer to by relative path. `with-skill` preparation checks `./` and `../` paths
+and bare paths with a `..` segment in copied Markdown. It recognizes a
+standalone parent in forms such as `[all](..)` and `..#index` and ignores
+ordinary uses such as `cd ..` and `<base>..<head>`. Both `%2F` and `%2f` count
+as separators. Literal whitespace and quotes inside path names can truncate
+the scan. Use percent encoding for these characters in a recognized path form.
+
+Preparation fails when a reference resolves to an existing unsupplied skill,
+the skills root, or a path the copy skips, such as `evals/`. An existing bare
+path such as `evals/evals.json` also fails. With `--skill-source`, a sibling
+exists when the snapshot or the suite's skills directory has it.
 
 Use a new independent session for each run:
 

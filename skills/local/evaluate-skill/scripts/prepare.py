@@ -15,8 +15,26 @@ from urllib.parse import unquote
 # Runner features that would let a candidate reach the runner's own hooks,
 # plugins, apps, or memories; MCP servers are disabled by name below.
 CODEX_DISABLED_FEATURES = ("hooks", "memories", "plugins", "apps")
-# Relative path text in any syntax: links, code, HTML attributes, or prose.
-RELATIVE_PATH = re.compile(r"(?<![\w./~%-])(?:\.\.?/|\.\.(?![\w.~%-]))[^\s`'\"<>()\[\]{}|*]*")
+PATH_END = r"""\s`'"<>()\[\]{}|*"""
+PATH_TAIL = rf"[^{PATH_END}]*"
+PATH_START = r"(?<![\w./~%\\-])"
+PATH_SEPARATOR = r"(?:/|%2[fF])"
+PATH_COMPONENT = rf"(?:[^/{PATH_END}#?:\\%]|%(?!2[fF]))+"
+LINK_SPACE = r"[ \t]*(?:\r?\n[ \t>]*)?"
+RELATIVE_PATH = re.compile(
+    # Consume each URL or absolute path as one token, including unquoted values.
+    rf"{PATH_START}(?:[\w-]+=)?(?:"
+    rf"(?:[A-Za-z][A-Za-z0-9+.-]*:|{PATH_SEPARATOR}|[~\\]){PATH_TAIL}"
+    # Capture dot-prefixed paths and parent paths with an anchor or query.
+    rf"|((?:\.\.?{PATH_SEPARATOR}|\.\.[#?]){PATH_TAIL}))"
+    # Bare paths with a parent segment, keeping the prefix for normalization.
+    rf"|(?<![^{PATH_END}])((?:{PATH_COMPONENT}{PATH_SEPARATOR})+\.\."
+    rf"(?={PATH_SEPARATOR}|[{PATH_END}#?,;:!]|$){PATH_TAIL})"
+    # A standalone parent needs a link destination or a path attribute.
+    rf"|(?:(?:\]\(|\[[^\[\]\r\n]+\]:){LINK_SPACE}<?"
+    r"""|\b(?:href|src)\s*=\s*["']?)"""
+    r"""(\.\.)(?=$|[\s>"')])"""
+)
 COPY_IGNORED = {"evals", "__pycache__"}
 # A bare relative path through a part the guidance copy skips, such as evals/x.
 BARE_IGNORED_PATH = re.compile(
@@ -70,7 +88,9 @@ def codex_launch(workspace, skill, name):
 def path_text(text):
     """Drop an anchor or query and trailing punctuation, keeping a final . or .. element."""
     path = re.split(r"[#?]", text, maxsplit=1)[0]
-    while path and path[-1] in ".,;:!" and path.rsplit("/", 1)[-1] not in (".", ".."):
+    last = re.split(PATH_SEPARATOR, path)[-1]
+    while last and last[-1] in ".,;:!" and unquote(last) not in (".", ".."):
+        last = last[:-1]
         path = path[:-1]
     return path
 
@@ -92,7 +112,10 @@ def unsupplied_links(supplied, canonical_root=None):
             for text in BARE_IGNORED_PATH.findall(content):
                 if (page.parent / path_text(text)).exists():
                     missing.add(f"{page.relative_to(root)} -> {text}")
-            for text in RELATIVE_PATH.findall(content):
+            for prefixed, bare, standalone in RELATIVE_PATH.findall(content):
+                text = prefixed or bare or standalone
+                if not text:
+                    continue
                 path = unquote(path_text(text))
                 resolved = Path(os.path.normpath(page.parent / path))
                 if not resolved.is_relative_to(root):

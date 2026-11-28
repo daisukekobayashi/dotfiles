@@ -211,14 +211,15 @@ class SkillEvaluationTests(unittest.TestCase):
             (skill / "SKILL.md").write_text(f"# {skill.name}\n")
         (target / "SKILL.md").write_text(
             "See [helper](../helper/SKILL.md#use), [local](references/a.md), "
-            "[site](https://example.com/x.md), and [top](#top).\n")
-        (target / "references/a.md").write_text("[outside](../../outside/SKILL.md)\n")
+            "[site](https://example.com/x.md), and [top](#top).\n"
+            "For the code examples, run `cd ..` or compare `<base>..<head>`.\n")
+        (target / "references/a.md").write_text("See notes/../../../outside/SKILL.md.\n")
         (target / "evals/files/case").mkdir(parents=True)
         (target / "evals/notes.md").write_text("[ignored](../../outside/SKILL.md)\n")
         suite = target / "evals/evals.json"
         suite.write_text(json.dumps({"skill_name": "target", "supporting_skills": ["helper"],
                                      "evals": [{"id": 1, "prompt": "Task.", "fixture": "files/case"}]}))
-        with self.assertRaisesRegex(ValueError, r"target/references/a\.md -> \.\./\.\./outside/SKILL\.md"):
+        with self.assertRaisesRegex(ValueError, r"target/references/a\.md -> notes/\.\./\.\./\.\./outside/SKILL\.md"):
             PREPARE.prepare(suite, 1, "claude", "with-skill", self.root / "refused")
         self.assertFalse((self.root / "refused").exists())
         self.workspaces.append(Path(PREPARE.prepare(
@@ -230,7 +231,7 @@ class SkillEvaluationTests(unittest.TestCase):
 
     def test_link_closure_reads_relative_paths_in_any_syntax(self):
         skills = self.root / "skills"
-        for name in ("target", "outside"):
+        for name in ("target", "outside", "two words", "it's quoted", "with#anchor"):
             (skills / name / "evals").mkdir(parents=True)
             (skills / name / "SKILL.md").write_text(f"# {name}\n")
         (skills / "target/evals/evals.json").write_text("{}")
@@ -247,10 +248,25 @@ class SkillEvaluationTests(unittest.TestCase):
             "fenced block": "```sh\ncat ../outside/references/a.md\n```\n",
             "prose with anchor": "Read ../outside/SKILL.md#rules, then continue.\n",
             "percent-encoded": "[x](../out%73ide/SKILL.md)\n",
+            "encoded separator": "See `..%2Foutside/SKILL.md`.\n",
+            "percent-encoded space": "[x](../two%20words/SKILL.md)\n",
+            "percent-encoded quote": "[x](../it%27s%20quoted/SKILL.md)\n",
+            "percent-encoded hash": "[x](..%2fwith%23anchor/SKILL.md#section)\n",
+            "bare parent segment": "Read references/../../outside/SKILL.md.\n",
+            "bare encoded parent segment": "Read references%2f..%2F..%2foutside/SKILL.md.\n",
+            "bare path with equals": "Read references/a=b/../../../outside/SKILL.md.\n",
+            "bare skills root": "See references/../.., then continue.\n",
             "skills root": "[all](../)\n",
             # Restored from 33c82e1, where the root link had no trailing slash.
             "skills root without slash": "[all](..)\n",
+            "skills root in angle destination": '[all](<..> "Skills")\n',
+            "skills root in multiline destination": "[all](\n  ..\n)\n",
+            "skills root in reference": "[x][o]\n\n> [o]:\n>   ..\n",
+            "skills root in reference without indentation": "[x][o]\n\n[o]:\n..\n",
+            "skills root in href": '<a href="..">all</a>\n',
+            "skills root in unquoted href": '<a href=..>all</a>\n',
             "skills root with anchor": "[all](..#index), then\n",
+            "skills root with bare anchor": "See ..#index for all skills.\n",
             "uncopied evals": "[cases](./evals/evals.json)\n",
             "bare uncopied evals": "[cases](evals/evals.json)\n",
             "bare uncopied evals directory": "See `evals/` for the cases.\n",
@@ -262,9 +278,18 @@ class SkillEvaluationTests(unittest.TestCase):
                 self.assertEqual(len(PREPARE.unsupplied_links([skills / "target"])), 1, text)
         (skills / "target/SKILL.md").write_text("# target\n")
         (skills / "target/references").mkdir()
-        (skills / "target/references/a.md").write_text("[up](../..)\n")
-        self.assertEqual(PREPARE.unsupplied_links([skills / "target"]),
-                         ["target/references/a.md -> ../.."])
+        nested = skills / "target/references/a.md"
+        for destination, markup in (
+            ("../..", "[up](../..)"),
+            ("../..", "<a href=../..>up</a>"),
+            ("..%2F..", "[up](..%2F..)"),
+            ("references%2f..%2f..%2F..", "[up](references%2f..%2f..%2F..)"),
+            ("..%2f..?view=all#top", "[up](..%2f..?view=all#top)"),
+        ):
+            with self.subTest(markup=markup):
+                nested.write_text(markup + "\n")
+                self.assertEqual(PREPARE.unsupplied_links([skills / "target"]),
+                                 [f"target/references/a.md -> {destination}"])
         (skills / "target/references/a.md").unlink()
         (skills / "target/SKILL.md").write_text(
             "[self](./SKILL.md) [x](../outside/SKILL.md) `src=\"../example/diagram.png\"`\n"
@@ -272,6 +297,20 @@ class SkillEvaluationTests(unittest.TestCase):
             "[home](~/.claude/skills/outside/SKILL.md) [web](https://example.com/../outside/a.md) "
             "[up](../../docs/x.md) `evals/missing.json` skills/local/x/evals/y.json\n")
         self.assertEqual(PREPARE.unsupplied_links([skills / "target", skills / "outside"]), [])
+
+        (skills / "target/SKILL.md").write_text(
+            "Run `cd ..` or compare `<base>..<head>`. In prose, .. is an ellipsis.\n"
+            "Use (..) in prose too.\n"
+            "[web](https://example.com/references/../../outside/SKILL.md)\n"
+            "[web](https://example.com/?path=references/../../outside/SKILL.md)\n"
+            "[abs](/references/../../outside/SKILL.md)\n"
+            "[drive](C:/references/../../outside/SKILL.md)\n"
+            "[home](~/references/../../outside/SKILL.md)\n"
+            "[home](~user/../../outside/SKILL.md)\n"
+            "<a href=/../../outside/SKILL.md>Absolute</a>\n"
+            "<a href=~user/../../outside/SKILL.md>Home</a>\n"
+            "[raw](<../two words/SKILL.md>) [raw](<../it's quoted/SKILL.md>)\n")
+        self.assertEqual(PREPARE.unsupplied_links([skills / "target"]), [])
 
     def test_snapshot_reference_to_a_sibling_missing_from_the_snapshot_is_refused(self):
         canon, snap = self.root / "canon", self.root / "snap"
