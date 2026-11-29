@@ -87,6 +87,10 @@ test("preflight can reuse the preparation output in the same context", () => {
     assert.equal(remaining.get(label) ?? earlier.get(label), body, label);
   }
   assert.ok(additional.stdout.length < full.stdout.length);
+  for (const context of [full.stdout, prepared.stdout + additional.stdout]) {
+    assert.ok(/A run keyed to a phase input belongs to no round\s+and counts only against its entry's once-per-key bound/.test(context),
+      "design workflows use their once-per-key allowance without consuming a local review round");
+  }
   for (const output of [full.stdout, additional.stdout]) {
     assert.match(output, /^## Design preflight entries$/m);
     assert.doesNotMatch(output, /^## (Merge confirmation|Disposable worktree|Parent rerun|Implementation and local review entries)$/m);

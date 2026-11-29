@@ -77,7 +77,7 @@ heading directly before continuing.
 | Phase | Sections |
 | --- | --- |
 | Prepare and dispatch | Worker Dialogue: Assign the worker; Delivery Completion: Progress record |
-| Shared understanding and preflight | Worker Dialogue: Draft and ask, Worker defaults; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Tier procedure, Select the security review; Optional Workflows: Run or report, Installed, Shared bounds, Keys, Record and report, Design preflight entries; Delivery Completion: Progress record; Report Handoff: Report path, Report file, Worker summary, Check a handoff |
+| Shared understanding and preflight | Worker Dialogue: Draft and ask, Worker defaults; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Tier procedure, Select the security review; Optional Workflows: Run or report, Installed, Shared bounds, Keys, Accounting, Record and report, Design preflight entries; Delivery Completion: Progress record; Report Handoff: Report path, Report file, Worker summary, Check a handoff |
 | Implementation | Worker Dialogue: Preflight and implementation, Worker defaults; Optional Workflows: all |
 | Local reviews and focused follow-up | Local Review: all; Repro Runs: all; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Select the security review, Tier procedure; Optional Workflows: all |
 | Publication | Phase Delegation: all; Delivery Completion: Decision summary, Before publication, After publication; Local Review (when assessing hosted findings): Triage classes, Assess findings, Repeat and advance; Risk Tier: Select the security review, Tier procedure, Recommend human review |
