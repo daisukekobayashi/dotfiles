@@ -69,10 +69,16 @@ maintainability; add another, such as risk or compatibility, only when the
 sources show it favors a different option. The overall recommendation favors
 long-term maintainability unless the user's request states another stance, such
 as the smallest change or design-preflight's `conservative`. When the sources
-support no recommendation, say so in place of one. Compare every recommended
-option with removal and a smaller option, keeping the baseline above; when you
-still recommend the larger one, its reason says in one line why the smaller one
-is insufficient. When the `principles` index is installed, read its
+support no recommendation, say so in place of one. For a question about business
+intent, show how the plausible meanings affect the same concrete case. Close
+that point when the user settles its meaning. When omitting or narrowing a
+proposal is a meaningful design alternative, compare what users can do if
+they keep the current approach, adopt only the smallest useful change, or
+adopt the full proposal. State those consequences in the recommendation
+itself, using the same baseline. If you recommend the larger change, explain
+in one line why the smaller one falls short. If an alternative misses an
+agreed requirement, name that requirement and keep it settled. For that
+comparison, when the `principles` index is installed, read its
 `principle-subtract-before-you-add` and `principle-laziness-protocol` leaves in
 full and name the principle in the reason it changed.
 
@@ -82,8 +88,9 @@ decide after that explanation stays open.
 
 ### 5. Record and route
 
-- When an agreed decision differs from the issue text, record it as an agreed
-  issue change and propose updating the issue.
+- Record the user's answer to a point the issue left open under Agreed
+  Decisions. Use Agreed Issue Changes when the user revises a goal, requirement,
+  or decision already stated in the issue, and propose updating it.
 - Carry durable design decisions (contracts, data formats, boundaries,
   compatibility) to design preflight; leave small implementation tactics to
   implementation.

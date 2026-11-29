@@ -173,23 +173,24 @@ otherwise the case is inconclusive (suspected case defect). Each run records its
 its detail reads, and its `gh` bytes; bytes are measured, not gated.
 
 The `delivery-common`, `shared-understanding`, and `design-preflight` suites
-give delivery smoke one case each, and they have no `execution` object. Each
+supply cases for delivery smoke and have no `execution` object. Each
 case reads its synthetic fixture and answers in the final message. The smoke
 launch uses the prepared launch arguments, isolated as described above. The
 `delivery-common` case is a single prompt over a synthetic progress record and
 round 2 review summary, and needs no calling workflow; it checks Local Review's
-Recurrence rule and the `[premise P<n>]` entry. The other two cases ask for a
-coordinator draft, which never questions the user, and check the recommendation
-rules, including the comparison with removal and a smaller option. Each suite
-supplies the `principles` index and every leaf the index links, and
+Recurrence rule and the `[premise P<n>]` entry. The recommendation cases cover
+business-day attribution, retry settings, and a report format. Coordinator
+drafts show the choices and their consequences. A separate case supplies the
+user's answer about the business day and checks how the agent closes that point.
+Each suite supplies the `principles` index and every leaf the index links, and
 `tests/skill_evals_test.py` derives that list from the index; each also
 supplies `benchmark-checklist`, and `delivery-common` supplies
 `worktree-runtime-cleanup`, because the supplied guidance refers to them. Grading reads the
 final answer and the transcript. A run is contaminated when it reads outside
 the workspace, including an installed copy of the skill, or calls a memory or
 other MCP tool, which the remaining configuration layers can still provide; a
-contaminated run is excluded and its case reported as missing coverage. Not covered: the user
-dialogue, the `grilling` sub-skill (not a sibling skill, so it cannot be
+contaminated run is excluded and its case reported as missing coverage. Coverage excludes a live
+multi-turn dialogue, the `grilling` sub-skill (not a sibling skill, so it cannot be
 supplied), and the parts that only `design-preflight-with-docs` adds.
 
 `bats tests/setup_pstack_skills.bats tests/skill_evals.bats` checks both agent

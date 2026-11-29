@@ -79,13 +79,19 @@ test("Follow-up candidates recommend a structural safeguard for a recurring find
 
 test("recommendations consider removal and a smaller option without changing the stance baseline", async () => {
   const check = flat(await readText(path.join(localRoot, "shared-understanding", "SKILL.md")));
-  assert.match(check, /Compare every recommended option with removal and a smaller option, keeping the baseline above; when you still recommend the larger one, its reason says in one line why the smaller one is insufficient\./);
-  assert.match(check, /When the `principles` index is installed, read its `principle-subtract-before-you-add` and `principle-laziness-protocol` leaves in full and name the principle in the reason it changed\./);
+  assert.match(check, /For a question about business intent, show how the plausible meanings affect the same concrete case\. Close that point when the user settles its meaning\./);
+  assert.match(check, /Record the user's answer to a point the issue left open under Agreed Decisions\. Use Agreed Issue Changes when the user revises a goal, requirement, or decision already stated in the issue/);
   assert.match(check, /The overall recommendation favors long-term maintainability unless the user's request states another stance/);
 
   const preflight = await readText(path.join(localRoot, "design-preflight", "SKILL.md"));
   const brief = flat(section(preflight, "## Brief To Give Grilling"));
-  assert.match(brief, /Compare every recommended answer with removal and a smaller change toward the stance's baseline; when you still recommend the larger one, say in one line why the smaller one is insufficient\. When the `principles` index is installed, read its `principle-subtract-before-you-add` and `principle-laziness-protocol` leaves in full and name the principle in the reason it changed\./);
+  for (const text of [check, brief]) {
+    assert.match(text, /When omitting or narrowing a proposal is a meaningful design alternative, compare what users can do if they keep the current approach, adopt only the smallest useful change, or adopt the full proposal\./);
+    assert.match(text, /State those consequences in the recommendation itself, using the (?:same|stance's) baseline\./);
+    assert.match(text, /If you recommend the larger change, explain in one line why the smaller one falls short\./);
+    assert.match(text, /If an alternative misses an agreed requirement, name that requirement and keep it settled\./);
+    assert.match(text, /For that comparison, when the `principles` index is installed, read its `principle-subtract-before-you-add` and `principle-laziness-protocol` leaves in full and name the principle in the reason it changed\./);
+  }
   assert.match(brief, /For durable: .*Build a new requirement into the design as if it had been foundational; when the `principles` index is installed, read its `principle-redesign-from-first-principles` leaf in full and name it in the reason it changed\./);
   assert.match(preflight, /"Simplest" means the simplest end state, not the smallest diff\./);
   for (const text of [check, preflight]) assert.doesNotMatch(text, noPrincipleLink);
