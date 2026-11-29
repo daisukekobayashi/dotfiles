@@ -1,0 +1,6 @@
+interface:
+  display_name: "Type System Discipline"
+  short_description: "Let types reject invalid states and mixed-up values"
+
+policy:
+  allow_implicit_invocation: false

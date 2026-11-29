@@ -34,7 +34,7 @@ teardown() {
   teardown_test_env
 }
 
-@test "base user profile installs all nineteen pstack-adapted local skills for both agents" {
+@test "base user profile installs all twenty-six pstack-adapted local skills for both agents" {
   run env \
     SETUP_HOME="${TEST_HOME}" \
     SETUP_TMPDIR="${TEST_TMP}" \
@@ -55,10 +55,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const [root, homeDir, repoRoot] = process.argv.slice(2);
 const leaves = [
-  "principle-attack-the-premise", "principle-encode-lessons-in-structure",
+  "principle-attack-the-premise", "principle-boundary-discipline", "principle-build-the-lever",
+  "principle-encode-lessons-in-structure", "principle-experience-first",
   "principle-explain-the-number", "principle-fix-root-causes", "principle-laziness-protocol",
-  "principle-prove-it-works", "principle-redesign-from-first-principles",
-  "principle-subtract-before-you-add",
+  "principle-make-operations-idempotent", "principle-minimize-reader-load",
+  "principle-model-the-domain", "principle-prove-it-works",
+  "principle-redesign-from-first-principles", "principle-subtract-before-you-add",
+  "principle-type-system-discipline",
 ];
 const expected = [
   "architect", "arena", "benchmark-checklist", "blast-radius", "create-verification-skill",
@@ -142,10 +145,13 @@ JS
   for agent_dir in .agents .claude; do
     for skill in architect arena benchmark-checklist blast-radius create-verification-skill \
       evaluate-skill how interrogate maintain-verification-skill \
-      principle-attack-the-premise principle-encode-lessons-in-structure \
+      principle-attack-the-premise principle-boundary-discipline principle-build-the-lever \
+      principle-encode-lessons-in-structure principle-experience-first \
       principle-explain-the-number principle-fix-root-causes principle-laziness-protocol \
-      principle-prove-it-works principle-redesign-from-first-principles \
-      principle-subtract-before-you-add principles why; do
+      principle-make-operations-idempotent principle-minimize-reader-load \
+      principle-model-the-domain principle-prove-it-works \
+      principle-redesign-from-first-principles principle-subtract-before-you-add \
+      principle-type-system-discipline principles why; do
       [ -L "${agent_dir}/skills/${skill}" ]
       [ -f "${agent_dir}/skills/${skill}/SKILL.md" ]
     done

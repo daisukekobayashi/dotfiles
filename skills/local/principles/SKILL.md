@@ -1,6 +1,6 @@
 ---
 name: principles
-description: Index of the working principles adopted from pstack. Consult when two or more fixes that share one premise have failed; when refactoring, sizing a diff, or sequencing an addition, refactor, or rewrite; when tempted to add an abstraction, layer, or signal threading; when integrating a new requirement into an existing design; when debugging; when planning verification, interpreting whether a check's evidence proves the requested behavior, or before declaring work done; before measuring, and before trusting, reporting, or acting on a measured number such as a speedup, regression, throughput, latency, or eval result; or when the same correction or instruction comes up a second time; or when a pstack principle is named, by its title or its upstream skill name.
+description: Index of the working principles adopted from pstack. Consult when two or more fixes that share one premise have failed; when refactoring, sizing a diff, or sequencing an addition, refactor, or rewrite; when tempted to add an abstraction, layer, or signal threading; when integrating a new requirement into an existing design; when debugging; when planning verification, interpreting whether a check's evidence proves the requested behavior, or before declaring work done; before measuring, and before trusting, reporting, or acting on a measured number such as a speedup, regression, throughput, latency, or eval result; when the same correction or instruction comes up a second time; when designing data structures, types, boundary validation, or retryable operations, or shaping hard-to-trace code; when choosing designs within agreed scope for the work's consumers; when a rerunnable tool would make work or its verification repeatable; or when a pstack principle is named, by its title or its upstream skill name.
 license: MIT
 ---
 
@@ -26,7 +26,8 @@ principles whose leaf or target you read for this task.
 - **Not adopted:** it conflicts with local rules or has nothing to apply to
   here; the reason is given.
 - **Deferred:** no conflict, but no recorded evidence yet. A recorded
-  recurrence or failure, cited in an issue, can promote it to a leaf.
+  recurrence or failure, or a representative use case in the repositories
+  that use these skills, can promote it to a leaf.
 
 Each leaf is the `principle-<title>` skill, with the title in kebab case.
 Leaves are not invoked implicitly; reach them through this index or by
@@ -53,52 +54,47 @@ explicit invocation.
 - **Subtract Before You Add.** Sequencing an addition, refactor, or rewrite.
   Leaf: [principle-subtract-before-you-add](../principle-subtract-before-you-add/SKILL.md).
 - **Minimize Reader Load.** Reviewing or shaping code that is hard to trace.
-  Deferred: `codebase-design`'s deletion test removes pass-through modules,
-  one of the two axes, but nothing local shrinks the scope of mutable state,
-  and no recorded failure asks for it. Upstream: "layers to trace between the
-  question and the answer, and hidden or mutable state to hold in their head.
-  Guard both."
+  Leaf: [principle-minimize-reader-load](../principle-minimize-reader-load/SKILL.md).
+  `codebase-design`'s deletion test removes pass-through modules; the leaf
+  adds shrinking the scope of mutable state.
 - **Outcome-Oriented Execution.** Planned rewrites and migrations with phase
   boundaries. Covered: the `durable` stance of `design-preflight`, which does
   not assume compatibility and accepts justified migration work. Upstream:
   "Prioritize end-state integrity over transitional stability". Delta: full
   verification at completion is `principle-prove-it-works`.
-- **Experience First.** Product, UX, or feature-scope tradeoffs. Not adopted:
-  those tradeoffs are the user's intent, which `shared-understanding` asks
-  for, not an agent default. Upstream: "When implementation convenience
-  conflicts with user delight, choose delight."
+- **Experience First.** Design choices within the agreed outcome and scope.
+  Leaf: [principle-experience-first](../principle-experience-first/SKILL.md).
+  Tradeoffs that change product direction or feature scope stay the user's
+  intent, which `shared-understanding` asks for.
 - **Exhaust the Design Space.** A novel decision with no precedent. Covered:
   `arena` for independent candidates, `prototype` for a throwaway answer.
   Upstream: "Build 2-3 competing prototypes and compare side by side before
   committing." Delta: `arena` runs only when explicitly invoked.
-- **Build the Lever.** Any non-trivial work: build the tool that does or
-  proves it. Not adopted: it conflicts with the global rules' Scope and
-  Conduct, which keep changes small and focused on the request. Upstream:
-  "No script, codemod, generator, or delegate skill in the diff means you
-  didn't apply it."
+- **Build the Lever.** Work where a small rerunnable tool makes execution or
+  verification repeatable. Leaf:
+  [principle-build-the-lever](../principle-build-the-lever/SKILL.md). The
+  global rules' Scope and Conduct and approval tiers decide whether the tool
+  stays in the repository.
 
 ## Architecture
 
-- **Model the Domain.** Stateful or heavily branching code. Deferred:
-  `domain-modeling` keeps the glossary and ADRs, not data structures, and
-  `architect` derives domain state only for a change it designs; no recorded
-  failure asks for more. Upstream: "Encode the domain in a data structure
-  instead of scattering it across conditionals."
+- **Model the Domain.** Stateful or heavily branching code. Leaf:
+  [principle-model-the-domain](../principle-model-the-domain/SKILL.md).
+  `domain-modeling` keeps the glossary and ADRs, and `architect` derives
+  domain state for a change it designs; the leaf encodes states in data
+  structures in any code.
 - **Boundary Discipline.** Wiring validation, error handling, or adapters.
-  Deferred: no local skill or rule places validation at system boundaries,
-  and no recorded failure asks for it. Upstream: "Inside, trust the types: no
-  re-validation and no redundant nil checks."
-- **Type System Discipline.** Designing types or signatures. Deferred: no
-  local skill or rule covers it, and no recorded failure asks for it.
-  Upstream: "Make the compiler reject impossible states, mismatched
-  primitives, and unhandled variants."
+  Leaf: [principle-boundary-discipline](../principle-boundary-discipline/SKILL.md).
+  Type System Discipline parses external data at the same boundary; this leaf
+  places the guards and keeps the logic inside pure.
+- **Type System Discipline.** Designing types or signatures. Leaf:
+  [principle-type-system-discipline](../principle-type-system-discipline/SKILL.md).
+  Model the Domain chooses the structure; this leaf makes the types enforce
+  it.
 - **Make Operations Idempotent.** Steps that run amid crashes and retries.
-  Deferred: delivery's resume rules make delivery's own steps converge, but
-  nothing local guides the commands or loops an agent designs, which is the
-  case upstream names (unlike Guard the Context Window and Separate Before
-  Serializing Shared State, whose case is the agent's own work), and no
-  recorded failure asks for it. Upstream: "converge to the correct state
-  however many times it runs and wherever the previous run stopped."
+  Leaf: [principle-make-operations-idempotent](../principle-make-operations-idempotent/SKILL.md).
+  Delivery's resume rules make delivery's own steps converge; the leaf guides
+  the commands and loops an agent designs.
 - **Migrate Callers Then Delete Legacy APIs.** A new internal API while old
   callers exist. Covered: the `durable` stance of `design-preflight`, which
   makes a breaking change instead of adding a compatibility shim and removes

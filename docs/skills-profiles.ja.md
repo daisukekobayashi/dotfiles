@@ -501,7 +501,7 @@ Profile は JSON にします。Bash で無理に parse せず、Node で処理�
 - `repo-execution-context`、`change-review`、`change-adversarial-review`、`change-security-review`、runtime isolation の local skill
 - worker の草稿とコーディネーターの質問の流れ、commit 済み snapshot のローカルレビュー手順、リスク tier、delivery の完了ポリシーを共有する `delivery-common`
 - design preflight の前に、before/after の具体例を含む概要で issue や Work Item の内容を読み上げ、決めていることと決めていない点をユーザーと合意する `shared-understanding`
-- Lauren Tan の pstack を元にした19個の local skill（[Adapted from pstack](#adapted-from-pstack) を参照）
+- Lauren Tan の pstack を元にした26個の local skill（[Adapted from pstack](#adapted-from-pstack) を参照）
 - `git-commit`
 
 Matt Pocock の `misc`、`personal`、`in-progress`、`deprecated` skill は含めません。
@@ -511,7 +511,7 @@ Superpowers は `base` に含めません。`writing-great-skills` は上流で�
 
 #### Adapted from pstack
 
-`base` には、Lauren Tan の pstack をこの環境の作業範囲と承認ルールに合わせた19個の
+`base` には、Lauren Tan の pstack をこの環境の作業範囲と承認ルールに合わせた26個の
 local skill が含まれます。外部パッケージ、プラグインの hook、モデル設定、既定の
 自動ルーティングは追加しません。既存の `tdd`・`teach` は維持します。
 
@@ -543,6 +543,40 @@ local skill が含まれます。外部パッケージ、プラグインの hook
 | `principle-laziness-protocol` | leaf: 判断を一か所にまとめ、差分を最小にする。 |
 | `principle-fix-root-causes` | leaf: 症状が出た場所ではなく、最初の誤りを直す。 |
 | `principle-redesign-from-first-principles` | leaf: 新しい要件を、最初からの前提だったように設計に組み込む。 |
+| `principle-minimize-reader-load` | leaf: 読み手が追う層と可変の状態を減らす。 |
+| `principle-model-the-domain` | leaf: ドメインの状態と規則を、散らばった分岐ではなくデータ構造で表す。 |
+| `principle-boundary-discipline` | leaf: システムの境界で検証し、検証済みのデータを内側に渡す。 |
+| `principle-type-system-discipline` | leaf: 不正な状態・取り違えた値・扱い漏れの variant を型で拒む。 |
+| `principle-make-operations-idempotent` | leaf: 再試行や再開した操作が、途中の失敗や再実行の後も同じ状態に収束するようにする。 |
+| `principle-experience-first` | leaf: 合意した成果と範囲の中で、成果物を使う人への影響で設計を選ぶ。 |
+| `principle-build-the-lever` | leaf: 作業を行うか確かめる、小さな再実行可能なツールを作る。 |
+
+[#338](https://github.com/daisukekobayashi/dotfiles/issues/338) で加えた7つの leaf は
+次の代表的なユースケースで採用し、それぞれ既存の skill やルールと次のように重なります。
+
+- `principle-minimize-reader-load`: 値が1か所からしか呼ばれないラッパーと共有の
+  可変フィールドを通って流れるモジュールのレビュー。`codebase-design` の deletion
+  test は素通しのモジュールを除き、leaf は可変の状態の範囲を狭めることを加えます。
+- `principle-model-the-domain`: 機能が増えるたびにフェーズの確認と対になる真偽値が
+  増えるワークフロー。`domain-modeling` は用語集と ADR を、`architect` は自身が
+  設計する変更のドメインの状態を担い、leaf はあらゆるコードで状態をデータ構造に
+  表します。
+- `principle-boundary-discipline`: 内部の関数が同じフィールドを何度も確かめる CLI や
+  設定ローダー。`principle-type-system-discipline` は同じ境界で外部データをパースし、
+  この leaf は検査の置き場所を決め、内側のロジックを純粋に保ちます。
+- `principle-type-system-discipline`: 2つの ID 文字列や単位を取り違えやすい
+  TypeScript や Rust の API。`principle-model-the-domain` が構造を選び、この leaf は
+  型にそれを守らせます。
+- `principle-make-operations-idempotent`: クラッシュ後に再実行する setup や移行の
+  コマンド。このリポジトリの `setup.sh skills` の再実行もその例です。delivery の
+  resume のルールは delivery 自身の手順を収束させ、leaf は agent が設計するコマンドや
+  ループを導きます。
+- `principle-experience-first`: 合意した機能の中での CLI のエラー出力やライブラリの
+  呼び出し形の選択。製品の方向や機能の範囲を変えるトレードオフは、
+  `shared-understanding` が尋ねるユーザーの意図のままです。
+- `principle-build-the-lever`: 多数のファイルにわたる繰り返しの編集や確認を小さな
+  スクリプトで行い、再実行して確かめること。ツールをリポジトリに残すかは、
+  グローバルルールの Scope and Conduct と承認の段階が決めます。
 
 呼び出し例は `$how この処理の経路を説明して`、`$why この状態を永続化した理由は？`、
 `$architect このインターフェースを設計して`、`$arena この案を比較して`、
@@ -554,13 +588,15 @@ local skill が含まれます。外部パッケージ、プラグインの hook
 Claude Code では、その環境の skill 呼び出し方法を使います。
 エージェントは原則に `principles` 索引から届きます。索引は description で、または
 原則が名前で言及されたときに参照され、
-8つの `principle-*` leaf は上流と同じく明示起動のみで、索引から読むか、各 workflow
+15の `principle-*` leaf は上流と同じく明示起動のみで、索引から読むか、各 workflow
 skill がリンクで読みます。索引と leaf の採用理由は
 [ADR 0004](adr/0004-adopt-pstack-principles-through-an-index.ja.md) に記録しています。
 `principle-prove-it-works`・`principle-encode-lessons-in-structure`・
 `principle-explain-the-number` は #318 より前は `prove-it-works`・
 `encode-lessons-in-structure`・`explain-the-number` という名前でした。
 インストール済みのリンクを新しい名前に合わせるため、skills の setup を再実行してください。
+#338 で加えた7つの leaf を入れるためにも再実行します。それまでは、索引からそれらへの
+リンクは解決しません。
 #318 より前の snapshot と `evaluate-skill` で比べるときは、両方の実行で同じ suite を使い、
 旧版の実行で supporting skill の旧名を指定します。
 [リビジョンの比較手順](../skills/local/evaluate-skill/references/execution.md#define-the-comparison)を参照してください。
@@ -659,7 +695,7 @@ draft とし、検証済み範囲は実際に通した経路に限定します�
 判定基準を使い、環境の準備や設定検証だけで実モデルでの成功とはしません。
 
 `arena`・`interrogate`・`create-verification-skill`・`benchmark-checklist`・
-`principles`・`principle-explain-the-number`、索引と一緒に加えた5つの leaf は上流リビジョン
+`principles`・`principle-explain-the-number`、索引と一緒に加えた5つの leaf、#338 で加えた7つの leaf は上流リビジョン
 [`0b46ec399d55f2829e88822998f53b84944837d3`](https://github.com/cursor/plugins/tree/0b46ec399d55f2829e88822998f53b84944837d3/pstack) に追従しています。
 最初の9スキルのうち残り6つは
 [`12d587dfb20741cafc376c42c696c5f6e2a64487`](https://github.com/cursor/plugins/tree/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack) を参照し、
@@ -669,8 +705,11 @@ draft とし、検証済み範囲は実際に通した経路に限定します�
 `evaluate-skill` は上流の Eval playbook を独立したローカルスキルにしたもので、
 上流に同名の独立スキルがあるという意味ではありません。
 leaf は上流の `principle-` 付きの名前を保ちます。`principles` は上流 `poteto-mode` の
-Principles 節を元にしています。索引と一緒に加えた5つの leaf は上流の本文を保ち、
+Principles 節を元にしています。索引と一緒に加えた leaf と #338 で加えた leaf は上流の本文を保ち、
 ローカルの規則が優先する箇所を `Source` 節に列挙します。
+`principle-experience-first` と `principle-build-the-lever` は ADR 0004 に記録した範囲に
+`description` だけを書き換え、`principle-type-system-discipline` はどのローカル profile も
+インストールしない skill への案内を外します。
 `principle-explain-the-number` は `benchmark-checklist` をユーザーが起動する workflow として
 示すだけで、自身では実行しません。自動同期するプラグイン fork ではなく、
 上流の変更とローカルの契約を照合して更新する構成です。

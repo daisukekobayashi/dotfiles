@@ -1,0 +1,6 @@
+interface:
+  display_name: "Build the Lever"
+  short_description: "Build a small rerunnable tool that does or proves the work"
+
+policy:
+  allow_implicit_invocation: false

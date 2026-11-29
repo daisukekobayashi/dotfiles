@@ -641,13 +641,27 @@ test("repository github bundle adds delivery-common and worktree-runtime-cleanup
 test("repository principles index requires its leaves and no skill requires the index", () =>
   withFixture(async (fixture) => {
     await useRepositorySources(fixture);
-    const leaf = runExport(
-      ["--profile", "base", "--exclude", "principle-attack-the-premise", "--out", fixture.out],
-      fixture,
-    );
-    assert.notEqual(leaf.status, 0);
-    assert.match(leaf.stderr, /principle-attack-the-premise is required by principles/);
-    assertOk(runExport(["--profile", "base", "--exclude", "principles", "--out", fixture.out], fixture));
+    const leaves = [
+      "attack-the-premise", "boundary-discipline", "build-the-lever", "encode-lessons-in-structure",
+      "experience-first", "explain-the-number", "fix-root-causes", "laziness-protocol",
+      "make-operations-idempotent", "minimize-reader-load", "model-the-domain", "prove-it-works",
+      "redesign-from-first-principles", "subtract-before-you-add", "type-system-discipline",
+    ].map((name) => `principle-${name}`);
+    for (const name of leaves) {
+      const leaf = runExport(["--profile", "base", "--exclude", name, "--out", fixture.out], fixture);
+      assert.notEqual(leaf.status, 0, name);
+      assert.match(leaf.stderr, new RegExp(`${name} is required by principles`));
+    }
+    assertOk(runExport(["--profile", "base", "--out", fixture.out], fixture));
+    const exported = new Set((await readManifest(fixture.out)).local.map((skill) => skill.name));
+    for (const name of leaves) {
+      assert.ok(exported.has(name), name);
+      for (const file of ["SKILL.md", "LICENSE", "agents/openai.yaml"]) {
+        assert.ok(existsSync(path.join(fixture.out, "skills", name, file)), `${name}/${file}`);
+      }
+    }
+    const out = path.join(fixture.outParent, "without-index");
+    assertOk(runExport(["--profile", "base", "--exclude", "principles", "--out", out], fixture));
   }));
 
 test("export rules match compose-rules.sh", { skip: process.platform === "win32" }, () =>

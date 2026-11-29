@@ -1,0 +1,6 @@
+interface:
+  display_name: "Experience First"
+  short_description: "Choose by the consumer's experience within agreed scope"
+
+policy:
+  allow_implicit_invocation: false
