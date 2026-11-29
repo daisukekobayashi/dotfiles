@@ -31,9 +31,9 @@ a parent segment, `%2F` and `%2f` count as separators. Literal whitespace and
 quotes inside path names can truncate the scan. Use percent encoding for these
 characters in a recognized path form. Parentheses inside a path component, such
 as `references(legacy)/../..`, are not recognized either; encode them as `%28`
-and `%29`. A standalone parent reference is checked only in a single-line
-Markdown reference label and in an HTML URL attribute value without surrounding
-whitespace, so write `[all]: ..` on one line and `href=".."` rather than
+and `%29`. A standalone parent reference after a multi-line Markdown
+reference label or in an HTML URL attribute value with surrounding whitespace
+is not recognized, so write `[all]: ..` on one line and `href=".."` rather than
 `href=" .. "`.
 
 Preparation fails when a reference resolves to an existing unsupplied skill,

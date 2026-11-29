@@ -103,26 +103,29 @@ def path_text(text):
 
 
 def nonrelative_path_end(content, start, offset):
-    """Return where a nonrelative token starting at start ends. An outer quote or
-    angle bracket ends it whatever brackets it holds; otherwise an unmatched closer
-    or a Markdown link opening such as [text]( ends it."""
+    """Return where a nonrelative token starting at start ends. Whitespace, a
+    quote, `, <, >, |, an unmatched closer, or a Markdown link opening such as
+    [text]( ends it. Inside an outer quote or angle bracket, its closing delimiter
+    ends it, and an unmatched ) or ] does not."""
     outer = OUTER_DELIMITERS.get(content[start - 1]) if start else None
     closers = []
     for index in range(offset, len(content)):
         char = content[index]
         if char == outer:
             return index + 1
-        if char.isspace() or (not outer and char in """`"'<>|"""):
+        if char.isspace() or char in """`"'<>|""":
             return index
-        if outer:
-            continue
         if char in BALANCED_DELIMITERS:
             closers.append((BALANCED_DELIMITERS[char], index))
         elif char in ")]}":
             if not closers:
+                if outer and char in ")]":
+                    continue
                 return index
             closer, opened = closers.pop()
             if char != closer:
+                if outer and char in ")]":
+                    continue
                 return index
             if char == "]" and content.startswith("(", index + 1):
                 return opened

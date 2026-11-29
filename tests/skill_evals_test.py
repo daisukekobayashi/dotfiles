@@ -361,10 +361,22 @@ class SkillEvaluationTests(unittest.TestCase):
                 page.write_text(markup + "[local](../outside/SKILL.md)\n")
                 self.assertEqual(PREPARE.unsupplied_links([target]),
                                  ["target/SKILL.md -> ../outside/SKILL.md"])
-        # A Markdown link opening ends a prose absolute path.
-        page.write_text("See /external/path[local](../outside/SKILL.md).\n")
-        self.assertEqual(PREPARE.unsupplied_links([target]),
-                         ["target/SKILL.md -> ../outside/SKILL.md"])
+        # A Markdown link opening ends a prose absolute path, and inside an
+        # unclosed or closed outer delimiter only unmatched closers are skipped.
+        link = "[local](../outside/SKILL.md)"
+        for markup in (
+            f"See /external/path{link}.",
+            f'`"/usr/bin`{link}',
+            f'|"/usr/bin|{link}|',
+            f"'https://example.com/a){link}",
+            f"<https://example.com/a|{link}",
+            f'"/path{link}"',
+            f'"Note:{link}"',
+        ):
+            with self.subTest(markup=markup):
+                page.write_text(markup + "\n")
+                self.assertEqual(PREPARE.unsupplied_links([target]),
+                                 ["target/SKILL.md -> ../outside/SKILL.md"])
 
     def test_snapshot_reference_to_a_sibling_missing_from_the_snapshot_is_refused(self):
         canon, snap = self.root / "canon", self.root / "snap"
