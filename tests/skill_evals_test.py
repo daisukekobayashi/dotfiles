@@ -334,22 +334,23 @@ class SkillEvaluationTests(unittest.TestCase):
             "[raw](<../two words/SKILL.md>) [raw](<../it's quoted/SKILL.md>)\n")
         self.assertEqual(PREPARE.unsupplied_links([skills / "target"]), [])
 
-    def test_link_closure_ignores_nonrelative_tokens_without_hiding_adjacent_links(self):
+    def test_link_closure_reads_relative_paths_next_to_nonrelative_tokens(self):
         skills = self.root / "skills"
         target = skills / "target"
         (skills / "outside").mkdir(parents=True)
         target.mkdir()
         page = target / "SKILL.md"
+        # Percent encoding the delimiter before a parent path inside a URL or an
+        # absolute, ~, or drive path keeps that path out of the scan.
         for markup in (
-            "[web](https://example.com/?filter=path(references/../../outside/SKILL.md))",
-            "[web](https://example.com/?path[]=references/../../outside/SKILL.md)",
-            "[web](https://[2001:db8::1]/?path[0]=references/../../outside/SKILL.md)",
-            "[absolute](/path(group[references/../../outside/SKILL.md]))",
-            "[drive](C:/path(references/../../outside/SKILL.md))",
-            "[home](~user/path(references/../../outside/SKILL.md))",
-            '<a href="https://example.com/path(references/../../outside/SKILL.md)">web</a>',
-            "<a href =/path(references/../../outside/SKILL.md)>absolute</a>",
-            # Percent encoding keeps an unmatched ) or ] inside a quoted or angle URL.
+            "[web](https://example.com/?filter=path%28references/../../outside/SKILL.md%29)",
+            "[web](https://example.com/?path%5B%5D=references/../../outside/SKILL.md)",
+            "[web](https://[2001:db8::1]/?path%5B0%5D=references/../../outside/SKILL.md)",
+            "[absolute](/path%28group%5Breferences/../../outside/SKILL.md%5D%29)",
+            "[drive](C:/path%28references/../../outside/SKILL.md%29)",
+            "[home](~user/path%28references/../../outside/SKILL.md%29)",
+            '<a href="https://example.com/path%28references/../../outside/SKILL.md%29">web</a>',
+            "<a href =/path%28references/../../outside/SKILL.md%29>absolute</a>",
             '<a href="https://example.com/?q=%29references/../../outside/SKILL.md">web</a>',
             "<a href='/path%29references/../../outside/SKILL.md'>absolute</a>",
             "[web](<https://example.com/?q=%29references/../../outside/SKILL.md>)",
@@ -361,6 +362,19 @@ class SkillEvaluationTests(unittest.TestCase):
                 page.write_text(markup + "[local](../outside/SKILL.md)\n")
                 self.assertEqual(PREPARE.unsupplied_links([target]),
                                  ["target/SKILL.md -> ../outside/SKILL.md"])
+        # A relative path next to an absolute path, URL, or scheme is still read.
+        for markup, reported in (
+            ("Run `PYTHONPATH=/opt/lib:../outside/scripts python3 x.py`.", "../outside/scripts"),
+            ('Run `PATH="$PWD:../outside/scripts:$PATH" tool`.', "../outside/scripts:$PATH"),
+            ("path:../outside/SKILL.md", "../outside/SKILL.md"),
+            ("[h](file:../outside/SKILL.md)", "../outside/SKILL.md"),
+            ("Load /etc/base.md,../outside/SKILL.md in order.", "../outside/SKILL.md"),
+            ("See /usr/share/doc(../outside/SKILL.md).", "../outside/SKILL.md"),
+        ):
+            with self.subTest(markup=markup):
+                page.write_text(markup + "\n")
+                self.assertEqual(PREPARE.unsupplied_links([target]),
+                                 [f"target/SKILL.md -> {reported}"])
         # A Markdown link opening or an unmatched closer ends a prose absolute
         # path, and a quote or angle bracket before it does not extend it.
         link = "[local](../outside/SKILL.md)"

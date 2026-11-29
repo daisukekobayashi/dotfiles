@@ -34,9 +34,10 @@ as `references(legacy)/../..`, are not recognized either; encode them as `%28`
 and `%29`. A standalone parent reference after a multi-line Markdown
 reference label or in an HTML URL attribute value with surrounding whitespace
 is not recognized, so write `[all]: ..` on one line and `href=".."` rather than
-`href=" .. "`. An unmatched `)` or `]` inside a quoted or angle-delimited
-external URL, such as `<a href="https://example.com/?q=)...">`, can make
-preparation refuse with the reported path; encode them as `%29` and `%5D`.
+`href=" .. "`. A parent path right after a delimiter such as a parenthesis or
+bracket inside a URL or an absolute, `~`, or drive path, such as
+`/path(references/../..)`, can make preparation refuse with the reported path;
+percent-encode that delimiter, such as `(` as `%28`.
 
 Preparation fails when a reference resolves to an existing unsupplied skill,
 the skills root, or a path the copy skips, such as `evals/`. An existing bare

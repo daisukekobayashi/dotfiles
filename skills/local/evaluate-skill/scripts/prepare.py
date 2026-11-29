@@ -17,13 +17,14 @@ from urllib.parse import unquote
 CODEX_DISABLED_FEATURES = ("hooks", "memories", "plugins", "apps")
 PATH_END = r"""\s`'"<>()\[\]{}|*"""
 PATH_TAIL = rf"[^{PATH_END}]*"
-PATH_START = r"(?<![\w./~%\\-])"
+PATH_START = r"(?<![\w./~%-])"
 PATH_SEPARATOR = r"(?:/|%2[fF])"
 PATH_COMPONENT = rf"(?:[^/{PATH_END}#?:\\%]|%(?!2[fF]))+"
 LINK_SPACE = r"[ \t]*(?:\r?\n[ \t>]*)?"
 RELATIVE_PATH = re.compile(
-    rf"{PATH_START}(?:[\w-]+\s*=\s*)?(?:"
-    rf"(?P<nonrelative>[A-Za-z][A-Za-z0-9+.-]*:|{PATH_SEPARATOR}|[~\\])"
+    # Consume the root of an absolute or home path, with any key= before it, so
+    # the bare-path branch below cannot start at that key or ~.
+    rf"{PATH_START}(?:[\w-]+\s*=\s*)?(?:{PATH_SEPARATOR}|~"
     # Capture dot-prefixed paths and parent paths with an anchor or query.
     rf"|((?:\.\.?{PATH_SEPARATOR}|\.\.[#?]){PATH_TAIL}))"
     # Bare paths with a parent segment, keeping the prefix for normalization.
@@ -45,7 +46,6 @@ COPY_IGNORED = {"evals", "__pycache__"}
 BARE_IGNORED_PATH = re.compile(
     r"(?<![\w./~%:-])(?:[\w.-]+/)*(?:evals|__pycache__)/[^\s`'\"<>()\[\]{}|*]*")
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
-BALANCED_DELIMITERS = {"(": ")", "[": "]", "{": "}"}
 
 
 def digest_tree(root):
@@ -101,34 +101,11 @@ def path_text(text):
     return path
 
 
-def nonrelative_path_end(content, offset):
-    """Return where a nonrelative token ends. Whitespace, a quote, `, <, >, |, an
-    unmatched closer, or a Markdown link opening such as [text]( ends it."""
-    closers = []
-    for index in range(offset, len(content)):
-        char = content[index]
-        if char.isspace() or char in """`"'<>|""":
-            return index
-        if char in BALANCED_DELIMITERS:
-            closers.append((BALANCED_DELIMITERS[char], index))
-        elif char in ")]}":
-            if not closers or char != closers[-1][0]:
-                return index
-            _, opened = closers.pop()
-            if char == "]" and content.startswith("(", index + 1):
-                return opened
-    return len(content)
-
-
 def relative_paths(content):
-    offset = 0
-    while match := RELATIVE_PATH.search(content, offset):
-        offset = match.end()
-        nonrelative, prefixed, bare, standalone = match.groups()
-        if nonrelative:
-            offset = nonrelative_path_end(content, offset)
-        else:
-            yield prefixed or bare or standalone
+    for match in RELATIVE_PATH.finditer(content):
+        prefixed, bare, standalone = match.groups()
+        if path := prefixed or bare or standalone:
+            yield path
 
     for attributes in HTML_TAG.findall(content):
         for name, value in HTML_ATTRIBUTE.findall(attributes):
