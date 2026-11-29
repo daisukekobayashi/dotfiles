@@ -48,17 +48,35 @@ identified as such. The workflow does not automatically edit the target skill.
 
 A suite's `supporting_skills` lists every sibling skill that the supplied
 guidance refers to by relative path. Preparing `with-skill` scans every
-Markdown file the helper copies (each supplied skill, without `evals/`) for
-relative path references to sibling skills: any path text that starts with `./`, `../`, or `..`, in a
-link, code, an HTML attribute, or prose. It refuses the suite when such a path
-resolves to an existing skill that is not supplied, to the skills root itself,
-or into a path the copy skips, such as `evals/`, naming the file and the path.
-A path into no existing skill, such as a code example, is ignored; with
+Markdown file the helper copies (each supplied skill, without `evals/`). It
+checks `./` and `../` paths and bare paths with a `..` segment, such as
+`references/../../helper/SKILL.md`, in links, code, HTML attributes, or prose.
+Standalone parent references such as `[all](..)` and `..#index` are checked.
+Ordinary uses such as `cd ..` and `<base>..<head>` are ignored. In relative
+paths containing a parent segment, `%2F` and `%2f` count as separators.
+Literal whitespace and quotes inside a path name can truncate the scan. Use
+percent encoding for these characters in a recognized path form. Parentheses
+inside a path component, such as `references(legacy)/../..`, are not
+recognized either; encode them as `%28` and `%29`. A standalone parent
+reference after a multi-line Markdown reference label or in an HTML URL
+attribute value with surrounding whitespace is not recognized, so write
+`[all]: ..` on one line and `href=".."` rather than `href=" .. "`. A parent
+path right after a delimiter such as a parenthesis or bracket inside a URL or
+an absolute, `~`, or drive path, such as `/path(references/../..)`, can make
+preparation refuse with the reported path; percent-encode that delimiter, such
+as `(` as `%28`. A bare path with a `..` segment in a later element of a
+`:`-separated list, such as `PYTHONPATH=a:references/../../helper/scripts`, is
+not recognized; write such a path on its own or start it with `./` or `../`,
+such as `PYTHONPATH=a:./references/../../helper/scripts`.
+
+Preparation fails when a checked path resolves to an existing unsupplied skill,
+the skills root, or a path the copy skips, such as `evals/`. The error names
+the source file and path. Paths into no existing skill are ignored. With
 `--skill-source`, a sibling counts as existing in the snapshot or in the
-suite's own skills directory. A bare
-relative path such as `evals/evals.json` also fails when it exists and runs
-through a part the copy skips. The
-prepared Codex launch turns off the runner's hooks, memories, plugins, and
+suite's own skills directory. An existing bare path such as `evals/evals.json`
+also fails if it runs through a part the copy skips.
+
+The prepared Codex launch turns off the runner's hooks, memories, plugins, and
 apps, and disables each MCP server configured in `$CODEX_HOME/config.toml` by
 name, since `-c mcp_servers={}` leaves configured servers running. Global
 instructions such as `~/.codex/AGENTS.md` still load. The prepared Claude
