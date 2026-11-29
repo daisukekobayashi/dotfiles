@@ -415,6 +415,8 @@ class SkillEvaluationTests(unittest.TestCase):
             ("SKILL.md", "Load `references/..,..#index` in order.", "..#index"),
             ("SKILL.md", "Run `PYTHONPATH=scripts/..:..?x tool`.", "..?x"),
             ("SKILL.md", "Load `references/..;..#index` in order.", "..#index"),
+            ("references/a.md", "Load `..#../../outside/SKILL.md` in order.", "../../outside/SKILL.md"),
+            ("references/a.md", "See [x](..?p=../../outside/SKILL.md).", "../../outside/SKILL.md"),
         ):
             with self.subTest(markup=markup):
                 for other in ("SKILL.md", "references/a.md"):

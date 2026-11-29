@@ -34,10 +34,12 @@ RELATIVE_PATH = re.compile(
     rf"|(?:\]\(|\[(?:\\[^\r\n]|[^\\\[\]\r\n])+\]:){LINK_SPACE}<?"
     r"""(\.\.)(?=$|[\s>"')])"""
 )
-# Plain ./ and ../ detection, and parents with an anchor or query such as
-# ..#index, scanned on its own so that the branches above cannot hide such a
-# path by consuming the text around it.
-DOT_PREFIXED_PATH = re.compile(r"(?<![\w./~%-])(?:\.\.?/|\.\.[#?])[^\s`'\"<>()\[\]{}|*]*")
+# Plain ./ and ../ detection, scanned on its own so that the branches above
+# cannot hide such a path by consuming the text around it.
+DOT_PREFIXED_PATH = re.compile(r"(?<![\w./~%-])\.\.?/[^\s`'\"<>()\[\]{}|*]*")
+# Parents with an anchor or query such as ..#index, in a scan of their own so
+# that neither this match nor another can consume and hide the other's path.
+ANCHORED_PARENT = re.compile(r"(?<![\w./~%-])\.\.[#?][^\s`'\"<>()\[\]{}|*]*")
 HTML_TAG = re.compile(r"""<[A-Za-z][\w:.-]*(?=\s)((?:[^<>"']|"[^"]*"|'[^']*')*)>""")
 HTML_ATTRIBUTE = re.compile(r"""\s+([^\s=/"'<>]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'<>]+))?""")
 HTML_PATH_ATTRIBUTES = {
@@ -111,6 +113,7 @@ def relative_paths(content):
         if path := prefixed or bare or standalone:
             yield path
     yield from DOT_PREFIXED_PATH.findall(content)
+    yield from ANCHORED_PARENT.findall(content)
 
     for attributes in HTML_TAG.findall(content):
         for name, value in HTML_ATTRIBUTE.findall(attributes):
