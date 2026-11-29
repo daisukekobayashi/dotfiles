@@ -898,7 +898,7 @@ test("both worktree cleanup skills decide the local branch from merge evidence a
 
     assert.match(step7to8, /On a resumed cleanup, where any part of the confirmed runtime stop already ran, skip that strict compare: before any further stop or removal, run the same compare with `--resume-stop` and the same exit handling\. This permits outstanding, still-eligible confirmed volume removals\./, cleanup);
     assert.match(step7to8, /Before removal, follow `\.\.\/worktree-runtime-cleanup\/SKILL\.md` for the worktree path and pass it the same confirmed manifest, after that compare\./, cleanup);
-    assert.match(step7to8, /After the confirmed runtime stop, run the same compare with `--after-stop` right before `git worktree remove`\./, cleanup);
+    assert.match(step7to8, /Once every selected stop is verified or no stop was required, run the same compare with `--after-stop` right before `git worktree remove`\./, cleanup);
     assert.match(step7to8, /Confirmed volume removals must be complete\. Volumes listed for retention may remain\. A legacy inventory-only manifest needs a fresh preview and confirmation at step 6\./, cleanup);
     assert.match(step7to8, /A confirmed process gone from the listing holds while any process has its PID, even a reused one, and a listing that cannot run holds when it was listed at confirmation, while one already unverified then stays unverified and continues\. A confirmed target still listed unchanged passes: a failed stop is caught by the survivor check of `\.\.\/worktree-runtime-cleanup\/SKILL\.md`, and a process that returns to the worktree after that check and before removal is an accepted residual\. A fresh confirmation at step 6 re-lists the worktree's processes and continues, and a process that has left the worktree is no longer listed there, an accepted residual\./, cleanup);
     assert.doesNotMatch(step7to8, /--previous/, `${cleanup}: no carried process blocker`);
@@ -911,8 +911,12 @@ test("both worktree cleanup skills decide the local branch from merge evidence a
     const fresh = step7to8.indexOf("On a fresh cleanup");
     const resumed = step7to8.indexOf("On a resumed cleanup");
     const stop = step7to8.indexOf("Before removal, follow");
-    const afterStop = step7to8.indexOf("After the confirmed runtime stop, run the same compare with `--after-stop`");
+    const afterStop = step7to8.indexOf("Once every selected stop is verified or no stop was required");
     assert.ok(fresh !== -1 && fresh < resumed && resumed < stop && stop < afterStop, `${cleanup}: fresh or resumed compare, runtime stop, then compare --after-stop`);
+    const runtimeStep = step7to8.slice(stop, afterStop);
+    assert.match(runtimeStep, /For each runtime selected for shutdown, require the post-stop check to confirm it stopped, including on resume\./, cleanup);
+    assert.match(runtimeStep, /If a selected stop remains unverified, including when these instructions are unavailable, keep the worktree, report each outstanding stop and end cleanup\./, cleanup);
+    assert.match(runtimeStep, /Intentionally retained runtimes require no stop result\./, cleanup);
   }
 });
 

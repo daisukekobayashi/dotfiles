@@ -144,12 +144,16 @@ Read `../azure-devops-common/references/context.md` before checking PR status.
      outstanding, still-eligible confirmed volume removals.
    - Before removal, follow `../worktree-runtime-cleanup/SKILL.md` for the
      worktree path and pass it the same confirmed manifest, after that compare.
-     If that file is absent, say so in the
-     summary.
-   - After the confirmed runtime stop, run the same compare with `--after-stop`
-     right before `git worktree remove`. It expects confirmed processes, Compose
-     projects, and temporary paths that the stop removed, once a fresh check
-     shows each process exited and each project left none of the volumes it
+     Report an unavailable runtime cleanup file. For each runtime selected for
+     shutdown, require the post-stop check to confirm it stopped, including on
+     resume. If a selected stop remains unverified, including when these
+     instructions are unavailable, keep the worktree, report each outstanding
+     stop and end cleanup. Intentionally retained runtimes require no stop result.
+   - Once every selected stop is verified or no stop was required, run the same
+     compare with `--after-stop` right before `git worktree remove`. It expects
+     confirmed processes, Compose projects, and temporary paths that the stop
+     removed, once a fresh check shows each process exited and each project
+     left none of the volumes it
      should delete and no new one, and prints each as `stopped as confirmed`;
      exit 3 on any other difference means remove nothing and confirm the new
      targets at step 6, and any other status stops the cleanup. The last
