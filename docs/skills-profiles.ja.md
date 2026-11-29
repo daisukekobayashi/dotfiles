@@ -1110,7 +1110,7 @@ claude-code
 `base` の local skill 38件、`github` の local skill 14件、インストール済みの
 user view にある `base` 指定の external skill 27件を確認しました。測定した上限を
 超えたのは変更前に1,154文字だった `delivery-common` の説明だけでした。
-1,016文字に収めた変更後は両方のモデルリクエストに全文が入りました。
+1,023文字に収めた変更後は両方のモデルリクエストに全文が入りました。
 `principles` の説明は1,017文字でした。setup テストでは、
 `base` と `github` が選ぶリポジトリ内の skill に両方の上限を検査します。
 検査では YAML を読み取った値の前後の空白を除き、内部の空白を数えます。

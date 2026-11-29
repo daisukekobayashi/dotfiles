@@ -1153,7 +1153,7 @@ per-entry limits. A catalog entry alone only verifies discovery.
 The 38 local `base` skills, 14 local `github` skills, and the 27 requested
 external `base` skills available in the installed user view were checked.
 Only the former 1,154-character `delivery-common` description exceeded a
-measured limit. Its 1,016-character replacement reached both model requests
+measured limit. Its 1,023-character replacement reached both model requests
 in full. The `principles` description was 1,017 characters. The setup
 test suite now checks both measured budgets for the repository-owned skills
 selected by `base` and `github`. It counts the parsed YAML values after
