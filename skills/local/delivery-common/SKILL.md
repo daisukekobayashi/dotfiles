@@ -8,6 +8,7 @@ description: Shared worker dialogue, verification, and completion for GitHub iss
 Use [Worker Dialogue](references/worker-dialogue.md) for worker dispatch through
 the start skill and for each target's shared understanding, design preflight,
 and implementation: workers draft, and the coordinator asks the user. Use
+[Report Handoff](references/report-handoff.md) for draft reports, and
 [Project verification](references/worker-dialogue.md#project-verification) and
 [Classified verification](references/report-handoff.md#classified-verification)
 to verify implementation and fixes and hand off the results. Use
@@ -50,9 +51,10 @@ to that caller.
 
 When a phase starts, the coordinator reads the reference sections listed for
 it below that are not already in its context, each from its heading through
-the line before the next heading of the same or higher level. A section that a
-listed section links to by its heading anchor joins the list. Read Delivery
-Completion's Bounds whenever a phase stops or stalls.
+the line before the next heading of the same or higher level. The Shared
+understanding and preflight row lists its required sections in full. In other
+phases, also follow heading links within `references/` until their targets
+are covered. Read Delivery Completion's Bounds whenever a phase stops or stalls.
 
 When entering either phase below, run the corresponding command if its
 reference reads are still due in this context. Resolve `<script>` from this
@@ -67,16 +69,15 @@ For preflight, append `--after-prepare` when the complete preparation output
 is still in context and the skill files are unchanged since that read. The
 flag skips sections covered by that output.
 
-The helper starts with the row's entries, using the full reference for `all`.
-It follows heading links within `references/` until all their targets are
-covered.
+The helper checks that linked headings resolve before emitting the selected
+sections, using the full reference for `all`.
 If the command is unavailable or fails, locate and read every required
 heading directly before continuing.
 
 | Phase | Sections |
 | --- | --- |
 | Prepare and dispatch | Worker Dialogue: Assign the worker; Delivery Completion: Progress record |
-| Shared understanding and preflight | Worker Dialogue: Draft and ask, Worker defaults; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Tier procedure; Optional Workflows: all |
+| Shared understanding and preflight | Worker Dialogue: Draft and ask, Worker defaults; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Tier procedure, Select the security review; Optional Workflows: Run or report, Installed, Shared bounds, Keys, Accounting, Record and report, Design preflight entries; Delivery Completion: Progress record; Report Handoff: Report path, Report file, Worker summary, Check a handoff |
 | Implementation | Worker Dialogue: Preflight and implementation, Worker defaults; Optional Workflows: all |
 | Local reviews and focused follow-up | Local Review: all; Repro Runs: all; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Select the security review, Tier procedure; Optional Workflows: all |
 | Publication | Phase Delegation: all; Delivery Completion: Decision summary, Before publication, After publication; Local Review (when assessing hosted findings): Triage classes, Assess findings, Repeat and advance; Risk Tier: Select the security review, Tier procedure, Recommend human review |
