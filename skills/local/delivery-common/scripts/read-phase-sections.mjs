@@ -75,15 +75,16 @@ function selectSections(phase, reference) {
     return selection.split(", ").map((title) => findSection(document, title));
   });
 
-  // Appended sections are visited too. Covered targets stop cycles.
-  for (const { document, start, end } of selected) {
+  // Resolve linked headings before rendering. Covered targets stop cycles.
+  const linked = [...selected];
+  for (const { document, start, end } of linked) {
     const prose = document.prose.slice(start, end).join("\n").replace(/(`+)[^\n]*?\1/g, "");
     for (const [, file, anchor] of prose.matchAll(/\]\((?:([a-z0-9-]+\.md))?#([a-z0-9_-]+)\)/g)) {
       const target = findSection(file ? reference(`references/${file}`) : document, anchor, true);
-      if (!isCovered(target, selected)) selected.push(target);
+      if (!isCovered(target, linked)) linked.push(target);
     }
   }
-  return selected;
+  return phase === phases[1] ? selected : linked;
 }
 
 function renderSections(sections) {

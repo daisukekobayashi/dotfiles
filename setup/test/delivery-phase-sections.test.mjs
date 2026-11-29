@@ -52,9 +52,19 @@ test("the documented commands limit the two previously observed whole-file reads
       assert.ok(blocks.has("references/worker-dialogue.md#Draft and ask"));
       assert.ok(blocks.has("references/worker-dialogue.md#Worker defaults"));
       assert.ok(blocks.has("references/completion.md#Progress record"));
-      assert.ok(blocks.has("references/completion.md#Decision summary"));
-      assert.equal(blocks.get("references/optional-workflows.md"),
-        readFileSync(path.join(skillRoot, "references/optional-workflows.md"), "utf8").trimEnd());
+      for (const name of ["Run or report", "Installed", "Shared bounds", "Keys", "Record and report",
+        "Design preflight entries"]) {
+        assert.ok(blocks.has(`references/optional-workflows.md#${name}`), name);
+      }
+      for (const name of ["Report path", "Report file", "Worker summary", "Check a handoff"]) {
+        assert.ok(blocks.has(`references/report-handoff.md#${name}`), name);
+      }
+      const entries = blocks.get("references/optional-workflows.md#Design preflight entries");
+      assert.match(entries, /^\| `architect` \|.*All tiers.*15 minutes.*without delegation the coordinator/m);
+      assert.match(entries, /^\| `arena` \|.*High.*30 minutes.*explicitly.*without delegation/m);
+      assert.match(stdout, /forwarding the user's delivery request and exact target/);
+      assert.match(blocks.get("references/optional-workflows.md#Record and report"), /no outcome entry after it; never relaunch/);
+      assert.match(stdout, /A limit or opt-out the user gives in the delivery request takes precedence/);
     }
   }
 });
@@ -77,11 +87,27 @@ test("preflight can reuse the preparation output in the same context", () => {
     assert.equal(remaining.get(label) ?? earlier.get(label), body, label);
   }
   assert.ok(additional.stdout.length < full.stdout.length);
-  assert.ok(remaining.has("references/completion.md#Decision summary"));
+  for (const output of [full.stdout, additional.stdout]) {
+    assert.match(output, /^## Design preflight entries$/m);
+    assert.doesNotMatch(output, /^## (Merge confirmation|Disposable worktree|Parent rerun|Implementation and local review entries)$/m);
+    assert.doesNotMatch(output, /^\| `(?:blast-radius|verify-<app>|benchmark-checklist)` \|/m);
+  }
 
   const invalid = run(script, prepare, "--after-prepare");
   assert.equal(invalid.status, 2, invalid.stderr);
   assert.equal(invalid.stdout, "");
+});
+
+test("merge and local review still load the procedures deferred by preflight", () => {
+  const skill = readFileSync(path.join(skillRoot, "SKILL.md"), "utf8");
+  const row = (phase) => skill.split("\n").find((line) => line.startsWith(`| ${phase} |`));
+  assert.match(row("Merge"), /Delivery Completion: [^;|]*Merge confirmation/);
+  assert.match(row("Local reviews and focused follow-up"), /Repro Runs: all/);
+  assert.match(readFileSync(path.join(skillRoot, "references/completion.md"), "utf8"), /^## Merge confirmation$/m);
+  const repro = readFileSync(path.join(skillRoot, "references/repro-runs.md"), "utf8");
+  for (const heading of ["Disposable worktree", "Parent rerun"]) {
+    assert.ok(repro.includes(`\n## ${heading}\n`), heading);
+  }
 });
 
 function fixture(t, notes, rules = "Explicit approval.") {
@@ -95,6 +121,7 @@ function fixture(t, notes, rules = "Explicit approval.") {
     "Use [Notes](references/notes.md) and [Rules](references/rules.md).",
     "## Phase sections",
     "| Prepare and dispatch | Notes: Start; Rules: all |",
+    "| Shared understanding and preflight | Notes: Start; Rules: Approval |",
   ].join("\n"));
   writeFileSync(path.join(root, "references/notes.md"), notes);
   writeFileSync(path.join(root, "references/rules.md"), `# Rules\n\n## Approval\n\n${rules}\n`);
@@ -134,5 +161,22 @@ test("reports missing and ambiguous headings before emitting any instructions", 
     assert.equal(status, 3, stderr);
     assert.equal(stdout, "");
     assert.match(stderr, error);
+  }
+});
+
+test("preflight fails before output for a missing or ambiguous required heading", (t) => {
+  for (const [source, error] of [
+    ["## Other", /Missing heading "Start"/],
+    ["## Start\n## Start", /Ambiguous heading "Start"/],
+    ["## Start\n[rule](#next)\n## Next\n[missing](#gone)", /Missing heading "gone"/],
+    ["## Start\n[rule](#next)\n## Next\n## Next!", /Ambiguous heading "next"/],
+  ]) {
+    const command = fixture(t, source);
+    for (const args of [[], ["--after-prepare"]]) {
+      const result = run(command, "Shared understanding and preflight", ...args);
+      assert.equal(result.status, 3);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, error);
+    }
   }
 });
