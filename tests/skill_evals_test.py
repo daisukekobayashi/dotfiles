@@ -396,6 +396,30 @@ class SkillEvaluationTests(unittest.TestCase):
                 self.assertEqual(PREPARE.unsupplied_links([target]),
                                  ["target/SKILL.md -> ../outside/SKILL.md"])
 
+    def test_link_closure_reads_dot_prefixed_paths_inside_other_path_text(self):
+        skills = self.root / "skills"
+        target = skills / "target"
+        (skills / "outside").mkdir(parents=True)
+        (target / "references").mkdir(parents=True)
+        # Text before or around a ./ or ../ path cannot hide it from the scan.
+        for page, markup, reported in (
+            ("references/a.md", "See @../../outside/SKILL.md for setup.", "../../outside/SKILL.md"),
+            ("references/a.md", "Run `PATH+=../../outside/scripts tool`.", "../../outside/scripts"),
+            ("references/a.md", "Load a.md,../../outside/SKILL.md in order.", "../../outside/SKILL.md"),
+            ("SKILL.md", "See @./../outside/SKILL.md for setup.", "./../outside/SKILL.md"),
+            ("references/a.md", "<code>&quot;../../outside/SKILL.md&quot;</code>",
+             "../../outside/SKILL.md&quot;"),
+            ("SKILL.md", 'Run `PYTHONPATH="scripts/..:../outside/scripts" tool`.', "../outside/scripts"),
+            ("SKILL.md", "Load references/../a.md,../outside/SKILL.md in order.", "../outside/SKILL.md"),
+            ("SKILL.md", "Load references/../SKILL.md;../outside/SKILL.md in order.", "../outside/SKILL.md"),
+        ):
+            with self.subTest(markup=markup):
+                for other in ("SKILL.md", "references/a.md"):
+                    (target / other).write_text("# target\n")
+                (target / page).write_text(markup + "\n")
+                self.assertEqual(PREPARE.unsupplied_links([target]),
+                                 [f"target/{page} -> {reported}"])
+
     def test_snapshot_reference_to_a_sibling_missing_from_the_snapshot_is_refused(self):
         canon, snap = self.root / "canon", self.root / "snap"
         for root, names in ((canon, ("target", "helper", "legacy")), (snap, ("target", "helper"))):
