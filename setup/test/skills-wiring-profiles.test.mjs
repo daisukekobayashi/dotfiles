@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { parse } from "yaml";
+import { requireSourcePath, resolveProfiles } from "../skill-profiles.js";
 import {
   repoRoot,
   skillsRuntime,
@@ -171,6 +173,27 @@ test("repository profiles keep provider workflow skills separated", async () => 
   );
 
   assert.equal(result.status, 0, result.stderr || result.stdout);
+});
+
+test("base and github local skill descriptions fit both per-entry budgets", async () => {
+  const plan = resolveProfiles(repoRoot, ["base", "github"], ["codex", "claude-code"], "validate");
+  for (const { name } of plan.local) {
+    const relative = `skills/local/${name}/SKILL.md`;
+    const source = await readText(requireSourcePath(repoRoot, relative, "file"));
+    const frontmatter = source.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/);
+    assert.ok(frontmatter, `${relative}: missing YAML frontmatter`);
+    const metadata = parse(frontmatter[1]);
+    assert.equal(typeof metadata?.description, "string", `${relative}: description must be a string`);
+    const description = metadata.description.trim();
+
+    // Budget the authored value, including internal whitespace.
+    const codePoints = [...description].length;
+    assert.ok(codePoints <= 1024, `${relative}: description has ${codePoints} code points, above Codex's 1,024 limit`);
+
+    const whenToUse = typeof metadata.when_to_use === "string" ? metadata.when_to_use.trim() : "";
+    const claudeEntry = whenToUse ? `${description} - ${whenToUse}` : description;
+    assert.ok(claudeEntry.length <= 1536, `${relative}: description and when_to_use use ${claudeEntry.length} UTF-16 units, above Claude Code's default 1,536 limit`);
+  }
 });
 
 test("delivery references resolve in copied profiles without the other provider", async () => {
