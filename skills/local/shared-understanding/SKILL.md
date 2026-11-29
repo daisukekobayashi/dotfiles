@@ -75,7 +75,9 @@ that point when the user settles its meaning. When omitting or narrowing a
 proposal is a meaningful design alternative, compare what users can do if
 they keep the current approach, adopt only the smallest useful change, or
 adopt the full proposal. State those consequences in the recommendation
-itself, using the same baseline. If you recommend the larger change, explain
+itself, using the same baseline. If removing an existing mechanism is a
+distinct, viable design option, explain in the same recommendation what
+would change for users. If you recommend the larger change, explain
 in one line why the smaller one falls short. If an alternative misses an
 agreed requirement, name that requirement and keep it settled. For that
 comparison, when the `principles` index is installed, read its

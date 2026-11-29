@@ -88,6 +88,7 @@ test("recommendations consider removal and a smaller option without changing the
   for (const text of [check, brief]) {
     assert.match(text, /When omitting or narrowing a proposal is a meaningful design alternative, compare what users can do if they keep the current approach, adopt only the smallest useful change, or adopt the full proposal\./);
     assert.match(text, /State those consequences in the recommendation itself, using the (?:same|stance's) baseline\./);
+    assert.match(text, /If removing an existing mechanism is a distinct, viable design option, explain in the same recommendation what would change for users\./);
     assert.match(text, /If you recommend the larger change, explain in one line why the smaller one falls short\./);
     assert.match(text, /If an alternative misses an agreed requirement, name that requirement and keep it settled\./);
     assert.match(text, /For that comparison, when the `principles` index is installed, read its `principle-subtract-before-you-add` and `principle-laziness-protocol` leaves in full and name the principle in the reason it changed\./);
