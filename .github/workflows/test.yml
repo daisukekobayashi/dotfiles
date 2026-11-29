@@ -125,6 +125,9 @@ jobs:
       - name: Sensitive changes tests
         run: node --test setup/test/sensitive-changes.test.mjs
 
+      - name: Repro worktree hook suppression
+        run: node --test setup/test/repro-runs.test.mjs
+
       - name: PowerShell syntax
         shell: pwsh
         run: ./tests/helpers/check_powershell_syntax.ps1 $PWD
