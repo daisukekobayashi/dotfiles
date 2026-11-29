@@ -34,9 +34,10 @@ RELATIVE_PATH = re.compile(
     rf"|(?:\]\(|\[(?:\\[^\r\n]|[^\\\[\]\r\n])+\]:){LINK_SPACE}<?"
     r"""(\.\.)(?=$|[\s>"')])"""
 )
-# Plain ./ and ../ detection, scanned on its own so that the branches above
-# cannot hide such a path by consuming the text around it.
-DOT_PREFIXED_PATH = re.compile(r"(?<![\w./~%-])\.\.?/[^\s`'\"<>()\[\]{}|*]*")
+# Plain ./ and ../ detection, and parents with an anchor or query such as
+# ..#index, scanned on its own so that the branches above cannot hide such a
+# path by consuming the text around it.
+DOT_PREFIXED_PATH = re.compile(r"(?<![\w./~%-])(?:\.\.?/|\.\.[#?])[^\s`'\"<>()\[\]{}|*]*")
 HTML_TAG = re.compile(r"""<[A-Za-z][\w:.-]*(?=\s)((?:[^<>"']|"[^"]*"|'[^']*')*)>""")
 HTML_ATTRIBUTE = re.compile(r"""\s+([^\s=/"'<>]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'<>]+))?""")
 HTML_PATH_ATTRIBUTES = {

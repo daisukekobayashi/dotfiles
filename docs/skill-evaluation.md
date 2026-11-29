@@ -64,7 +64,10 @@ attribute value with surrounding whitespace is not recognized, so write
 path right after a delimiter such as a parenthesis or bracket inside a URL or
 an absolute, `~`, or drive path, such as `/path(references/../..)`, can make
 preparation refuse with the reported path; percent-encode that delimiter, such
-as `(` as `%28`.
+as `(` as `%28`. A bare path with a `..` segment in a later element of a
+`:`-separated list, such as `PYTHONPATH=a:references/../../helper/scripts`, is
+not recognized; write such a path on its own or start it with `./` or `../`,
+such as `PYTHONPATH=a:./references/../../helper/scripts`.
 
 Preparation fails when a checked path resolves to an existing unsupplied skill,
 the skills root, or a path the copy skips, such as `evals/`. The error names

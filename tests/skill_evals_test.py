@@ -412,6 +412,9 @@ class SkillEvaluationTests(unittest.TestCase):
             ("SKILL.md", 'Run `PYTHONPATH="scripts/..:../outside/scripts" tool`.', "../outside/scripts"),
             ("SKILL.md", "Load references/../a.md,../outside/SKILL.md in order.", "../outside/SKILL.md"),
             ("SKILL.md", "Load references/../SKILL.md;../outside/SKILL.md in order.", "../outside/SKILL.md"),
+            ("SKILL.md", "Load `references/..,..#index` in order.", "..#index"),
+            ("SKILL.md", "Run `PYTHONPATH=scripts/..:..?x tool`.", "..?x"),
+            ("SKILL.md", "Load `references/..;..#index` in order.", "..#index"),
         ):
             with self.subTest(markup=markup):
                 for other in ("SKILL.md", "references/a.md"):
