@@ -1076,6 +1076,46 @@ claude-code
 ~/.dotfiles/setup.sh skills --scope project --profile office --agent codex
 ```
 
+### Skill の description の長さ
+
+[Agent Skills の仕様](https://agentskills.io/specification#description-field) では
+`description` の上限は1,024文字です。CLI がより長い説明を読み込んでも、
+モデルに渡す skill 一覧では切り詰められることがあります。
+
+2026-11-29 に、1回につき1つの合成 skill を project scope に置いて測定しました。
+各 CLI の一覧と、ローカルのテスト用エンドポイントで取得した最初のモデルリクエストを、
+項目ごとの既定の上限で比較しました。
+
+| 説明の長さ（ASCII） | Codex CLI 0.172.0 のモデルリクエスト | Claude Code 2.1.332 のモデルリクエスト |
+|---|---|---|
+| 1,000 | 全文 | 全文 |
+| 1,024 | 全文 | 全文 |
+| 1,100 | 切り詰め | 全文 |
+| 1,200 | 切り詰め | 全文 |
+
+- **Codex。** `skills/list` の一覧は4つの長さすべてで全文を返しました。
+  モデルリクエストには Unicode の1,024コードポイントまでが全文入り、
+  1,025以上では先頭の1,021コードポイントに `...` が付きました。
+- **Claude Code。** 初期の一覧に4つの長さすべてで skill 名が載りました。
+  モデルリクエストには1,536 UTF-16コード単位までが全文入り、それを超える項目は
+  先頭の1,535コード単位に `…` が付きました。`when_to_use` がある場合は
+  区切りの ` - ` とともに同じ上限に含まれます。項目ごとの上限は設定で変更でき、
+  一覧全体には別の上限があります。
+  [Claude Code の skill ドキュメント](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short)
+
+両 CLI とも、切り詰め時にモデルリクエストには skill 名が残り、説明の長さに関する
+警告は観測されませんでした。今回測定したのは1件ごとの上限です。一覧への掲載で
+確認できるのは skill が検出されたことまでです。
+
+`base` の local skill 38件、`github` の local skill 14件、インストール済みの
+user view にある `base` 指定の external skill 27件を確認しました。測定した上限を
+超えたのは変更前に1,154文字だった `delivery-common` の説明だけでした。
+1,023文字に収めた変更後は両方のモデルリクエストに全文が入りました。
+`principles` の説明は1,017文字でした。setup テストでは、
+`base` と `github` が選ぶリポジトリ内の skill に両方の上限を検査します。
+検査では YAML を読み取った値の前後の空白を除き、内部の空白を数えます。
+external skill の確認範囲は測定時にインストールされていたコピーです。
+
 ## Metadata
 
 Dotfiles 独自の project metadata は次に書きます。

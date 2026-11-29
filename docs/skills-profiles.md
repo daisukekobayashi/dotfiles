@@ -1119,6 +1119,47 @@ Examples:
 ~/.dotfiles/setup.sh skills --scope project --profile office --agent codex
 ```
 
+### Skill description length
+
+The [Agent Skills specification](https://agentskills.io/specification#description-field)
+allows up to 1,024 characters in the `description` field. The CLIs can load a
+longer description and still cut it in the skill list sent to the model.
+
+Measured on 2026-11-29 with one synthetic project skill per run. The check
+compared the CLI's catalog with the first model request captured by a local
+test endpoint, using the default per-entry budgets.
+
+| Description length (ASCII) | Codex CLI 0.172.0, model request | Claude Code 2.1.332, model request |
+|---|---|---|
+| 1,000 | Full | Full |
+| 1,024 | Full | Full |
+| 1,100 | Truncated | Full |
+| 1,200 | Truncated | Full |
+
+- **Codex.** The `skills/list` catalog returned the full description at all
+  four lengths. The model request kept 1,024 Unicode code points in full.
+  Starting at 1,025, it kept the first 1,021 and appended `...`.
+- **Claude Code.** The initial catalog listed the skill name at all four
+  lengths. The model request kept up to 1,536 UTF-16 code units in full and
+  truncated longer entries to 1,535 units plus `…`. When present,
+  `when_to_use` and its ` - ` separator share that budget. Claude Code has a
+  configurable per-entry limit and a separate aggregate budget.
+  [Claude Code skills documentation](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short)
+
+Both CLIs kept the skill name in the request when truncating, with no
+skill-length warning observed. The single-skill measurements cover the
+per-entry limits. A catalog entry alone only verifies discovery.
+
+The 38 local `base` skills, 14 local `github` skills, and the 27 requested
+external `base` skills available in the installed user view were checked.
+Only the former 1,154-character `delivery-common` description exceeded a
+measured limit. Its 1,023-character replacement reached both model requests
+in full. The `principles` description was 1,017 characters. The setup
+test suite now checks both measured budgets for the repository-owned skills
+selected by `base` and `github`. It counts the parsed YAML values after
+trimming the ends, including internal whitespace. The external check covers
+the installed copies examined during measurement.
+
 ## Metadata
 
 Write dotfiles-specific project metadata to:
