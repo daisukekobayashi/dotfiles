@@ -145,19 +145,54 @@ dependency policy already requires for every pstack skill. An exported
   evidence for this environment.
 - **Model-invocable leaves.** Rejected: one entry point keeps one description
   in every agent's skill list and matches upstream.
-- **A global-rule pointer to the index.** Rejected for now: `global.md` is at
-  its word limit, and a pointer would displace an agreed rule.
-- **A start-of-task trigger, as `poteto-mode` uses.** Rejected: upstream reads
-  the index only inside a mode the user enters; an always-on description with
-  that trigger would load the index for nearly every task.
+- **A start-of-task trigger in the index description.** Rejected: this would
+  ask the agent to read the index for nearly every task. Upstream puts its
+  list in `poteto-mode`, which the user enters explicitly.
 - **Stubs under the old names.** Rejected: no public contract or stored data
   depends on them, and setup drops the old links.
 
+### Keeping the principles in context
+
+[#341](https://github.com/daisukekobayashi/dotfiles/issues/341) compared the
+current index, an explicit mode with the list in its body as in upstream
+`poteto-mode`, and an instruction in the global rules to read the index.
+Keep the current index as the single entry point. For work where the user
+wants the list in context from the start, they can invoke that same index.
+Agents still read the applicable leaf or target in full on demand.
+
+Fresh synthetic projects used the same list and one explicit-only leaf.
+We captured the requests to a loopback endpoint from Codex CLI 0.172.0 and
+Claude Code 2.1.332 for a retry-design task and an unrelated arithmetic
+control. Codex used App Server skill input for explicit invocation. Claude
+Code used the slash command. The endpoint returned scripted replies when
+checking later requests.
+
+| Option | What reached the model request in both CLIs | Context cost |
+| --- | --- | --- |
+| Current description-triggered index | The initial retry and control requests contained the description. Directly invoking the index included the list on the first and next tested turn. | Ordinary tasks carry the description. The list enters context when the index is selected. |
+| Explicit mode with the list in its body | Invoking the mode included the same list on the first and next tested turn. With the mode available and uninvoked, the control request carried the current index description. | The mode opt-in carries the list. A second entry point needs its own wiring and a shared source for the list. |
+| Short global-rule pointer | Both initial tasks carried the pointer and the index description. The list entered a later Claude Code request after a scripted `Skill` call. | Every task carries the pointer. Loading the list still takes a separate read. |
+
+The initial requests did not contain the leaf body. The follow-up checks
+show that the first explicit invocation stayed in the tested conversation
+history. They leave behavior after context compaction and the effect on
+actual model decisions unmeasured. Direct invocation already provides the
+main observed benefit of a mode, and the global pointer adds instructions
+to unrelated work.
+
+The pointer would also need room in `global.md`, which fills the 1,287-word
+budget checked by [`compose_rules.bats`](../../tests/compose_rules.bats).
+Its space could come from rewriting the Final Response rule more concisely
+while preserving its requirements for reporting checks, outcomes, and skipped
+checks. The existing wording takes precedence over adding the pointer.
+Any future change to a skill description remains subject to the separate
+[measured description limits](../skills-profiles.md#skill-description-length).
+
 ## Consequences
 
-- An agent reaches a restraining principle outside delivery only when the
-  index's description matches its situation. Delivery reaches it through
-  #311's phase text.
+- Outside delivery, an agent can select the index by its description and
+  a user can invoke it directly. Delivery also reaches restraining
+  principles through #311's phase text.
 - Users rerun the skills setup after the rename; until then, the installed
   links under the old names are broken.
 - Promoting a deferred principle needs evidence as set out above and a leaf,
