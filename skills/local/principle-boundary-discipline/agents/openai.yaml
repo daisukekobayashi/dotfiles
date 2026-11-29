@@ -1,0 +1,6 @@
+interface:
+  display_name: "Boundary Discipline"
+  short_description: "Validate at system boundaries and trust internal types"
+
+policy:
+  allow_implicit_invocation: false

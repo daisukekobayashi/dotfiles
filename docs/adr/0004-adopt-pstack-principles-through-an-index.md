@@ -29,6 +29,15 @@ upstream skill it adapted. While scoping
 delivery rule per principle was found to drop parts of each rule and to apply
 only inside delivery.
 
+[#319](https://github.com/daisukekobayashi/dotfiles/issues/319)
+([PR #329](https://github.com/daisukekobayashi/dotfiles/pull/329)) classified
+the other 16 principles and added no leaf, because no recorded recurrence in
+this repository asked for one: five stayed deferred, and Experience First and
+Build the Lever were not adopted because they conflicted with local rules.
+These skills are installed into every repository that uses the `base`
+profile, so a principle's use there, and not only a failure recorded here, is
+evidence for it ([#338](https://github.com/daisukekobayashi/dotfiles/issues/338)).
+
 ## Decision
 
 ### Index and leaves
@@ -43,15 +52,45 @@ with when it applies and one disposition:
   for Never Block on the Human. The row names what the target leaves out.
 - **Not adopted:** it conflicts with local rules or has nothing to apply to,
   with the reason.
-- **Deferred:** no conflict, but no recorded evidence yet. A recorded
-  recurrence or failure, cited in an issue, can promote it to a leaf.
+- **Deferred:** no conflict, but no recorded evidence yet. Evidence, as set
+  out below, can promote it to a leaf.
+
+Evidence for a leaf is a recorded recurrence or failure, or a representative
+use case in the repositories that use these skills, described in this ADR and
+in the skills profile docs. A use case needs no issue or PR citation, since the
+repositories it comes from may be private. Documented upstream practice
+supports a use case but is not evidence by itself, so the selection stays a
+selection.
 
 The leaves are `principle-attack-the-premise`,
 `principle-subtract-before-you-add`, `principle-laziness-protocol`,
 `principle-fix-root-causes`, and `principle-redesign-from-first-principles`,
 selected on #255's evidence, plus `principle-prove-it-works`,
 `principle-encode-lessons-in-structure`, and `principle-explain-the-number`,
-renamed from their earlier names to match upstream. No skill is kept under an
+renamed from their earlier names to match upstream, plus the seven that #338
+adopted on these use cases:
+
+- `principle-minimize-reader-load`: reviewing a module where a value passes
+  through one-caller wrappers and shared mutable fields.
+- `principle-model-the-domain`: a workflow whose phase checks and paired
+  booleans grow with each feature.
+- `principle-boundary-discipline`: a CLI or config loader whose internal
+  functions re-check the same fields.
+- `principle-type-system-discipline`: a TypeScript or Rust API where two ID
+  strings or units are easy to swap.
+- `principle-make-operations-idempotent`: a setup or migration command rerun
+  after a crash, such as this repository's own `setup.sh skills` reruns.
+- `principle-experience-first`: choosing a CLI's error output or a library's
+  call shape within agreed features. It applies to design choices within the
+  agreed outcome and scope; tradeoffs that change product direction or feature
+  scope stay the user's intent, which `shared-understanding` asks for.
+- `principle-build-the-lever`: a repeated edit or check across many files,
+  done by a small script and rerun to verify. It applies where a small
+  rerunnable tool makes execution or verification repeatable; the global
+  scope rules and approval tiers decide whether the tool stays in the
+  repository.
+
+No skill is kept under an
 old name; a user reruns the skills setup, which drops links to skills that no
 longer exist.
 
@@ -68,12 +107,16 @@ line that reports that decision; no separate report field records it.
 
 The new leaves keep the upstream text. Where a leaf conflicts with the
 approval, safety, or scope rules that apply to a task, those rules win, and
-the leaf's `Source` section lists the delta. Leaves and the index add no rule
+the leaf's `Source` section lists the delta. `principle-experience-first` and
+`principle-build-the-lever` rewrite only their `description` to the scope
+above, so an explicit reader sees it, and keep the upstream body;
+`principle-type-system-discipline` drops a pointer to a skill no local profile
+installs. Leaves and the index add no rule
 that grants, limits, or gates agent authority.
 
 ### Dependency policy
 
-The index links its eight leaves, so `skills export` carries them with it and
+The index links its fifteen leaves, so `skills export` carries them with it and
 excluding a leaf the index needs fails. It names covered skills, global rules,
 and external skills without linking them. Leaves do not link the index.
 Workflow skills keep their links to the leaves they use.
@@ -117,5 +160,9 @@ dependency policy already requires for every pstack skill. An exported
   #311's phase text.
 - Users rerun the skills setup after the rename; until then, the installed
   links under the old names are broken.
-- Promoting a deferred principle needs recorded evidence and a leaf, and the
-  index row changes with it.
+- Promoting a deferred principle needs evidence as set out above and a leaf,
+  and the index row changes with it. After #338 no principle is deferred or
+  not adopted; the dispositions stay for principles a later upstream revision
+  adds.
+- Users rerun the skills setup to install leaves added after their last run;
+  until then, the index's links to those leaves do not resolve.

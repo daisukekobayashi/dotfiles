@@ -529,7 +529,7 @@ Include:
 - `repo-execution-context`, `change-review`, `change-adversarial-review`, `change-security-review`, and runtime isolation local skills
 - `delivery-common` for the shared worker dialogue, committed-snapshot local review procedure, risk tier, and delivery completion policy
 - `shared-understanding`, which before design preflight reads an issue or Work Item back to the user with a before/after example and settles with them what it decides and what it leaves undecided
-- the nineteen local skills adapted from Lauren Tan's pstack, described under [Adapted from pstack](#adapted-from-pstack)
+- the twenty-six local skills adapted from Lauren Tan's pstack, described under [Adapted from pstack](#adapted-from-pstack)
 - `git-commit`
 
 Matt Pocock `misc`, `personal`, `in-progress`, and `deprecated` skills are not included.
@@ -539,7 +539,7 @@ Use `base,github` when you want the previous GitHub-enabled baseline.
 
 #### Adapted from pstack
 
-`base` includes nineteen local adaptations of Lauren Tan's pstack. They add no
+`base` includes twenty-six local adaptations of Lauren Tan's pstack. They add no
 external packages, plugin hooks, model settings, or default routing. Existing
 `tdd` and `teach` skills keep their names and owners.
 
@@ -572,6 +572,44 @@ remains, and `--profile ...,pstack` fails as an unknown profile.
 | `principle-laziness-protocol` | Leaf: one source of truth and the smallest diff. |
 | `principle-fix-root-causes` | Leaf: fix the first fault, not where it surfaced. |
 | `principle-redesign-from-first-principles` | Leaf: integrate a requirement as if it were foundational. |
+| `principle-minimize-reader-load` | Leaf: cut the layers and mutable state a reader must trace. |
+| `principle-model-the-domain` | Leaf: encode domain states and rules in data structures instead of scattered branches. |
+| `principle-boundary-discipline` | Leaf: validate at system boundaries and pass validated data inside. |
+| `principle-type-system-discipline` | Leaf: let types reject invalid states, mixed-up values, and unhandled variants. |
+| `principle-make-operations-idempotent` | Leaf: make retried or resumed operations converge after partial failure or replay. |
+| `principle-experience-first` | Leaf: choose among designs within the agreed outcome and scope by their effect on whoever consumes the work. |
+| `principle-build-the-lever` | Leaf: build a small rerunnable tool that does or proves the work. |
+
+The seven leaves added in [#338](https://github.com/daisukekobayashi/dotfiles/issues/338)
+were adopted on these representative use cases, and each overlaps an existing
+skill or rule as follows:
+
+- `principle-minimize-reader-load`: reviewing a module where a value passes
+  through one-caller wrappers and shared mutable fields. `codebase-design`'s
+  deletion test removes pass-through modules; the leaf adds shrinking the
+  scope of mutable state.
+- `principle-model-the-domain`: a workflow whose phase checks and paired
+  booleans grow with each feature. `domain-modeling` keeps the glossary and
+  ADRs, and `architect` derives domain state for a change it designs; the leaf
+  encodes states in data structures in any code.
+- `principle-boundary-discipline`: a CLI or config loader whose internal
+  functions re-check the same fields. `principle-type-system-discipline`
+  parses external data at the same boundary; this leaf places the guards and
+  keeps the logic inside pure.
+- `principle-type-system-discipline`: a TypeScript or Rust API where two ID
+  strings or units are easy to swap. `principle-model-the-domain` chooses the
+  structure; this leaf makes the types enforce it.
+- `principle-make-operations-idempotent`: a setup or migration command rerun
+  after a crash, such as this repository's own `setup.sh skills` reruns.
+  Delivery's resume rules make delivery's own steps converge; the leaf guides
+  the commands and loops an agent designs.
+- `principle-experience-first`: choosing a CLI's error output or a library's
+  call shape within agreed features. Tradeoffs that change product direction
+  or feature scope stay the user's intent, which `shared-understanding` asks
+  for.
+- `principle-build-the-lever`: a repeated edit or check across many files,
+  done by a small script and rerun to verify. The global rules' Scope and
+  Conduct and approval tiers decide whether the tool stays in the repository.
 
 Example invocations: `$how trace this request`, `$why was this state persisted?`,
 `$architect design this interface`, `$arena compare these approaches`,
@@ -582,14 +620,16 @@ Example invocations: `$how trace this request`, `$why was this state persisted?`
 `$benchmark-checklist vet this speedup`. Claude Code exposes installed skills
 through its own invocation interface. Agents reach the principles through
 the `principles` index, which they consult by its description or when a
-principle is named; the eight
+principle is named; the fifteen
 `principle-*` leaves are explicit-only, as upstream, and are read from the
 index or linked by the workflow skills. The index and its leaves record their
 adoption in [ADR 0004](adr/0004-adopt-pstack-principles-through-an-index.md).
 `principle-prove-it-works`, `principle-encode-lessons-in-structure`, and
 `principle-explain-the-number` were named `prove-it-works`,
 `encode-lessons-in-structure`, and `explain-the-number` before #318; rerun the
-skills setup so the installed links follow the new names.
+skills setup so the installed links follow the new names. Rerun it as well
+to install the seven leaves added in #338; until then, the index's links to
+them do not resolve.
 To compare against a snapshot from before #318 with `evaluate-skill`, use the
 same suite for both runs and supply the old supporting skill names on the old
 run. See [revision comparison](../skills/local/evaluate-skill/references/execution.md#define-the-comparison).
@@ -654,7 +694,7 @@ another skill do not activate these workflows; `architect` compares alternatives
 directly unless the user explicitly invokes `arena`.
 
 `how`, `why`, `architect`, and `principles` remain discoverable by their task
-descriptions. Availability does not mean every task runs all nineteen skills. Parallel
+descriptions. Availability does not mean every task runs all twenty-six skills. Parallel
 candidates/reviewers are bounded and conditional; unavailable delegation is
 reported as a limitation, not simulated independence.
 
@@ -694,17 +734,20 @@ the skill. It uses independent fixtures and common criteria for both agents. Pre
 validating metadata does not establish that either model followed the workflow.
 
 `arena`, `interrogate`, `create-verification-skill`, `benchmark-checklist`,
-`principles`, `principle-explain-the-number`, and the five leaves added with
-the index follow upstream revision
+`principles`, `principle-explain-the-number`, the five leaves added with
+the index, and the seven added in #338 follow upstream revision
 [`0b46ec399d55f2829e88822998f53b84944837d3`](https://github.com/cursor/plugins/tree/0b46ec399d55f2829e88822998f53b84944837d3/pstack).
 The other six of the original nine adaptations use upstream revision
 [`12d587dfb20741cafc376c42c696c5f6e2a64487`](https://github.com/cursor/plugins/tree/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack);
 their upstream changes through `0b46ec3` were compared and not adopted.
 Each skill includes its source link, local adaptation rationale, and Lauren Tan's
 MIT license. The leaves keep the upstream `principle-` names. `principles`
-adapts the Principles section of upstream `poteto-mode`. The five leaves added
-with the index keep the upstream text and list where local rules win in their
-`Source` sections. `principle-explain-the-number` refers to
+adapts the Principles section of upstream `poteto-mode`. The leaves added
+with the index and in #338 keep the upstream text and list where local rules
+win in their `Source` sections. `principle-experience-first` and
+`principle-build-the-lever` rewrite only their `description` to the scope
+recorded in ADR 0004, and `principle-type-system-discipline` drops a pointer
+to a skill no local profile installs. `principle-explain-the-number` refers to
 `benchmark-checklist` as a workflow the user invokes and does not run it.
 The maintenance and evaluation skills record their source revisions in their
 entrypoints. `evaluate-skill` adapts the upstream Eval playbook as a standalone
