@@ -23,5 +23,8 @@ upstream text. Where this leaf conflicts with the approval, safety, or scope
 rules that apply to the task, those rules win; for example, a tool kept outside
 the repository, such as in a scratch directory, counts as applying this
 principle when it is not in the diff, and "Commit it when the work outlives the
-session" does not authorize a commit, which follows the approval rules. See
-[LICENSE](LICENSE).
+session" does not authorize a commit, which follows the approval rules. The
+fences that delegates "read and cannot edit" describe how to write the
+delegate skill, not a read-only limit or permission rule; building, rerunning,
+or delegating a tool follows the existing rules for code execution and
+permissions. See [LICENSE](LICENSE).
