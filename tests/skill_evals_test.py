@@ -349,11 +349,11 @@ class SkillEvaluationTests(unittest.TestCase):
             "[home](~user/path(references/../../outside/SKILL.md))",
             '<a href="https://example.com/path(references/../../outside/SKILL.md)">web</a>',
             "<a href =/path(references/../../outside/SKILL.md)>absolute</a>",
-            # An outer quote or angle bracket ends the token despite unmatched closers.
-            '<a href="https://example.com/?q=)references/../../outside/SKILL.md">web</a>',
-            "<a href='/path)references/../../outside/SKILL.md'>absolute</a>",
-            "[web](<https://example.com/?q=)references/../../outside/SKILL.md>)",
-            "[web](<https://example.com/?q=]references/../../outside/SKILL.md>)",
+            # Percent encoding keeps an unmatched ) or ] inside a quoted or angle URL.
+            '<a href="https://example.com/?q=%29references/../../outside/SKILL.md">web</a>',
+            "<a href='/path%29references/../../outside/SKILL.md'>absolute</a>",
+            "[web](<https://example.com/?q=%29references/../../outside/SKILL.md>)",
+            "[web](<https://example.com/?q=%5Dreferences/../../outside/SKILL.md>)",
         ):
             with self.subTest(markup=markup):
                 page.write_text(markup + "\n")
@@ -361,8 +361,8 @@ class SkillEvaluationTests(unittest.TestCase):
                 page.write_text(markup + "[local](../outside/SKILL.md)\n")
                 self.assertEqual(PREPARE.unsupplied_links([target]),
                                  ["target/SKILL.md -> ../outside/SKILL.md"])
-        # A Markdown link opening ends a prose absolute path, and inside an
-        # unclosed or closed outer delimiter only unmatched closers are skipped.
+        # A Markdown link opening or an unmatched closer ends a prose absolute
+        # path, and a quote or angle bracket before it does not extend it.
         link = "[local](../outside/SKILL.md)"
         for markup in (
             f"See /external/path{link}.",
@@ -372,6 +372,10 @@ class SkillEvaluationTests(unittest.TestCase):
             f"<https://example.com/a|{link}",
             f'"/path{link}"',
             f'"Note:{link}"',
+            '[Set PATH="/usr/local/bin](../outside/SKILL.md)',
+            "[see <https://example.com/a](../outside/SKILL.md)",
+            '"/a[(b](../outside/SKILL.md)"',
+            '"/x[a)](../outside/SKILL.md)"',
         ):
             with self.subTest(markup=markup):
                 page.write_text(markup + "\n")

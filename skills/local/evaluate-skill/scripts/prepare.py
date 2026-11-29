@@ -46,7 +46,6 @@ BARE_IGNORED_PATH = re.compile(
     r"(?<![\w./~%:-])(?:[\w.-]+/)*(?:evals|__pycache__)/[^\s`'\"<>()\[\]{}|*]*")
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 BALANCED_DELIMITERS = {"(": ")", "[": "]", "{": "}"}
-OUTER_DELIMITERS = {'"': '"', "'": "'", "<": ">"}
 
 
 def digest_tree(root):
@@ -102,31 +101,20 @@ def path_text(text):
     return path
 
 
-def nonrelative_path_end(content, start, offset):
-    """Return where a nonrelative token starting at start ends. Whitespace, a
-    quote, `, <, >, |, an unmatched closer, or a Markdown link opening such as
-    [text]( ends it. Inside an outer quote or angle bracket, its closing delimiter
-    ends it, and an unmatched ) or ] does not."""
-    outer = OUTER_DELIMITERS.get(content[start - 1]) if start else None
+def nonrelative_path_end(content, offset):
+    """Return where a nonrelative token ends. Whitespace, a quote, `, <, >, |, an
+    unmatched closer, or a Markdown link opening such as [text]( ends it."""
     closers = []
     for index in range(offset, len(content)):
         char = content[index]
-        if char == outer:
-            return index + 1
         if char.isspace() or char in """`"'<>|""":
             return index
         if char in BALANCED_DELIMITERS:
             closers.append((BALANCED_DELIMITERS[char], index))
         elif char in ")]}":
-            if not closers:
-                if outer and char in ")]":
-                    continue
+            if not closers or char != closers[-1][0]:
                 return index
-            closer, opened = closers.pop()
-            if char != closer:
-                if outer and char in ")]":
-                    continue
-                return index
+            _, opened = closers.pop()
             if char == "]" and content.startswith("(", index + 1):
                 return opened
     return len(content)
@@ -138,7 +126,7 @@ def relative_paths(content):
         offset = match.end()
         nonrelative, prefixed, bare, standalone = match.groups()
         if nonrelative:
-            offset = nonrelative_path_end(content, match.start("nonrelative"), offset)
+            offset = nonrelative_path_end(content, offset)
         else:
             yield prefixed or bare or standalone
 

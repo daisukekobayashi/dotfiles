@@ -60,7 +60,10 @@ inside a path component, such as `references(legacy)/../..`, are not
 recognized either; encode them as `%28` and `%29`. A standalone parent
 reference after a multi-line Markdown reference label or in an HTML URL
 attribute value with surrounding whitespace is not recognized, so write
-`[all]: ..` on one line and `href=".."` rather than `href=" .. "`.
+`[all]: ..` on one line and `href=".."` rather than `href=" .. "`. An
+unmatched `)` or `]` inside a quoted or angle-delimited external URL, such as
+`<a href="https://example.com/?q=)...">`, can make preparation refuse with the
+reported path; encode them as `%29` and `%5D`.
 
 Preparation fails when a checked path resolves to an existing unsupplied skill,
 the skills root, or a path the copy skips, such as `evals/`. The error names
