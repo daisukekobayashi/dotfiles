@@ -170,7 +170,10 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
   const request = github.indexOf("For a request, delegate `github-pr-codex-review-cycle`");
   assert.ok(publish >= 0 && publish < decision && decision < request,
     "delivery checks the published head before dispatching the hosted cycle");
-  assert.match(github, /recheck the current head, evidence and always-hosted instruction before relying on this decision/);
+  assert.match(github, /base and head repositories\/refs match the reviewed target, the PR's effective comparison base matches the full review's recorded merge-base/);
+  assert.match(github, /A retargeted PR, different or uncertain comparison base, or missing family coverage sends the request to the designated reviewer/);
+  assert.match(github, /For a request bind it to the next hosted round/);
+  assert.match(github, /recheck the current PR comparison, head, evidence and always-hosted instruction before relying on this decision/);
   assert.match(github, /Resume an existing trigger intent, review, fix or Writeback through its recorded cycle/);
   assert.match(github, /material or uncertain delta .* apply the same decision above to the new published head/);
   const afterPublication = flat(await readText(path.join(deliveryCommon, "references", "completion.md")));
@@ -1248,7 +1251,8 @@ test("a Codex cycle resumes verified publication, Prepare or Writeback before tr
   assert.match(delivery, /select the earliest incomplete phase/);
   assert.match(delivery, /pass the verified phase, PR, trigger, review and publication records to the cycle\. The cycle reconciles the trigger only while the request or review wait is pending\./);
   assert.doesNotMatch(delivery, /codex\.md#recover-a-delivery-trigger/);
-  assert.match(resume, /Use step 2 for pending initial publication and step 6 with the verified prepared record for pending fix publication/);
+  assert.match(resume, /an older delivery assignment without a request decision returns to its coordinator to reconcile publication and decide/);
+  assert.match(resume, /Use step 6 with the verified prepared record for pending fix publication/);
   const [advancedPhases, request] = resume.split("When the request or review wait is still pending");
   assert.match(advancedPhases, /bind the prepared review to its reviewed head and the current remote PR head to the verified fix commit\. In delivery, resume pending Writeback at step 7 when the recorded evidence holds for both bindings\./);
   assert.match(advancedPhases, /When resuming Prepare, use the verified review handoff from step 4/);

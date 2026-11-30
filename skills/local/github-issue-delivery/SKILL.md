@@ -107,7 +107,13 @@ head, check the publish report, and match that head to verified local coverage
 under [After publication](../delivery-common/references/completion.md#after-publication).
 
 **Before each new hosted request**, including one due after material fixes, use
-the verified publication and the completed local review gate:
+the verified publication and the completed local review gate. Read the current PR
+(from its base repository) for the base and head repositories, refs and commit
+IDs. Establish the PR's effective comparison base for those exact commits
+(e.g. the single result of `git merge-base --all <base-tip-sha> <head-sha>`
+on the complete, unmodified commit graph with the verified full SHAs). Use
+the current comparison below on first publication, reuse, resume and merge
+revalidation.
 
 1. Keep the designated hosted reviewer (Codex for this cycle). If the user or
    applicable trusted repository instructions require hosted review every time,
@@ -116,22 +122,31 @@ the verified publication and the completed local review gate:
 2. Otherwise recheck the relevant local review reports against their recorded
    hashes and assignments. Match the designated reviewer to the local report's
    checked `Provider` field, including when `Model` is `unknown`. Skip only if
-   that family covered the published head in a full review or through its completed
-   [focused follow-ups](../delivery-common/references/local-review.md#focused-follow-up)
+   the current base and head repositories/refs match the reviewed target, the PR's
+   effective comparison base matches the full review's recorded merge-base,
+   and that family covered the whole PR comparison to the published head in
+   that review or through its completed [focused follow-ups](../delivery-common/references/local-review.md#focused-follow-up)
    covering every intervening delta from its full review. Use the recorded scope
-   as well as the SHAs. Different-family, earlier-head-only, or unconfirmed
-   family coverage sends the request to the designated reviewer.
-3. For a skip, record the PR, published SHA, designated provider, reason and
-   checked local evidence in the progress record. It consumes zero hosted rounds.
+   as well as the SHAs. An advancing base tip can retain the same comparison
+   base. A retargeted PR, different or uncertain comparison base, or missing
+   family coverage sends the request to the designated reviewer. Reassess any
+   affected local review or merge requirements separately.
+3. Record the decision, PR, base repository/ref, observed base tip, effective
+   comparison base (or the gap), published head, designated provider and
+   reason. For a request bind it to the next hosted round; for a skip record
+   the checked local evidence. A skip consumes zero hosted rounds.
    Preserve actual earlier rounds and their thread dispositions. On resume and
-   before merge, recheck the current head, evidence and always-hosted instruction
-   before relying on this decision. Resume an existing trigger intent, review,
+   before merge, recheck the current PR comparison, head, evidence and
+   always-hosted instruction before relying on this decision. Resume an existing trigger intent, review,
    fix or Writeback through its recorded cycle before deciding on any new request.
 
 For a skip, continue to the advancement check below. For a request, delegate
 `github-pr-codex-review-cycle` for the exact issue branch/worktree to the
 issue's worker under Phase Delegation.
-Pass the verified publication and published head to enter at the request step.
+Pass the verified publication and recorded request decision for this PR, head,
+provider and round to enter at the request step. A resumed cycle that lacks
+this decision and has no trigger intent returns to this coordinator: reconcile
+any publication first, publish only if pending, then decide before dispatch.
 Honor the cycle's actual-review completion criteria and Prepare -> publish ->
 confirm remote head -> Writeback ordering. Pass earlier dispositions as paths.
 When Prepare has findings, the worker returns them, and the coordinator

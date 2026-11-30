@@ -133,7 +133,8 @@ a `shared-understanding` of each issue, `design-preflight-with-docs`,
 implementation, local reviews, PR publication, the hosted review decision,
 confirmed merge, and confirmed local cleanup. Before each new hosted request,
 delivery skips it when the designated reviewer's family already covered the
-published head locally, directly or through focused follow-up. For Codex, the
+current PR comparison locally, directly or through focused follow-up. Retargeting
+the PR can invalidate that coverage even when the head stays the same. For Codex, the
 verified provider identifies the family even if the model ID is unknown.
 A user or repository instruction requiring hosted review always takes precedence.
 Invoke delivery with issue numbers, for example `/github-issue-delivery 12 36` in Claude Code or

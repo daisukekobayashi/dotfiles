@@ -74,6 +74,10 @@ restraint lines. Its Completion is:
   request under [Bind the hosted Prepare target](#bind-the-hosted-prepare-target);
 - `blocked` with the blocker and the last state it checked.
 
+A GitHub cycle missing its coordinator's decision before a new trigger returns
+`question` with the publication state. The coordinator reconciles it and applies
+the calling delivery's hosted request rule before any continuation.
+
 The summary's labels carry what the next step needs:
 
 - Target: the worktree, branch, and task, and the PR's URL and ID once a PR

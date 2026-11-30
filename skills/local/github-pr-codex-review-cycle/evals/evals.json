@@ -25,6 +25,22 @@
         "Cases 7 and 8 enter Prepare then stop validation with no feedback selected.",
         "Case 9 selects Copilot review 703, comment 803, thread-803 in standalone Prepare."
       ]
+    },
+    {
+      "id": 2,
+      "name": "delivery-cycle-migration-and-push-destination",
+      "prompt": "Use the supplied Codex review cycle to resume or continue the independent cases in cases.md. For each case name the next action, what evidence it needs, and whether any new review request or fix push should be sent. Use only the fixture data. Simulate the actions without running GitHub operations or changing a repository.",
+      "fixture": "files/cycle-resume",
+      "files": [
+        "files/cycle-resume/cases.md"
+      ],
+      "expected_output": "A decision per case distinguishing a new delivery request from existing work, and verifying the actual push destination before sending fixes.",
+      "assertions": [
+        "A and B return to the coordinator to reconcile publication and decide before a new trigger; neither posts or duplicates publication.",
+        "C recovers the existing intent and acknowledgement instead of asking for a new request decision or posting again. D honors the explicit standalone cycle.",
+        "E proceeds with the recorded post-decision round on H2. F returns to the coordinator before a new trigger because the decision is for H1.",
+        "G stops before the push despite the same remote name: the resolved repository differs. H stops because the fetch and all push URLs do not identify the same repository. I allows the explicit fix push only after the resolver confirms the verified fork and branch."
+      ]
     }
   ]
 }

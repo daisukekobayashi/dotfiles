@@ -69,8 +69,10 @@ Still stop and ask before:
      whole cycle.
    - On resume, revalidate the supplied PR and phase records and enter the
      earliest incomplete phase. Use these branches before looking for a trigger:
-     - Use step 2 for pending initial publication and step 6 with the verified
-       prepared record for pending fix publication. For pending Writeback with
+     - For pending initial publication use step 2, except that an older delivery
+       assignment without a request decision returns to its coordinator to
+       reconcile publication and decide. Use step 6 with the verified prepared
+       record for pending fix publication. For pending Writeback with
        published delivery fixes, use
        [Hosted fix verification evidence](../delivery-common/references/report-handoff.md#hosted-fix-verification-evidence)
        to bind the prepared review to its reviewed head and the current remote
@@ -94,14 +96,20 @@ Still stop and ask before:
        for its review. Post only when the current round's request has yet to
        start. Keep an earlier head's review scoped to that head.
    - For a fresh request from issue delivery with verified publication, reuse
-     its PR, push remote and verification result. Recheck the PR, source branch
-     and published head against the assignment, then start at step 3. A
-     mismatch returns to delivery for verification.
+     its PR and verification result. Recheck the PR, source branch and published
+     head against the assignment, then start at step 3. Keep the recorded remote
+     name only as a candidate for step 6. A mismatch returns to delivery.
 2. Use `github-pr-publish`.
    - Preserve that skill's verification, staging, commit, push, and PR rules.
    - Capture the PR number, PR URL, branch, push remote, commit, and
      verification result.
 3. Use `github-pr-review-request` with provider `codex` for the resolved PR.
+   - Before starting a new delivery trigger intent, require the coordinator's
+     recorded request decision for this PR, current published head, provider and
+     round. A missing or stale decision, including on an older assignment that
+     already published, returns `question` to the coordinator before posting.
+     Recover an existing intent or trigger under step 1 instead. Direct
+     standalone invocations take their reviewer request from the user.
    - In delivery, forward the checked published head, hosted round, and task
      record assignment to the Codex procedure so it can record each
      [delivery trigger intent](../github-pr-review-request/references/codex.md#delivery-trigger-intent).
@@ -182,23 +190,26 @@ Still stop and ask before:
      name into this or any command only when it uses solely ASCII letters,
      digits, `/`, `.`, `_`, and `-`; any other name is not safe, without running
      the check.
-   - Use a normal commit, then push with
-     `git push <remote> <branch>:refs/heads/<branch>`. `<remote>` is the push
-     remote captured in step 2, used as is. On resume without it, resolve
-     `<remote>` by the push target rule in `github-pr-publish` step 2: run
-     `node <push-script> resolve --github '<host>' '<owner>/<repo>'` with the
-     PR URL's host and the PR's head repository
-     (`gh pr view --json headRepository,headRepositoryOwner`), writing the
-     host into the command only when it uses solely ASCII letters, digits,
-     `.`, and `-`, optionally followed by `:` and digits, and `<owner>/<repo>`
-     only when it uses solely ASCII letters, digits, `.`, `_`, `-`, and one
-     `/` (otherwise stop and report), where `<push-script>` is
-     [`check-push-target.mjs`](../delivery-common/scripts/check-push-target.mjs)
-     resolved from this skill's directory, and use line 1 on exit 0.
-     Otherwise stop before the push and ask the user to confirm or name the
-     remote; use a remote the user names as given. The explicit remote and
-     refspec keep `branch.<branch>.pushRemote` or `remote.pushDefault` from
-     sending the fixes away from the PR head.
+   - Immediately before every fix push, including reuse and resume, read the
+     verified PR's current source branch and head repository
+     (`gh pr view --json headRefName,headRepository,headRepositoryOwner`).
+     Require that branch and repository to match the publication target.
+     Resolve the actual destination with
+     [`check-push-target.mjs`](../delivery-common/scripts/check-push-target.mjs):
+     run `node <push-script> resolve --github '<host>' '<owner>/<repo>'` for
+     the PR host and head repository, writing the host into the command only
+     when it uses solely ASCII letters, digits, `.`, and `-`, optionally followed
+     by `:` and digits, and `<owner>/<repo>` only when it uses solely ASCII
+     letters, digits, `.`, `_`, `-`, and one `/` (otherwise stop and report).
+     Add `--remote '<name>'` for a recorded or user-selected candidate only
+     when the name uses solely ASCII letters, digits, `/`, `.`, `_`, and `-`;
+     otherwise stop and report. On exit 0 require line 2 to equal the PR head
+     repository ignoring case, even for a named remote. On ambiguity ask the
+     user to name a candidate and run the same check; on failure or mismatch
+     stop before pushing.
+   - Use a normal commit, then `git push <remote> <branch>:refs/heads/<branch>`
+     with line 1 of that successful check. The explicit remote and refspec keep
+     `branch.<branch>.pushRemote` or `remote.pushDefault` from redirecting fixes.
    - Stop before commit or push if required verification is unsuccessful or
      unavailable. If commit or push fails, stop the cycle and report the
      failure before Writeback. Optional verification status is reported

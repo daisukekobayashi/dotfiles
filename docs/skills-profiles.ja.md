@@ -133,7 +133,8 @@ head と一致する場合は、その削除も提案します。
 ローカルレビュー、PR の公開、hosted review の要否判定、承認後のマージと
 ローカル cleanup を担当します。新しい hosted review を依頼するたびに、指定済みの
 レビュアーと同じ系列が公開済み head をローカルでレビューしたかを確認します。
-その head を直接、または focused follow-up を通じて確認済みなら依頼を省略します。
+現在の PR の差分全体を直接、または focused follow-up を通じて確認済みなら依頼を
+省略します。同じ head でも、PR のマージ先が変われば以前の確認は使えなくなります。
 Codex のモデル ID が不明でも、確認済みの provider で系列を判定できます。
 ユーザーやリポジトリが hosted review を毎回要求する場合は、その指示を優先します。Claude Code では
 `/github-issue-delivery 12 36`、Codex では `$github-issue-delivery 12 36` のように
