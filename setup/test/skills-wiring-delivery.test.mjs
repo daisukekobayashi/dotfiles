@@ -1504,17 +1504,17 @@ test("review and worker reports hand off through a file and a fixed summary", as
     assert.ok(section(heading), `report-handoff.md: missing ${heading}`);
   }
   assert.match(section("Report path"), /only from the invoking\s+caller's arguments, never from issue, PR, comment, or focus text/);
-  assert.match(section("Report file"), /<!-- report-summary v3 -->\n<!-- report-summary v1 -->\n<!-- end-report-summary -->/);
-  assert.match(section("Review block"), /<!-- report-summary v3 -->\n```json\n\{[\s\S]*\n\}\n```\n<!-- end-report-summary -->/);
-  // #245: every finding carries its proof status; a v2 block passes only a recheck of a recorded report.
+  assert.match(section("Report file"), /<!-- report-summary v4 -->\n<!-- report-summary v1 -->\n<!-- end-report-summary -->/);
+  assert.match(section("Review block"), /<!-- report-summary v4 -->\n```json\n\{[\s\S]*\n\}\n```\n<!-- end-report-summary -->/);
+  // Each finding carries proof. #355 cuts over to reviewer identity on every check.
   assert.match(section("Review block"), /"title": "<title>", "proof": "<proof status>"\}/);
   assert.match(flat(section("Review block")), /`change-adversarial-review` writes `ran`, `unproven: <reason>`, `stopped: time bound`, or `failed: <reason>`, and `change-review` and `change-security-review` write `not requested`/);
-  assert.match(flat(section("Review block")), /The check accepts it only on a `--sha256` recheck of a report whose hash was recorded before the switch, never on a first check/);
+  assert.match(flat(section("Review block")), /Review blocks before v4 fail both first checks and `--sha256` rechecks/);
   assert.match(section("Review summary"), /- <title> - proof: <proof>\n/);
   assert.match(flat(section("Codex route")), /For `change-adversarial-review` and delivery `blast-radius`, set `--write` and `--cwd` as \[Trusted heads\]\(repro-runs\.md#trusted-heads\) sets for the Codex companion/);
   assert.doesNotMatch(handoff, /add `--write`/);
-  assert.match(flat(section("Check a handoff")), /a v2 block except on a `--sha256` recheck/);
-  for (const key of ["target", "base", "head", "round", "reviewer", "route", "completion", "verdict", "findings", "deferredCandidates", "confirmedFixes", "unverifiedCoverage", "report"]) {
+  assert.match(flat(section("Check a handoff")), /an older review block, including on a hash recheck/);
+  for (const key of ["target", "base", "head", "round", "reviewer", "route", "provider", "model", "completion", "verdict", "findings", "deferredCandidates", "confirmedFixes", "unverifiedCoverage", "report"]) {
     assert.match(section("Review block"), new RegExp(`^  "${key}": `, "m"), `review block: ${key}`);
   }
   assert.match(section("Review block"), /The block is authoritative: the check validates it and never parses the\s+Output's headings or bullets/);
@@ -1525,7 +1525,7 @@ test("review and worker reports hand off through a file and a fixed summary", as
   assert.match(section("Check a handoff"), /`--kind review --reviewer <skill> --show`/);
   assert.match(section("Check a handoff"), /rejects a review\s+report with a v1 summary/);
   assert.match(section("Report file"), /from the last delimiter line/);
-  for (const field of ["Base", "Head", "Round", "Reviewer", "Completion", "Verdict", "Findings", "Deferred candidates", "Confirmed fixes", "Unverified coverage", "Report"]) {
+  for (const field of ["Base", "Head", "Round", "Reviewer", "Provider", "Model", "Completion", "Verdict", "Findings", "Deferred candidates", "Confirmed fixes", "Unverified coverage", "Report"]) {
     assert.match(section("Review summary"), new RegExp(`^- ${field}:`, "m"), `review summary: ${field}`);
   }
   for (const field of ["Base", "Head", "Completion", "Files changed", "Verification", "Optional workflows", "Questions", "Defaults chosen", "Blockers", "Report"]) {
@@ -1552,7 +1552,7 @@ test("review and worker reports hand off through a file and a fixed summary", as
     const skill = await readText(path.join(local, name, "SKILL.md"));
     assert.match(skill, /`--report <path>`, named issue, PR, worktree, branch, or commit/, name);
     assert.match(skill, /\(\.\.\/delivery-common\/references\/report-handoff\.md#codex-route\)/, name);
-    assert.match(skill, /## Output\n\nRespond in the user's language\. With `--report <path>`, write this Output\s+unchanged, then the v3 delimiter, the\s+\[review block\]\(\.\.\/delivery-common\/references\/report-handoff\.md#review-block\)/, name);
+    assert.match(skill, /## Output\n\nRespond in the user's language\. With `--report <path>`, write this Output\s+unchanged, then the v4 delimiter, the\s+\[review block\]\(\.\.\/delivery-common\/references\/report-handoff\.md#review-block\)/, name);
     assert.doesNotMatch(skill, /return only the summary/, name);
     assert.equal(flat(skill).match(/return only the report path and its completion/g)?.length, 2, name);
     assert.match(skill, /The (?:one exception is|exceptions are)\s+writing the `--report` file/, name);
@@ -1660,7 +1660,7 @@ test("check-report-handoff accepts a complete report and rejects incomplete ones
   const finding = (id, location, title, severity = "Medium", tag = "introduced", proof = "not requested") => ({ id, severity, tag, location, title, proof });
   const reviewBlock = (file, overrides = {}) => ({
     target: "wt, branch, #1", base, head, round: "1", reviewer: "change-security-review",
-    route: "Codex companion task", completion: "complete", verdict: "Needs attention",
+    route: "Codex companion task", provider: "codex", model: "unknown", completion: "complete", verdict: "Needs attention",
     findings: [finding("SEC1", "a.js:1", "A finding")],
     deferredCandidates: [{ id: "SECD1", location: "b.js:2", title: "A candidate" }],
     confirmedFixes: [], unverifiedCoverage: [], report: file, ...overrides,
@@ -1677,7 +1677,7 @@ test("check-report-handoff accepts a complete report and rejects incomplete ones
   };
   const run = (file, extra = [], reviewer = "change-security-review") => spawnSync(process.execPath, [script, "--kind", "review",
     "--reviewer", reviewer, "--base", base, "--head", head, "--round", "1", "--report", file, ...extra], { encoding: "utf8" });
-  const report = (block, body = reviewBody, delimiter = "<!-- report-summary v3 -->") => (file) => [...body, delimiter, ...fenced(block(file)), "<!-- end-report-summary -->"];
+  const report = (block, body = reviewBody, delimiter = "<!-- report-summary v4 -->") => (file) => [...body, delimiter, ...fenced(block(file)), "<!-- end-report-summary -->"];
   try {
     assert.equal(spawnSync(process.execPath, [script], { encoding: "utf8" }).status, 2);
     const good = await write("good", report((f) => reviewBlock(f)));
@@ -1685,7 +1685,8 @@ test("check-report-handoff accepts a complete report and rejects incomplete ones
     assert.equal(ok.status, 0, ok.stderr);
     assert.equal(ok.stdout.replace(/^valid sha256=[0-9a-f]{64} bytes=\d+\n/, ""), [
       "- Target: wt, branch, #1", `- Base: ${base}`, `- Head: ${head}`, "- Round: 1",
-      "- Reviewer: change-security-review, Codex companion task", "- Completion: complete", "- Verdict: Needs attention",
+      "- Reviewer: change-security-review, Codex companion task", "- Provider: codex", "- Model: unknown",
+      "- Completion: complete", "- Verdict: Needs attention",
       "- Findings:", "  - SEC1 [Medium] introduced - a.js:1 - A finding - proof: not requested",
       "- Deferred candidates:", "  - SECD1 - b.js:2 - A candidate",
       "- Confirmed fixes: None", "- Unverified coverage: None", `- Report: ${good}`, ""].join("\n"));
@@ -1703,6 +1704,10 @@ test("check-report-handoff accepts a complete report and rejects incomplete ones
       "unknown completion": [report((f) => reviewBlock(f, { completion: "done" })), /completion is not one of/],
       "unknown verdict": [report((f) => reviewBlock(f, { verdict: "Looks fine" })), /verdict is not one of/],
       "missing route": [report(without("route")), /review block lacks route/],
+      "missing model": [report(without("model")), /review block lacks model/],
+      "missing provider": [report(without("provider")), /review block lacks provider/],
+      "unknown provider": [report((f) => reviewBlock(f, { provider: "other" })), /provider is not one of/],
+      "empty model": [report((f) => reviewBlock(f, { model: " " })), /model is not one non-empty line/],
       "unknown key": [report((f) => ({ ...reviewBlock(f), extra: "x" })), /review block has unknown key "extra"/],
       "finding unknown key": [report((f) => reviewBlock(f, { findings: [{ ...finding("SEC1", "a.js:1", "A"), confidence: "0.9" }] })), /findings\[0\] has unknown key "confidence"/],
       "findings not array": [report((f) => reviewBlock(f, { findings: "None" })), /findings is not an array/],
@@ -1731,23 +1736,20 @@ test("check-report-handoff accepts a complete report and rejects incomplete ones
       "lone surrogate target": [report((f) => reviewBlock(f, { target: "wt\uD800" })), /target is not one non-empty line/],
       "lone surrogate coverage": [report((f) => reviewBlock(f, { unverifiedCoverage: ["\uDC00"] })), /unverifiedCoverage\[0\] is not one non-empty line/],
       // JSON.parse keeps the last of repeated members, which would hide the earlier findings or a mismatched head.
-      "repeated findings": [(f) => [...reviewBody, "<!-- report-summary v3 -->", ...fenced(reviewBlock(f)).slice(0, -2),
+      "repeated findings": [(f) => [...reviewBody, "<!-- report-summary v4 -->", ...fenced(reviewBlock(f)).slice(0, -2),
         "  ,\"findings\": []", "}", "```", "<!-- end-report-summary -->"], /review block repeats member "findings"/],
-      "repeated head": [(f) => [...reviewBody, "<!-- report-summary v3 -->", "```json",
+      "repeated head": [(f) => [...reviewBody, "<!-- report-summary v4 -->", "```json",
         `{"head": "${"c".repeat(40)}", ${JSON.stringify(reviewBlock(f)).slice(1)}`, "```", "<!-- end-report-summary -->"], /review block repeats member "head"/],
-      "repeated finding member": [(f) => [...reviewBody, "<!-- report-summary v3 -->", "```json",
+      "repeated finding member": [(f) => [...reviewBody, "<!-- report-summary v4 -->", "```json",
         JSON.stringify(reviewBlock(f)).replace('"title":"A finding"', '"title":"Other","title":"A finding"'), "```", "<!-- end-report-summary -->"],
         /review block repeats member "title"/],
-      "invalid json": [(f) => [...reviewBody, "<!-- report-summary v3 -->", "```json", "{\"target\": ", "```", "<!-- end-report-summary -->"], /not valid JSON/],
-      "unfenced json": [(f) => [...reviewBody, "<!-- report-summary v3 -->", JSON.stringify(reviewBlock(f)), "<!-- end-report-summary -->"], /not one fenced json block/],
+      "invalid json": [(f) => [...reviewBody, "<!-- report-summary v4 -->", "```json", "{\"target\": ", "```", "<!-- end-report-summary -->"], /not valid JSON/],
+      "unfenced json": [(f) => [...reviewBody, "<!-- report-summary v4 -->", JSON.stringify(reviewBlock(f)), "<!-- end-report-summary -->"], /not one fenced json block/],
       "text after block": [(f) => [...report((g) => reviewBlock(g))(f).slice(0, -1), "extra", "<!-- end-report-summary -->"], /not one fenced json block/],
       // #245: a finding without its proof status, or with one its reviewer does not allow, is invalid.
       "missing proof": [report((f) => reviewBlock(f, { findings: [(({ proof, ...rest }) => rest)(finding("SEC1", "a.js:1", "A"))] })), /findings\[0\] lacks proof/],
       "security proof ran": [report((f) => reviewBlock(f, { findings: [finding("SEC1", "a.js:1", "A", "Medium", "introduced", "ran")] })),
         /findings\[0\]\.proof is not one of not requested/],
-      // #245: a new review written as v2 omits proof, so a v2 block passes only a --sha256 recheck.
-      "v2 first check": [report((f) => reviewBlock(f, { findings: [(({ proof, ...rest }) => rest)(finding("SEC1", "a.js:1", "A"))] }), reviewBody,
-        "<!-- report-summary v2 -->"), /review block is v2; .* v2 is accepted only on a --sha256 recheck/],
       "v1 summary": [(f) => [...reviewBody, "<!-- report-summary v1 -->", "- Target: wt", "<!-- end-report-summary -->"], /review summary is v1/],
       truncated: [(f) => report((g) => reviewBlock(g))(f).slice(0, -1), /truncated/],
       "no summary": [() => reviewBody, /no summary/],
@@ -1808,21 +1810,24 @@ test("check-report-handoff accepts a complete report and rejects incomplete ones
       findings: [finding("SEC1", "a.js:1", "First"), finding("SEC2", "c.js:3", "Second")] }))), ["--show"]);
     assert.equal(two.status, 0, two.stderr);
     assert.match(two.stdout, /\n- Findings:\n  - SEC1 \[Medium\] introduced - a\.js:1 - First - proof: not requested\n  - SEC2 \[Medium\] introduced - c\.js:3 - Second - proof: not requested\n/);
-    // A quoted v3 delimiter in the Output is content too.
-    assert.equal(run(await write("quoted-v3-delimiter", report((f) => reviewBlock(f), ["<!-- report-summary v3 -->", "not a block", ...reviewBody]))).status, 0);
+    // A quoted v4 delimiter in the Output is content too.
+    assert.equal(run(await write("quoted-v4-delimiter", report((f) => reviewBlock(f), ["<!-- report-summary v4 -->", "not a block", ...reviewBody]))).status, 0);
 
-    // #245: a v2 report recorded before v3 still passes its --sha256 recheck, with the v2 summary; a v2 block
-    // with a proof key, or a v2 recheck with the wrong hash, does not.
-    const legacyBlock = (f) => reviewBlock(f, { findings: [(({ proof, ...rest }) => rest)(finding("SEC1", "a.js:1", "A finding"))] });
-    const legacy = await write("legacy-v2", report(legacyBlock, reviewBody, "<!-- report-summary v2 -->"));
-    const legacyHash = createHash("sha256").update(await readFile(legacy)).digest("hex");
-    const legacyCheck = run(legacy, ["--sha256", legacyHash, "--show"]);
-    assert.equal(legacyCheck.status, 0, legacyCheck.stderr);
-    assert.match(legacyCheck.stdout, /\n  - SEC1 \[Medium\] introduced - a\.js:1 - A finding\n/);
-    assert.match(run(legacy, ["--sha256", "0".repeat(64)]).stderr, /invalid: report changed/);
-    const legacyProof = await write("legacy-v2-proof", report((f) => reviewBlock(f), reviewBody, "<!-- report-summary v2 -->"));
-    assert.match(run(legacyProof, ["--sha256", createHash("sha256").update(await readFile(legacyProof)).digest("hex")]).stderr,
-      /findings\[0\] has unknown key "proof"/);
+    for (const version of [2, 3]) {
+      const legacyBlock = (file) => {
+        const { provider, model, ...block } = reviewBlock(file);
+        if (version === 2) delete block.findings[0].proof;
+        return block;
+      };
+      const file = await write(`legacy-v${version}`, report(legacyBlock, reviewBody, `<!-- report-summary v${version} -->`));
+      const recordedHash = createHash("sha256").update(await readFile(file)).digest("hex");
+      assert.equal(run(file).status, 3);
+      assert.equal(run(file, ["--sha256", recordedHash]).status, 3);
+    }
+    const claude = await write("claude", report((f) => reviewBlock(f, {
+      route: "native subagent", provider: "claude", model: "fixture-model-1",
+    })));
+    assert.match(run(claude, ["--show"]).stdout, /- Provider: claude\n- Model: fixture-model-1\n/);
 
     // Severity, verdict, and deferred candidates follow the reviewer.
     const forReviewer = (reviewer, prefix, overrides) => report((f) => reviewBlock(f, {
@@ -1893,7 +1898,7 @@ test("check-report-handoff accepts a complete report and rejects incomplete ones
     const blastLegacyHash = createHash("sha256").update(await readFile(blastLegacy)).digest("hex");
     const rejectedLegacy = runBlast(blastLegacy, ["--sha256", blastLegacyHash]);
     assert.equal(rejectedLegacy.status, 3);
-    assert.match(rejectedLegacy.stderr, /blast-radius requires a v3 review block/);
+    assert.match(rejectedLegacy.stderr, /no summary/);
 
     assert.equal(run(await write("no-findings", report((f) => reviewBlock(f, { verdict: "No material security finding", findings: [], deferredCandidates: [] }))), ["--show"]).stdout
       .includes("- Findings: None\n- Deferred candidates: None\n"), true);
@@ -1983,7 +1988,10 @@ test("check-report-handoff accepts a complete report and rejects incomplete ones
       Verification: "\n  - [changed path run] npm test -- feature.test.mjs -> passed, private diagnostic at /tmp/example-fixture/run.log",
       "Optional workflows": "verify-app: stopped: time bound",
     }));
+    const identity = { "Reviewed head": head, Provider: "codex", Model: "unknown" };
+    const checkReview = ["--hosted-review", head];
     const outerStatus = await write("hosted-outer-status", worker({
+      ...identity,
       Head: published, Round: "h1", Completion: "complete",
       Verification: `\n  published head matches\n  checked fix evidence: ${fixEvidence}`,
     }));
@@ -1994,9 +2002,30 @@ test("check-report-handoff accepts a complete report and rejects incomplete ones
     const fixHash = createHash("sha256").update(await readFile(fixEvidence)).digest("hex");
     assert.equal(runHosted(fixEvidence, head, [strict, "--sha256", fixHash]).status, 0);
     assert.match(runHosted(fixEvidence, published, [strict, "--sha256", fixHash]).stderr, /Head is not/);
-    assert.equal(runHosted(outerStatus, published).status, 0);
-    assert.match(runHosted(outerStatus, published, [strict]).stderr, /invalid classified Verification row/);
+    assert.equal(runHosted(outerStatus, published, checkReview).status, 0);
+    assert.match(runHosted(outerStatus, published, [...checkReview, "--show"]).stdout, /- Provider: codex\n- Model: unknown\n/);
+    assert.match(runHosted(outerStatus, published, ["--hosted-review", published]).stderr, /Reviewed head does not match/);
+    assert.match(runHosted(outerStatus, published, [strict]).stderr, /unknown label Reviewed head/);
     assert.match(runHosted(outerStatus, published, [strict, "--sha256", fixHash]).stderr, /report changed/);
+    assert.equal(runHosted(outerStatus, published, [...checkReview, strict]).status, 2);
+    const absentReview = ["--hosted-review", "none"];
+    const pending = await write("pending-hosted-review", worker({ Round: "h1", Completion: "blocked" }));
+    assert.equal(runHosted(pending, head, absentReview).status, 0);
+    assert.match(runHosted(outerStatus, published, absentReview).stderr, /unknown label Reviewed head/);
+    const oldStatus = await write("old-hosted-status", worker({ Round: "h1", Completion: "complete" }));
+    const oldStatusHash = createHash("sha256").update(await readFile(oldStatus)).digest("hex");
+    assert.match(runHosted(oldStatus, head, [...checkReview, "--sha256", oldStatusHash]).stderr, /missing Reviewed head/);
+    assert.match(runHosted(oldStatus, head, absentReview).stderr, /requires review output/);
+    for (const [name, override, expected] of [
+      ["missing-model", { Model: undefined }, /missing Model/],
+      ["missing-provider", { Provider: undefined }, /missing Provider/],
+      ["worker-provider", { Provider: "claude" }, /Provider must be codex/],
+      ["multiline-model", { Model: "unknown\n  other" }, /Model must be one line/],
+      ["control-in-model", { Model: "fixture-model\t" }, /Model is not one non-empty line/],
+    ]) {
+      const file = await write(`hosted-${name}`, worker({ Round: "h1", ...identity, ...override }));
+      assert.match(runHosted(file, head, checkReview).stderr, expected);
+    }
 
     // Distinct exclusive returns within one hosted round. Only the active
     // return fence advances. The reviewed head and earlier evidence stay bound.
@@ -2015,16 +2044,19 @@ test("check-report-handoff accepts a complete report and rejects incomplete ones
       const body = `${worker({
         Target: "worktree, branch, task, repository and PR 1",
         Head: resultHead, Round: "h1", Completion: completion, Questions: question,
+        ...identity, Model: "fixture-hosted-model",
         Verification: `reviewed head ${head}${attempt === 1 ? "" : `, evidence ${fixEvidence} ${fixHash}`}`,
       })(file).join("\n")}\n`;
       await writeFile(file, body, { flag: "wx", mode: 0o600 });
-      assert.equal(runHosted(file, resultHead).status, 0);
+      assert.equal(runHosted(file, resultHead, checkReview).status, 0);
+      assert.equal(runHosted(file, resultHead).status, 2, "an older caller must select the hosted check");
       assert.equal(await readFile(hostedState, "utf8"), `Worker: same worker, hosted round h1, attempt ${attempt}\nReport: ${file}\n`);
       acceptedReturns.push({ file, resultHead, hash: createHash("sha256").update(await readFile(file)).digest("hex") });
     }
     await assert.rejects(writeFile(acceptedReturns[0].file, "replacement", { flag: "wx" }), { code: "EEXIST" });
     for (const { file, resultHead, hash } of acceptedReturns) {
-      assert.equal(runHosted(file, resultHead, ["--sha256", hash]).status, 0);
+      assert.equal(runHosted(file, resultHead, [...checkReview, "--sha256", hash]).status, 0);
+      assert.equal(runHosted(file, resultHead, ["--sha256", hash]).status, 2);
     }
     assert.equal(runHosted(fixEvidence, head, [strict, "--sha256", fixHash]).status, 0);
 
@@ -2067,10 +2099,13 @@ test("shared and hosted delivery route classified verification and optional stat
   assert.match(optional, /\| `verify-<app>` \| Implementation and fix verification .* \| All tiers \| 15 minutes per invocation including setup, execution, evidence, and owned cleanup \| Phase input: `verification`/);
   assert.match(optional, /has no `\[optional O<n>\]` pair or intent, consumes no allowance, and does not increment the run count/);
   assert.match(handoff, /\`--require-verification-labels\` on the first check and every hash recheck/);
-  assert.match(handoff, /ordinary worker check for drafts and delegated phase status reports and for verified legacy dispatches/);
+  assert.match(handoff, /ordinary worker check for drafts, non-hosted delegated phase status reports, and verified legacy fix evidence/);
   assert.match(completion, /skip before key capture/);
   assert.match(localReview, /Use \[Project verification\]\(worker-dialogue\.md#project-verification\) and \[Classified verification\]\(report-handoff\.md#classified-verification\) before the fix checkpoint/);
-  assert.match(phase, /reference the applicable separate evidence report by path and SHA-256\. Use the ordinary v1 check for this outer status report/);
+  assert.match(phase, /reference the applicable separate evidence report by path and SHA-256\. Use the v1 worker check for this outer status report/);
+  assert.ok(phase.includes("`--hosted-review <sha|none>`"));
+  assert.ok(cycle.includes("`provider=codex`"));
+  assert.ok(cycle.includes("`model=<ID reported for this hosted review, or unknown>`"));
   assert.match(handoff, /the coordinator assigns separate ordinary v1 worker reports/);
   assert.match(handoff, /record the expected path, attempt, task, worktree, base, round `h<n>`, and strict mode before dispatch\. Bind the assignment to the real PR, reviewed head and local pre-checkpoint HEAD before Prepare can edit or issue verification/i);
   assert.match(handoff, /worker handoff check with `--require-verification-labels` and `--show` against the assigned path, expected base, pre-checkpoint HEAD and round/);

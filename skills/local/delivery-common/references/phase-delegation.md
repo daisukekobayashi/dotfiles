@@ -83,7 +83,9 @@ The summary's labels carry what the next step needs:
   cycle's status or the publish result, and for a hosted round the published
   head and the head the hosted review covered. For hosted fixes, reference
   the applicable separate evidence report by path and SHA-256. Use the
-  ordinary v1 check for this outer status report.
+  v1 worker check for this outer status report. For a GitHub hosted round
+  include the reviewer identity labels under [Worker summary](report-handoff.md#worker-summary)
+  as soon as actual review output exists. Preserve them on later attempts.
 - Questions: the prepared result to decide on: the prepared dispositions, the
   push remote candidates, or the cleanup targets as the manifest command
   printed them with the manifest path.
@@ -182,6 +184,10 @@ exists; the PR's current remote source head after that, which for the preview
 is the head to be merged that the Caller preview checks; and for the cleanup
 the source head of the merged PR. Pass `h<n>` or the phase as `--round`. A
 Head that differs from the head the coordinator read fails the check.
+For every outer GitHub hosted return, also pass `--hosted-review <sha|none>` under
+[Check a handoff](report-handoff.md#check-a-handoff). Derive this value from
+the verified GitHub review for the round; its SHA can precede the remote end
+head after fixes. Recheck the original hash and hosted argument on resume.
 
 ## Resume a delegated phase
 

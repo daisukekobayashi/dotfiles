@@ -4,18 +4,17 @@
 // Usage:
 //   node check-report-handoff.mjs --kind review --reviewer <skill> \
 //     --base <sha> --head <sha> --round <round> --report <path> [--target <worktree>] [--show] [--sha256 <hex>]
-//   node check-report-handoff.mjs --kind worker [--draft su|preflight | --require-verification-labels] \
+//   node check-report-handoff.mjs --kind worker [--draft su|preflight | --require-verification-labels | --hosted-review <sha|none>] \
 //     --base <sha> --head <sha> --round <round> --report <path> [--show] [--sha256 <hex>]
 //
 // A report is the full report, a delimiter line, and a summary part, ending
 // with the line `<!-- end-report-summary -->`, as references/report-handoff.md
 // defines; blank or whitespace-only lines after the end line are ignored. The
 // summary part is the text from the last delimiter line:
-// - a review report uses `<!-- report-summary v3 -->` and a fenced json review
+// - a review report uses `<!-- report-summary v4 -->` and a fenced json review
 //   block; the check derives the review summary from the block and never reads
-//   the full report's headings or bullets. A v2 block, which has no finding
-//   `proof`, is accepted only on a --sha256 recheck of a report recorded before
-//   v3, never on a first check;
+//   the full report's headings or bullets. Older review blocks fail even on
+//   a hash recheck;
 // - a worker report uses `<!-- report-summary v1 -->` and the worker summary.
 // This script checks that:
 // - the report is an absolute path of [A-Za-z0-9/._-], or on Windows a
@@ -30,7 +29,7 @@
 //   of its type, and every string is valid UTF-8 text; base, head, round,
 //   report, and reviewer equal the arguments; completion is complete; the
 //   verdict and each finding's severity are allowed for the reviewer;
-//   blast-radius requires v3 and an exact match to the --target worktree; a v3
+//   blast-radius requires an exact match to the --target worktree; each
 //   finding's proof is `not requested` for change-review and
 //   change-security-review, and `ran`, `unproven: <reason>`,
 //   `stopped: time bound`, or `failed: <reason>` for
@@ -44,7 +43,9 @@
 //   items, Base, Head, Round, and Report equal the arguments, Completion takes
 //   an allowed value, and a shared understanding draft has an Overview and a
 //   preflight draft a Tier. With --require-verification-labels, Verification
-//   contains one or more classified check rows and no inline value;
+//   contains one or more classified check rows and no inline value. The outer
+//   hosted report uses --hosted-review with the independently verified review
+//   head or none when the round has no review output;
 // - with --sha256, the file still has the recorded hash.
 //
 // On success it prints `valid sha256=<hex> bytes=<size>` and, with --show, the
@@ -65,8 +66,7 @@ import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 
 const WORKER_DELIMITER = "<!-- report-summary v1 -->";
-const REVIEW_DELIMITER = "<!-- report-summary v3 -->";
-const LEGACY_REVIEW_DELIMITER = "<!-- report-summary v2 -->";
+const REVIEW_DELIMITER = "<!-- report-summary v4 -->";
 const END = "<!-- end-report-summary -->";
 const POSIX_PATH = /^\/[A-Za-z0-9/._-]+$/;
 const WIN32_PATH = /^[A-Za-z]:\\[A-Za-z0-9\\._-]+$/;
@@ -123,14 +123,15 @@ const REVIEWERS = {
     ...REPRO_PROOF,
   },
 };
+const PROVIDERS = ["codex", "claude"];
 const TAGS = ["introduced", "worsened", "pre-existing"];
 const COMPLETIONS = ["complete", "partial", "failed"];
-const BLOCK_KEYS = ["target", "base", "head", "round", "reviewer", "route", "completion", "verdict",
+const BLOCK_KEYS = ["target", "base", "head", "round", "reviewer", "route", "provider", "model", "completion", "verdict",
   "findings", "deferredCandidates", "confirmedFixes", "unverifiedCoverage", "report"];
 const FINDING_KEYS = ["id", "severity", "tag", "location", "title", "proof"];
-const LEGACY_FINDING_KEYS = ["id", "severity", "tag", "location", "title"];
 const CANDIDATE_KEYS = ["id", "location", "title"];
 
+const HOSTED_LABELS = ["Reviewed head", "Provider", "Model"];
 const WORKER_LABELS = ["Target", "Base", "Head", "Round", "Completion", "Tier", "Overview", "Files changed",
   "Verification", "Optional workflows", "Questions", "Defaults chosen", "Blockers", "Follow-ups", "Report"];
 
@@ -200,7 +201,7 @@ function repeatedMember(text) {
 }
 
 // Validates the review block against the arguments and returns the summary derived from it.
-function reviewSummary(part, args, legacy) {
+function reviewSummary(part, args) {
   const reviewer = REVIEWERS[args.reviewer];
   if (part[0] !== "```json" || part.length < 2 || part.at(-1) !== "```") invalid("review block is not one fenced json block");
   const text = part.slice(1, -1).join("\n");
@@ -219,14 +220,16 @@ function reviewSummary(part, args, legacy) {
   for (const [key, expected] of [["base", args.base], ["head", args.head], ["round", args.round], ["report", args.report], ["reviewer", args.reviewer]]) {
     if (block[key] !== expected) invalid(`${key} is not ${expected}`);
   }
+  if (!PROVIDERS.includes(block.provider)) invalid(`provider is not one of ${PROVIDERS.join(", ")}`);
+  checkLine(block.model, "model");
   if (args.target !== undefined && block.target !== args.target) invalid("target does not match the assigned worktree");
   if (!COMPLETIONS.includes(block.completion)) invalid(`completion is not one of ${COMPLETIONS.join(", ")}`);
   if (block.completion !== "complete") invalid("completion is not complete");
   if (!reviewer.verdicts.includes(block.verdict)) invalid(`verdict is not one of ${reviewer.verdicts.join(", ")}`);
-  const findings = checkItems(block.findings, legacy ? LEGACY_FINDING_KEYS : FINDING_KEYS, reviewer.prefix, "findings", (item, at) => {
+  const findings = checkItems(block.findings, FINDING_KEYS, reviewer.prefix, "findings", (item, at) => {
     if (!reviewer.severities.includes(item.severity)) invalid(`${at}.severity is not one of ${reviewer.severities.join(", ")}`);
     if (!TAGS.includes(item.tag)) invalid(`${at}.tag is not one of ${TAGS.join(", ")}`);
-    if (!legacy && !reviewer.proof.test(item.proof)) invalid(`${at}.proof is not one of ${reviewer.proofs}`);
+    if (!reviewer.proof.test(item.proof)) invalid(`${at}.proof is not one of ${reviewer.proofs}`);
   });
   if (!reviewer.deferred && Array.isArray(block.deferredCandidates) && block.deferredCandidates.length) {
     invalid(`deferredCandidates must be empty for ${args.reviewer}`);
@@ -244,10 +247,11 @@ function reviewSummary(part, args, legacy) {
     `- Head: ${block.head}`,
     `- Round: ${block.round}`,
     `- Reviewer: ${block.reviewer}, ${block.route}`,
+    `- Provider: ${block.provider}`,
+    `- Model: ${block.model}`,
     `- Completion: ${block.completion}`,
     `- Verdict: ${block.verdict}`,
-    ...list("Findings", findings.map((f) => `${f.id} [${f.severity}] ${f.tag} - ${f.location} - ${f.title}`
-      + (legacy ? "" : ` - proof: ${f.proof}`))),
+    ...list("Findings", findings.map((f) => `${f.id} [${f.severity}] ${f.tag} - ${f.location} - ${f.title} - proof: ${f.proof}`)),
     ...list("Deferred candidates", candidates.map((c) => `${c.id} - ${c.location} - ${c.title}`)),
     ...list("Confirmed fixes", block.confirmedFixes),
     ...list("Unverified coverage", block.unverifiedCoverage),
@@ -258,15 +262,19 @@ function reviewSummary(part, args, legacy) {
 // Validates a worker summary part against the arguments.
 function checkWorkerSummary(summary, args) {
   // Top-level `- Label: value` lines own the indented lines after them.
+  const reviewedHead = args["hosted-review"];
+  const hasHostedReview = reviewedHead !== undefined && reviewedHead !== "none";
+  const labels = hasHostedReview ? [...WORKER_LABELS, ...HOSTED_LABELS] : WORKER_LABELS;
   const fields = new Map();
   let current;
   for (const line of summary) {
     const top = /^- ([A-Za-z][A-Za-z -]*):(?: (.*))?$/.exec(line);
     if (top) {
       const [, label, value = ""] = top;
-      if (!WORKER_LABELS.includes(label)) invalid(`unknown label ${label}`);
+      if (!labels.includes(label)) invalid(`unknown label ${label}`);
       if (fields.has(label)) invalid(`duplicate label ${label}`);
-      current = { value: value.trim(), children: [] };
+      // Preserve reviewer identity exactly as it will appear in --show.
+      current = { value: HOSTED_LABELS.includes(label) ? value : value.trim(), children: [] };
       fields.set(label, current);
     } else if (/^\s+\S/.test(line) && current) {
       current.children.push(line);
@@ -274,7 +282,7 @@ function checkWorkerSummary(summary, args) {
       invalid(`unexpected summary line ${JSON.stringify(line.slice(0, 80))}`);
     }
   }
-  for (const label of WORKER_LABELS) {
+  for (const label of labels) {
     if (!fields.has(label)) invalid(`missing ${label}`);
     const field = fields.get(label);
     if (!field.value && !field.children.some((child) => child.trim())) invalid(`empty ${label}`);
@@ -287,6 +295,15 @@ function checkWorkerSummary(summary, args) {
     if (value(label) !== expected) invalid(`${label} is not ${expected}`);
   }
   if (!["complete", "question", "blocked"].includes(value("Completion"))) invalid("Completion is not complete, question, or blocked");
+  if (reviewedHead === "none" && value("Completion") === "complete") invalid("completed hosted cycle requires review output");
+  if (hasHostedReview) {
+    for (const label of HOSTED_LABELS) {
+      if (fields.get(label).children.length) invalid(`${label} must be one line`);
+      checkLine(value(label), label);
+    }
+    if (value("Reviewed head") !== reviewedHead) invalid("Reviewed head does not match the verified review");
+    if (value("Provider") !== "codex") invalid("hosted Provider must be codex");
+  }
   if (args.draft === "su" && isNone(fields.get("Overview"))) invalid("shared understanding draft has no Overview");
   if (args.draft === "preflight" && isNone(fields.get("Tier"))) invalid("preflight draft has no Tier");
   if (args.requireVerificationLabels) {
@@ -301,7 +318,7 @@ function checkWorkerSummary(summary, args) {
 
 function main() {
   const usage = () => {
-    process.stderr.write("usage: check-report-handoff.mjs --kind review|worker [--reviewer <skill>] [--draft su|preflight | --require-verification-labels] --base <sha> --head <sha> --round <round> --report <path> [--target <worktree>] [--show] [--sha256 <hex>]\n");
+    process.stderr.write("usage: check-report-handoff.mjs --kind review|worker [--reviewer <skill>] [--draft su|preflight | --require-verification-labels | --hosted-review <sha|none>] --base <sha> --head <sha> --round <round> --report <path> [--target <worktree>] [--show] [--sha256 <hex>]\n");
     process.exit(2);
   };
 
@@ -315,7 +332,7 @@ function main() {
       args.requireVerificationLabels = true;
       continue;
     }
-    if (!["--kind", "--reviewer", "--draft", "--base", "--head", "--round", "--report", "--target", "--sha256"].includes(name)) usage();
+    if (!["--kind", "--reviewer", "--draft", "--base", "--head", "--round", "--report", "--target", "--sha256", "--hosted-review"].includes(name)) usage();
     if (args[name.slice(2)] !== undefined || i + 1 >= argv.length) usage();
     args[name.slice(2)] = argv[++i];
   }
@@ -325,6 +342,14 @@ function main() {
   if (isBlastRadius ? !args.target : args.target !== undefined) usage();
   if (args.draft !== undefined && !["su", "preflight"].includes(args.draft)) usage();
   if (args.requireVerificationLabels && (args.kind !== "worker" || args.draft)) usage();
+
+  // An old caller can still reopen an assigned outer report with its recorded
+  // hash. Require the reviewed-head expectation for that delivery role.
+  if (args.kind === "worker" && /^rh[1-9][0-9]*-hosted-a[1-9][0-9]*\.md$/.test(path.basename(args.report))
+      && args["hosted-review"] === undefined) usage();
+  if (args["hosted-review"] !== undefined
+      && (args.kind !== "worker" || args.draft || args.requireVerificationLabels || !/^h[1-9][0-9]*$/.test(args.round)
+        || !/^(?:[0-9a-f]{40}|none)$/.test(args["hosted-review"]))) usage();
 
   const report = args.report;
   const pathError = reportPathError(report);
@@ -361,25 +386,19 @@ function main() {
   // Blank lines after the end line do not mean a cut-off report; hash and size still cover them.
   while (lines.length && lines.at(-1).trim() === "") lines.pop();
   if (lines.length === 0) invalid("empty file");
-  const delimiters = args.kind === "review" ? [REVIEW_DELIMITER, LEGACY_REVIEW_DELIMITER] : [WORKER_DELIMITER];
-  const start = lines.findLastIndex((line) => delimiters.includes(line));
+  const start = lines.lastIndexOf(args.kind === "review" ? REVIEW_DELIMITER : WORKER_DELIMITER);
   if (start < 0) {
     if (args.kind === "review" && lines.includes(WORKER_DELIMITER)) invalid(`review summary is v1; a review report ends with ${REVIEW_DELIMITER} and a review block`);
     invalid("no summary");
   }
   if (lines.at(-1) !== END) invalid("truncated");
-  const legacy = lines[start] === LEGACY_REVIEW_DELIMITER;
-  if (legacy && isBlastRadius) invalid("blast-radius requires a v3 review block");
-  if (legacy && args.sha256 === undefined) {
-    invalid(`review block is v2; a new review report ends with ${REVIEW_DELIMITER} and a block with finding proof, and v2 is accepted only on a --sha256 recheck`);
-  }
   const body = lines.slice(0, start);
   const part = lines.slice(start + 1, -1);
   if (!body.some((line) => line.trim())) invalid("no full report");
 
   let summary;
   if (args.kind === "review") {
-    summary = reviewSummary(part, args, legacy);
+    summary = reviewSummary(part, args);
   } else {
     checkWorkerSummary(part, args);
     summary = [WORKER_DELIMITER, ...part, END];
