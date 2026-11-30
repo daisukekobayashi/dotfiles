@@ -50,7 +50,11 @@ teardown() {
 
   [ "$status" -eq 0 ]
   [[ "$(cat "${output_path}")" == *"- Local and reversible, proceed and report:"* ]]
-  [[ "$(cat "${output_path}")" == *"- Outward, one user approval per workflow and target,"* ]]
+  local outward
+  outward="$(grep '^- Outward,' "${output_path}")"
+  [[ "${outward}" == *"one user approval per workflow and target,"* ]]
+  [[ "${outward}" == *"the agent's own PR. In its explicitly approved review cycle, resolve only clearly settled threads."* ]]
+  [[ "${outward}" == *"Ask before resolving ambiguous, disputed, or human-decision items."* ]]
   [[ "$(cat "${output_path}")" == *"- Irreversible or high impact, explicit user approval each time:"* ]]
   [ "$(wc -l < "${base_file}")" -le 100 ]
   [ "$(wc -w < "${base_file}")" -le 1287 ]
