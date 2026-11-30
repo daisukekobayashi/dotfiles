@@ -16,6 +16,7 @@ Complete a Beads-backed development branch with evidence: verify, commit, merge 
    - Otherwise infer from the current branch/worktree and confirm if unclear.
    - Stop and report the branch unless it is a **safe branch name** before running any command with it: run `node <script> -- '<branch>'`, where `<script>` is [`check-branch-name.mjs`](../delivery-common/scripts/check-branch-name.mjs) resolved from this skill's directory, and continue only on exit 0. Write a name into this or any command only when it uses solely ASCII letters, digits, `/`, `.`, `_`, and `-`; any other name is not safe, without running the check.
    - Run `bd show <id>`.
+   - Identify the agreed local base branch separately from the feature branch. Prefer `main` unless local context says otherwise. Apply the same safe branch name check to the base and retain both names for the merge.
 2. Inspect git state in the feature worktree.
    - `git status --short --branch`
    - Review the relevant diff.
@@ -29,8 +30,13 @@ Complete a Beads-backed development branch with evidence: verify, commit, merge 
    - Use a conventional commit message tied to the bead scope.
    - Do not include unrelated or user-owned changes.
 5. Merge back to the base branch.
-   - Prefer `main` unless local context says otherwise.
-   - From the main checkout, run `git merge --ff-only <feature-branch>` when possible.
+   - From the main checkout, set `base_branch` and `feature_branch` to the checked names from step 1. Run the following as one command. On a mismatch, detached HEAD, or other failure, stop and report it with the bead still open.
+
+     ```sh
+     current_ref=$(git symbolic-ref --quiet HEAD) &&
+       [ "$current_ref" = "refs/heads/$base_branch" ] &&
+       git merge --ff-only -- "refs/heads/$feature_branch"
+     ```
    - Do not rebase or force-push unless explicitly requested.
 6. Verify on the merged base branch.
    - Re-run the same focused verification used before commit.
@@ -41,8 +47,11 @@ Complete a Beads-backed development branch with evidence: verify, commit, merge 
 8. Clean up local resources.
    - Follow `../worktree-runtime-cleanup/SKILL.md` for the worktree path. If that file is absent, say so in the report.
    - Remove the worktree from a safe directory, never from inside the worktree.
-   - `git worktree remove <path>`
-   - `git worktree prune`
+   - Set `worktree_path` to the selected worktree's absolute path and remove only its registration and working tree:
+
+     ```sh
+     git worktree remove -- "$worktree_path"
+     ```
    - Delete the local feature branch after the worktree is removed: `git branch -d <branch>`.
 9. Report final state.
    - Commit hash, base branch status, tests run, bead status, cleanup result, and next ready bead from `bd ready`.
