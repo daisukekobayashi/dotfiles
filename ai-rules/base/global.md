@@ -70,14 +70,12 @@ Stage only intended files or hunks, never unrelated or user-owned changes.
 ## Validation
 
 - After changes, run the smallest relevant documented or discoverable check.
-- Match completion claims to observed evidence for the requested outcome. For runtime behavior, check the relevant path in the actual changed artifact; build success or a health check establishes only its limited scope.
+- Match completion claims to observed evidence for the requested outcome. Verify runtime behavior through the relevant path in the changed artifact. Builds and health checks prove only what they exercise.
 - Prefer focused, bounded checks related to the changed files before broader test suites.
-- Avoid watch modes, long-running servers, or expensive full-suite checks unless necessary for the task.
-- Stop long-running processes when they are no longer needed.
-- Do not claim validation passed unless it actually ran and passed.
-- If checks are not run, state why.
-- If a command or test fails, diagnose the likely cause before proceeding.
-- Do not repeatedly rerun a failing command without changing something or forming a new hypothesis.
+- Avoid watch modes, long-running servers, or expensive full suites unless needed. Stop long-running processes when they are no longer needed.
+- Claim success only for observed passes. Explain skipped checks.
+- Diagnose failed commands and tests before proceeding. Retry only after a change or a new hypothesis.
+- Never mask flaky tests with skips, sleeps, or retries until green. Fix the root cause or report evidence and propose deletion or quarantine with reasons for approval.
 
 ## Security
 
