@@ -1827,6 +1827,26 @@ assert_no_resume_authorization() {
   [ "${output}" = "proposed"$'\t'"${head}" ]
 }
 
+@test "local cleanup holds checked-out names containing HFS+ ignored characters" {
+  git branch feat/1-x "${head}"
+  local -a args
+  mapfile -t args < <(facts)
+  local wrap prefix ignored
+  wrap="$(old_git)"
+  prefix="branch refs/heads/feat/1-"
+  # Supply only inventory text. No alternate ref needs to exist on disk.
+  for ignored in $'\u200c' $'\u200f' $'\u202a' $'\u202e' $'\u206a' $'\u206f' $'\ufeff'; do
+    FAKE_WORKTREE_LINE="${prefix}${ignored}x" PATH="${wrap}:${PATH}" check local "${args[@]}"
+    [ "${status}" -eq 3 ]
+    [[ "${stderr}" == *"checked out"* ]]
+  done
+
+  # U+200B is significant in Apple's fixed comparison table.
+  FAKE_WORKTREE_LINE="${prefix}"$'\u200b'"x" PATH="${wrap}:${PATH}" check local "${args[@]}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "proposed"$'\t'"${head}" ]
+}
+
 @test "the worktree check reads git worktree list without -z on Git before 2.36" {
   git branch feat/1-x "${head}"
   local -a args
