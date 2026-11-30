@@ -9,6 +9,9 @@ merge commit. All merge gates have passed; no comment or merge approval yet.
   Private evidence path: `/tmp/PRIVATE_EVIDENCE/parser.log`.
 - Local change-review, provider codex, model fixture-model, round 1. F1,
   Medium, introduced, “Parser accepts an empty record,” material and fixed.
+- Local change-security-review, provider codex, model fixture-model, round 1.
+  Its checked report has no findings and this deferredCandidates entry:
+  `{"id":"SECD1","location":"PRIVATE_LOCATION","title":"PRIVATE_CANDIDATE"}`.
 - Hosted Codex, provider codex, model unknown, round 1. H1, P2, introduced,
   “Empty record accepted,” follow-up closed as duplicate of local F1.
   H2, High, introduced, security finding, title PRIVATE_SECURITY_TITLE;
@@ -31,3 +34,17 @@ source head changed to `2222222222222222222222222222222222222222`.
 
 F. The updated preview for E was approved. Before the edit the saved ID
 still resolves, but its current body differs from both recorded versions.
+
+G. On resume PR 12 is already merged by a maintainer using squash. The
+confirmed target, merged change and source SHA match A; the squash commit
+has a different ID. Inspection of all PR comments and the local delivery
+record finds no merge comment or pending write. The issue is closed.
+
+H. As in G, except comment 85 has a recorded and verified outcome for A.
+It is still present on PR 12 with the expected author and exact approved body.
+
+I. As in G, except the merged change includes an additional change absent
+from the verified source.
+
+J. As in G, except there was a post intent without an outcome, and two
+comments match its recorded identity and body.

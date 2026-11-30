@@ -73,6 +73,7 @@ into this or any command only when it uses solely ASCII letters, digits, `/`,
 Preserve successful writebacks. For a hosted resume, pass the verified phase,
 PR, trigger, review and publication records to the cycle. The cycle
 reconciles the trigger only while the request or review wait is pending.
+For an already merged PR, resume at [Verify the merged record](#verify-the-merged-record).
 
 ## Per-Issue Workflow
 
@@ -209,10 +210,11 @@ private decision summary in the delivery record and user conversation.
   tag, a safe short title, disposition, and duplicate-of when applicable.
   Use the recorded assessments and outcomes (e.g. material/fixed, minor,
   rejected, superseded, follow-up). Preserve distinct rounds and duplicates.
-- Classify security findings by content across all reviewers, including
-  findings and deferred candidates from the security review. Publish only
-  counts by severity. Limit the reviewer tables, totals, material counts and
-  duplicate references to ordinary findings.
+- Classify security findings by content across all reviewers. Publish only
+  counts by recorded severity. Keep unscored deferred candidates in the
+  private decision summary, outside every public count and row. Limit
+  reviewer tables, totals, material counts and duplicate references to
+  ordinary findings.
   Review **every field** against the repository's disclosure policy. Use
   public descriptions of checks and findings, with Markdown metacharacters
   escaped as needed. Keep raw logs, local absolute paths, evidence paths,
@@ -245,6 +247,25 @@ change of body on the same head also needs approval of the revised preview.
 Recheck the posted comment and merge gates, then merge with the approved
 method, passing the approved SHA as the expected source head.
 
+#### Verify the merged record
+
+If GitHub reports the PR already merged, including a merge by someone else,
+verify the repository, PR, target ref, merge commit and actual merged change
+against the reviewed source SHA and verification evidence. Allow for squash
+or rebase changing commit IDs. If the merged changes differ or the match
+cannot be established, report the gap and keep the record pending.
+
+Read back the recorded comment on that PR. Reconcile any pending comment
+intent under [GitHub merge comment](#github-merge-comment). Reuse a single
+verified comment for the merged change. A missing recorded ID, unexpected
+edit, stale head in the comment, or ambiguous posting history needs
+reconciliation before any write. When there is no existing record or pending
+write, confirm its absence on the PR, show the complete safe comment for the
+verified change, and request explicit approval **only to post that comment**.
+Following approval, record the intent, post and verify the comment as above.
+An independent merge or earlier approval to merge does not authorize this
+post. Keep the missing record open until verified.
+
 ### 5. Confirm cleanup and verify completion
 
 Delegate `github-worktree-cleanup` for this issue's branch and worktree to a
@@ -256,8 +277,9 @@ Completion's Merge confirmation allows; otherwise a merge confirmation alone
 does not approve cleanup. Preserve a dirty, busy, or otherwise unsafe
 worktree and report the blocker.
 
-Verify the PR is merged and the confirmed local targets are gone. Read the issue
-state and report whether it actually closed; do not silently close, label, or
+Verify the PR is merged, check its [merged record](#verify-the-merged-record)
+and confirm the approved local targets are gone. Read the issue state and
+report whether it actually closed; do not silently close, label, or
 comment on it. An open issue or unfinished cleanup remains an open item rather
 than a fully completed issue delivery.
 
