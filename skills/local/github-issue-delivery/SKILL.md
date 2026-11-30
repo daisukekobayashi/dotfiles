@@ -191,8 +191,59 @@ dispositions to clearly close them.
 Check and present the merge under Delivery Completion's Merge confirmation,
 adding the hosted review outcome or verified skip and any remaining review
 threads. When it combines the confirmations, have a fresh agent use
-`github-worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation. After approval,
-merge through the available GitHub tool or CLI.
+`github-worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation.
+
+#### GitHub merge comment
+
+Prepare one PR conversation comment for every merge method. Build it from the checked
+review reports, settled dispositions, and verification evidence. Keep the
+private decision summary in the delivery record and user conversation.
+
+- Give the full verified source commit SHA. Name each check and its result in
+  public terms, distinguishing exercised behavior from indirect evidence and
+  skipped checks. When nothing ran, state the reason.
+- For each reviewer give the role, provider/model (including `unknown`), and
+  actual rounds, including hosted rounds. Identify a skipped hosted review
+  as skipped. Summarize rounds, findings, and material counts per reviewer.
+  In each reviewer's table include round, finding ID, original severity and
+  tag, a safe short title, disposition, and duplicate-of when applicable.
+  Use the recorded assessments and outcomes (e.g. material/fixed, minor,
+  rejected, superseded, follow-up). Preserve distinct rounds and duplicates.
+- Classify security findings by content across all reviewers, including
+  findings and deferred candidates from the security review. Publish only
+  counts by severity. Limit the reviewer tables, totals, material counts and
+  duplicate references to ordinary findings.
+  Review **every field** against the repository's disclosure policy. Use
+  public descriptions of checks and findings, with Markdown metacharacters
+  escaped as needed. Keep raw logs, local absolute paths, evidence paths,
+  private denylist results, secret values and identifying details private.
+  Hold for correction if a safe, accurate comment cannot be prepared.
+
+Show the exact complete outgoing body alongside the target PR, head and merge
+method. Ask for one explicit confirmation covering posting that body **and**
+merging that PR. Apply the existing cleanup confirmation rules independently.
+Publication approval, or a reply approving only the merge, leaves the comment
+unapproved and the merge pending.
+
+After approval recheck the target and head. Record the comment intent under
+[Progress record](../delivery-common/references/completion.md#progress-record),
+including the approved body or its digest, then post on that PR. Read back
+the comment ID, PR, author and exact body, and record the outcome. On resume
+apply [Resume](../delivery-common/references/completion.md#resume) to a
+pending post. Require the exact approved body in addition to the recorded
+identity. Reuse the single verified comment. If posting failed or its outcome
+cannot be determined, hold the merge. An ambiguous match also holds a retry.
+
+If the head changes after posting, verify the new head and repeat the merge
+confirmation with the complete updated body and the existing comment ID.
+Obtain fresh approval to **edit that same comment and merge**. Before editing,
+verify its PR, author, ID and previously recorded body; record an edit intent
+with its old and approved new body digests. On resume reconcile the edit
+against that ID and its current body. Hold on an unexpected body, missing
+comment or uncertain outcome. Verify the approved edit before merging. A
+change of body on the same head also needs approval of the revised preview.
+Recheck the posted comment and merge gates, then merge with the approved
+method, passing the approved SHA as the expected source head.
 
 ### 5. Confirm cleanup and verify completion
 
