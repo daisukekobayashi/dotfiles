@@ -130,8 +130,13 @@ head と一致する場合は、その削除も提案します。
 
 `github-issue-delivery` は、独立 worktree、各 issue の `shared-understanding`、
 `design-preflight-with-docs`、実装、
-2種類のローカルレビュー、PR の Codex レビュー対応、承認後のマージ、承認後の
-ローカル cleanup までをまとめます。Claude Code では
+ローカルレビュー、PR の公開、hosted review の要否判定、承認後のマージと
+ローカル cleanup を担当します。新しい hosted review を依頼するたびに、指定済みの
+レビュアーと同じ系列が公開済み head をローカルでレビューしたかを確認します。
+現在の PR の差分全体を直接、または focused follow-up を通じて確認済みなら依頼を
+省略します。同じ head でも、PR のマージ先が変われば以前の確認は使えなくなります。
+Codex のモデル ID が不明でも、確認済みの provider で系列を判定できます。
+ユーザーやリポジトリが hosted review を毎回要求する場合は、その指示を優先します。Claude Code では
 `/github-issue-delivery 12 36`、Codex では `$github-issue-delivery 12 36` のように
 呼び出します。前提スキルを揃えるには `base,github` を使います。
 どちらのホストも `change-review` と `change-adversarial-review` スキルを使い、
@@ -185,7 +190,7 @@ delivery フローでは、変更のリスク tier が High のとき、
 tier ごとの1つの表でレビューの量を決めます。preflight の深さ、ローカルレビューの reviewer と
 ラウンド上限、hosted レビューのラウンド数、マージと cleanup の確認をまとめるかどうか、
 PR 公開前とマージ確認時に提示する推奨の人間レビュー（AI のみ、1名、複数名）です。
-Low の変更は短い preflight の読み上げ確認、`change-review` のみ、hosted レビュー1回、
+Low の変更は短い preflight の読み上げ確認、`change-review` のみ、hosted レビューは最大1回、
 PR のマージと事前に確認した cleanup 対象を1度にまとめた確認になり、Medium と High は
 2つの reviewer によるローカルレビューを続けます。delivery の中で記録された最も重い tier が
 適用され、手順が途中で軽くなることはありません。tier は PR 本文には書かず、push、マージ、

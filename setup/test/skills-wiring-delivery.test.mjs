@@ -164,9 +164,24 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
   assert.match(providers["github-issue-delivery"], /Hosted Codex review rounds per issue\s+follow the Risk Tier's Tier procedure/);
   assert.doesNotMatch(providers["github-issue-delivery"], /three hosted Codex/);
   assert.match(providers["github-issue-delivery"], /Hosted-fix follow-ups use the same local review budget/);
+  const github = flat(providers["github-issue-delivery"]);
+  const publish = github.indexOf("Delegate initial publication to a fresh agent running `github-pr-publish`");
+  const decision = github.indexOf("**Before each new hosted request**");
+  const request = github.indexOf("For a request, delegate `github-pr-codex-review-cycle`");
+  assert.ok(publish >= 0 && publish < decision && decision < request,
+    "delivery checks the published head before dispatching the hosted cycle");
+  assert.match(github, /base and head repositories\/refs match the reviewed target/);
+  assert.match(github, /Accept: application\/vnd\.github\.diff.*GET \/repos\/\{owner\}\/\{repo\}\/pulls\/\{number\}.*compare\/\{reviewed-merge-base\}\.\.\.\{published-head\}/);
+  assert.match(github, /Require successful reads and byte-for-byte equality/);
+  assert.match(github, /totals from the raw diff .* must match the unrestricted local diff .* and the PR's/);
+  assert.match(github, /On retargeting, different diff bytes, binary, omitted, truncated or otherwise unconfirmed content, or missing family coverage, send to the designated reviewer/);
+  assert.match(github, /For a request bind it to the next hosted round/);
+  assert.match(github, /recheck the current PR comparison, head, evidence and always-hosted instruction before relying on this decision/);
+  assert.match(github, /Resume an existing trigger intent, review, fix or Writeback through its recorded cycle/);
+  assert.match(github, /material or uncertain delta .* apply the same decision above to the new published head/);
   const afterPublication = flat(await readText(path.join(deliveryCommon, "references", "completion.md")));
   assert.match(afterPublication, /Advance to the merge only when the current published head is covered by the most recent full review and the follow-ups completed since it under Local Review's Repeat and advance and has current verification, plus the calling workflow's additions\./);
-  assert.match(flat(providers["github-issue-delivery"]), /Advance under Delivery Completion's After publication, adding that the published head has completed hosted review/);
+  assert.match(flat(providers["github-issue-delivery"]), /Advance under Delivery Completion's After publication when the published head has completed hosted review, a verified skip, or the recorded non-material delta above/);
   assert.match(flat(providers["azure-devops-work-item-delivery"]), /and advance under it, adding that the PR has the intended Work Item links\./);
   for (const [name, text] of Object.entries(providers)) {
     assert.doesNotMatch(text, /full local reviews and completed follow-ups|initial full\s+review and completed follow-ups/, name);
@@ -771,8 +786,8 @@ test("the risk tier table scales the delivery procedure", async () => {
     assert.match(procedure, new RegExp(`^\\| ${row} \\|`, "m"), row);
   }
   assert.match(procedure, /^\| Local reviewers \| `change-review` \| `change-review` and `change-adversarial-review` \| `change-review` and `change-adversarial-review` \|$/m);
-  assert.match(procedure, /^\| Hosted AI review rounds \| One( \| A fresh round only while the delta since the last hosted-reviewed head is material; at most three){2} \|$/m);
-  assert.match(procedure, /^\| Hosted AI review rounds \| One \|/m);
+  assert.match(procedure, /^\| Hosted AI review rounds \| At most one( \| A fresh round only while the delta since the last hosted-reviewed head is material; at most three){2} \|$/m);
+  assert.match(procedure, /^\| Hosted AI review rounds \| At most one \|/m);
   assert.match(procedure, /^\| Merge and cleanup confirmation \| One combined confirmation [^|]*\| Separate \| Separate \|$/m);
   assert.match(procedure, /^\| Recommended human review \| AI review only \| One human reviewer \| Multiple human reviewers \|$/m);
   assert.equal((riskTier.match(/^\| --- /gm) ?? []).length, 1, "risk-tier.md: one table");
@@ -1239,7 +1254,8 @@ test("a Codex cycle resumes verified publication, Prepare or Writeback before tr
   assert.match(delivery, /select the earliest incomplete phase/);
   assert.match(delivery, /pass the verified phase, PR, trigger, review and publication records to the cycle\. The cycle reconciles the trigger only while the request or review wait is pending\./);
   assert.doesNotMatch(delivery, /codex\.md#recover-a-delivery-trigger/);
-  assert.match(resume, /Use step 2 for pending initial publication and step 6 with the verified prepared record for pending fix publication/);
+  assert.match(resume, /an older delivery assignment without a request decision returns to its coordinator to reconcile publication and decide/);
+  assert.match(resume, /Use step 6 with the verified prepared record for pending fix publication/);
   const [advancedPhases, request] = resume.split("When the request or review wait is still pending");
   assert.match(advancedPhases, /bind the prepared review to its reviewed head and the current remote PR head to the verified fix commit\. In delivery, resume pending Writeback at step 7 when the recorded evidence holds for both bindings\./);
   assert.match(advancedPhases, /When resuming Prepare, use the verified review handoff from step 4/);
@@ -1413,7 +1429,7 @@ test("delivery delegates component-skill phases under one Phase Delegation home"
     /No agent asks the user a question\./,
     // The worker keeps its context for hosted fixes; cleanup never runs from the agent whose worktree it removes.
     /The hosted review cycle, on every call: the target's worker, continued through the host's mechanism for messaging an existing agent\./,
-    /Publication in a workflow without a hosted review cycle, the cleanup Caller preview, and the cleanup: a fresh subagent for each call\. The preview agent ends once it returns the targets and the manifest path\. After the merge, a fresh cleanup agent receives that manifest path, its hash, and the user's combined confirmation quoted verbatim\. It checks that the file still has that hash, runs the cleanup skill with that file as the confirmed manifest, and the skill's comparison decides whether the targets still match\./,
+    /A separate publication call, the cleanup Caller preview, and the cleanup: a fresh subagent for each call\. The preview agent ends once it returns the targets and the manifest path\. After the merge, a fresh cleanup agent receives that manifest path, its hash, and the user's combined confirmation quoted verbatim\. It checks that the file still has that hash, runs the cleanup skill with that file as the confirmed manifest, and the skill's comparison decides whether the targets still match\./,
     /One agent acts on a target at a time\. Never dispatch an agent for a target while another delegated agent for it is outstanding\. Before each external action and each removal, the agent checks that `state\.md` still names its agent and attempt, and stops without acting when it does not\./,
     /Delegation is required when the host can dispatch subagents\. Without it, report the limitation; the coordinator then runs the component skill itself/,
     /The brief carries the user's actual request, the existing approvals, the exact target/,
@@ -1470,7 +1486,7 @@ test("delivery delegates component-skill phases under one Phase Delegation home"
 
   const phases = {
     "github-issue-delivery": [
-      /Delegate `github-pr-codex-review-cycle` for the exact issue branch\/worktree to the issue's worker under \[Phase Delegation\]/,
+      /For a request, delegate `github-pr-codex-review-cycle` for the exact issue branch\/worktree to the issue's worker under Phase Delegation/,
       /When Prepare has findings, the worker returns them, and the coordinator assesses them with Local Review's Assess findings before the worker publishes only the settled dispositions\./,
       /have a fresh agent use `github-worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation\./,
       /Delegate `github-worktree-cleanup` for this issue's branch and worktree to a fresh agent under Phase Delegation\./,

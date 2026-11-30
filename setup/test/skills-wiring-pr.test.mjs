@@ -59,11 +59,12 @@ test("Codex review cycle pushes review fixes to the publication remote", async (
   const publish = cycle.match(/\n2\. Use `github-pr-publish`\.\n[\s\S]*?(?=\n3\. )/)?.[0]?.replace(/\s+/g, " ");
   const push = cycle.match(/\n6\. If review fixes changed files[\s\S]*?(?=\n7\. )/)?.[0]?.replace(/\s+/g, " ");
 
+  assert.match(flatText(cycle), /For a fresh request from issue delivery with verified publication, reuse its PR and verification result\. Recheck the PR, source branch and published head against the assignment, then start at step 3/);
+  assert.match(flatText(cycle), /Before starting a new delivery trigger intent, require the coordinator's recorded request decision for this PR, current published head, provider and round/);
   assert.ok(publish, "missing publish step");
   assert.match(publish, /Capture the PR number, PR URL, branch, push remote,/);
   assert.ok(push, "missing review-fix push step");
   assert.match(push, /`git push <remote> <branch>:refs\/heads\/<branch>`/);
-  assert.match(push, /`<remote>` is the push remote captured in step 2/);
   assert.match(push, /`branch\.<branch>\.pushRemote` or `remote\.pushDefault`/);
   assert.match(
     push,
@@ -71,10 +72,12 @@ test("Codex review cycle pushes review fixes to the publication remote", async (
     "branch checked before the refspec",
   );
   assert.ok(push.indexOf("check-branch-name.mjs") < push.indexOf("git push <remote>"), "branch checked before the push");
-  assert.match(push, /`<remote>` is the push remote captured in step 2, used as is\./, "captured remote skips the resolution");
-  assert.match(push, /On resume without it, resolve `<remote>` by the push target rule in `github-pr-publish` step 2: run `node <push-script> resolve --github '<host>' '<owner>\/<repo>'` with the PR URL's host and the PR's head repository \(`gh pr view --json headRepository,headRepositoryOwner`\)/, "resume resolves against the PR head repository");
-  assert.match(push, /\[`check-push-target\.mjs`\]\(\.\.\/delivery-common\/scripts\/check-push-target\.mjs\) resolved from this skill's directory, and use line 1 on exit 0\./, "resume uses the shared script");
-  assert.match(push, /Otherwise stop before the push and ask the user to confirm or name the remote; use a remote the user names as given\./, "unresolved resume remote asks the user");
+  assert.match(push, /Immediately before every fix push, including reuse and resume, read the verified PR's current source branch and head repository/);
+  assert.match(push, /resolve --github '<host>' '<owner>\/<repo>'/);
+  assert.match(push, /Add `--remote '<name>'` for a recorded or user-selected candidate/);
+  assert.match(push, /On exit 0 require line 2 to equal the PR head repository ignoring case, even for a named remote/);
+  assert.match(push, /on failure or mismatch stop before pushing/);
+  assert.match(push, /with line 1 of that successful check/);
   assert.doesNotMatch(push, /compared as in `github-pr-publish` step 2|git config --get-all branch\.<branch>\.remote/, "resume prose replaced by the script");
   assert.doesNotMatch(push, /normal push/, "a plain push follows pushRemote away from the PR head");
   assert.match(push, /Stop before commit or push if required verification is unsuccessful or unavailable\. If commit or push fails, stop the cycle and report the failure before Writeback\./, "failed required checks or publication stop the cycle before writeback");

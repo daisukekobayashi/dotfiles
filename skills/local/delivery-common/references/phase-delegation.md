@@ -15,7 +15,7 @@ and the final task state checks. No agent asks the user a question.
   through the host's mechanism for messaging an existing agent. When it cannot
   be continued, dispatch a fresh worker for the same worktree under
   [Worker Dialogue](worker-dialogue.md#assign-the-worker).
-- Publication in a workflow without a hosted review cycle, the cleanup Caller
+- A separate publication call, the cleanup Caller
   preview, and the cleanup: a fresh subagent for each call. The preview agent
   ends once it returns the targets and the manifest path. After the merge, a
   fresh cleanup agent receives that manifest path, its hash, and the user's
@@ -73,6 +73,10 @@ restraint lines. Its Completion is:
   confirmation. An unbound hosted Prepare instead returns a coordinator
   request under [Bind the hosted Prepare target](#bind-the-hosted-prepare-target);
 - `blocked` with the blocker and the last state it checked.
+
+A GitHub cycle missing its coordinator's decision before a new trigger returns
+`question` with the publication state. The coordinator reconciles it and applies
+the calling delivery's hosted request rule before any continuation.
 
 The summary's labels carry what the next step needs:
 

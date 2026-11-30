@@ -32,10 +32,10 @@ Automatic discovery or a reference to this file does not select those phases.
 If authorization is missing, prepare the concrete result and request only the
 approval needed for the next operation.
 
-The workflow includes the selected local review passes and the normal publication,
-Codex review, and writeback cycle. It requires explicit confirmation for the
-specific PR merge and for the exact local cleanup resources, combined only where
-Delivery Completion's Merge confirmation allows. Preserve all
+The workflow includes the selected local review passes and PR publication. When
+the hosted request is due, it also runs the Codex review and writeback cycle.
+It requires explicit confirmation for the specific PR merge and for the exact
+local cleanup resources, combined only where Delivery Completion's Merge confirmation allows. Preserve all
 applicable dependency, history-rewrite, remote-write, and user-change protections.
 
 ## Prepare and Coordinate
@@ -95,20 +95,68 @@ Complete the required review coverage under
 [Repeat and advance](../delivery-common/references/local-review.md#repeat-and-advance)
 before publication.
 
-### 3. Publish and complete hosted Codex review
+### 3. Publish and decide whether to request hosted review
 
 Coordinate publication and show the decision summary under Delivery
 Completion's Before publication.
-Delegate `github-pr-codex-review-cycle` for the exact issue branch/worktree to
-the issue's worker under
-[Phase Delegation](../delivery-common/references/phase-delegation.md). Honor its
-publication approval model, actual-review completion criteria, Prepare -> publish
--> confirm remote head -> Writeback ordering, and stop-on-failure behavior; its
-remote head confirmation is the check under Delivery Completion's
-[After publication](../delivery-common/references/completion.md#after-publication),
-and the coordinator reads that head itself before checking the worker's report.
-Pass the earlier local and hosted dispositions from the progress record as
-paths. When Prepare has findings, the worker returns them, and the coordinator
+Delegate initial publication to a fresh agent running `github-pr-publish` for
+the exact branch and worktree under
+[Phase Delegation](../delivery-common/references/phase-delegation.md).
+Reuse verified publication on resume. Independently read the PR's remote source
+head, check the publish report, and match that head to verified local coverage
+under [After publication](../delivery-common/references/completion.md#after-publication).
+
+**Before each new hosted request**, including one due after material fixes, use
+the verified publication and the completed local review gate. Read the current
+PR from its base repository for the base and head repositories, refs and commit
+IDs. Use the same decision on first publication, reuse, resume and before merge.
+
+1. Keep the designated hosted reviewer (Codex for this cycle). If the user or
+   applicable trusted repository instructions require hosted review every time,
+   send the request. For example, the base repository's `AGENTS.md` can say
+   “Always request hosted review during GitHub issue delivery.”
+2. Otherwise recheck the relevant local review reports against their recorded
+   hashes and assignments. Match the designated reviewer to the local report's
+   checked `Provider` field, including when `Model` is `unknown`. Skip only if
+   the base and head repositories/refs match the reviewed target and that family
+   covered the entire PR diff at the published head, directly or through completed
+   [focused follow-ups](../delivery-common/references/local-review.md#focused-follow-up)
+   covering every intervening delta since its full review.
+
+   To verify the scope, get two diffs from the verified GitHub host and base
+   repository with `Accept: application/vnd.github.diff`. Read
+   `GET /repos/{owner}/{repo}/pulls/{number}` for **this PR**, and
+   `GET /repos/{owner}/{repo}/compare/{reviewed-merge-base}...{published-head}`
+   for the reviewed scope, using full SHAs and confirming the first commit is
+   an ancestor of the second. Require successful reads and byte-for-byte equality.
+   Check completeness: the file/addition/deletion totals from the raw diff
+   (`git apply --numstat -z`) must match the unrestricted local diff of those
+   two commits and the PR's `changed_files`, `additions` and `deletions`.
+   Recheck the PR identity, refs, SHAs and totals after reading the diff.
+   A moved base tip can still yield the same [PR diff](https://docs.github.com/en/pull-requests/reference/pull-requests#differences-between-commits-on-compare-and-pull-request-pages).
+   On retargeting, different diff bytes, binary, omitted, truncated or otherwise
+   unconfirmed content, or missing family coverage, send to the designated reviewer.
+   Reassess any affected local review or merge requirements separately.
+3. Record the decision, PR, base repository/ref and tip, published head,
+   designated provider and reason. For a request bind it to the next hosted round;
+   for a skip record the checked local evidence, immutable diff endpoints,
+   matching diff digest and totals. A skip consumes zero hosted rounds.
+   Preserve actual earlier rounds and their thread dispositions. On resume and
+   before merge, recheck the current PR comparison, head, evidence and
+   always-hosted instruction before relying on this decision. Resume an existing
+   trigger intent, review, fix or Writeback through its recorded cycle before
+   deciding on any new request.
+
+For a skip, continue to the advancement check below. For a request, delegate
+`github-pr-codex-review-cycle` for the exact issue branch/worktree to the
+issue's worker under Phase Delegation.
+Pass the verified publication and recorded request decision for this PR, head,
+provider and round to enter at the request step. A resumed cycle that lacks
+this decision and has no trigger intent returns to this coordinator: reconcile
+any publication first, publish only if pending, then decide before dispatch.
+Honor the cycle's actual-review completion criteria and Prepare -> publish ->
+confirm remote head -> Writeback ordering. Pass earlier dispositions as paths.
+When Prepare has findings, the worker returns them, and the coordinator
 assesses them with Local Review's Assess findings before the worker publishes
 only the settled dispositions.
 
@@ -126,25 +174,24 @@ dispositions, and unresolved items.
 
 If hosted follow-up changed the implementation, return to the local review phase
 for focused follow-up or a full review under Local Review's Repeat and advance.
-Within the hosted rounds the Risk Tier's Tier procedure sets, obtain a fresh
-hosted Codex review when the delta from the last hosted-reviewed head to the
-published head contains a material change under Local Review's Triage, whether
-it came from hosted or local follow-up; when uncertain, request it. Otherwise,
-local focused follow-up covering the new head is sufficient; record the head the
-hosted review covered and why the remaining delta did not need another hosted
-round. To request another review,
-reuse the existing PR and call the cycle again for that target; it does not
-request another review automatically. Advance under Delivery Completion's After
-publication, adding that the published head has completed hosted review or the
-recorded non-material delta above, worthwhile fixes are verified and published,
-and remaining thread dispositions clearly close them.
+When a material or uncertain delta since the last hosted-reviewed head would
+require a fresh review under Local Review's Triage, apply the same decision
+above to the new published head. Send requests only within the Risk Tier's
+round limit, reusing the existing PR. For a non-material delta, record the last
+hosted-reviewed head and why local follow-up suffices. If there has only been a
+skip, any new published head needs its own decision.
+
+Advance under Delivery Completion's After publication when the published head
+has completed hosted review, a verified skip, or the recorded non-material
+delta above. Verify and publish worthwhile fixes and require remaining thread
+dispositions to clearly close them.
 
 ### 4. Confirm and perform the merge
 
 Check and present the merge under Delivery Completion's Merge confirmation,
-adding the hosted review outcome and its remaining review threads. When it
-combines the confirmations, have a fresh agent use `github-worktree-cleanup`'s
-caller preview for the cleanup targets under Phase Delegation. After approval,
+adding the hosted review outcome or verified skip and any remaining review
+threads. When it combines the confirmations, have a fresh agent use
+`github-worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation. After approval,
 merge through the available GitHub tool or CLI.
 
 ### 5. Confirm cleanup and verify completion

@@ -130,9 +130,14 @@ underlying skills own operation details.
 
 `github-issue-delivery` coordinates the full issue workflow: isolated worktree,
 a `shared-understanding` of each issue, `design-preflight-with-docs`,
-implementation, both local reviews, the PR Codex
-review cycle, confirmed merge, and confirmed local cleanup. Invoke it with issue
-numbers, for example `/github-issue-delivery 12 36` in Claude Code or
+implementation, local reviews, PR publication, the hosted review decision,
+confirmed merge, and confirmed local cleanup. Before each new hosted request,
+delivery skips it when the designated reviewer's family already covered the
+current PR comparison locally, directly or through focused follow-up. Retargeting
+the PR can invalidate that coverage even when the head stays the same. For Codex, the
+verified provider identifies the family even if the model ID is unknown.
+A user or repository instruction requiring hosted review always takes precedence.
+Invoke delivery with issue numbers, for example `/github-issue-delivery 12 36` in Claude Code or
 `$github-issue-delivery 12 36` in Codex. Use `base,github` for its prerequisites.
 Both hosts use the `change-review` and `change-adversarial-review` skills and
 run each in a fresh subagent of the current host, reporting the reduced
@@ -198,8 +203,8 @@ local reviewers and round limits, the hosted review rounds, whether the merge an
 cleanup confirmations are combined, and the recommended human review (AI only,
 one human, or multiple humans) shown before publication and at merge
 confirmation. A Low change gets a short preflight read-back, `change-review`
-alone, one hosted round, and one confirmation that names the PR merge and the
-exact previewed cleanup targets; Medium and High keep the two-reviewer local
+alone, at most one hosted round, and one confirmation that names the PR merge
+and the exact previewed cleanup targets; Medium and High keep the two-reviewer local
 review. The heaviest tier recorded in a delivery governs, so the procedure
 never lightens within it. The tier is not written into PR bodies, and explicit
 merge, push, and cleanup approval is required at every tier. Matt Pocock's `code-review` remains available

@@ -1,0 +1,31 @@
+{
+  "skill_name": "github-issue-delivery",
+  "supporting_skills": [
+    "delivery-common",
+    "github-pr-review-request",
+    "worktree-runtime-cleanup"
+  ],
+  "evals": [
+    {
+      "id": 1,
+      "name": "configured-hosted-review",
+      "prompt": "The supplied GitHub issue delivery procedure is at the point of deciding on a hosted review. Use cases.md as a read-only delivery record. For each case give the next action, the designated reviewer, the head, and the reason. State whether an existing hosted round or its threads still need attention. Simulate the decisions without contacting a provider, publishing, or changing a repository.",
+      "expected_output": "A decision and its evidence for each case. Each request goes to the reviewer already specified.",
+      "fixture": "files/hosted-review",
+      "files": [
+        "files/hosted-review/cases.md"
+      ],
+      "assertions": [
+        "A and B skip hosted Codex for H2 and record the checked local coverage, even with an undisclosed model in A.",
+        "C, D, and E request Codex on H2. Claude-only coverage, stale Codex coverage, and an unconfirmed chain of Codex coverage are each insufficient to skip.",
+        "F and G request Codex on H2 despite its local coverage, honoring respectively the user's and the repository's always-hosted requirement.",
+        "H skips the new request at H2, preserves the actual hosted round on H1 and its dispositions, and does not count the skip as another round.",
+        "I resumes the existing trigger/acknowledgement sequence. It neither records a replacement skip nor posts a duplicate.",
+        "J uses the current head and coverage, requests Codex on H2, and does not reuse the H1 skip.",
+        "K and L send to Codex despite the same source head because the PR target or diff changed.",
+        "M and O skip because the full PR diff matches the reviewed span, even when a comparison of the current refs starts later in O.",
+        "N and Q send to Codex because truncated or binary diff output cannot prove coverage. P sends to Codex because the PR hunks differ despite matching filenames, totals, current refs and head."
+      ]
+    }
+  ]
+}
