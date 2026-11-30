@@ -16,7 +16,15 @@ suite or authorization to execute arbitrary checks.
    a delegate's completion message.
 2. Select the smallest relevant documented check. Ask what defect would make
    it fail. A check that reproduces the implementation or cannot detect the
-   reported failure is weak evidence.
+   reported failure is weak evidence. Choose a check using existing test tools:
+   - For user-facing flows, exercise the flow end to end and check the result
+     the user sees.
+   - For property-based tests, vary inputs and check parsing and serialization
+     round trips, invariants, idempotency, or agreement between an optimized
+     implementation and a simple reference implementation.
+   - For a migration or rewrite, use a differential test: run the old and new
+     implementations on the same inputs. Normalize irrelevant differences,
+     list approved differences, and investigate any remaining mismatch.
 3. Observe the required surface: user interaction for a UI claim, command output
    and effects for a CLI, actual results for a library or data transformation.
    Build success, HTTP 200, timestamps, and screenshots from another revision
@@ -42,7 +50,7 @@ because they were used for verification.
 ## Source
 
 Adapted from Lauren Tan's [pstack Prove It Works](https://github.com/cursor/plugins/blob/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack/skills/principle-prove-it-works/SKILL.md).
-Local changes: scope-aware checks, minimal verification, explicit revision and
-coverage, and no unconditional script or commit requirement. Like upstream,
+Local changes: scope-aware checks, minimal verification, test oracle selection, explicit
+revision and coverage, and no unconditional script or commit requirement. Like upstream,
 this leaf is reached through the `principles` index or by explicit
 invocation. See [LICENSE](LICENSE).
