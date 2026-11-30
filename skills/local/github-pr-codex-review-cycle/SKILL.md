@@ -137,7 +137,10 @@ Still stop and ask before:
      is missing or ambiguous.
    - Record a verified review handoff with the repository and PR, full
      published head SHA, accepted review ID, and accepted inline comment and
-     thread IDs linked to that review when present.
+     thread IDs linked to that review when present. For each verified result,
+     including a no-findings marker, retain `provider=codex` and the model ID
+     the host discloses for this review, or `unknown`. Carry that identity and
+     reviewed SHA into later returns and the Final Report.
    - Poll the PR comments/reviews/thread state at reasonable intervals and keep
      the user updated during long waits.
    - If the verified output is unavailable within a practical bound, report the
@@ -233,6 +236,8 @@ Use this structure:
 - PR: <url>
 - Publish: `<commit, no new commit, or blocked>`; required verification `<result or checked settled evidence reference for delivery fixes>`
 - Codex: `<acknowledged/completed/blocked summary>`
+- Hosted reviewer (after actual review output, including no findings): `provider=codex`,
+  `model=<ID reported for this hosted review, or unknown>`, `reviewed head=<full SHA>`
 - Follow-up: `<applied/explained/skipped/pre-existing/stale/duplicate counts>`
 - Not applied: one line per item not `applied`, from the prepared record:
   `<thread>`: <finding> - `<reviewer label>` - `<triage class>` - `<disposition>`: <reason>; or "None"

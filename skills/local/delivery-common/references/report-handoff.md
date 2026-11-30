@@ -45,11 +45,11 @@ they return their output as before.
 ## Report file
 
 The file holds the full report, then a delimiter line, then the summary part,
-ending with the end line. A review report uses the v3 delimiter and a review
+ending with the end line. A review report uses the v4 delimiter and a review
 block; a worker report uses the v1 delimiter and the worker summary:
 
 ```text
-<!-- report-summary v3 -->
+<!-- report-summary v4 -->
 <!-- report-summary v1 -->
 <!-- end-report-summary -->
 ```
@@ -64,11 +64,11 @@ path and its completion; a worker returns only its summary.
 
 ## Review block
 
-After the v3 delimiter, a review writes one fenced `json` block and the end
+After the v4 delimiter, a review writes one fenced `json` block and the end
 line, with nothing else between them:
 
 ````markdown
-<!-- report-summary v3 -->
+<!-- report-summary v4 -->
 ```json
 {
   "target": "<worktree, branch, task>",
@@ -77,6 +77,8 @@ line, with nothing else between them:
   "round": "<round>",
   "reviewer": "<skill>",
   "route": "<route, such as Codex companion task>",
+  "provider": "codex | claude",
+  "model": "<host-reported model ID or unknown>",
   "completion": "complete | partial | failed",
   "verdict": "<verdict from the Output>",
   "findings": [
@@ -96,8 +98,9 @@ line, with nothing else between them:
 
 Every key is required, no other key is allowed, and no key repeats in any
 object. Every value is a string or an array; write `[]` for an empty list, and
-each string as one non-empty line in the report's language, except the verdict, severity, tag, and completion, which
-take the Output's English values. `round` is the round as the caller passes it,
+each string as one non-empty line. Use the report's language for free text,
+the Output's English values for verdict, severity, tag, and completion, and
+the provider and model identifiers specified below. `round` is the round as the caller passes it,
 as a string. List every finding of the Output in Output order, numbered from 1
 as `CR<n>`, `ADV<n>`, `SEC<n>`, or `BR<n>` by reviewer, with the original severity the
 reviewer's Output allows; keep pre-existing, Low, and minor findings. Give
@@ -113,15 +116,19 @@ Each finding's `proof` is its status under
 
 The `blast-radius` delivery report uses the same proof values as the
 adversarial reviewer. Its `target` is exactly the absolute real path of the
-reviewed worktree supplied by the caller. Its v3 verdict summarizes findings
+reviewed worktree supplied by the caller. Its v4 verdict summarizes findings
 for assessment, and its optional status is recorded separately under
 [Blast radius](local-review.md#blast-radius).
 
-The v2 block, which has no `proof`, predates this rule. The check accepts it
-only on a `--sha256` recheck of a report whose hash was recorded before the
-switch, never on a first check, so a new review cannot omit `proof`. A review
-written as v2 after the switch fails its first check. A `blast-radius`
-report always requires v3, including on a hash recheck.
+Each reviewer writes its actual `provider` (`codex` or `claude`) and the exact
+`model` ID the host reports for that review, or `unknown` when unavailable.
+For example, a Codex companion task launched from Claude records `codex`.
+Keep `route` as the description of how the reviewer ran. A requested model,
+the implementer's model and free-form route text cannot establish which model ran.
+
+Review blocks before v4 fail both first checks and `--sha256` rechecks. An
+in-flight delivery reissues only reports it still needs, at the next attempt,
+under the new contract. Leave historical records as written.
 
 The block is authoritative: the check validates it and never parses the
 Output's headings or bullets, so a finding that the Output describes but the
@@ -141,6 +148,8 @@ The check derives the review summary from the block and prints it with
 - Head: <head>
 - Round: <round>
 - Reviewer: <reviewer>, <route>
+- Provider: <provider>
+- Model: <model>
 - Completion: <completion>
 - Verdict: <verdict>
 - Findings:
@@ -186,6 +195,20 @@ Write each summary label once, exactly as shown, and the values in the
 report's language. Indent list items and continuation lines under their label.
 List every item, and write `None` for an empty list.
 
+For the outer GitHub hosted cycle report, once actual review output exists
+(including a no-findings result), add three top-level, single-line labels:
+
+```markdown
+- Reviewed head: <full SHA covered by the hosted review>
+- Provider: codex
+- Model: <model ID disclosed for this hosted review, or unknown>
+```
+
+Use that output even on a question or blocked return after review. On a
+return before any actual review output, omit the three labels. The worker
+that reports the cycle may run a different model. Ordinary worker reports,
+including separate hosted fix verification, use the original labels.
+
 Worker reports stay on this v1 summary. The check validates its labels and
 required values and applies [Classified verification](#classified-verification)
 when the caller requires it. It never matches the summary against the full
@@ -229,8 +252,8 @@ recorded mode. If it is unknown, validate the dispatch context before using
 the report or reissue it at a new attempt. A strict report that fails the check
 follows the retry rule in [Check a handoff](#check-a-handoff).
 
-Use the ordinary worker check for drafts and delegated phase status reports
-and for verified legacy dispatches. Legacy reports that lack a classification
+Use the ordinary worker check for drafts, non-hosted delegated phase status
+reports, and verified legacy fix evidence. Legacy reports that lack a classification
 leave that coverage unknown. The caller chooses the mode from its own record.
 For new or unpublished hosted fixes, use the strict mode on the separate
 report described under **Hosted fix verification evidence** below.
@@ -321,7 +344,7 @@ claim about what ran or creating evidence for the earlier uncommitted input.
 
 The report path lies outside the Codex sandbox's writable roots, so the
 companion cannot write the file, and the caller writes it. Leave `--report` out of the prompt and ask instead for a final
-message of the unchanged Output, then the v3 delimiter, the
+message of the unchanged Output, then the v4 delimiter, the
 [Review block](#review-block) with `report` set to the path, and the end line,
 writing no file.
 
@@ -374,9 +397,15 @@ round, and `--kind review --reviewer <skill> --show` or `--kind worker`, adding
 `--draft su` or `--draft preflight` for a draft; its header gives the usage,
 checks, and exit codes. For new implementation and fix reports, pass
 `--require-verification-labels` as [Classified verification](#classified-verification)
-sets out. For a review, the summary it prints is the only review
+sets out. For each outer GitHub hosted cycle return pass `--hosted-review <sha>`
+with the full head independently verified against actual hosted output for
+this round, or `--hosted-review none` before output exists. A complete
+cycle requires actual output. Record that argument with the hash and reuse
+both when reopening the report. An older hosted result missing the new
+labels must be reissued at the next attempt from the verified hosted evidence.
+For a review, the summary it prints is the only review
 summary; decide from it, not from the reviewer's reply. It rejects a review
-report with a v1 summary, and a v2 block except on a `--sha256` recheck.
+report with a v1 summary or an older review block, including on a hash recheck.
 Record its `valid sha256=<hex> bytes=<size>` line with the report in the
 progress record, and before reopening the report later, run the check again
 with `--sha256 <hex>`.

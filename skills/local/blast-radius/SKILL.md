@@ -34,7 +34,7 @@ be tested. Supply concrete findings with their location, severity
 under [Review block](../delivery-common/references/report-handoff.md#review-block).
 Keep each `BR<n>` finding's repro files under [Evidence](../delivery-common/references/repro-runs.md#evidence).
 Use `Findings to assess` when there are findings and `No findings` otherwise.
-Return the assigned v3 report under Report Handoff. When the Codex companion
+Return the assigned v4 report under Report Handoff. When the Codex companion
 captures the report, return the report as final output under
 [Codex route](../delivery-common/references/report-handoff.md#codex-route).
 
