@@ -106,14 +106,14 @@ not silence.
 | Design preflight | `quick`, with its direction and assumptions read back for the user's confirmation | The requested or default mode | The requested or default mode |
 | Local reviewers | `change-review` | `change-review` and `change-adversarial-review` | `change-review` and `change-adversarial-review` |
 | Local review rounds | At most three | At most three | At most three |
-| Hosted AI review rounds | One | A fresh round only while the delta since the last hosted-reviewed head is material; at most three | A fresh round only while the delta since the last hosted-reviewed head is material; at most three |
+| Hosted AI review rounds | At most one | A fresh round only while the delta since the last hosted-reviewed head is material; at most three | A fresh round only while the delta since the last hosted-reviewed head is material; at most three |
 | Merge and cleanup confirmation | One combined confirmation under [Delivery Completion](completion.md#merge-confirmation) | Separate | Separate |
 | Recommended human review | AI review only | One human reviewer | Multiple human reviewers |
 
 [Select the security review](#select-the-security-review) adds
 `change-security-review` to the local reviewers at any tier it selects. Hosted
 round counts apply only where the calling workflow runs a hosted AI review, and
-it defines the hosted review and its material-delta test. Lower user limits
+it decides whether a new request is needed and defines its material-delta test. Lower user limits
 take precedence over every count.
 
 The procedure never lightens; a rise applies on the current head within the

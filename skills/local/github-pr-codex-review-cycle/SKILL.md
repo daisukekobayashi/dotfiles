@@ -93,6 +93,10 @@ Still stop and ask before:
        verified acknowledgement or explicit user approval to continue waiting
        for its review. Post only when the current round's request has yet to
        start. Keep an earlier head's review scoped to that head.
+   - For a fresh request from issue delivery with verified publication, reuse
+     its PR, push remote and verification result. Recheck the PR, source branch
+     and published head against the assignment, then start at step 3. A
+     mismatch returns to delivery for verification.
 2. Use `github-pr-publish`.
    - Preserve that skill's verification, staging, commit, push, and PR rules.
    - Capture the PR number, PR URL, branch, push remote, commit, and

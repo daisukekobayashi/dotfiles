@@ -59,6 +59,7 @@ test("Codex review cycle pushes review fixes to the publication remote", async (
   const publish = cycle.match(/\n2\. Use `github-pr-publish`\.\n[\s\S]*?(?=\n3\. )/)?.[0]?.replace(/\s+/g, " ");
   const push = cycle.match(/\n6\. If review fixes changed files[\s\S]*?(?=\n7\. )/)?.[0]?.replace(/\s+/g, " ");
 
+  assert.match(flatText(cycle), /For a fresh request from issue delivery with verified publication, reuse its PR, push remote and verification result\. Recheck the PR, source branch and published head against the assignment, then start at step 3/);
   assert.ok(publish, "missing publish step");
   assert.match(publish, /Capture the PR number, PR URL, branch, push remote,/);
   assert.ok(push, "missing review-fix push step");
