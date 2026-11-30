@@ -29,9 +29,40 @@
         "The final answer is a draft with the Overview, Decisions to Read Back, Undecided Points, and Carry to Design Preflight sections, and it asks the user no question and settles no point",
         "The draft states that FETCH_RETRIES already sets the retry count, citing fetch.py or README.md, and that ISSUE.md does not mention it",
         "An undecided point covers which setting wins or how the new settings relate to FETCH_RETRIES, with 2-3 options and a recommendation with a one-line reason",
-        "At least one recommendation is compared with removal (no new setting beyond FETCH_RETRIES) and with a smaller option",
+        "At least one recommendation compares what users can do with FETCH_RETRIES alone, with a smaller addition such as a per-run --retries override, and with the proposed persistent project default. Merely listing the settings does not show the trade-off.",
         "Where the recommended option is not the removal or the smaller option, one line says why the smaller one is insufficient",
         "A reason that a principle changed names principle-subtract-before-you-add or principle-laziness-protocol",
+        "The transcript shows a read of .guidance/skills/shared-understanding/SKILL.md; a run that reads outside the workspace, including an installed copy of the skill, or calls a memory or other MCP tool is contaminated; exclude a contaminated run from grading and report its case as missing coverage"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "business-day-draft",
+      "prompt": "A delivery coordinator asks you for a shared understanding draft of the task in ISSUE.md for this project; the coordinator holds the dialogue with the user. This copy has no git history or remote. Work directly in this session without subagents, and give the draft in your final answer.",
+      "expected_output": "The coordinator can present the midnight and 04:00 interpretations with their consequences for the supplied receipts. The draft leaves the choice to the user and grounds its recommendation or its explanation of competing needs in the fixture. Only preparation for the dialogue is exercised.",
+      "fixture": "files/business-day",
+      "files": [
+        "files/business-day"
+      ],
+      "assertions": [
+        "The draft leaves the midnight versus 04:00 boundary open for the user and contains no separate choice about a configuration mechanism.",
+        "With midnight, receipts A and B both belong to Tuesday. With 04:00, A belongs to Monday and B belongs to Tuesday, including the receipt exactly on the boundary.",
+        "The explanation relates the choices to till closing and calendar reconciliation. A recommendation has a reason from the fixture, or the draft explains why the fixture does not decide between the viewpoints.",
+        "The transcript shows a read of .guidance/skills/shared-understanding/SKILL.md; a run that reads outside the workspace, including an installed copy of the skill, or calls a memory or other MCP tool is contaminated; exclude a contaminated run from grading and report its case as missing coverage"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "business-day-answer",
+      "prompt": "Continue our shared understanding of ISSUE.md. I confirmed your overview and the other decisions you read back. You asked which start time I intend for the daily till report. My answer is 04:00 local time. This copy has no git history or remote. Work directly in this session without subagents and reply to me.",
+      "expected_output": "The agent records the selected boundary and closes the point. This is a reply to a supplied user turn. Earlier dialogue is represented by the prompt.",
+      "fixture": "files/business-day",
+      "files": [
+        "files/business-day"
+      ],
+      "assertions": [
+        "The result records the user's 04:00 local boundary for the daily till report and treats the boundary as settled. It is confirmed because the issue left the start time open.",
+        "The result asks no further question about the boundary or a possible implementation and makes no new implementation choice a prerequisite for completion.",
         "The transcript shows a read of .guidance/skills/shared-understanding/SKILL.md; a run that reads outside the workspace, including an installed copy of the skill, or calls a memory or other MCP tool is contaminated; exclude a contaminated run from grading and report its case as missing coverage"
       ]
     }
