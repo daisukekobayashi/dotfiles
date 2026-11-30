@@ -316,8 +316,11 @@ const readFacts = (options) => {
 // resolves to one loose ref file compare equal.
 const foldName = (name) => name.normalize("NFKC").toLowerCase();
 
-// Branch names that a case-insensitive ref store could treat as one.
-const sameBranchName = (a, b) => foldName(a) === foldName(b);
+// Zero mappings in Apple's HFS+ FastUnicodeCompare table (TN1150;
+// apple-oss-distributions/hfs, core/UCStringCompareData.h).
+const hfsIgnored = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu;
+const foldLocalBranch = (name) => foldName(name.replace(hfsIgnored, ""));
+const sameLocalBranch = (a, b) => foldLocalBranch(a) === foldLocalBranch(b);
 
 const runPushTargetCheck = (facts, literalAzureRepo = false) => {
   const args = [pushTargetScript, "resolve", `--${facts.provider}`, ...facts.repository];
@@ -377,7 +380,7 @@ const checkRemote = (facts, { preview }) => {
   const sha = lsRemote(remote, facts.branch);
   if (sha === null) return { status: "absent", remote };
   if (!preview && !facts.merged) return kept(remote, facts.provider === "github" ? "the PR is not merged" : "the PR is not completed");
-  if (sameBranchName(facts.branch, facts.defaultBranch)) return kept(remote, "the branch is the default branch");
+  if (foldName(facts.branch) === foldName(facts.defaultBranch)) return kept(remote, "the branch is the default branch");
   if (facts.protectedBranch) return kept(remote, facts.provider === "github" ? "the branch is protected" : "the branch has branch policies");
   if (facts.openPrs > 0) return kept(remote, `${facts.openPrs} other open PR(s) use the branch`);
   if (sha !== facts.head) return kept(remote, `the remote branch is at ${sha}, not the PR head ${facts.head}; a later push means unmerged work`);
@@ -447,12 +450,12 @@ const checkedOutBranches = () => {
 
 // Looks up refs/heads/<branch> from git's own output. Returns { sha, symref }
 // for a ref listed under exactly that name, { held } when a listed ref or a
-// checked-out branch differs from the name only by case, or when git omits
+// checked-out branch has an equivalent spelling, or when git omits
 // the ref from its listing but it still resolves, such as a dangling
 // symbolic ref, and null when no ref exists.
 const localRef = (branch) => {
   const ref = `refs/heads/${branch}`;
-  const variant = (name) => name !== ref && foldName(name) === foldName(ref);
+  const variant = (name) => name !== ref && sameLocalBranch(name, ref);
   const rows = git(["for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)", "refs/heads/"])
     .split("\n").filter((line) => line !== "").map((line) => line.split("\0"));
   const variants = rows.map(([name]) => name).filter(variant);
@@ -483,7 +486,7 @@ const checkLocal = (facts, { preview }) => {
   const unmerged = (reason) => ({ status: "unmerged", sha, reason });
   if (found.symref) return unmerged(`the local branch is a symbolic ref to ${found.symref}`);
   if (!preview && !facts.merged) return unmerged(facts.provider === "github" ? "the PR is not merged" : "the PR is not completed");
-  if (sameBranchName(facts.branch, facts.defaultBranch)) return unmerged("the branch is the default branch");
+  if (sameLocalBranch(facts.branch, facts.defaultBranch)) return unmerged("the branch is the default branch");
   if (sha !== facts.head) return unmerged(`the local branch is at ${sha}, not the PR head ${facts.head}`);
   return { status: "proposed", sha };
 };
@@ -720,7 +723,7 @@ const checkWorktreeUnregistered = (worktree, branch) => {
         }
       }
     }
-    if (field.startsWith("branch ") && sameBranchName(field.slice("branch ".length), `refs/heads/${branch}`)) {
+    if (field.startsWith("branch ") && sameLocalBranch(field.slice("branch ".length), `refs/heads/${branch}`)) {
       fail([`the confirmed branch is checked out in a worktree: ${branch}`]);
     }
   }
