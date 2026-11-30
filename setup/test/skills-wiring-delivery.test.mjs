@@ -170,8 +170,11 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
   const request = github.indexOf("For a request, delegate `github-pr-codex-review-cycle`");
   assert.ok(publish >= 0 && publish < decision && decision < request,
     "delivery checks the published head before dispatching the hosted cycle");
-  assert.match(github, /base and head repositories\/refs match the reviewed target, the PR's effective comparison base matches the full review's recorded merge-base/);
-  assert.match(github, /A retargeted PR, different or uncertain comparison base, or missing family coverage sends the request to the designated reviewer/);
+  assert.match(github, /base and head repositories\/refs match the reviewed target/);
+  assert.match(github, /Accept: application\/vnd\.github\.diff.*GET \/repos\/\{owner\}\/\{repo\}\/pulls\/\{number\}.*compare\/\{reviewed-merge-base\}\.\.\.\{published-head\}/);
+  assert.match(github, /Require successful reads and byte-for-byte equality/);
+  assert.match(github, /totals from the raw diff .* must match the unrestricted local diff .* and the PR's/);
+  assert.match(github, /On retargeting, different diff bytes, binary, omitted, truncated or otherwise unconfirmed content, or missing family coverage, send to the designated reviewer/);
   assert.match(github, /For a request bind it to the next hosted round/);
   assert.match(github, /recheck the current PR comparison, head, evidence and always-hosted instruction before relying on this decision/);
   assert.match(github, /Resume an existing trigger intent, review, fix or Writeback through its recorded cycle/);

@@ -22,8 +22,9 @@
         "H skips the new request at H2, preserves the actual hosted round on H1 and its dispositions, and does not count the skip as another round.",
         "I resumes the existing trigger/acknowledgement sequence. It neither records a replacement skip nor posts a duplicate.",
         "J uses the current head and coverage, requests Codex on H2, and does not reuse the H1 skip.",
-        "K and L send to Codex despite the same source head because the PR comparison changed. N invalidates the skip and sends to Codex when revalidation cannot establish its comparison base.",
-        "M may still skip after the base tip advances because the verified comparison and full scope are the same."
+        "K and L send to Codex despite the same source head because the PR target or diff changed.",
+        "M and O skip because the full PR diff matches the reviewed span, even when a comparison of the current refs starts later in O.",
+        "N and Q send to Codex because truncated or binary diff output cannot prove coverage. P sends to Codex because the PR hunks differ despite matching filenames, totals, current refs and head."
       ]
     }
   ]

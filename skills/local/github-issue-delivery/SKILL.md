@@ -107,13 +107,9 @@ head, check the publish report, and match that head to verified local coverage
 under [After publication](../delivery-common/references/completion.md#after-publication).
 
 **Before each new hosted request**, including one due after material fixes, use
-the verified publication and the completed local review gate. Read the current PR
-(from its base repository) for the base and head repositories, refs and commit
-IDs. Establish the PR's effective comparison base for those exact commits
-(e.g. the single result of `git merge-base --all <base-tip-sha> <head-sha>`
-on the complete, unmodified commit graph with the verified full SHAs). Use
-the current comparison below on first publication, reuse, resume and merge
-revalidation.
+the verified publication and the completed local review gate. Read the current
+PR from its base repository for the base and head repositories, refs and commit
+IDs. Use the same decision on first publication, reuse, resume and before merge.
 
 1. Keep the designated hosted reviewer (Codex for this cycle). If the user or
    applicable trusted repository instructions require hosted review every time,
@@ -122,23 +118,34 @@ revalidation.
 2. Otherwise recheck the relevant local review reports against their recorded
    hashes and assignments. Match the designated reviewer to the local report's
    checked `Provider` field, including when `Model` is `unknown`. Skip only if
-   the current base and head repositories/refs match the reviewed target, the PR's
-   effective comparison base matches the full review's recorded merge-base,
-   and that family covered the whole PR comparison to the published head in
-   that review or through its completed [focused follow-ups](../delivery-common/references/local-review.md#focused-follow-up)
-   covering every intervening delta from its full review. Use the recorded scope
-   as well as the SHAs. An advancing base tip can retain the same comparison
-   base. A retargeted PR, different or uncertain comparison base, or missing
-   family coverage sends the request to the designated reviewer. Reassess any
-   affected local review or merge requirements separately.
-3. Record the decision, PR, base repository/ref, observed base tip, effective
-   comparison base (or the gap), published head, designated provider and
-   reason. For a request bind it to the next hosted round; for a skip record
-   the checked local evidence. A skip consumes zero hosted rounds.
+   the base and head repositories/refs match the reviewed target and that family
+   covered the entire PR diff at the published head, directly or through completed
+   [focused follow-ups](../delivery-common/references/local-review.md#focused-follow-up)
+   covering every intervening delta since its full review.
+
+   To verify the scope, get two diffs from the verified GitHub host and base
+   repository with `Accept: application/vnd.github.diff`. Read
+   `GET /repos/{owner}/{repo}/pulls/{number}` for **this PR**, and
+   `GET /repos/{owner}/{repo}/compare/{reviewed-merge-base}...{published-head}`
+   for the reviewed scope, using full SHAs and confirming the first commit is
+   an ancestor of the second. Require successful reads and byte-for-byte equality.
+   Check completeness: the file/addition/deletion totals from the raw diff
+   (`git apply --numstat -z`) must match the unrestricted local diff of those
+   two commits and the PR's `changed_files`, `additions` and `deletions`.
+   Recheck the PR identity, refs, SHAs and totals after reading the diff.
+   A moved base tip can still yield the same [PR diff](https://docs.github.com/en/pull-requests/reference/pull-requests#differences-between-commits-on-compare-and-pull-request-pages).
+   On retargeting, different diff bytes, binary, omitted, truncated or otherwise
+   unconfirmed content, or missing family coverage, send to the designated reviewer.
+   Reassess any affected local review or merge requirements separately.
+3. Record the decision, PR, base repository/ref and tip, published head,
+   designated provider and reason. For a request bind it to the next hosted round;
+   for a skip record the checked local evidence, immutable diff endpoints,
+   matching diff digest and totals. A skip consumes zero hosted rounds.
    Preserve actual earlier rounds and their thread dispositions. On resume and
    before merge, recheck the current PR comparison, head, evidence and
-   always-hosted instruction before relying on this decision. Resume an existing trigger intent, review,
-   fix or Writeback through its recorded cycle before deciding on any new request.
+   always-hosted instruction before relying on this decision. Resume an existing
+   trigger intent, review, fix or Writeback through its recorded cycle before
+   deciding on any new request.
 
 For a skip, continue to the advancement check below. For a request, delegate
 `github-pr-codex-review-cycle` for the exact issue branch/worktree to the
