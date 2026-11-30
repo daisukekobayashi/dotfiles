@@ -47,7 +47,7 @@ Parallel coding agents often collide on host ports even when the repository itse
    - First choice: use repo-native CLI flags, env vars, or temporary env files.
    - Second choice: for compose or other generated config flows, create a temporary override file and layer it in.
    - Last resort: if neither path is safe and the repo requires direct edits, stop and ask before changing committed files.
-10. Validate the resolved runtime configuration before startup. For `docker compose`, use `docker compose config`. For single-process servers, confirm the final command line or env assignment reflects the chosen ports.
+10. Validate the resolved runtime configuration before startup. For Compose, compare the resolved port bindings with the intended set as in [Compose Override Guidance](#compose-override-guidance). For single-process servers, confirm the final command line or env assignment reflects the chosen ports.
 11. Start the runtime with any needed isolation primitives, such as a unique compose project name for `docker compose`.
 12. Report the final connection details clearly: runtime entry point, chosen host-port mapping, any temporary files created, any remaining collision risks, and the cleanup command.
 
@@ -94,7 +94,7 @@ This keeps the workflow aligned with the repository when possible while still ha
 
 ## Compose Override Guidance
 
-When env-based port overrides are unavailable, create a temporary override file instead of editing the main compose file.
+When repo-native port controls are unavailable, render the repository's usual Compose file set with `docker compose config --format json`. Use the affected service's resolved `ports` as the starting list. Changing only the published port in an ordinary override adds a binding and leaves the original active.
 
 Good default location:
 
@@ -108,6 +108,25 @@ Guidelines:
 - Keep the base compose file untouched.
 - If the repo already uses one or more override files, append yours rather than replacing them.
 - Remove the temporary override when the run is over unless the user wants it kept for reuse.
+
+For example, suppose service `web` publishes `127.0.0.1:3000:3000` and `127.0.0.1:9229:9229` over TCP. To move just the first host port, replace the whole list in the temporary override. Copy every binding you need, including its host IP, container port, protocol and other settings. [Compose's `!override` tag](https://github.com/compose-spec/compose-spec/blob/main/13-merge.md#replace-value) requires Docker Compose 2.24.4 or later. If the installed version lacks support and no repo-native route can isolate the ports, stop before startup.
+
+```yaml
+services:
+  web:
+    ports: !override
+      - "127.0.0.1:43127:3000"
+      - "127.0.0.1:9229:9229"
+```
+
+Run the check with the same files, environment and project name planned for startup. This example (tested with Docker Compose v5.5.0) assumes one base file. Adapt the service and expected bindings to your stack. Proceed only if the resolved list matches: both an extra binding on port 3000 and a missing debugger binding must fail the check.
+
+```bash
+set -o pipefail
+docker compose -p isolated -f compose.yaml -f .codex/docker-compose/isolated/compose.override.yml config --format json |
+  jq -e '.services.web.ports | map([.host_ip, .published, .target, .protocol, .mode]) | sort ==
+    ([["127.0.0.1","43127",3000,"tcp","ingress"], ["127.0.0.1","9229",9229,"tcp","ingress"]] | sort)'
+```
 
 ## Temporary Env Guidance
 
@@ -135,7 +154,7 @@ Shared `.env` edits are easy to race when multiple agents are active in the same
 
 Before startup, verify these points:
 
-- The resolved command or config shows the intended host ports.
+- The resolved command or config releases each superseded host binding and preserves every required binding.
 - Any runtime-specific isolation primitive is set, such as a unique compose project name.
 - No hard-coded names such as `container_name` will still collide.
 - The user-facing endpoints and debugger ports are recorded.
@@ -158,7 +177,7 @@ The compose file uses `${WEB_PORT:-3000}` and `${API_PORT:-8080}`. Pick free por
 
 **Example 2: Repo hard-codes compose ports**
 
-The compose file publishes `3000:3000` and `5432:5432` with no env vars. Generate a temporary override file that changes only the host side of those bindings, validate it, then run `docker compose -f compose.yaml -f <temp-override> -p <name> up`.
+For hard-coded ports, follow [Compose Override Guidance](#compose-override-guidance) to replace and check the published bindings before startup.
 
 **Example 3: Single-process dev server**
 
