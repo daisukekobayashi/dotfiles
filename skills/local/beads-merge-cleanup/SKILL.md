@@ -42,7 +42,8 @@ Complete a Beads-backed development branch with evidence: verify, commit, merge 
    - Re-run the same focused verification used before commit.
    - Compile/build if the touched files require it.
 7. Close the bead only after merge and merged-branch verification pass.
-   - Add a final `bd note` with commit hash and verification summary when useful.
+   - If this bead had a review, prepare its note using [Review decisions](../delivery-common/references/review-decisions.md) for the actual reviewed rounds and verified merged commit. Use the bead's disclosure and write approvals. Preview the exact target and body when approval is needed.
+   - Read the target's notes field with `bd show <id>` in the verified bead store. Preserve prior notes. Before an authorized append, record the target, prior notes digest and intended body in private task state. Use `bd note <id> --file <body-file>`; read back the same bead and verify its prior text and exactly one appended body. Record the result. On resume reuse the verified append; reconcile an interrupted append against the prior digest and intended body. Hold closure on a missing, changed or ambiguous outcome rather than appending again. Without a review, retain the optional commit and verification summary.
    - `bd close <id> --reason "Merged <summary> in <hash>."`
 8. Clean up local resources.
    - Follow `../worktree-runtime-cleanup/SKILL.md` for the worktree path. If that file is absent, say so in the report.
