@@ -39,10 +39,7 @@ workflow below.
 
 ## Frame the comparison
 
-Own the comparison from task selection through execution, grading, and synthesis.
-Use the available agent tools; do not hand the user a preparation command and
-call the evaluation complete. The bundled helper handles repeatable file setup,
-while these instructions control the experiment and interpret its evidence.
+Own the experiment: plan, blind, run, and synthesize.
 
 Locate the target skill's canonical source and any existing `evals/evals.json`.
 Compare supplied instructions with no supplied instructions, or a frozen old

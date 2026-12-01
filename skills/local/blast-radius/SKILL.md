@@ -15,16 +15,12 @@ A caller must forward that request and exact target under
 A generic impact question or a reference from another skill does not activate
 this workflow.
 
-Identify the one or few facts a change's safety depends on, then test them.
-A caller list is a starting point, not the result.
-
 ## Delivery invocation
 
 Use the caller's base and pinned head for the committed diff and the trusted
 disposable worktree the caller created for probes. Confirm they match the
 assignment before running a probe. Use [Repro Runs](../delivery-common/references/repro-runs.md)
-for collection, isolation, command limits, and retained evidence. It governs
-where temporary files go and what commands can run for delivery. Stop proof
+for collection, isolation, command limits, and retained evidence. Stop proof
 work at the caller's deadline. Keep the reviewed worktree read-only and
 return any missing or failed prerequisite to the caller.
 
@@ -68,10 +64,8 @@ Inspect the side effects of a proposed command before running it. Prefer local
 fixtures and owned runtime instances. A dry-run label is not evidence that
 external state is untouched. Stop unsafe probes and report the missing proof.
 
-Use a known counterexample or negative control when practical to establish that
-the check can detect the failure. Run against the actual changed code and
-capture the command, input identity, result, and relevant output. Do not replace
-a failed check with one that merely passes.
+Use a counterexample when practical to establish that the check detects the
+failure. Capture the command, input identity, result, and relevant output.
 
 Use [principle-prove-it-works](../principle-prove-it-works/SKILL.md) to assess the evidence. Stop
 processes you started and retain useful evidence. In delivery the coordinator
@@ -95,5 +89,8 @@ successful probe into a blanket safety or merge verdict.
 ## Source
 
 Adapted from Lauren Tan's [pstack blast-radius](https://github.com/cursor/plugins/blob/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack/skills/blast-radius/SKILL.md).
-Local changes: explicit invocation, isolated experiments, no automatic repairs
-or permanent artifacts, and preserved mutation approvals. See [LICENSE](LICENSE).
+Local changes: standalone probes require isolation and preserve mutation
+approvals. High-tier delivery uses the caller's disposable worktree, deadline,
+and review report with retained repro evidence. The skill leaves repairs and
+permanent tests to the caller and omits upstream's automatic arena and editing
+passes. See [LICENSE](LICENSE).

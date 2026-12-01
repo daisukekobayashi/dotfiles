@@ -83,12 +83,12 @@ disagreements that matter, residual risk, and a Dropped report giving, per
 reviewer, the count of findings you dropped under the exclusion and why. A
 clean review means no supported material finding in the covered scope, not
 proof that the change is safe.
-After an upstream writer changes the target, reassess review applicability.
 
 ## Source
 
 Adapted from Lauren Tan's [pstack interrogate](https://github.com/cursor/plugins/blob/0b46ec399d55f2829e88822998f53b84944837d3/pstack/skills/interrogate/SKILL.md).
-Local changes: reuse existing review criteria, evidence over voting, strict
-read-only behavior in place of upstream's run-to-prove adversaries in worktrees,
-which `change-adversarial-review` carries instead,
-bounded reviewers, and honest fallback coverage. See [LICENSE](LICENSE).
+Local changes: explicit invocation, shared review criteria and a read-only
+review of the frozen target. Bounded reviewers use available models; a solo
+fallback reports its coverage. The parent traces findings to evidence and
+reports drops per reviewer. Delivery's change-adversarial-review owns the
+separate run-to-prove procedure. See [LICENSE](LICENSE).

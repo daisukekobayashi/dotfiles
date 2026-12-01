@@ -11,10 +11,6 @@ Run only when explicitly invoked, for example `$maintain-verification-skill` in
 Codex or `/maintain-verification-skill` in Claude Code. A generic verification
 request or a reference from another skill does not activate this workflow.
 
-Keep an existing verification procedure usable as the application changes.
-Follow the same procedure on either agent; use the tools available in that
-session without requiring a particular model, subagent type, or CLI.
-
 ## Establish the target
 
 Locate the project-owned verification skill and its feature map. Check both
@@ -25,9 +21,10 @@ which to maintain. If none exists, report that prerequisite and recommend
 `create-verification-skill`; do not invoke it automatically.
 
 Inspect repository instructions, working changes, execution wrappers, and the
-verification skill's launch, readiness, driving, and cleanup procedures. Resolve
-links before writing: a project skill may point into the user's global skill
-view. Update only a project-owned target, preserving unrelated changes.
+verification skill's launch, readiness, driving, and cleanup procedures. Before
+writing, check whether the resolved target belongs to the project or points
+into the user's global skill view. Edit only a project-owned target and
+preserve unrelated changes.
 
 The editable scope is the verification skill's own instructions, feature map,
 and helpers. Product code, dependencies, shared configuration, and other skills
@@ -103,7 +100,7 @@ authorization; this skill does not initiate them automatically.
 ## Source
 
 Adapted from Lauren Tan's [pstack maintain-verification-skill](https://github.com/cursor/plugins/blob/6714489fa233263f00e419f6cfc4759b07c81056/pstack/skills/maintain-verification-skill/SKILL.md).
-Local changes: shared Codex/Claude instructions, explicit invocation, canonical
-project ownership, bounded optional delegation, incomplete-coverage outcomes,
-and the usable-readiness definition shared with create-verification-skill.
-See [LICENSE](LICENSE).
+Local changes: explicit invocation and canonical project ownership on Codex
+and Claude, optional bounded readers, the generator's shared readiness
+contract, and explicit subset coverage. Automatic PR publication is replaced
+by a local outcome and the user's existing commit and publication approvals. See [LICENSE](LICENSE).

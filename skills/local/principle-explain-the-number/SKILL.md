@@ -7,9 +7,8 @@ disable-model-invocation: true
 
 # Explain the Number
 
-A measured number is a claim about the work only after you can say what
-limits it and what else it could be measuring. This is a shared measurement
-principle, not authorization to run extra benchmarks or edit the measurement.
+Applying this principle grants no authority to run extra benchmarks or edit
+the measurement.
 
 - **Write the decision before you run.** Name the result that would change it,
   and the noise floor. Stop when the run-to-run spread is larger than the

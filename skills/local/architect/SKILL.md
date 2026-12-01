@@ -66,5 +66,6 @@ changes without reopening settled minor choices.
 ## Source
 
 Adapted from Lauren Tan's [pstack architect](https://github.com/cursor/plugins/blob/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack/skills/architect/SKILL.md).
-Local changes: existing design vocabulary, conditional comparisons, and an
-explicit boundary between design and authorized implementation. See [LICENSE](LICENSE).
+Local changes: host discovery, local design vocabulary, scoped use of how
+and why, and explicit preflight and arena invocation. Design-only requests
+return a sketch; implementation follows the original authorization. See [LICENSE](LICENSE).

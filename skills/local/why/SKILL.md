@@ -61,5 +61,6 @@ as part of this investigation. Return findings to the user or delegating caller.
 ## Source
 
 Adapted from Lauren Tan's [pstack why](https://github.com/cursor/plugins/blob/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack/skills/why/SKILL.md).
-Local changes: Git/PR/issue/ADR-first research, optional connected sources and
-delegation, and strict separation of evidence from inferred intent. See [LICENSE](LICENSE).
+Local changes: host discovery, provider-neutral Git/PR/issue/ADR research,
+optional connected sources and delegation, and a strict read-only boundary.
+Return recorded rationale, inference, and missing evidence to the caller. See [LICENSE](LICENSE).

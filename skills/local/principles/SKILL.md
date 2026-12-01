@@ -158,6 +158,5 @@ Each `Upstream:` quote is from that commit's
 except Sequence Work into Verifiable Units, whose upstream skill is
 `principle-sequence-verifiable-units`.
 Local changes: the index is its own skill, consulted by its description
-instead of a mode the user enters; each principle has a disposition, and only
-leaves link here. Principles are named on the line that reports the decision,
-not in a separate list. See [LICENSE](LICENSE).
+instead of a mode the user enters. The index records each disposition and links
+only to the leaves. Name an applied principle alongside the decision it changed. See [LICENSE](LICENSE).

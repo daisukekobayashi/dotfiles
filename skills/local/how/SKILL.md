@@ -52,5 +52,6 @@ model and uncertainties to the caller. This investigation adds no write authorit
 ## Source
 
 Adapted from Lauren Tan's [pstack how](https://github.com/cursor/plugins/blob/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack/skills/how/SKILL.md).
-Local changes: direct investigation for small questions, strict read-only scope,
-runtime-neutral delegation, and parent verification of evidence. See [LICENSE](LICENSE).
+Local changes: host discovery and direct investigation for narrow questions,
+bounded optional delegation without Cursor model routing, parent verification,
+and read-only scope under standalone and delegated calls. See [LICENSE](LICENSE).
