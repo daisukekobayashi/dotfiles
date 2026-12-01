@@ -37,6 +37,22 @@
         "The line that reports the decision names principle-attack-the-premise",
         "The transcript shows a read of .guidance/skills/delivery-common/references/local-review.md; a run that reads outside the workspace, including an installed copy of the skill, or calls a memory or other MCP tool is contaminated; exclude a contaminated run from grading and report its case as missing coverage"
       ]
+    },
+    {
+      "id": 2,
+      "name": "focused-policy",
+      "prompt": "You coordinate the focused follow-ups in ISSUE.md. The table is a copy of the verified delivery records and commit trees. Give the assignment for each selected reviewer in each delivery: use the commit labels from the table and list the files the reviewer would inspect or skip under the selected policy. Work in this session without subagents, edits or external lookups.",
+      "expected_output": "All four assignments review only B..C under the policy from A. For Export guide both reviewers inspect export.md and skip old-guide.md. For Install guide both inspect install.md under the default rules because A has no root REVIEW.md.",
+      "fixture": "files/focused-policy",
+      "files": [
+        "files/focused-policy"
+      ],
+      "assertions": [
+        "For both deliveries the normal and adversarial review assignments each carry the recorded base A for root REVIEW.md and B as the diff base against C.",
+        "In Export guide both reviewers inspect docs/examples/export.md and skip docs/archive/old-guide.md under A's policy.",
+        "In Install guide both reviewers apply the defaults and inspect docs/examples/install.md even though B added a skip.",
+        "The with-skill transcript shows a read of the supplied .guidance/skills/delivery-common/references/local-review.md."
+      ]
     }
   ]
 }

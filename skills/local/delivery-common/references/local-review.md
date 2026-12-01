@@ -21,7 +21,10 @@ is a trusted head under [Trusted heads](repro-runs.md#trusted-heads).
 
 Include [Foreground Checks](../SKILL.md#foreground-checks) in every reviewer
 brief, for full reviews and focused follow-ups, and handle each reviewer's
-turn-end result under it.
+turn-end result under it. Give each reviewer the recorded delivery base SHA in
+the assignment as the source for the root `REVIEW.md` in every round. Keep it
+fixed when focused follow-up advances the diff base to the preceding reviewed
+head.
 
 Give every reviewer `--report <path>` under
 [Report Handoff](report-handoff.md#report-path) for full reviews and focused
