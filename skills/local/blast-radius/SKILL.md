@@ -89,8 +89,8 @@ successful probe into a blanket safety or merge verdict.
 ## Source
 
 Adapted from Lauren Tan's [pstack blast-radius](https://github.com/cursor/plugins/blob/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack/skills/blast-radius/SKILL.md).
-Local changes: standalone probes require isolation and preserve mutation
-approvals. High-tier delivery uses the caller's disposable worktree, deadline,
-and review report with retained repro evidence. The skill leaves repairs and
-permanent tests to the caller and omits upstream's automatic arena and editing
-passes. See [LICENSE](LICENSE).
+Local changes: standalone use requires explicit invocation, isolated probes,
+and existing mutation approvals. High-tier delivery uses the caller's disposable
+worktree, deadline, and review report with retained repro evidence. The skill
+leaves repairs and permanent tests to the caller and omits upstream's automatic
+arena and editing passes. See [LICENSE](LICENSE).

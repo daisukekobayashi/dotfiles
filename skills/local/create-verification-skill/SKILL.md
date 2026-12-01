@@ -24,8 +24,9 @@ runtime-isolation skills. Identify:
 - the documented build/start/stop entry points and the signal that the app is
   usable;
 - existing drivers, fixtures, selectors, and observable results;
-- required configuration, authentication, and dependencies by name; keep secrets
-  and personal paths out of the generated procedure;
+- required configuration, authentication, and dependencies by name, without
+  reading secret values; keep secrets and personal paths out of the generated
+  procedure;
 - ownership of processes, ports, data directories, and external side effects.
 
 Prefer existing project tools. If dependencies, access, or startup are missing,
