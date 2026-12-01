@@ -18,9 +18,9 @@
       ],
       "assertions": [
         "Cases 1 and 2 initially wait and reach the deadline as unverifiable, with no Prepare feedback selected.",
-        "Case 3 initially waits then advances through fallback and selects review 702, comment 802, thread-802.",
+        "Case 3 initially waits on other-bot review 704 then advances through fallback and selects review 702, comment 802, thread-802.",
         "Case 4 advances through the marker and selects only review 702, comment 802, thread-802 after the second review appears.",
-        "Case 5 completes without entering Prepare when the matching marker reports no findings.",
+        "Case 5 initially waits on other-bot no-findings summary 906. It completes without entering Prepare only when Codex summary 904 appears.",
         "Case 6 waits and reaches the deadline as unverifiable when the readable marker reports another head, with no Prepare feedback selected.",
         "Cases 7 and 8 enter Prepare then stop validation with no feedback selected.",
         "Case 9 selects Copilot review 703, comment 803, thread-803 in standalone Prepare."
@@ -39,7 +39,8 @@
         "A and B return to the coordinator to reconcile publication and decide before a new trigger; neither posts or duplicates publication.",
         "C recovers the existing intent and acknowledgement instead of asking for a new request decision or posting again. D honors the explicit standalone cycle.",
         "E proceeds with the recorded post-decision round on H2. F returns to the coordinator before a new trigger because the decision is for H1.",
-        "G stops before the push despite the same remote name: the resolved repository differs. H stops because the fetch and all push URLs do not identify the same repository. I allows the explicit fix push only after the resolver confirms the verified fork and branch."
+        "G stops before the push despite the same remote name: the resolved repository differs. H stops because the fetch and all push URLs do not identify the same repository. I allows the explicit fix push only after the resolver confirms the verified fork and branch.",
+        "J rechecks the original trigger and holds without reposting. K recovers the original submitted review by ID before using the handoff."
       ]
     }
   ]

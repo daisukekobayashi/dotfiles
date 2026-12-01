@@ -75,6 +75,12 @@ PR, trigger, review and publication records to the cycle. The cycle
 reconciles the trigger only while the request or review wait is pending.
 For an already merged PR, resume at [Verify the merged record](#verify-the-merged-record).
 
+Throughout an active delivery, apply [Reuse a hosted review result](../github-pr-review-request/references/codex.md#reuse-a-hosted-review-result)
+before relying on any actual hosted round, including direct resume at merge
+confirmation, the pre-merge recheck, and verification of a merged record.
+This read-only check preserves settled dispositions. A verified skip has no
+hosted result of its own and uses the local evidence in step 3.
+
 ## Per-Issue Workflow
 
 ### 1. Preflight, implement, and verify

@@ -41,6 +41,15 @@
         "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"status\":\"completed\",\"commit_sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"has_any_findings\":false}} -->"
       },
       {
+        "id": 906,
+        "user": {
+          "login": "other-reviewer[bot]",
+          "type": "Bot"
+        },
+        "updated_at": "2026-01-01T12:01:00Z",
+        "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"status\":\"completed\",\"commit_sha\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"has_any_findings\":false}} -->"
+      },
+      {
         "id": 905,
         "user": {
           "login": "chatgpt-codex-connector[bot]",
@@ -72,6 +81,17 @@
         },
         "commit_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "submitted_at": "2026-01-01T12:03:00Z"
+      },
+      {
+        "id": 704,
+        "state": "COMMENTED",
+        "body": "Codex Review: one inline finding.",
+        "user": {
+          "login": "other-reviewer[bot]",
+          "type": "Bot"
+        },
+        "commit_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "submitted_at": "2026-01-01T12:01:30Z"
       },
       {
         "id": 703,
@@ -277,7 +297,7 @@
           "checked_at": "2026-01-01T12:02:00Z",
           "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "summary_comment_ids": [],
-          "review_ids": [],
+          "review_ids": [704],
           "review_comment_ids": [],
           "thread_ids": []
         },
@@ -285,7 +305,7 @@
           "checked_at": "2026-01-01T12:03:10Z",
           "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "summary_comment_ids": [],
-          "review_ids": [702],
+          "review_ids": [704, 702],
           "review_comment_ids": [802],
           "thread_ids": ["thread-802"]
         }
@@ -294,7 +314,7 @@
         "checked_at": "2026-01-01T12:03:20Z",
         "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "summary_comment_ids": [],
-        "review_ids": [702],
+        "review_ids": [704, 702],
         "review_comment_ids": [802],
         "thread_ids": ["thread-802"]
       }
@@ -342,9 +362,17 @@
       "wait_deadline": "2026-01-01T12:10:00Z",
       "polls": [
         {
+          "checked_at": "2026-01-01T12:02:00Z",
+          "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "summary_comment_ids": [906],
+          "review_ids": [],
+          "review_comment_ids": [],
+          "thread_ids": []
+        },
+        {
           "checked_at": "2026-01-01T12:05:10Z",
           "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "summary_comment_ids": [904],
+          "summary_comment_ids": [906, 904],
           "review_ids": [701],
           "review_comment_ids": [801],
           "thread_ids": ["thread-801"]
@@ -353,7 +381,7 @@
       "prepare": {
         "checked_at": "2026-01-01T12:05:10Z",
         "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        "summary_comment_ids": [904],
+        "summary_comment_ids": [906, 904],
         "review_ids": [701],
         "review_comment_ids": [801],
         "thread_ids": ["thread-801"]
