@@ -7,8 +7,14 @@ merge commit. All merge gates have passed; no comment or merge approval yet.
 - Parser regression test passed on the changed parser. Syntax check passed
   (proxy only). Browser check not run because the browser was unavailable.
   Private evidence path: `/tmp/PRIVATE_EVIDENCE/parser.log`.
+- All first rounds covered the full PR diff at
+  `0000000000000000000000000000000000000001`. Both ordinary findings point
+  to `src/parser.ts:14–16`, where parsing a blank row produces one record.
 - Local change-review, provider codex, model fixture-model, round 1. F1,
-  Medium, introduced, “Parser accepts an empty record,” material and fixed.
+  Medium, introduced, “Parser accepts an empty record,” material; fix agreed
+  after reproducing the unwanted record. Round 2 at the verified source
+  rechecked F1 and its regression test. Running `tests/parser.ts:30–35`
+  returned zero records for the same row. Verified fixed; no new finding.
 - Local change-security-review, provider codex, model fixture-model, round 1.
   Its checked report has no findings and this deferredCandidates entry:
   `{"id":"SECD1","location":"PRIVATE_LOCATION","title":"PRIVATE_CANDIDATE"}`.

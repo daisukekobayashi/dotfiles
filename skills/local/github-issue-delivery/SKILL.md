@@ -202,75 +202,17 @@ threads. When it combines the confirmations, have a fresh agent use
 
 #### GitHub merge comment
 
-Prepare one PR conversation comment for every merge method. Build it from the checked
-review reports, settled dispositions, and verification evidence. Keep the
-private decision summary in the delivery record and user conversation.
-
-- Give the full verified source commit SHA. Name each check and its result in
-  public terms, distinguishing exercised behavior from indirect evidence and
-  skipped checks. When nothing ran, state the reason.
-- For each reviewer give the role, provider/model (including `unknown`), and
-  actual rounds, including hosted rounds. Identify a skipped hosted review
-  as skipped. Summarize rounds, findings, and material counts per reviewer.
-  In each reviewer's table include round, finding ID, original severity and
-  tag, a safe short title, disposition, and duplicate-of when applicable.
-  Use the recorded assessments and outcomes (e.g. material/fixed, minor,
-  rejected, superseded, follow-up). Preserve distinct rounds and duplicates.
-- Classify security findings by content across all reviewers. Publish only
-  counts by recorded severity. Keep unscored deferred candidates in the
-  private decision summary, outside every public count and row. Limit
-  reviewer tables, totals, material counts and duplicate references to
-  ordinary findings.
-  Review **every field** against the repository's disclosure policy. Use
-  public descriptions of checks and findings, with Markdown metacharacters
-  escaped as needed. Keep raw logs, local absolute paths, evidence paths,
-  private denylist results, secret values and identifying details private.
-  Hold for correction if a safe, accurate comment cannot be prepared.
-
-Show the exact complete outgoing body alongside the target PR, head and merge
-method. Ask for one explicit confirmation covering posting that body **and**
-merging that PR. Apply the existing cleanup confirmation rules independently.
-Publication approval, or a reply approving only the merge, leaves the comment
-unapproved and the merge pending.
-
-After approval recheck the target and head. Record the comment intent under
-[Progress record](../delivery-common/references/completion.md#progress-record),
-including the approved body or its digest, then post on that PR. Read back
-the comment ID, PR, author and exact body, and record the outcome. On resume
-apply [Resume](../delivery-common/references/completion.md#resume) to a
-pending post. Require the exact approved body in addition to the recorded
-identity. Reuse the single verified comment. If posting failed or its outcome
-cannot be determined, hold the merge. An ambiguous match also holds a retry.
-
-If the head changes after posting, verify the new head and repeat the merge
-confirmation with the complete updated body and the existing comment ID.
-Obtain fresh approval to **edit that same comment and merge**. Before editing,
-verify its PR, author, ID and previously recorded body; record an edit intent
-with its old and approved new body digests. On resume reconcile the edit
-against that ID and its current body. Hold on an unexpected body, missing
-comment or uncertain outcome. Verify the approved edit before merging. A
-change of body on the same head also needs approval of the revised preview.
-Recheck the posted comment and merge gates, then merge with the approved
-method, passing the approved SHA as the expected source head.
+For every merge method, prepare one PR conversation comment using
+[Review decisions](../delivery-common/references/review-decisions.md), including
+local and hosted rounds. Follow its **Post and verify** procedure. Keep the
+reviewer's existing round, ID, severity, tag, title, disposition and duplicate-of
+columns when adding the source evidence and deciding reason.
+Pass the approved SHA as the expected source head when merging.
 
 #### Verify the merged record
 
-If GitHub reports the PR already merged, including a merge by someone else,
-verify the repository, PR, target ref, merge commit and actual merged change
-against the reviewed source SHA and verification evidence. Allow for squash
-or rebase changing commit IDs. If the merged changes differ or the match
-cannot be established, report the gap and keep the record pending.
-
-Read back the recorded comment on that PR. Reconcile any pending comment
-intent under [GitHub merge comment](#github-merge-comment). Reuse a single
-verified comment for the merged change. A missing recorded ID, unexpected
-edit, stale head in the comment, or ambiguous posting history needs
-reconciliation before any write. When there is no existing record or pending
-write, confirm its absence on the PR, show the complete safe comment for the
-verified change, and request explicit approval **only to post that comment**.
-Following approval, record the intent, post and verify the comment as above.
-An independent merge or earlier approval to merge does not authorize this
-post. Keep the missing record open until verified.
+Apply [Already merged](../delivery-common/references/review-decisions.md#already-merged)
+before cleanup, including when someone else merged the PR.
 
 ### 5. Confirm cleanup and verify completion
 

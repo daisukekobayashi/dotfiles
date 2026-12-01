@@ -213,7 +213,9 @@ labels (High/Medium/Low, P0-P3, critical-low, or none) are hints.
 ## Assess findings
 
 The caller assesses each local or hosted finding against the task, code, and
-evidence, applying these defaults:
+evidence. For each round, including zero findings, capture the reviewed scope
+and decision evidence under [Record each round](review-decisions.md#record-each-round)
+in the progress record. Apply these defaults:
 
 - **Triage:** Classify each finding under [Triage classes](#triage-classes).
   Fix material findings or leave them open for the user.

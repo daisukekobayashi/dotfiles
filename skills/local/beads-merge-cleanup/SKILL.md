@@ -19,7 +19,7 @@ Complete a Beads-backed development branch with evidence: verify, commit, merge 
    - Identify the agreed local base branch separately from the feature branch. Prefer `main` unless local context says otherwise. Apply the same safe branch name check to the base and retain both names for the merge.
 2. Inspect git state in the feature worktree.
    - `git status --short --branch`
-   - Review the relevant diff.
+   - Inspect the relevant diff for staging. This routine check does not count as a review round.
    - Stage only intended files.
 3. Verify before commit.
    - Run focused tests/builds that prove the bead acceptance criteria.
@@ -29,7 +29,9 @@ Complete a Beads-backed development branch with evidence: verify, commit, merge 
    - Use `git-commit` conventions.
    - Use a conventional commit message tied to the bead scope.
    - Do not include unrelated or user-owned changes.
+   - When a formal review is requested, pin its scope and full committed head **before that round starts**. Give the reviewer those revisions; record later fixes and rechecks at their own commits. Reuse a prior round only when its evidence identifies the reviewed revision and the cited lines in that revision.
 5. Merge back to the base branch.
+   - If a review took place, establish the round evidence for [Review decisions](../delivery-common/references/review-decisions.md) before merging. A working-tree review of a file changed before commit may have no corresponding committed lines. Record the affected round, findings and missing snapshot explicitly; never assign a later SHA to that round. If evidence cannot be recovered, hold the merge and report the gap for a decision. A separately authorized review on a pinned commit is a new round and cannot establish the missing historical locations. For a bead with no review, continue directly to the merge.
    - From the main checkout, set `base_branch` and `feature_branch` to the checked names from step 1. Run the following as one command. On a mismatch, detached HEAD, or other failure, stop and report it with the bead still open.
 
      ```sh
@@ -42,7 +44,8 @@ Complete a Beads-backed development branch with evidence: verify, commit, merge 
    - Re-run the same focused verification used before commit.
    - Compile/build if the touched files require it.
 7. Close the bead only after merge and merged-branch verification pass.
-   - Add a final `bd note` with commit hash and verification summary when useful.
+   - If this bead had a review, prepare its note using [Review decisions](../delivery-common/references/review-decisions.md) for the actual reviewed rounds and verified merged commit. Use the bead's disclosure and write approvals. Preview the exact target and body when approval is needed.
+   - Read the target's notes field with `bd show <id>` in the verified bead store. Preserve prior notes. Before an authorized append, record the target, prior notes digest and intended body in private task state. Use `bd note <id> --file <body-file>`; read back the same bead and verify its prior text and exactly one appended body. Record the result. On resume reuse the verified append; reconcile an interrupted append against the prior digest and intended body. Hold closure on a missing, changed or ambiguous outcome rather than appending again. Without a review, retain the optional commit and verification summary.
    - `bd close <id> --reason "Merged <summary> in <hash>."`
 8. Clean up local resources.
    - Follow `../worktree-runtime-cleanup/SKILL.md` for the worktree path. If that file is absent, say so in the report.

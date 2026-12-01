@@ -27,6 +27,26 @@ Sources: [PR CLI](https://learn.microsoft.com/en-us/cli/azure/repos/pr?view=azur
 [Refs CLI](https://learn.microsoft.com/en-us/cli/azure/repos/ref?view=azure-cli-latest),
 [Branch policies](https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops).
 
+## PR Overview comment
+
+For every completion method, use [Review decisions](../../delivery-common/references/review-decisions.md)
+to prepare one PR-wide Overview comment. Follow its **Post and verify** and
+**Already merged** procedures for preview, approval, edits, resume and an
+independently completed PR. Include the exact proposed Work Item transitions
+in the existing merge confirmation. On an already-completed PR, reconcile the
+comment against the verified merged source before cleanup.
+
+Bind the comment to the resolved organization, project, repository, PR, thread
+ID and comment ID. Create a general PR thread with one root text comment and
+no file or iteration context. Preview its informational, closed status along
+with its complete body and create it in that state. Read back the thread's
+context and status and the comment's author and exact body. For an approved
+edit, target only that comment; preserve replies and discussion status. Recheck
+the required policies after posting or editing. If a discussion blocks
+completion, report the policy result and await its authorized disposition.
+
+Source: [Create a PR discussion thread](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/create?view=azure-devops-rest-7.1).
+
 ## Complete only the approved PR
 
 After target-specific approval, use `az repos pr update --id <id> --status completed`
