@@ -263,11 +263,6 @@ prefix_rule(
     justification = "Repository download requires confirmation",
 )
 prefix_rule(
-    pattern = ["git", "commit"],
-    decision = "prompt",
-    justification = "Creating commits requires confirmation",
-)
-prefix_rule(
     pattern = ["git", "rebase"],
     decision = "prompt",
     justification = "History rewrite requires confirmation",
