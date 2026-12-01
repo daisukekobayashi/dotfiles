@@ -163,6 +163,55 @@ class SkillEvaluationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PREPARE.fixture_path(suite_dir, "linked")
 
+    def test_with_skill_rejects_symlinks_before_reading_guidance(self):
+        target, helper = self.root / "target", self.root / "helper"
+        for skill in (target, helper):
+            skill.mkdir()
+            (skill / "SKILL.md").write_text("# Guidance\n")
+        # Reading this as Markdown fails, so the diagnostic proves the link
+        # was detected before checking the guidance's Markdown references.
+        outside = self.root / "outside"
+        outside.write_bytes(b"\xff")
+        linked_target = self.root / "linked-target"
+        linked_helper = self.root / "linked-helper"
+        for link, dest, skill, support in (
+            (target / "notes.md", outside, target, "helper"),
+            (helper / "references", target, target, "helper"),
+            (linked_target, target, linked_target, "helper"),
+            (linked_helper, helper, target, "linked-helper"),
+            (helper / "internal.md", helper / "SKILL.md", target, "helper"),
+            (target / "dangling", self.root / "missing", target, "helper"),
+        ):
+            with self.subTest(link=link):
+                link.symlink_to(dest, target_is_directory=dest.is_dir())
+                output = self.root / "refused"
+                result, _ = self.prepare_cli(output, "--skill-source", skill,
+                                             "--supporting-skills", support)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("symbolic link:", result.stderr)
+                self.assertIn(str(link.name), result.stderr)
+                self.assertFalse(output.exists())
+                link.unlink()
+
+        linked_target.symlink_to(SUITE.parent.parent, target_is_directory=True)
+        suite = linked_target / "evals/evals.json"
+        with self.assertRaisesRegex(ValueError, r"symbolic link: .*linked-target"):
+            PREPARE.prepare(suite, 1, "claude", "with-skill", self.root / "refused")
+
+    def test_guidance_symlink_check_respects_variant_and_copy_exclusions(self):
+        target = self.root / "target"
+        (target / "docs/evals").mkdir(parents=True)
+        (target / "SKILL.md").write_text("# Guidance\n")
+        missing = self.root / "missing"
+        (target / "docs/evals/link").symlink_to(missing)
+        (target / "__pycache__").symlink_to(missing, target_is_directory=True)
+        result = self.prepare(1, agent="claude", skill_source=target, supporting_skills=[])
+        self.assertEqual(list(result["guidance_files"]), ["target/SKILL.md"])
+        (target / "link").symlink_to(missing)
+        result = self.prepare(1, agent="claude", variant="without-skill",
+                              skill_source=target, supporting_skills=[])
+        self.assertEqual(result["guidance_files"], {})
+
     def test_each_agent_has_a_launch_command_without_bypassing_permissions(self):
         for agent in ("codex", "claude"):
             result = self.prepare(1, agent)

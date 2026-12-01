@@ -43,6 +43,11 @@ segment in a later element of a `:`-separated list, such as
 path on its own or start it with `./` or `../`, such as
 `PYTHONPATH=a:./references/../../helper/scripts`.
 
+For `with-skill`, preparation reports the path and stops if the target or any
+supporting skill directory is a symbolic link, or if any entry the guidance
+copy includes is a symbolic link. The copy skips `evals` and `__pycache__`
+at every depth.
+
 Preparation fails when a reference resolves to an existing unsupplied skill,
 the skills root, or a path the copy skips, such as `evals/`. An existing bare
 path such as `evals/evals.json` also fails. With `--skill-source`, a sibling

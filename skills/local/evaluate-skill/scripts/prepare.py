@@ -153,15 +153,29 @@ def unsupplied_links(supplied, canonical_root=None):
     return sorted(missing)
 
 
+def reject_guidance_symlink(path):
+    if path.is_symlink():
+        raise ValueError(f"Supplied guidance must not contain a symbolic link: {str(path)!r}")
+
+
+def check_guidance_tree(directory):
+    for entry in directory.iterdir():
+        if entry.name in COPY_IGNORED:
+            continue
+        reject_guidance_symlink(entry)
+        if entry.is_dir():
+            check_guidance_tree(entry)
+
+
 def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, supporting_skills=None):
+    if variant == "with-skill":
+        reject_guidance_symlink(skill_source or suite_path.absolute().parent.parent)
     suite_path = suite_path.resolve()
     suite = json.loads(suite_path.read_text())
     case = next((item for item in suite["evals"] if item["id"] == case_id), None)
     if case is None:
         raise ValueError(f"Unknown case: {case_id}")
     skill = (skill_source or suite_path.parent.parent).resolve()
-    if not (skill / "SKILL.md").is_file():
-        raise ValueError(f"Missing SKILL.md: {skill}")
     sources = [fixture_path(suite_path.parent, case["fixture"])]
     if case.get("overlay"):
         sources.append(fixture_path(suite_path.parent, case["overlay"]))
@@ -181,7 +195,16 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
             names.add(name)
     supporting = [skill.parent / name for name in supporting_skills]
     for source in supporting:
-        if source.parent != skill.parent or not (source / "SKILL.md").is_file():
+        if source.parent != skill.parent:
+            raise ValueError(f"Missing sibling supporting skill: {source}")
+    for source in [skill, *supporting]:
+        if variant == "with-skill":
+            reject_guidance_symlink(source)
+            if source.is_dir():
+                check_guidance_tree(source)
+        if not (source / "SKILL.md").is_file():
+            if source == skill:
+                raise ValueError(f"Missing SKILL.md: {source}")
             raise ValueError(f"Missing sibling supporting skill: {source}")
     if variant == "with-skill":
         missing = unsupplied_links([skill, *supporting], suite_path.parent.parent.parent)
