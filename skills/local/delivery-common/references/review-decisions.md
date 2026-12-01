@@ -48,8 +48,8 @@ Restrict finding rows, per-reviewer totals, material counts and duplicate
 references to ordinary findings. Check **every field**, including round scope,
 locations, rationale and verification, against the repository disclosure rules.
 Use safe descriptions, escape Markdown metacharacters, and omit raw logs,
-local absolute paths, private evidence paths, credentials and identifying
-details. Hold for correction if a safe, accurate record cannot be prepared.
+local absolute paths, private evidence paths, private denylist results,
+credentials and identifying details. Hold for correction if a safe, accurate record cannot be prepared.
 
 ## Post and verify
 
