@@ -12,9 +12,7 @@ Run only when the user explicitly invokes `create-verification-skill`, such as
 Code. A generic verification request or a reference from another skill does
 not activate this workflow.
 
-Build a project-specific, rerunnable verification procedure and prove that its
-instructions work. The generator is reusable in user scope; the generated
-commands, feature map, and evidence rules belong to the target project.
+Generate a rerunnable project-owned procedure and exercise it before handoff.
 
 ## Discover the real execution path
 
@@ -26,7 +24,9 @@ runtime-isolation skills. Identify:
 - the documented build/start/stop entry points and the signal that the app is
   usable;
 - existing drivers, fixtures, selectors, and observable results;
-- authentication and dependencies needed, without reading secret values;
+- required configuration, authentication, and dependencies by name, without
+  reading secret values; keep secrets and personal paths out of the generated
+  procedure;
 - ownership of processes, ports, data directories, and external side effects.
 
 Prefer existing project tools. If dependencies, access, or startup are missing,
@@ -61,9 +61,6 @@ user-facing behaviors actually discovered. Include alternate entry points when
 they materially change coverage. Add helpers only when they make driving or
 checking the behavior reliable; document their invocation.
 
-Reference the documented build/test tools, not the user's personal paths.
-Record required configuration by name, never by secret value.
-
 ## Exercise what was generated
 
 Follow the generated procedure once: readiness check, owned launch if needed,
@@ -87,14 +84,13 @@ unverified in the generated skill, beside its launch procedure, and in the
 creation report. They stay unverified until a run on the real target covers
 them.
 
-If execution needs missing access, tools, or extra approval, complete the safe
-authoring work and report the draft status and concrete remaining step.
-Do not invent screenshots, outputs, or a successful run.
+If access, tools, or approval are missing, report the remaining step.
 
 ## Source
 
 Adapted from Lauren Tan's [pstack create-verification-skill](https://github.com/cursor/plugins/blob/0b46ec399d55f2829e88822998f53b84944837d3/pstack/skills/create-verification-skill/SKILL.md).
-Local changes: Codex/Claude project locations, existing wrapper reuse, protection
-against global symlink writes, and explicit draft/coverage states. Failed seed
-preconditions are recorded under each feature's consequential limitations
-rather than upstream's `Gotchas` heading. See [LICENSE](LICENSE).
+Local changes: explicit invocation on Codex and Claude, project-owned targets
+and links, existing wrappers, protected user files, and scoped evidence
+storage. The shared verification contract defines the output and records
+failed seed preconditions under each feature's limitations. The handoff marks
+unexercised coverage and leaves maintenance to a separate invocation. See [LICENSE](LICENSE).

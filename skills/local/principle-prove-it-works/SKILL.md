@@ -7,9 +7,7 @@ disable-model-invocation: true
 
 # Prove It Works
 
-Match the completion claim to evidence from the actual artifact and requested
-behavior. This is a shared verification principle, not a mandatory extra test
-suite or authorization to execute arbitrary checks.
+Verify the requested behavior on the actual artifact.
 
 1. State the observable result required by the task and the artifact/revision
    being checked. Inspect current state rather than trusting an earlier run or
@@ -25,15 +23,12 @@ suite or authorization to execute arbitrary checks.
    - For a migration or rewrite, use a differential test: run the old and new
      implementations on the same inputs. Normalize irrelevant differences,
      list approved differences, and investigate any remaining mismatch.
-3. Observe the required surface: user interaction for a UI claim, command output
-   and effects for a CLI, actual results for a library or data transformation.
-   Build success, HTTP 200, timestamps, and screenshots from another revision
-   establish only their narrow facts.
-4. Record the command or observation, input identity, expected result, actual
+3. Observe the user interaction, CLI output and effects, or library result the
+   claim describes. Record the command or observation, input identity, expected result, actual
    result, and relevant evidence path. Separate observation from inference.
    Prefer a rerunnable existing check; add a probe only when it improves the
    evidence enough to justify its cost.
-5. If verification fails, distinguish an application defect from an incorrect
+4. If verification fails, distinguish an application defect from an incorrect
    probe or environment. Diagnose before retrying, and do not weaken the
    acceptance criterion to obtain a pass.
 

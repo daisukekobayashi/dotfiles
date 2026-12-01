@@ -81,6 +81,8 @@ requirements before removing worktrees or branches.
 ## Source
 
 Adapted from Lauren Tan's [pstack arena](https://github.com/cursor/plugins/blob/0b46ec399d55f2829e88822998f53b84944837d3/pstack/skills/arena/SKILL.md).
-Local changes: bounded fan-out, runtime capability detection in place of
-upstream model routing, preserved approval boundaries, and explicit
-isolation/fallback behavior. See [LICENSE](LICENSE).
+Local changes: explicit invocation on both hosts, including High-tier
+delivery preflight. Fan-out uses a bounded number of available, permitted
+models. Candidates share a baseline and isolate files and runtime state.
+The result reports unavailable delegation or judging and preserves the
+caller's implementation, cleanup, and publication permissions. See [LICENSE](LICENSE).
