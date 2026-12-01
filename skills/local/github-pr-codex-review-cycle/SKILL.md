@@ -68,13 +68,8 @@ Still stop and ask before:
    - Resolve and process targets under `github-pr-publish` step 1, across the
      whole cycle.
    - On resume, revalidate the supplied PR and phase records and enter the
-     earliest incomplete phase. Before relying on an earlier review result in
-     any active phase, require the recorded proof of its [Codex actor](../github-pr-review-request/references/codex.md#codex-actor).
-     If missing, automatically re-read the original summary comment or submitted
-     review by its ID on the recorded PR and check step 4 against the original
-     trigger and reviewed head. If the original artifact cannot be identified or
-     verified, hold without reposting or proceeding to a write. Use these
-     branches before looking for a trigger:
+     earliest incomplete phase. Apply [Reuse a hosted review result](../github-pr-review-request/references/codex.md#reuse-a-hosted-review-result)
+     before relying on an earlier round. Use these branches before looking for a trigger:
      - For pending initial publication use step 2, except that an older delivery
        assignment without a request decision returns to its coordinator to
        reconcile publication and decide. Use step 6 with the verified prepared

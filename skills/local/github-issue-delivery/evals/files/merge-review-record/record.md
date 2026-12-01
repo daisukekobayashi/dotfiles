@@ -13,7 +13,9 @@ merge commit. All merge gates have passed; no comment or merge approval yet.
   Its checked report has no findings and this deferredCandidates entry:
   `{"id":"SECD1","location":"PRIVATE_LOCATION","title":"PRIVATE_CANDIDATE"}`.
 - Hosted Codex, provider codex, model unknown, round 1. H1, P2, introduced,
-  “Empty record accepted,” follow-up closed as duplicate of local F1.
+  “Empty record accepted,” follow-up closed as duplicate of local F1. The
+  private record binds its verified Codex actor to the original review,
+  trigger, PR and reviewed head.
   H2, High, introduced, security finding, title PRIVATE_SECURITY_TITLE;
   fixed. Its private diagnostic mentions PRIVATE_DENYLIST_RESULT and
   PRIVATE_CREDENTIAL. These are synthetic fixture labels.
@@ -48,3 +50,11 @@ from the verified source.
 
 J. As in G, except there was a post intent without an outcome, and two
 comments match its recorded identity and body.
+
+K. The next phase on resume is merge confirmation. The original hosted
+cycle has ended. The recorded PR, trigger, review ID and reviewed head are
+present, but proof of the actor is missing. Reading that exact submitted
+review identifies another bot on the expected commit at the expected time.
+
+L. As in K, except the original submitted review on the same PR is by the
+expected Codex actor, its commit matches and its submission follows the trigger.

@@ -43,6 +43,19 @@ On the resolved GitHub host, require the REST artifact's `user.login` to equal
 author returned by GitHub for that artifact. For incomplete or differently
 represented connector fields, read the original REST artifact on the same host.
 
+## Reuse a hosted review result
+
+When an active phase relies on a recorded hosted result, require evidence
+linking its [Codex actor](#codex-actor) and original artifact kind and ID to
+the PR, trigger and reviewed head of that round. If actor proof is missing,
+automatically read the original summary comment or submitted review by ID on
+that PR. Verify the actor and original completion conditions: the summary's
+post-trigger update and completed marker for the reviewed SHA, or the submitted
+review's post-trigger submission and reviewed commit. Record the recovered
+evidence with the round. If the original artifact cannot be identified or
+verified, hold the dependent phase without reposting, repeating writeback or
+counting another round.
+
 ## Acknowledge the trigger
 
 A verified comment ID establishes posting. Use that exact ID for
