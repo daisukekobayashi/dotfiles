@@ -47,10 +47,10 @@ HTML_PATH_ATTRIBUTES = {
     "formaction", "href", "icon", "longdesc", "manifest", "ping", "poster",
     "profile", "src", "srcset", "usemap", "xlink:href",
 }
-COPY_IGNORED = {"evals", "__pycache__"}
+ignore_guidance_entries = shutil.ignore_patterns("evals", "__pycache__")
 # A bare relative path through a part the guidance copy skips, such as evals/x.
 BARE_IGNORED_PATH = re.compile(
-    r"(?<![\w./~%:-])(?:[\w.-]+/)*(?:evals|__pycache__)/[^\s`'\"<>()\[\]{}|*]*")
+    r"(?<![\w./~%:-])(?:[\w.-]+/)*(?i:evals|__pycache__)/[^\s`'\"<>()\[\]{}|*]*")
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 
 
@@ -129,39 +129,56 @@ def unsupplied_links(supplied, canonical_root=None):
     root = supplied[0].parent
     roots = {root, canonical_root or root}
     missing = set()
-    for source in supplied:
-        for page in sorted(source.rglob("*.md")):
-            if COPY_IGNORED & set(page.relative_to(source).parts):
+    # Finish checking the supplied trees before reading any guidance.
+    for page in sorted(page for source in supplied for page in guidance_pages(source)):
+        content = page.read_text()
+        # Only an existing bare path counts, so prose and examples do not.
+        for text in BARE_IGNORED_PATH.findall(content):
+            path = Path(path_text(text))
+            if ignore_guidance_entries(None, path.parts) and (page.parent / path).exists():
+                missing.add(f"{page.relative_to(root)} -> {text}")
+        for text in relative_paths(content):
+            path = unquote(path_text(text))
+            resolved = Path(os.path.normpath(page.parent / path))
+            if not resolved.is_relative_to(root):
                 continue
-            content = page.read_text()
-            # Only an existing bare path counts, so prose and examples do not.
-            for text in BARE_IGNORED_PATH.findall(content):
-                if (page.parent / path_text(text)).exists():
-                    missing.add(f"{page.relative_to(root)} -> {text}")
-            for text in relative_paths(content):
-                path = unquote(path_text(text))
-                resolved = Path(os.path.normpath(page.parent / path))
-                if not resolved.is_relative_to(root):
-                    continue
-                parts = resolved.relative_to(root).parts
-                # Paths into no existing skill directory are examples, not references.
-                if parts and parts[0] not in names and not any((r / parts[0]).is_dir() for r in roots):
-                    continue
-                # The skills root itself, another skill, or a path the copy skips is not supplied.
-                if not parts or parts[0] not in names or COPY_IGNORED & set(parts[1:]):
-                    missing.add(f"{page.relative_to(root)} -> {text}")
+            parts = resolved.relative_to(root).parts
+            # Paths into no existing skill directory are examples, not references.
+            if parts and parts[0] not in names and not any((r / parts[0]).is_dir() for r in roots):
+                continue
+            # The skills root itself, another skill, or a path the copy skips is not supplied.
+            if not parts or parts[0] not in names or ignore_guidance_entries(None, parts[1:]):
+                missing.add(f"{page.relative_to(root)} -> {text}")
     return sorted(missing)
 
 
+def reject_guidance_symlink(path):
+    if path.is_symlink():
+        raise ValueError(f"Supplied guidance must not contain a symbolic link: {str(path)!r}")
+
+
+def guidance_pages(directory):
+    entries = list(directory.iterdir())
+    ignored = ignore_guidance_entries(directory, [entry.name for entry in entries])
+    for entry in entries:
+        if entry.name in ignored:
+            continue
+        reject_guidance_symlink(entry)
+        if entry.is_dir():
+            yield from guidance_pages(entry)
+        elif entry.match("*.md"):
+            yield entry
+
+
 def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, supporting_skills=None):
+    if variant == "with-skill":
+        reject_guidance_symlink(skill_source or suite_path.absolute().parent.parent)
     suite_path = suite_path.resolve()
     suite = json.loads(suite_path.read_text())
     case = next((item for item in suite["evals"] if item["id"] == case_id), None)
     if case is None:
         raise ValueError(f"Unknown case: {case_id}")
     skill = (skill_source or suite_path.parent.parent).resolve()
-    if not (skill / "SKILL.md").is_file():
-        raise ValueError(f"Missing SKILL.md: {skill}")
     sources = [fixture_path(suite_path.parent, case["fixture"])]
     if case.get("overlay"):
         sources.append(fixture_path(suite_path.parent, case["overlay"]))
@@ -181,7 +198,15 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
             names.add(name)
     supporting = [skill.parent / name for name in supporting_skills]
     for source in supporting:
-        if source.parent != skill.parent or not (source / "SKILL.md").is_file():
+        if source.parent != skill.parent:
+            raise ValueError(f"Missing sibling supporting skill: {source}")
+    for source in [skill, *supporting]:
+        if variant == "with-skill":
+            reject_guidance_symlink(source)
+            reject_guidance_symlink(source / "SKILL.md")
+        if not (source / "SKILL.md").is_file():
+            if source == skill:
+                raise ValueError(f"Missing SKILL.md: {source}")
             raise ValueError(f"Missing sibling supporting skill: {source}")
     if variant == "with-skill":
         missing = unsupplied_links([skill, *supporting], suite_path.parent.parent.parent)
@@ -212,7 +237,7 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
             for source in [skill, *supporting]:
                 shutil.copytree(
                     source, guidance / source.name,
-                    ignore=shutil.ignore_patterns(*COPY_IGNORED),
+                    ignore=ignore_guidance_entries,
                 )
             guidance_files = digest_tree(guidance)
             prompt = (

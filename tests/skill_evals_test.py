@@ -1,7 +1,9 @@
 import importlib.util
 import json
+import ntpath
 import os
 from pathlib import Path
+import posixpath
 import re
 import shlex
 import shutil
@@ -162,6 +164,81 @@ class SkillEvaluationTests(unittest.TestCase):
         (linked / "escape").symlink_to(outside, target_is_directory=True)
         with self.assertRaises(ValueError):
             PREPARE.fixture_path(suite_dir, "linked")
+
+    def test_with_skill_rejects_symlinks_before_reading_guidance(self):
+        target, helper = self.root / "target", self.root / "helper"
+        for skill in (target, helper):
+            skill.mkdir()
+            (skill / "SKILL.md").write_text("# Guidance\n")
+        # Reading this as Markdown fails, so the diagnostic proves the link
+        # was detected before checking the guidance's Markdown references.
+        outside = self.root / "outside"
+        outside.write_bytes(b"\xff")
+        linked_target = self.root / "linked-target"
+        linked_helper = self.root / "linked-helper"
+        for link, dest, skill, support in (
+            (target / "notes.md", outside, target, "helper"),
+            (helper / "references", target, target, "helper"),
+            (linked_target, target, linked_target, "helper"),
+            (linked_helper, helper, target, "linked-helper"),
+            (helper / "internal.md", helper / "SKILL.md", target, "helper"),
+            (target / "dangling", self.root / "missing", target, "helper"),
+        ):
+            with self.subTest(link=link):
+                link.symlink_to(dest, target_is_directory=dest.is_dir())
+                output = self.root / "refused"
+                result, _ = self.prepare_cli(output, "--skill-source", skill,
+                                             "--supporting-skills", support)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("symbolic link:", result.stderr)
+                self.assertIn(str(link.name), result.stderr)
+                self.assertFalse(output.exists())
+                link.unlink()
+
+        linked_target.symlink_to(SUITE.parent.parent, target_is_directory=True)
+        suite = linked_target / "evals/evals.json"
+        with self.assertRaisesRegex(ValueError, r"symbolic link: .*linked-target"):
+            PREPARE.prepare(suite, 1, "claude", "with-skill", self.root / "refused")
+
+    def test_guidance_symlink_check_respects_variant_and_copy_exclusions(self):
+        target = self.root / "target"
+        (target / "docs/evals").mkdir(parents=True)
+        (target / "SKILL.md").write_text("# Guidance\n")
+        missing = self.root / "missing"
+        (target / "docs/evals/link").symlink_to(missing)
+        (target / "__pycache__").symlink_to(missing, target_is_directory=True)
+        result = self.prepare(1, agent="claude", skill_source=target, supporting_skills=[])
+        self.assertEqual(list(map(Path, result["guidance_files"])), [Path("target/SKILL.md")])
+        (target / "link").symlink_to(missing)
+        result = self.prepare(1, agent="claude", variant="without-skill",
+                              skill_source=target, supporting_skills=[])
+        self.assertEqual(result["guidance_files"], {})
+
+    def test_guidance_checks_use_the_copy_platforms_case_matching(self):
+        target = self.root / "target"
+        target.mkdir()
+        page = target / "SKILL.md"
+        page.write_text("# Guidance\n")
+        skipped = target / "nested/EVALS"
+        skipped.mkdir(parents=True)
+        (skipped / "notes.md").write_bytes(b"\xff")
+        cache = target / "__PyCache__"
+        cache.symlink_to(target, target_is_directory=True)
+
+        # Give shutil.ignore_patterns the stdlib matcher for each platform.
+        with mock.patch("fnmatch.os", path=ntpath):
+            result = self.prepare(1, agent="claude", skill_source=target, supporting_skills=[])
+            self.assertEqual(list(map(Path, result["guidance_files"])), [Path("target/SKILL.md")])
+            for ref in ("nested/EVALS/notes.md", "./nested/EVALS/notes.md"):
+                page.write_text(f"See {ref}\n")
+                self.assertEqual(PREPARE.unsupplied_links([target]), [f"{page.relative_to(target.parent)} -> {ref}"])
+        with mock.patch("fnmatch.os", path=posixpath):
+            with self.assertRaisesRegex(ValueError, r"symbolic link: .*__PyCache__"):
+                self.prepare(1, agent="claude", skill_source=target, supporting_skills=[])
+            cache.unlink()
+            (skipped / "notes.md").write_text("Guidance\n")
+            result = self.prepare(1, agent="claude", skill_source=target, supporting_skills=[])
+            self.assertIn(Path("target/nested/EVALS/notes.md"), map(Path, result["guidance_files"]))
 
     def test_each_agent_has_a_launch_command_without_bypassing_permissions(self):
         for agent in ("codex", "claude"):
