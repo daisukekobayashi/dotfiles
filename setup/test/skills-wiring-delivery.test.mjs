@@ -1271,7 +1271,7 @@ test("a recovered Codex post must pass acknowledgement before waiting for review
   const codex = await readText(path.join(skillDir, "github-pr-review-request", "references", "codex.md"));
   const acknowledgement = flat(codex.match(/## Acknowledge the trigger\n[\s\S]*?(?=\n## )/)?.[0] ?? "");
   assert.match(flat(codex), /Return the verified ID and `created_at` to the cycle for \[acknowledgement\]\(#acknowledge-the-trigger\)/);
-  assert.match(acknowledgement, /Use that exact ID for acknowledgement, including on resume\. Reuse verified acknowledgement already recorded for that ID\. Preserve a recorded timeout\./);
+  assert.match(acknowledgement, /Use that exact ID for acknowledgement, including on resume\. Reuse the record when it binds that comment to an in-window reaction by the \[Codex actor\]/);
   assert.match(acknowledgement, /issues\/comments\/\$comment_id\/reactions/);
   assert.match(acknowledgement, /use the comment's provider `created_at` to start the 120-second bound, so a resume uses only the remaining time/);
   assert.match(acknowledgement, /At or after the deadline, take one bounded read and finish without another wait\./);
@@ -1295,12 +1295,22 @@ test("the documented Codex reaction read recovers only evidence inside the origi
   ].join("\n");
   const host = "github.example.com";
   const posted = "2026-01-01T00:00:00Z";
-  const reaction = (created_at, content = "eyes") => ({ content, created_at, user: { login: "review-bot" } });
+  const codexActor = { login: "chatgpt-codex-connector[bot]", type: "Bot" };
+  const reaction = (created_at, content = "eyes", user = codexActor) => ({ id: 400, content, created_at, user });
+  const otherActors = [
+    { login: "participant", type: "User" },
+    { login: "other-reviewer[bot]", type: "Bot" },
+    { ...codexActor, type: "User" },
+  ];
   const onTime = [posted, "2026-01-01T00:00:10Z", "2026-01-01T00:02:00Z"];
   const late = reaction("2026-01-01T00:02:01Z");
   const cases = [
     { pages: [[late, reaction("2025-12-31T23:59:59Z")], onTime.map((time) => reaction(time))], expected: onTime },
     { pages: [[late, reaction(posted, "thumbs-up")]], expected: [] },
+    { pages: [otherActors.map(actor => reaction(posted, "eyes", actor))], expected: [] },
+    { pages: [[reaction(posted, "eyes", otherActors[0])], [reaction(onTime[1])]], expected: [onTime[1]] },
+    { pages: [[reaction(posted, "eyes", {}), reaction(onTime[1])]], expected: [onTime[1]] },
+    { pages: [[reaction(posted, "eyes", {})]], filterError: /actor unavailable/ },
     { pages: [[]], expected: [] },
     { pages: [[reaction(posted)]], readStatus: 1 },
     { pages: [], filterError: /expected complete reaction pages/ },
@@ -1330,7 +1340,9 @@ test("the documented Codex reaction read recovers only evidence inside the origi
       assert.match(filtered.stderr, filterError);
     } else {
       assert.equal(filtered.status, 0, filtered.stderr);
-      assert.deepEqual(JSON.parse(filtered.stdout).map(({ created_at }) => created_at), expected);
+      assert.deepEqual(JSON.parse(filtered.stdout), expected.map(created_at => ({
+        id: 400, login: codexActor.login, type: codexActor.type, created_at,
+      })));
     }
   }
 });

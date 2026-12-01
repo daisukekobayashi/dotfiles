@@ -68,7 +68,13 @@ Still stop and ask before:
    - Resolve and process targets under `github-pr-publish` step 1, across the
      whole cycle.
    - On resume, revalidate the supplied PR and phase records and enter the
-     earliest incomplete phase. Use these branches before looking for a trigger:
+     earliest incomplete phase. Before relying on an earlier review result in
+     any active phase, require the recorded proof of its [Codex actor](../github-pr-review-request/references/codex.md#codex-actor).
+     If missing, automatically re-read the original summary comment or submitted
+     review by its ID on the recorded PR and check step 4 against the original
+     trigger and reviewed head. If the original artifact cannot be identified or
+     verified, hold without reposting or proceeding to a write. Use these
+     branches before looking for a trigger:
      - For pending initial publication use step 2, except that an older delivery
        assignment without a request decision returns to its coordinator to
        reconcile publication and decide. Use step 6 with the verified prepared
@@ -118,6 +124,11 @@ Still stop and ask before:
    - A retry goes through the Codex request procedure. Apply the same
      acknowledgement gate to the replacement comment.
 4. Wait for Codex review completion.
+   - Match the [Codex actor](../github-pr-review-request/references/codex.md#codex-actor)
+     before interpreting a summary marker or selecting a submitted review,
+     including a fallback. Ignore other authors even on the same head. Use
+     bounded REST reads for missing actor evidence. Accept only verified
+     artifacts and keep waiting within the existing deadline if none qualify.
    - Codex posts a summary comment starting with
      `<!-- codex-pull-request-review-summary -->` and edits it in place. Read
      its `<!-- codex-review-state:v1 {...} -->` JSON only when the comment's
@@ -152,7 +163,9 @@ Still stop and ask before:
      thread IDs linked to that review when present. For each verified result,
      including a no-findings marker, retain `provider=codex` and the model ID
      the host discloses for this review, or `unknown`. Carry that identity and
-     reviewed SHA into later returns and the Final Report.
+     reviewed SHA into later returns and the Final Report. For each accepted
+     summary or submitted review, record its kind, ID and verified actor login
+     and type with that evidence.
    - Poll the PR comments/reviews/thread state at reasonable intervals and keep
      the user updated during long waits.
    - If the verified output is unavailable within a practical bound, report the

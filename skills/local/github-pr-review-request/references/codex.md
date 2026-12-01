@@ -22,9 +22,9 @@ Use the host, repository and PR resolved by the parent skill. Read the PR's
    unrecorded outcome under [Recover a delivery trigger](#recover-a-delivery-trigger).
 3. [Acknowledge the trigger](#acknowledge-the-trigger) on that exact comment.
 4. Report the PR URL, the trigger comment URL, and one of these outcomes:
-   - `Codex acknowledged`: the posted comment has an `eyes` reaction.
-   - `Codex request posted but not acknowledged`: the comment exists, but no `eyes`
-     reaction appeared before the timeout.
+   - `Codex acknowledged`: the posted comment has an eligible Codex `eyes` reaction.
+   - `Codex request posted but not acknowledged`: the comment exists, but no eligible
+     Codex reaction appeared before the timeout.
 5. If the user explicitly asks to retry an unacknowledged request, recheck the
    exact posted comment ID and its PR before deleting it. In delivery, also
    confirm the published head and the evidence tying that comment to its post.
@@ -36,12 +36,22 @@ Use the host, repository and PR resolved by the parent skill. Read the PR's
    gh api --hostname "$host" --method DELETE "repos/$owner/$repo/issues/comments/$comment_id"
    ```
 
+## Codex actor
+
+On the resolved GitHub host, require the REST artifact's `user.login` to equal
+`chatgpt-codex-connector[bot]` and `user.type` to equal `Bot`. Use the
+author returned by GitHub for that artifact. For incomplete or differently
+represented connector fields, read the original REST artifact on the same host.
+
 ## Acknowledge the trigger
 
 A verified comment ID establishes posting. Use that exact ID for
-acknowledgement, including on resume. Reuse verified acknowledgement already
-recorded for that ID. Preserve a recorded timeout. With acknowledgement
-still unchecked, use a bounded read of all reaction pages on that comment:
+acknowledgement, including on resume. Reuse the record when it binds that
+comment to an in-window reaction by the [Codex actor](#codex-actor). Preserve
+a recorded timeout. For an older acknowledgement lacking actor proof, check
+the original comment for an in-window reaction as below, even after the
+deadline. Hold without reposting if that acknowledgement cannot be verified.
+For an unchecked acknowledgement, read all reaction pages on that comment:
 
 ```bash
 gh api --hostname "$host" --method GET --paginate --slurp \
@@ -65,8 +75,13 @@ else
   | [.[][]
     | select(.content == "eyes")
     | (.created_at | fromdateiso8601) as $reaction
-    | select($start <= $reaction and $reaction <= ($start + 120))
-    | {user: .user.login, created_at}]
+    | select($start <= $reaction and $reaction <= ($start + 120))] as $eligible
+  | [$eligible[]
+    | select(.user.login == "chatgpt-codex-connector[bot]" and .user.type == "Bot")
+    | {id, login: .user.login, type: .user.type, created_at}]
+  | if length == 0 and any($eligible[];
+        (.user.login | type) != "string" or (.user.type | type) != "string")
+    then error("reaction actor unavailable") else . end
 end
 ```
 
@@ -76,7 +91,8 @@ without another wait. Record timeout only after a complete read at or after
 the deadline with no eligible reaction. If the read or timestamp evidence
 is unavailable, stop and report acknowledgement as unverified.
 Append verified acknowledgement or timeout to the task log for that comment
-ID. With a timeout, stop unless the user explicitly asks to continue
+ID. For an acknowledgement also record the accepted reaction ID, login, type
+and creation time. With a timeout, stop unless the user explicitly asks to continue
 waiting for this review or approves the retry in step 5. Review output on
 the same head does not establish acknowledgement of this comment.
 
