@@ -570,7 +570,21 @@ GIT
   [[ "${output}" == *"process"$'\t'"pid ${pid}"$'\t'"started "*$'\t'"cwd ${worktree}"$'\t'"cwd under target"$'\t'"sleep 60"* ]]
 }
 
+# Use the same listing interface as the native row-to-manifest test above.
+use_fixed_processes() {
+  export INVENTORY_WORKTREE="${worktree}"
+  export FIXED_PROCESSES="${root}/fixed-processes"
+  : >"${FIXED_PROCESSES}"
+  cat >"${root}/skills/worktree-runtime-cleanup/scripts/list-processes.sh" <<'PROCESSES'
+#!/usr/bin/env bash
+[ "$#" -eq 1 ] && [ "$1" = "${INVENTORY_WORKTREE}" ] || exit 2
+[ -z "${FIXED_PROCESSES_UNAVAILABLE:-}" ] || { echo "process inventory unavailable" >&2; exit 1; }
+cat "${FIXED_PROCESSES}"
+PROCESSES
+}
+
 @test "compare passes a matching Caller preview and prints the lease" {
+  use_fixed_processes
   printf 'wt\t%s\trunning\n' "${worktree}" >"${FAKE_DOCKER_PS}"
   preview
   [ "${status}" -eq 0 ]
@@ -580,6 +594,7 @@ GIT
 }
 
 @test "compare tolerates a previewed remote branch the host deleted" {
+  use_fixed_processes
   preview
   [ "${status}" -eq 0 ]
   git push -q "${FAKE_REMOTE}" :refs/heads/feat/1-x
@@ -590,6 +605,7 @@ GIT
 }
 
 @test "compare stops on a remote branch difference" {
+  use_fixed_processes
   preview
   git commit -q --allow-empty -m later
   git push -q "${FAKE_REMOTE}" HEAD:refs/heads/feat/1-x
@@ -599,21 +615,22 @@ GIT
 }
 
 @test "compare stops on a process difference, including one that exited" {
+  use_fixed_processes
   preview
-  start_in "${worktree}"
+  printf '90000001\t1\t?\tMon Jan  1 00:00:00 2024\t%s\tcwd under target\tworker\n' "$worktree" >"$FIXED_PROCESSES"
   compare
   [ "${status}" -eq 3 ]
-  [[ "${stderr}" == *"processes: new or changed process pid ${pids[0]}"* ]]
+  [[ "${stderr}" == *"processes: new or changed process pid 90000001"* ]]
 
   preview
-  kill "${pids[0]}"
-  wait "${pids[0]}" 2>/dev/null || true
+  : >"$FIXED_PROCESSES"
   compare
   [ "${status}" -eq 3 ]
   [[ "${stderr}" == *"is gone or changed"* ]]
 }
 
 @test "compare stops on a Compose project or volume difference" {
+  use_fixed_processes
   printf 'wt\t%s\trunning\n' "${worktree}" >"${FAKE_DOCKER_PS}"
   preview
   printf 'wt\twt_data\n' >"${FAKE_DOCKER_VOLUMES}"
@@ -623,6 +640,7 @@ GIT
 }
 
 @test "compare stops on a temporary path difference" {
+  use_fixed_processes
   touch "${root}/run.pid"
   preview --temp "${root}/run.pid"
   [ "${status}" -eq 0 ]
@@ -633,11 +651,12 @@ GIT
 }
 
 @test "compare stops on a different worktree or branch" {
+  use_fixed_processes
   preview
   mkdir -p "${root}/other"
   local -a args
   mapfile -t args < <(facts)
-  check compare "${args[@]}" --worktree "${root}/other" --confirmed "${state}/preview.json"
+  INVENTORY_WORKTREE="${root}/other" check compare "${args[@]}" --worktree "${root}/other" --confirmed "${state}/preview.json"
   [ "${status}" -eq 3 ]
   [[ "${stderr}" == *"worktree: confirmed"* ]]
 }
@@ -977,15 +996,15 @@ LISTING
 }
 
 @test "compare --after-stop still stops on a new or changed resource" {
+  use_fixed_processes
   touch "${root}/run.pid"
   preview --temp "${root}/run.pid"
   [ "${status}" -eq 0 ]
-  start_in "${worktree}"
+  printf '90000001\t1\t?\tMon Jan  1 00:00:00 2024\t%s\tcwd under target\tworker\n' "$worktree" >"$FIXED_PROCESSES"
   compare "${state}/preview.json" --temp "${root}/run.pid" --after-stop
   [ "${status}" -eq 3 ]
-  [[ "${stderr}" == *"processes: new or changed process pid ${pids[0]}"* ]]
-  kill "${pids[0]}"
-  wait "${pids[0]}" 2>/dev/null || true
+  [[ "${stderr}" == *"processes: new or changed process pid 90000001"* ]]
+  : >"$FIXED_PROCESSES"
 
   printf 'wt\t%s\trunning\n' "${worktree}" >"${FAKE_DOCKER_PS}"
   compare "${state}/preview.json" --temp "${root}/run.pid" --after-stop
@@ -1486,15 +1505,7 @@ prepare_removed_worktree() {
   git worktree add -q "${worktree}" feat/1-x
   chmod 700 "${state}"
 
-  export RESUME_WORKTREE="${worktree}"
-  export RESUME_PROCESSES="${root}/resume-processes"
-  : >"${RESUME_PROCESSES}"
-  cat >"${root}/skills/worktree-runtime-cleanup/scripts/list-processes.sh" <<'PROCESSES'
-#!/usr/bin/env bash
-[ "$#" -eq 1 ] && [ "$1" = "${RESUME_WORKTREE}" ] || exit 2
-[ -z "${RESUME_PROCESSES_UNAVAILABLE:-}" ] || { echo "process inventory unavailable" >&2; exit 1; }
-cat "${RESUME_PROCESSES}"
-PROCESSES
+  use_fixed_processes
 }
 
 confirm_removed_worktree() {
@@ -1737,7 +1748,7 @@ assert_no_resume_authorization() {
 
 @test "worktree removal resume checks both listed process rows and confirmed PIDs" {
   prepare_removed_worktree
-  printf '%s\t%s\t?\tfixture time\t%s\tcwd under target\tfixture\n' "$$" "$PPID" "${worktree}" >"${RESUME_PROCESSES}"
+  printf '%s\t%s\t?\tfixture time\t%s\tcwd under target\tfixture\n' "$$" "$PPID" "${worktree}" >"${FIXED_PROCESSES}"
   confirm_removed_worktree
   git worktree remove "${worktree}"
 
@@ -1745,7 +1756,7 @@ assert_no_resume_authorization() {
   assert_no_resume_authorization
   [[ "${stderr}" == *"processes: resources are still listed under the removed worktree"* ]]
 
-  : >"${RESUME_PROCESSES}"
+  : >"${FIXED_PROCESSES}"
   compare_removed_worktree "${state}/confirmed.json"
   assert_no_resume_authorization
   [[ "${stderr}" == *"a process with PID $$ still runs"* ]]
@@ -1782,10 +1793,10 @@ assert_no_resume_authorization() {
 
 @test "worktree removal resume holds an unavailable process inventory" {
   prepare_removed_worktree
-  RESUME_PROCESSES_UNAVAILABLE=1 confirm_removed_worktree
+  FIXED_PROCESSES_UNAVAILABLE=1 confirm_removed_worktree
   git worktree remove "${worktree}"
 
-  RESUME_PROCESSES_UNAVAILABLE=1 compare_removed_worktree "${state}/confirmed.json"
+  FIXED_PROCESSES_UNAVAILABLE=1 compare_removed_worktree "${state}/confirmed.json"
   assert_no_resume_authorization
   [[ "${stderr}" == *"processes: worktree removal resume requires verified listings at confirmation and now"* ]]
 }
