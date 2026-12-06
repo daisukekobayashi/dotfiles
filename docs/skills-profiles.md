@@ -534,6 +534,7 @@ Include:
 - `repo-execution-context`, `change-review`, `change-adversarial-review`, `change-security-review`, and runtime isolation local skills
 - `delivery-common` for the shared worker dialogue, committed-snapshot local review procedure, risk tier, and delivery completion policy
 - `shared-understanding`, which before design preflight reads an issue or Work Item back to the user with a before/after example and settles with them what it decides and what it leaves undecided
+- `worktree-build-warmup`, explicit-only (`$worktree-build-warmup` on Codex, `/worktree-build-warmup` on Claude Code), which sets a project up once so new worktrees copy build outputs from the main worktree or share a concurrency-safe build cache; the start skills run the warmup through the project's documented worktree setup, and its recipes record which toolchains were measured
 - the twenty-six local skills adapted from Lauren Tan's pstack, described under [Adapted from pstack](#adapted-from-pstack)
 - `git-commit`
 

@@ -57,6 +57,7 @@ const baseLocalSkills = [
   "learning-partner",
   "local-runtime-port-isolation",
   "worktree-runtime-cleanup",
+  "worktree-build-warmup",
   "architect",
   "arena",
   "benchmark-checklist",

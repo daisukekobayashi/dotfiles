@@ -1,0 +1,7 @@
+interface:
+  display_name: "Worktree Build Warmup"
+  short_description: "Set up a project so new worktrees reuse build outputs"
+  default_prompt: "Use $worktree-build-warmup to set up this project so new git worktrees reuse build outputs or shared build caches instead of building from scratch."
+
+policy:
+  allow_implicit_invocation: false

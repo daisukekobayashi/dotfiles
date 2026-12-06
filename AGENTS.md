@@ -46,6 +46,7 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/azure-devops-work-item-delivery/references/merge-and-state.md`
 - add `skills/local/*-worktree-cleanup/SKILL.md`
 - add `skills/local/worktree-runtime-cleanup/SKILL.md`
+- add `skills/local/worktree-build-warmup/SKILL.md`
 - add `skills/local/beads-merge-cleanup/SKILL.md`
 - add `skills/local/github-pr-*/SKILL.md`
 - add `skills/local/github-pr-codex-review-cycle/evals/evals.json`

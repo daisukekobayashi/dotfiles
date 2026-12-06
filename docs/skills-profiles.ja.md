@@ -506,6 +506,7 @@ Profile は JSON にします。Bash で無理に parse せず、Node で処理�
 - `repo-execution-context`、`change-review`、`change-adversarial-review`、`change-security-review`、runtime isolation の local skill
 - worker の草稿とコーディネーターの質問の流れ、commit 済み snapshot のローカルレビュー手順、リスク tier、delivery の完了ポリシーを共有する `delivery-common`
 - design preflight の前に、before/after の具体例を含む概要で issue や Work Item の内容を読み上げ、決めていることと決めていない点をユーザーと合意する `shared-understanding`
+- 明示呼び出し専用（Codex は `$worktree-build-warmup`、Claude Code は `/worktree-build-warmup`）の `worktree-build-warmup`。プロジェクトごとに一度だけ設定し、新しい worktree が main worktree のビルド成果物をコピーするか、並行利用できるビルドキャッシュを共有するようにします。start 系 skill はプロジェクトに記載された worktree セットアップとして warmup を実行し、どのツールチェーンを計測済みかは recipe に記録されます
 - Lauren Tan の pstack を元にした26個の local skill（[Adapted from pstack](#adapted-from-pstack) を参照）
 - `git-commit`
 
