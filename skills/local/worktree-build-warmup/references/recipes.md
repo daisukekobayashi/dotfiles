@@ -29,13 +29,8 @@ the outputs; compare it against the cold build before keeping the entry.
 - Host builds use `copy-dir`.
 - A shared cache has no config line: the setup writes or proposes its
   setting, and the measurement checks its hit counts.
-- Compose named volumes use `copy-volume <key> image=<image>`, where `<key>`
-  is the volume key under `volumes:` and the image is one the project already
-  pulls and that has `sh` and `cp`. The engine never pulls. A volume with an
-  explicit `name:` is shared by every worktree already, so it has no recipe;
-  propose removing the `name:`.
-- Docker Desktop keeps volumes in its VM, so a volume copy stays inside the
-  VM. Docker Desktop is unverified; OrbStack is verified.
+- Compose named volumes have no engine kind; the engine does not run Docker.
+  See the manual recipe under Docker named volumes.
 
 ## Rust (Cargo)
 
@@ -53,8 +48,7 @@ own compile and link. With sccache installed, a project
 dependencies compiled against 0.5 s copy plus 0.7 s compile with none (1 run),
 same test results. `_build` holds one directory per `MIX_ENV`; the copy brings
 every environment the main worktree built. For Mix inside Compose, copy the
-`deps` and `_build` volumes with `copy-volume` (unverified for Mix; the
-mechanism is verified under Docker below).
+`deps` and `_build` volumes with the manual recipe below (unverified for Mix).
 
 ## Node
 
@@ -86,10 +80,35 @@ base.
 
 ## Docker named volumes
 
-`copy-volume node_modules image=node:24-alpine` — **Verified on OrbStack.** A
-57-package `node_modules` volume copied in 1.3 s against 2.5 s for
-`npm ci --offline` in the container (1 run), and Compose used the copied
-volume for the same test results.
+A manual recipe for the user; the engine does not run it. Before the new
+worktree's first `docker compose up`, with the main worktree's containers
+that mount the volume stopped, run from the new worktree:
+
+```sh
+docker compose config --format json   # here and in the main worktree
+docker volume create --label com.docker.compose.project=<new-project> \
+  --label com.docker.compose.volume=<key> <new-project>_<key>
+docker run --rm --pull=never --network none --entrypoint sh \
+  -v <main-project>_<key>:/from:ro -v <new-project>_<key>:/to <image> \
+  -c 'cp -a /from/. /to/'
+```
+
+The hard rules still apply:
+
+- Create a new volume only: stop if `docker volume inspect` finds
+  `<new-project>_<key>`.
+- Never share a volume: copy only when both configs name the volume
+  `<project>_<key>` and neither marks it `external`. A volume with an
+  explicit `name:` is shared by every worktree already, so it has no recipe;
+  propose removing the `name:`.
+- Same platform: the services that mount the key have the same `platform`
+  in both configs.
+- Use an image the project already has locally, with `sh` and `cp`.
+
+**Verified on OrbStack** with `node_modules` and `node:24-alpine`: a
+57-package volume copied in 1.3 s against 2.5 s for `npm ci --offline` in
+the container (1 run), and Compose used the copied volume for the same test
+results. Docker Desktop keeps volumes in its VM and is unverified.
 
 ## Python (uv)
 

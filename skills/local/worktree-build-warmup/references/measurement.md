@@ -14,7 +14,9 @@ evidence.
    projects, give each a directory name that makes its project name unique
    on the host. A worktree checks out only committed files, so copy the
    uncommitted setup files (the engine, its config, and accepted cache
-   settings) from the main worktree into both at the same paths.
+   settings) from the checkout where the setup was written, the main
+   worktree or the linked worktree the skill ran in, into both at the same
+   paths.
 3. In each, fetch dependencies first, untimed, so the timed command measures
    the build. Where fetching is the cost the mechanism removes, as with the uv
    cache or a `node_modules` copy, time it and name network as a limiter.

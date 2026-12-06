@@ -11,7 +11,6 @@
 #
 # Config lines (# starts a comment):
 #   copy-dir <relative-path> [lock=<pattern-inside-it>]... [measured-on=<platform>,...]
-#   copy-volume <compose-volume-key> image=<local-image> [measured-on=<platform>,...]
 # A lock pattern may use * for one path segment, such as */.cargo-lock; the
 # entry is skipped while any matching file is open. A platform is
 # <os>-<arch>, such as darwin-arm64 or linux-x86_64.
@@ -21,8 +20,9 @@
 # Exit status: 0 for every runtime outcome; 2 for an invalid config or when
 # not run inside a linked worktree, before any change.
 # Copies never overwrite: an entry whose target exists is skipped. A CMake
-# build directory (one holding CMakeCache.txt) is never copied. Copies are
-# staged under the worktree's git directory and removed if interrupted.
+# build directory (one holding CMakeCache.txt) is never copied. Each copy is
+# staged beside its target as .<name>.worktree-build-warmup.<pid>.<random>,
+# removed if the run is interrupted, or by a later run once that PID is gone.
 set -uo pipefail
 
 prefix="worktree-build-warmup"
@@ -87,29 +87,19 @@ while IFS= read -r line || [[ -n "${line}" ]]; do
       [[ "/${name}/" != */../* && "/${name}/" != */./* && "${name}" != "." ]] || die "line ${line_no}: path must stay inside the worktree: ${name}"
       [[ "${name}" != .git && "${name}" != .git/* ]] || die "line ${line_no}: path must not be inside .git"
       ;;
-    copy-volume)
-      [[ "${name}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "line ${line_no}: invalid volume key: ${name}"
-      ;;
     *)
       die "line ${line_no}: unknown kind: ${kind}"
       ;;
   esac
   opt=""
-  has_image=0
   for field in "${fields[@]:2}"; do
     case "${field}" in
       measured-on=*)
         [[ "${field#measured-on=}" =~ ^[a-z0-9_]+-[a-z0-9_]+(,[a-z0-9_]+-[a-z0-9_]+)*$ ]] || die "line ${line_no}: invalid ${field}"
         ;;
       lock=*)
-        [[ "${kind}" == copy-dir ]] || die "line ${line_no}: lock= applies only to copy-dir"
         lock="${field#lock=}"
         [[ "${lock//\*/x}" =~ ${path_re} && "/${lock}/" != */../* && "/${lock}/" != */./* ]] || die "line ${line_no}: invalid ${field}"
-        ;;
-      image=*)
-        [[ "${kind}" == copy-volume ]] || die "line ${line_no}: image= applies only to copy-volume"
-        [[ "${field#image=}" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]] || die "line ${line_no}: invalid ${field}"
-        has_image=1
         ;;
       *)
         die "line ${line_no}: unknown option: ${field}"
@@ -117,7 +107,6 @@ while IFS= read -r line || [[ -n "${line}" ]]; do
     esac
     opt+="${field} "
   done
-  [[ "${kind}" != copy-volume || "${has_image}" == 1 ]] || die "line ${line_no}: copy-volume needs image="
   kinds+=("${kind}")
   names+=("${name}")
   opts+=("${opt}")
@@ -128,35 +117,21 @@ copied=0
 skipped=0
 failed=0
 
-# Interrupted runs remove what they staged or created; a later run removes
-# staging left by runs that died without the trap (their PID is gone).
-stage_root="${git_dir}/worktree-build-warmup"
-run_id="$$.$(date +%s).${RANDOM}"
+# An interrupted run removes its stage; stage_tag names stages for the sweep.
+stage_tag="worktree-build-warmup"
 current_stage=""
-current_volume=""
+trap '[[ -z "${current_stage}" ]] || rm -rf "${current_stage}"; exit 129' HUP
+trap '[[ -z "${current_stage}" ]] || rm -rf "${current_stage}"; exit 130' INT
+trap '[[ -z "${current_stage}" ]] || rm -rf "${current_stage}"; exit 143' TERM
 
-volume_owned() { # volume_owned <name>: the volume carries this run's label
-  [[ "$(docker volume inspect --format '{{index .Labels "worktree-build-warmup.run"}}' "$1" 2>/dev/null)" == "${run_id}" ]]
-}
-
-cleanup() {
-  [[ -n "${current_stage}" ]] && rm -rf "${current_stage}"
-  if [[ -n "${current_volume}" ]] && volume_owned "${current_volume}"; then
-    docker volume rm "${current_volume}" >/dev/null 2>&1
-  fi
-}
-trap 'cleanup; exit 129' HUP
-trap 'cleanup; exit 130' INT
-trap 'cleanup; exit 143' TERM
-
-if [[ -d "${stage_root}" ]]; then
-  for stale in "${stage_root}"/copy.*; do
-    [[ -d "${stale}" ]] || continue
-    stale_pid="${stale##*/copy.}"
-    stale_pid="${stale_pid%%.*}"
-    kill -0 "${stale_pid}" 2>/dev/null || rm -rf "${stale}"
+sweep_stages() { # sweep_stages <parent> <leaf>: remove stages of runs that are gone
+  local stage pid
+  for stage in "$1/.$2.${stage_tag}."*; do
+    [[ "${stage##*/}" =~ ^\..+\.${stage_tag}\.([0-9]+)\.[A-Za-z0-9]{6}$ && -d "${stage}" && ! -L "${stage}" ]] || continue
+    pid="${BASH_REMATCH[1]}"
+    ps -p "${pid}" >/dev/null 2>&1 || rm -rf "${stage}"
   done
-fi
+}
 
 options() { # options <opts> <key>: every value of key, one per line
   local field
@@ -234,7 +209,7 @@ copy_tree() { # copy_tree <src> <dst>; prints the method used
 }
 
 copy_dir() { # copy_dir <path> <opts>
-  local src="${main}/$1" dst="${root}/$1" parent expected payload method
+  local src="${main}/$1" dst="${root}/$1" leaf="${1##*/}" parent expected payload method
   if symlinked "${main}" "$1"; then
     report copy-dir "$1" skipped "source path has a symbolic link"
     return
@@ -269,9 +244,11 @@ copy_dir() { # copy_dir <path> <opts>
     report copy-dir "$1" skipped "target parent resolves outside the worktree"
     return
   fi
-  mkdir -p "${stage_root}" && current_stage="$(mktemp -d "${stage_root}/copy.$$.XXXXXX")" ||
+  sweep_stages "${parent}" "${leaf}"
+  # Staging in the target's parent keeps the final mv a rename on one filesystem.
+  current_stage="$(mktemp -d "${parent}/.${leaf}.${stage_tag}.$$.XXXXXX")" ||
     { report copy-dir "$1" failed "cannot create staging directory"; return; }
-  payload="${current_stage}/payload.${run_id}"
+  payload="${current_stage}/${current_stage##*/}"
   if ! method="$(copy_tree "${src}" "${payload}")"; then
     rm -rf "${current_stage}"
     current_stage=""
@@ -302,125 +279,11 @@ copy_dir() { # copy_dir <path> <opts>
   report copy-dir "$1" copied "${method}, $(measured "$2")"
 }
 
-# compose_facts <dir> <key>: from the resolved Compose config, print
-# "project <name>", "volume <name>", "external <value>", and one
-# "platform <platform>" per service mounting the volume key.
-compose_facts() {
-  (cd "$1" && docker compose config 2>/dev/null) | awk -v key="$2" '
-    function unquote(s) { gsub(/^["\x27]|["\x27]$/, "", s); return s }
-    /^name: / { print "project " unquote(substr($0, 7)); next }
-    /^[^ ]/ { section = $1; sub(/:$/, "", section); service = ""; vkey = ""; next }
-    section == "services" && /^  [^ ]/ { service = $1; sub(/:$/, "", service); platform[service] = "default"; next }
-    section == "services" && /^    platform: / { platform[service] = unquote($2); next }
-    section == "services" && /^      - type: / { mtype = $3; next }
-    section == "services" && /^        source: / { if (mtype == "volume" && unquote($2) == key) mounts[service] = 1; next }
-    section == "volumes" && /^  [^ ]/ { vkey = $1; sub(/:$/, "", vkey); next }
-    section == "volumes" && vkey == key && /^    name: / { print "volume " unquote($2); next }
-    section == "volumes" && vkey == key && /^    external: / { print "external " $2; next }
-    END { for (s in mounts) print "platform " platform[s] }
-  ' | sort
-}
-
-fact() { # fact <facts> <field>: the first value of field
-  printf '%s\n' "$1" | sed -n "s/^$2 //p" | head -n 1
-}
-
-copy_volume() { # copy_volume <key> <opts>
-  local image image_id src_facts dst_facts src_project dst_project src dst src_platforms dst_platforms busy
-  image="$(options "$2" image)"
-  if ! command -v docker >/dev/null 2>&1; then
-    report copy-volume "$1" skipped "docker not found"
-    return
-  fi
-  if ! docker info >/dev/null 2>&1; then
-    report copy-volume "$1" skipped "docker daemon not reachable"
-    return
-  fi
-  if ! image_id="$(docker image inspect --format '{{.Id}}' "${image}" 2>/dev/null)" || [[ -z "${image_id}" ]]; then
-    report copy-volume "$1" skipped "image ${image} not present locally"
-    return
-  fi
-  src_facts="$(compose_facts "${main}" "$1")"
-  dst_facts="$(compose_facts "${root}" "$1")"
-  src_project="$(fact "${src_facts}" project)"
-  dst_project="$(fact "${dst_facts}" project)"
-  src="$(fact "${src_facts}" volume)"
-  dst="$(fact "${dst_facts}" volume)"
-  if [[ -z "${src_project}" || -z "${dst_project}" ]]; then
-    report copy-volume "$1" skipped "compose project name not found"
-    return
-  fi
-  if [[ -z "${src}" || -z "${dst}" ]]; then
-    report copy-volume "$1" skipped "volume key $1 not in both compose configs"
-    return
-  fi
-  if [[ -n "$(fact "${src_facts}" external)" || -n "$(fact "${dst_facts}" external)" ]]; then
-    report copy-volume "$1" skipped "external volume"
-    return
-  fi
-  if [[ "${src}" != "${src_project}_$1" || "${dst}" != "${dst_project}_$1" ]]; then
-    report copy-volume "$1" skipped "volume has an explicit name, so worktrees share it"
-    return
-  fi
-  if [[ "${src}" == "${dst}" ]]; then
-    report copy-volume "$1" skipped "both worktrees use volume ${src}"
-    return
-  fi
-  src_platforms="$(printf '%s\n' "${src_facts}" | sed -n 's/^platform //p' | sort -u | tr '\n' ' ')"
-  dst_platforms="$(printf '%s\n' "${dst_facts}" | sed -n 's/^platform //p' | sort -u | tr '\n' ' ')"
-  if [[ "${src_platforms}" != "${dst_platforms}" ]]; then
-    report copy-volume "$1" skipped "service platform differs between worktrees"
-    return
-  fi
-  if [[ "$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}/{{index .Labels "com.docker.compose.volume"}}' "${src}" 2>/dev/null)" != "${src_project}/$1" ]]; then
-    report copy-volume "$1" skipped "no source volume ${src} created by compose project ${src_project}"
-    return
-  fi
-  if docker volume inspect "${dst}" >/dev/null 2>&1; then
-    report copy-volume "$1" skipped "target volume ${dst} exists"
-    return
-  fi
-  if ! busy="$(docker ps -q --filter "volume=${src}")"; then
-    report copy-volume "$1" skipped "cannot check whether ${src} is in use"
-    return
-  fi
-  if [[ -n "${busy}" ]]; then
-    report copy-volume "$1" skipped "source volume ${src} is mounted by a running container"
-    return
-  fi
-  current_volume="${dst}"
-  if ! docker volume create --label "com.docker.compose.project=${dst_project}" \
-    --label "com.docker.compose.volume=$1" --label "worktree-build-warmup.run=${run_id}" "${dst}" >/dev/null; then
-    current_volume=""
-    report copy-volume "$1" failed "cannot create volume ${dst}"
-    return
-  fi
-  if ! volume_owned "${dst}"; then
-    # docker volume create returns an existing volume of the same name.
-    current_volume=""
-    report copy-volume "$1" skipped "target volume ${dst} was created concurrently"
-    return
-  fi
-  if ! docker run --rm --pull=never --network none --entrypoint sh \
-    -v "${src}:/from:ro" -v "${dst}:/to" "${image_id}" -c 'cp -a /from/. /to/' >/dev/null; then
-    current_volume=""
-    if volume_owned "${dst}" && docker volume rm "${dst}" >/dev/null 2>&1; then
-      report copy-volume "$1" failed "copy error; removed ${dst}"
-    else
-      report copy-volume "$1" failed "copy error; could not remove ${dst}, remove it before the next run"
-    fi
-    return
-  fi
-  current_volume=""
-  report copy-volume "$1" copied "${src} -> ${dst}, $(measured "$2")"
-}
-
 i=0
 # A counter loop, because macOS /bin/bash 3.2 rejects an empty "${array[@]}" under set -u.
 while ((i < ${#kinds[@]})); do
   case "${kinds[i]}" in
     copy-dir) copy_dir "${names[i]}" "${opts[i]}" ;;
-    copy-volume) copy_volume "${names[i]}" "${opts[i]}" ;;
   esac
   i=$((i + 1))
 done

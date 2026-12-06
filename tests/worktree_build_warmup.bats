@@ -55,14 +55,14 @@ need_pwsh() {
   engine=ps1
 }
 
-# Staged copies live under the worktree's git directory; none may be left.
+# Copies are staged beside their targets; no stage and no untracked file may be left.
 no_leftovers() {
   local untracked
   untracked="$(git -C "${wt}" status --porcelain --untracked-files=all | grep '^??' || true)"
   [ -z "${untracked}" ] || { echo "${untracked}"; false; }
-  local stage
-  stage="$(git -C "${wt}" rev-parse --git-dir)/worktree-build-warmup"
-  [ -z "$(ls -A "${stage}" 2>/dev/null)" ] || { ls -A "${stage}"; false; }
+  local stages
+  stages="$(find "${wt}" -name '.*.worktree-build-warmup.*')"
+  [ -z "${stages}" ] || { echo "${stages}"; false; }
 }
 
 mtime() {
@@ -205,7 +205,7 @@ mtime() {
   local bad
   for bad in "copy-dir /etc" "copy-dir ../outside" "copy-dir a/../../b" "copy-dir ." \
     "copy-dir .git/hooks" "copy-dir target lock=../x" "make-dir target" \
-    "copy-dir target extra" "copy-volume deps" "shared-cache ccache" "copy-dir"; do
+    "copy-dir target extra" "copy-volume deps image=node:24-alpine" "shared-cache ccache" "copy-dir"; do
     configure "copy-dir target" "${bad}"
     warmup "${wt}"
     [ "$status" -eq 2 ] || { echo "accepted: ${bad}"; false; }
@@ -222,237 +222,6 @@ mtime() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"error: config not found"* ]]
 }
-
-# A docker stub with volumes kept as label files under $DOCKER_STATE. Compose
-# names each project after its directory; STUB_* variables vary the configs.
-write_docker_stub() {
-  stub_bin="${BATS_TEST_TMPDIR}/bin"
-  docker_log="${BATS_TEST_TMPDIR}/docker.log"
-  docker_state="${BATS_TEST_TMPDIR}/docker-state"
-  mkdir -p "${stub_bin}" "${docker_state}/volumes"
-  : >"${docker_log}"
-  cat >"${stub_bin}/docker" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"${DOCKER_LOG}"
-volumes="${DOCKER_STATE:?}/volumes"
-last="${*: -1}"
-compose_config() {
-  local project side platform has_key=1 name external=""
-  project="${STUB_PROJECT:-$(basename "$PWD")}"
-  side=wt
-  [[ "$(basename "$PWD")" == project ]] && side=main
-  if [[ "${side}" == main ]]; then platform="${STUB_MAIN_PLATFORM:-}"; else platform="${STUB_WT_PLATFORM:-}"; fi
-  [[ "${side}" == wt && "${STUB_WT_NO_KEY:-0}" == 1 ]] && has_key=0
-  name="${STUB_VOLUME_NAME:-${project}_deps}"
-  [[ "${STUB_EXTERNAL:-0}" == 1 ]] && external=1
-  if [[ "$*" == *"--format json"* ]]; then
-    printf '{"name":"%s","services":{"app":{"image":"node"' "${project}"
-    [[ -n "${platform}" ]] && printf ',"platform":"%s"' "${platform}"
-    if ((has_key)); then
-      printf ',"volumes":[{"type":"volume","source":"deps","target":"/deps"}]}},"volumes":{"deps":{"name":"%s"' "${name}"
-      [[ -n "${external}" ]] && printf ',"external":true'
-      printf '}}}\n'
-    else
-      printf ',"volumes":[]}}}\n'
-    fi
-  else
-    printf 'name: %s\nservices:\n  app:\n    image: node\n' "${project}"
-    [[ -n "${platform}" ]] && printf '    platform: %s\n' "${platform}"
-    if ((has_key)); then
-      printf '    volumes:\n      - type: volume\n        source: deps\n        target: /deps\n        volume: {}\n'
-      printf 'volumes:\n  deps:\n    name: %s\n' "${name}"
-      [[ -n "${external}" ]] && printf '    external: true\n'
-    fi
-  fi
-}
-case "$1 $2" in
-  "info "*) exit 0 ;;
-  "image inspect") [[ "${STUB_IMAGE:-1}" == 1 ]] || exit 1; echo "sha256:feedface" ;;
-  "compose config") compose_config "$@" ;;
-  "volume inspect")
-    [[ -f "${volumes}/${last}" ]] || exit 1
-    if [[ "$3" == --format ]]; then
-      out=""
-      while read -r key; do
-        out+="${out:+/}$(sed -n "s|^${key}=||p" "${volumes}/${last}")"
-      done < <(printf '%s\n' "$4" | grep -o 'Labels "[^"]*"' | sed 's/^Labels "//; s/"$//')
-      printf '%s\n' "${out}"
-    fi
-    ;;
-  "volume create")
-    if [[ "${STUB_CONCURRENT:-0}" == 1 && ! -f "${volumes}/${last}" ]]; then
-      printf 'worktree-build-warmup.run=another-run\n' >"${volumes}/${last}"
-    fi
-    if [[ ! -f "${volumes}/${last}" ]]; then
-      : >"${volumes}/${last}"
-      shift 2
-      while [[ "$1" == --label ]]; do printf '%s\n' "$2" >>"${volumes}/${last}"; shift 2; done
-    fi
-    echo "${last}"
-    ;;
-  "volume rm") [[ "${STUB_RM_FAIL:-0}" == 1 ]] && exit 1; rm -f "${volumes:?}/${3:?}" ;;
-  "ps -q") [[ "${STUB_PS_FAIL:-0}" == 1 ]] && exit 1; [[ "${STUB_BUSY:-0}" == 1 ]] && echo abc123; exit 0 ;;
-  "run --rm") [[ "${STUB_RUN_FAIL:-0}" != 1 ]] ;;
-  *) exit 1 ;;
-esac
-EOF
-  chmod +x "${stub_bin}/docker"
-  seed_volume project_deps com.docker.compose.project=project com.docker.compose.volume=deps
-}
-
-seed_volume() { # seed_volume <name> <label>...
-  local name="$1"
-  shift
-  printf '%s\n' "$@" >"${docker_state}/volumes/${name}"
-}
-
-warmup_with_docker() {
-  warmup "${wt}" PATH="${stub_bin}:${PATH}" DOCKER_LOG="${docker_log}" DOCKER_STATE="${docker_state}" "$@"
-}
-
-# Each copy-volume scenario runs on both engines.
-volume_copies_from_local_image_id_without_pull() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  warmup_with_docker
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-volume deps: copied (project_deps -> project-wt_deps, unmeasured)"* ]]
-  grep -q -- "com.docker.compose.project=project-wt" "${docker_state}/volumes/project-wt_deps"
-  grep -q -- "^run --rm --pull=never --network none --entrypoint sh -v project_deps:/from:ro -v project-wt_deps:/to sha256:feedface " "${docker_log}"
-}
-@test "sh: copy-volume runs the local image ID with --pull=never" { volume_copies_from_local_image_id_without_pull; }
-@test "ps1: copy-volume runs the local image ID with --pull=never" { need_pwsh; volume_copies_from_local_image_id_without_pull; }
-
-volume_skips_without_local_image() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  warmup_with_docker STUB_IMAGE=0
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped (image node:24-alpine not present locally)"* ]]
-  ! grep -q -- "pull\|volume create\|^run" "${docker_log}"
-}
-@test "sh: copy-volume skips without a local image" { volume_skips_without_local_image; }
-@test "ps1: copy-volume skips without a local image" { need_pwsh; volume_skips_without_local_image; }
-
-volume_refuses_shared_name() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  seed_volume shared_deps com.docker.compose.project=shared com.docker.compose.volume=deps
-  warmup_with_docker STUB_PROJECT=shared
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped (both worktrees use volume shared_deps)"* ]]
-  ! grep -q -- "volume create" "${docker_log}"
-}
-@test "sh: copy-volume refuses a volume both worktrees share" { volume_refuses_shared_name; }
-@test "ps1: copy-volume refuses a volume both worktrees share" { need_pwsh; volume_refuses_shared_name; }
-
-volume_skips_explicit_name() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  seed_volume cache_deps com.docker.compose.project=project com.docker.compose.volume=deps
-  warmup_with_docker STUB_VOLUME_NAME=cache_deps
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped (volume has an explicit name, so worktrees share it)"* ]]
-  ! grep -q -- "volume create" "${docker_log}"
-}
-@test "sh: copy-volume skips a volume with an explicit name" { volume_skips_explicit_name; }
-@test "ps1: copy-volume skips a volume with an explicit name" { need_pwsh; volume_skips_explicit_name; }
-
-volume_skips_missing_key() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  warmup_with_docker STUB_WT_NO_KEY=1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped (volume key deps not in both compose configs)"* ]]
-  ! grep -q -- "volume create" "${docker_log}"
-}
-@test "sh: copy-volume skips a key the worktree's compose config lacks" { volume_skips_missing_key; }
-@test "ps1: copy-volume skips a key the worktree's compose config lacks" { need_pwsh; volume_skips_missing_key; }
-
-volume_skips_external() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  warmup_with_docker STUB_EXTERNAL=1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped (external volume)"* ]]
-}
-@test "sh: copy-volume skips an external volume" { volume_skips_external; }
-@test "ps1: copy-volume skips an external volume" { need_pwsh; volume_skips_external; }
-
-volume_skips_foreign_source() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  seed_volume project_deps com.docker.compose.project=intruder com.docker.compose.volume=deps
-  warmup_with_docker
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped (no source volume project_deps created by compose project project)"* ]]
-  ! grep -q -- "volume create" "${docker_log}"
-}
-@test "sh: copy-volume skips a source volume another project created" { volume_skips_foreign_source; }
-@test "ps1: copy-volume skips a source volume another project created" { need_pwsh; volume_skips_foreign_source; }
-
-volume_skips_platform_change() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  warmup_with_docker STUB_MAIN_PLATFORM=linux/amd64 STUB_WT_PLATFORM=linux/arm64
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped (service platform differs between worktrees)"* ]]
-  ! grep -q -- "volume create" "${docker_log}"
-}
-@test "sh: copy-volume skips when a service platform differs" { volume_skips_platform_change; }
-@test "ps1: copy-volume skips when a service platform differs" { need_pwsh; volume_skips_platform_change; }
-
-volume_skips_existing_target() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  seed_volume project-wt_deps com.docker.compose.project=project-wt com.docker.compose.volume=deps
-  warmup_with_docker
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped (target volume project-wt_deps exists)"* ]]
-  ! grep -q -- "volume create\|^run" "${docker_log}"
-}
-@test "sh: copy-volume never writes into an existing target volume" { volume_skips_existing_target; }
-@test "ps1: copy-volume never writes into an existing target volume" { need_pwsh; volume_skips_existing_target; }
-
-volume_skips_concurrent_target() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  warmup_with_docker STUB_CONCURRENT=1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped (target volume project-wt_deps was created concurrently)"* ]]
-  ! grep -q -- "^run\|volume rm" "${docker_log}"
-  [ -f "${docker_state}/volumes/project-wt_deps" ]
-}
-@test "sh: copy-volume leaves a concurrently created volume alone" { volume_skips_concurrent_target; }
-@test "ps1: copy-volume leaves a concurrently created volume alone" { need_pwsh; volume_skips_concurrent_target; }
-
-volume_skips_busy_or_unknown() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  warmup_with_docker STUB_BUSY=1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped (source volume project_deps is mounted by a running container)"* ]]
-  warmup_with_docker STUB_PS_FAIL=1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped (cannot check whether project_deps is in use)"* ]]
-  ! grep -q -- "volume create" "${docker_log}"
-}
-@test "sh: copy-volume skips a busy source or one it cannot check" { volume_skips_busy_or_unknown; }
-@test "ps1: copy-volume skips a busy source or one it cannot check" { need_pwsh; volume_skips_busy_or_unknown; }
-
-volume_failure_reports_removal() {
-  write_docker_stub
-  configure "copy-volume deps image=node:24-alpine"
-  warmup_with_docker STUB_RUN_FAIL=1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-volume deps: failed (copy error; removed project-wt_deps)"* ]]
-  [ ! -f "${docker_state}/volumes/project-wt_deps" ]
-  warmup_with_docker STUB_RUN_FAIL=1 STUB_RM_FAIL=1
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-volume deps: failed (copy error; could not remove project-wt_deps, remove it before the next run)"* ]]
-}
-@test "sh: copy-volume reports whether it removed the volume after a failed copy" { volume_failure_reports_removal; }
-@test "ps1: copy-volume reports whether it removed the volume after a failed copy" { need_pwsh; volume_failure_reports_removal; }
 
 # Each copy-dir scenario below runs on both engines.
 dir_refuses_symlinked_target_parent() {
@@ -524,15 +293,22 @@ dir_checks_every_lock_pattern() {
 }
 
 dir_removes_stale_staging() {
-  configure "copy-dir target"
-  local stage
-  stage="$(git -C "${wt}" rev-parse --git-dir)/worktree-build-warmup"
-  # A run killed without its trap left this; PID 999999 is not running.
-  mkdir -p "${stage}/copy.999999.abcdef/payload"
+  mkdir -p "${main}/apps/web/target" "${wt}/apps/web"
+  printf 'x\n' >"${main}/apps/web/target/app"
+  configure "copy-dir apps/web/target"
+  sleep 60 3>&- &
+  local live=$!
+  # PID 999999 is not running: a run killed without cleanup left this stage.
+  mkdir -p "${wt}/apps/web/.target.worktree-build-warmup.999999.abc123/x"
+  mkdir -p "${wt}/apps/web/.target.worktree-build-warmup.${live}.def456/x"
+  mkdir -p "${wt}/apps/web/.target.worktree-build-warmup.999999.notours"
   warmup "${wt}"
+  kill "${live}"
   [ "$status" -eq 0 ]
-  [ ! -e "${stage}/copy.999999.abcdef" ]
-  no_leftovers
+  [[ "$output" == *"copy-dir apps/web/target: copied"* ]]
+  [ ! -e "${wt}/apps/web/.target.worktree-build-warmup.999999.abc123" ]
+  [ -d "${wt}/apps/web/.target.worktree-build-warmup.${live}.def456" ]
+  [ -d "${wt}/apps/web/.target.worktree-build-warmup.999999.notours" ]
 }
 @test "sh: a run removes staging left by a dead run" { dir_removes_stale_staging; }
 @test "ps1: a run removes staging left by a dead run" { need_pwsh; dir_removes_stale_staging; }
@@ -555,7 +331,7 @@ dir_removes_stale_staging() {
   [ "$(cat "${wt}/target/debug/app")" = "mine" ]
 
   local bad
-  for bad in "copy-dir ../outside" "shared-cache ccache"; do
+  for bad in "copy-dir ../outside" "shared-cache ccache" "copy-volume deps image=node:24-alpine"; do
     configure "${bad}"
     warmup "${wt}"
     [ "$status" -eq 2 ] || { echo "accepted: ${bad}"; false; }

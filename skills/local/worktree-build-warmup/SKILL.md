@@ -28,10 +28,15 @@ These hold for every project, measured or not:
   `node_modules/`, Compose volumes) are copied per worktree, never shared.
 - Copy only outputs that the same host built for itself, from the project's
   main worktree. Outputs a container wrote into a bind-mounted host directory
-  come from another OS; list them as `copy-volume` or leave them out. Leave
-  out a directory the project builds under emulation or for another target.
+  come from another OS; leave them out. Leave out a directory the project
+  builds under emulation or for another target.
 - Never overwrite: the engine skips an entry whose target exists. Leave that
   guarantee to the engine rather than deleting a target to make room.
+- The engine guards against accidents: an existing target, a link in a path,
+  an interrupted run, and a source build in progress. It trusts the checkout
+  and local tools as the project's own setup does, and does not defend
+  against a concurrent process that rewrites the checkout between its check
+  and its copy.
 - Tool installs, shell configuration, and user-level tool settings are
   proposals for the user. Write only inside the project, its measurement
   worktrees, and their Docker volumes.
@@ -67,7 +72,8 @@ Done when every build output and cache has a recipe from
 3. Propose each shared cache setting the recipes need, such as
    `org.gradle.caching=true` or a `.bazelrc` `--disk_cache` line. Write a
    project file only after the user accepts it; user-level settings stay
-   proposals.
+   proposals. For a Compose named volume, give the user the manual recipe in
+   recipes.md; the engine does not copy volumes.
 4. Add this step to the existing instruction file's worktree setup. When no
    instruction file documents setup, ask before creating `AGENTS.md`:
 
@@ -80,7 +86,8 @@ Done when every build output and cache has a recipe from
 
 Done when the engine runs from a fresh linked worktree with exit 0 and one
 line per entry. A new worktree checks out only committed files, so copy the
-uncommitted engine and config into its `scripts/` before running it there.
+uncommitted engine and config from the checkout where you wrote them into its
+`scripts/` before running it there.
 
 ## 3. Offer the measurement
 
