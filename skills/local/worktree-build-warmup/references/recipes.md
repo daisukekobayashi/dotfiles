@@ -86,6 +86,8 @@ that mount the volume stopped, run from the new worktree:
 
 ```sh
 docker compose config --format json   # here and in the main worktree
+docker volume inspect <main-project>_<key>   # the source; stop if missing
+docker volume inspect <new-project>_<key>    # the target; stop if found
 docker volume create --label com.docker.compose.project=<new-project> \
   --label com.docker.compose.volume=<key> <new-project>_<key>
 docker run --rm --pull=never --network none --entrypoint sh \
@@ -95,14 +97,22 @@ docker run --rm --pull=never --network none --entrypoint sh \
 
 The hard rules still apply:
 
+- The source must exist: `docker volume inspect` finds
+  `<main-project>_<key>` with the label
+  `com.docker.compose.project=<main-project>`. Otherwise stop before
+  creating anything; `docker run -v` would create an empty source.
 - Create a new volume only: stop if `docker volume inspect` finds
   `<new-project>_<key>`.
 - Never share a volume: copy only when both configs name the volume
   `<project>_<key>` and neither marks it `external`. A volume with an
   explicit `name:` is shared by every worktree already, so it has no recipe;
   propose removing the `name:`.
-- Same platform: the services that mount the key have the same `platform`
-  in both configs.
+- Default storage only: stop when either config sets `driver` or
+  `driver_opts` for the volume; the recipe creates a plain local volume.
+- Same effective platform: for the services that mount the key, the
+  `platform` in each config, or else `DOCKER_DEFAULT_PLATFORM` when each side
+  ran, or else the daemon's own platform, must match. Stop when you cannot
+  tell which platform the main worktree's volume was filled under.
 - Use an image the project already has locally, with `sh` and `cp`.
 
 **Verified on OrbStack** with `node_modules` and `node:24-alpine`: a

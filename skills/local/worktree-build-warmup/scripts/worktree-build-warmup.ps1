@@ -159,6 +159,8 @@ function Invoke-CopyDir($Entry) {
     $target = Join-Path $root $Entry.Name
     if (Test-LinkInPath $main $Entry.Name) { Write-Entry $Entry 'skipped' 'source path has a symbolic link'; return }
     if (Test-LinkInPath $root $Entry.Name) { Write-Entry $Entry 'skipped' 'target path has a symbolic link'; return }
+    # Sweep before any skip, so an interrupted run's stage goes even when the target exists.
+    Remove-StaleStages (Split-Path -Parent $target) (Split-Path -Leaf $target)
     if (Test-Path -LiteralPath $target) { Write-Entry $Entry 'skipped' 'target exists'; return }
     if (-not (Test-Path -LiteralPath $source -PathType Container)) {
         Write-Entry $Entry 'skipped' "no source directory in $main"; return
@@ -174,7 +176,6 @@ function Invoke-CopyDir($Entry) {
     $leaf = Split-Path -Leaf $target
     New-Item -ItemType Directory -Force -Path $parent | Out-Null
     if (Test-LinkInPath $root $Entry.Name) { Write-Entry $Entry 'skipped' 'target path has a symbolic link'; return }
-    Remove-StaleStages $parent $leaf
     # Staging in the target's parent keeps the final move a rename on one volume.
     $stageName = ".$leaf.$stageTag.$PID.$([guid]::NewGuid().ToString('N').Substring(0, 6))"
     $stage = Join-Path $parent $stageName

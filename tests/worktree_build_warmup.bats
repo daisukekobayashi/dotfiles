@@ -313,6 +313,19 @@ dir_removes_stale_staging() {
 @test "sh: a run removes staging left by a dead run" { dir_removes_stale_staging; }
 @test "ps1: a run removes staging left by a dead run" { need_pwsh; dir_removes_stale_staging; }
 
+dir_sweeps_stale_stage_beside_existing_target() {
+  configure "copy-dir target"
+  mkdir -p "${wt}/target" "${wt}/.target.worktree-build-warmup.999999.abc123/x"
+  printf 'mine\n' >"${wt}/target/app"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: skipped (target exists)"* ]]
+  [ ! -e "${wt}/.target.worktree-build-warmup.999999.abc123" ]
+  [ "$(cat "${wt}/target/app")" = "mine" ]
+}
+@test "sh: a stale stage is swept even when the target exists" { dir_sweeps_stale_stage_beside_existing_target; }
+@test "ps1: a stale stage is swept even when the target exists" { need_pwsh; dir_sweeps_stale_stage_beside_existing_target; }
+
 @test "the PowerShell engine follows the same contract" {
   need_pwsh
   configure "copy-dir target measured-on=${host_platform}" "copy-dir _build"

@@ -218,6 +218,8 @@ copy_dir() { # copy_dir <path> <opts>
     report copy-dir "$1" skipped "target path has a symbolic link"
     return
   fi
+  # Sweep before any skip, so an interrupted run's stage goes even when the target exists.
+  sweep_stages "$(dirname "${dst}")" "${leaf}"
   if [[ -e "${dst}" ]]; then
     report copy-dir "$1" skipped "target exists"
     return
@@ -244,7 +246,6 @@ copy_dir() { # copy_dir <path> <opts>
     report copy-dir "$1" skipped "target parent resolves outside the worktree"
     return
   fi
-  sweep_stages "${parent}" "${leaf}"
   # Staging in the target's parent keeps the final mv a rename on one filesystem.
   current_stage="$(mktemp -d "${parent}/.${leaf}.${stage_tag}.$$.XXXXXX")" ||
     { report copy-dir "$1" failed "cannot create staging directory"; return; }
