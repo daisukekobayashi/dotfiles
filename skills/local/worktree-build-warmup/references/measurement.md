@@ -12,7 +12,9 @@ evidence.
 2. Create two linked worktrees from the same commit with
    `git worktree add --detach <path> HEAD`, beside the main worktree. For Compose
    projects, give each a directory name that makes its project name unique
-   on the host.
+   on the host. A worktree checks out only committed files, so copy the
+   uncommitted setup files (the engine, its config, and accepted cache
+   settings) from the main worktree into both at the same paths.
 3. In each, fetch dependencies first, untimed, so the timed command measures
    the build. Where fetching is the cost the mechanism removes, as with the uv
    cache or a `node_modules` copy, time it and name network as a limiter.
@@ -45,6 +47,5 @@ them newer than the copied outputs.
 - No reuse or no gain: remove the entry and report the evidence.
 - Different tests: remove the entry, report it as unsafe, and keep the cold
   results as the reference.
-
-The measurement worktrees and volumes stay until the user confirms their
-removal.
+- A cache setting has no config line: keep it when the warm arm shows hits
+  and the same tests; otherwise propose removing it.

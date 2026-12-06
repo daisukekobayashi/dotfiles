@@ -47,6 +47,7 @@ try {
     Pop-Location
 }
 if ($gitDir -eq $commonDir) { Stop-Invalid "not a linked worktree: $root" }
+$root = (Resolve-Path -LiteralPath $root).ProviderPath
 $main = (git worktree list --porcelain | Select-Object -First 1) -replace '^worktree ', ''
 if (-not $main -or -not (Test-Path -LiteralPath $main -PathType Container)) { Stop-Invalid 'main worktree not found' }
 
@@ -71,12 +72,9 @@ foreach ($raw in [System.IO.File]::ReadAllLines($config)) {
         'copy-volume' {
             if ($name -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_.-]*$') { Stop-Invalid "line ${lineNo}: invalid volume key: $name" }
         }
-        'shared-cache' {
-            if ($name -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$') { Stop-Invalid "line ${lineNo}: invalid command: $name" }
-        }
         default { Stop-Invalid "line ${lineNo}: unknown kind: $kind" }
     }
-    $options = @{}
+    $options = @{ lock = @() }
     foreach ($field in ($fields | Select-Object -Skip 2)) {
         $key, $value = $field -split '=', 2
         switch ($key) {
@@ -85,7 +83,9 @@ foreach ($raw in [System.IO.File]::ReadAllLines($config)) {
             }
             'lock' {
                 if ($kind -ne 'copy-dir') { Stop-Invalid "line ${lineNo}: lock= applies only to copy-dir" }
-                if ($value -cnotmatch $pathPattern -or "/$value/" -like '*/../*') { Stop-Invalid "line ${lineNo}: invalid $field" }
+                if (($value -replace '\*', 'x') -cnotmatch $pathPattern -or "/$value/" -like '*/../*' -or "/$value/" -like '*/./*') { Stop-Invalid "line ${lineNo}: invalid $field" }
+                $options['lock'] += $value
+                continue
             }
             'image' {
                 if ($kind -ne 'copy-volume') { Stop-Invalid "line ${lineNo}: image= applies only to copy-volume" }
@@ -100,7 +100,7 @@ foreach ($raw in [System.IO.File]::ReadAllLines($config)) {
 }
 
 $hostPlatform = Get-Platform
-$counts = [ordered]@{ copied = 0; shared = 0; skipped = 0; failed = 0 }
+$counts = [ordered]@{ copied = 0; skipped = 0; failed = 0 }
 
 function Get-Measured($Options) {
     if (-not $Options.ContainsKey('measured-on')) { return 'unmeasured' }
@@ -113,15 +113,43 @@ function Write-Entry($Entry, [string]$Status, [string]$Detail) {
     $counts[$Status]++
 }
 
-function Test-LockHeld([string]$File) {
-    if (-not (Test-Path -LiteralPath $File -PathType Leaf)) { return $false }
-    try {
-        $stream = [System.IO.File]::Open($File, 'Open', 'Read', 'None')
-        $stream.Dispose()
-        return $false
-    } catch {
-        return $true
+# Interrupted runs remove what they staged or created; a later run removes
+# staging left by runs that died without cleanup (their PID is gone).
+$stageRoot = Join-Path $gitDir 'worktree-build-warmup'
+$runId = "$PID.$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()).$(Get-Random)"
+if (Test-Path -LiteralPath $stageRoot -PathType Container) {
+    foreach ($stale in @(Get-ChildItem -LiteralPath $stageRoot -Directory -Force -Filter 'copy.*')) {
+        $stalePid = ($stale.Name -split '\.')[1]
+        if (-not (Get-Process -Id $stalePid -ErrorAction SilentlyContinue)) {
+            Remove-Item -LiteralPath $stale.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
+}
+
+function Test-LinkInPath([string]$Base, [string]$Relative) {
+    $path = $Base
+    foreach ($part in $Relative -split '/') {
+        $path = Join-Path $path $part
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        if (-not $item) { return $false }
+        if ($item.LinkType) { return $true }
+    }
+    return $false
+}
+
+function Test-LockHeld([string]$Source, $Patterns) {
+    foreach ($pattern in $Patterns) {
+        foreach ($file in @(Get-Item -Path (Join-Path $Source $pattern) -Force -ErrorAction SilentlyContinue)) {
+            if ($file.PSIsContainer) { continue }
+            try {
+                $stream = [System.IO.File]::Open($file.FullName, 'Open', 'Read', 'None')
+                $stream.Dispose()
+            } catch {
+                return $true
+            }
+        }
+    }
+    return $false
 }
 
 function Copy-Tree([string]$Source, [string]$Target) {
@@ -138,44 +166,78 @@ function Copy-Tree([string]$Source, [string]$Target) {
 function Invoke-CopyDir($Entry) {
     $source = Join-Path $main $Entry.Name
     $target = Join-Path $root $Entry.Name
+    if (Test-LinkInPath $main $Entry.Name) { Write-Entry $Entry 'skipped' 'source path has a symbolic link'; return }
+    if (Test-LinkInPath $root $Entry.Name) { Write-Entry $Entry 'skipped' 'target path has a symbolic link'; return }
     if (Test-Path -LiteralPath $target) { Write-Entry $Entry 'skipped' 'target exists'; return }
-    $sourceItem = Get-Item -LiteralPath $source -Force -ErrorAction SilentlyContinue
-    if (-not $sourceItem -or -not $sourceItem.PSIsContainer -or $sourceItem.LinkType) {
+    if (-not (Test-Path -LiteralPath $source -PathType Container)) {
         Write-Entry $Entry 'skipped' "no source directory in $main"; return
     }
     if (Test-Path -LiteralPath (Join-Path $source 'CMakeCache.txt')) {
         # CMake records absolute source and build paths, so a copy fails to configure.
         Write-Entry $Entry 'skipped' 'CMake build directory; use a shared compiler cache'; return
     }
-    if ($Entry.Options.ContainsKey('lock') -and (Test-LockHeld (Join-Path $source $Entry.Options['lock']))) {
-        Write-Entry $Entry 'skipped' "source build in progress: $($Entry.Options['lock']) is open"; return
+    if (Test-LockHeld $source $Entry.Options['lock']) {
+        Write-Entry $Entry 'skipped' 'source build in progress: a lock file is open'; return
     }
-    $parent = Split-Path -Parent $target
-    New-Item -ItemType Directory -Force -Path $parent | Out-Null
-    $tmp = Join-Path $parent ".$(Split-Path -Leaf $target).warmup.$PID"
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+    if (Test-LinkInPath $root $Entry.Name) { Write-Entry $Entry 'skipped' 'target path has a symbolic link'; return }
+    New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+    $stage = Join-Path $stageRoot "copy.$PID.$([guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
     try {
-        $method = Copy-Tree $source $tmp
-    } catch {
-        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
-        Write-Entry $Entry 'failed' 'copy error'; return
+        $payload = Join-Path $stage 'payload'
+        try {
+            $method = Copy-Tree $source $payload
+        } catch {
+            Write-Entry $Entry 'failed' 'copy error'; return
+        }
+        try {
+            # Directory.Move refuses an existing target, so a concurrent copy is never overwritten.
+            [System.IO.Directory]::Move($payload, $target)
+        } catch {
+            if (Test-Path -LiteralPath $target) { Write-Entry $Entry 'skipped' 'target appeared during copy' }
+            else { Write-Entry $Entry 'failed' 'cannot move copy into place' }
+            return
+        }
+        Write-Entry $Entry 'copied' "$method, $(Get-Measured $Entry.Options)"
+    } finally {
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     }
-    if (Test-Path -LiteralPath $target) {
-        Remove-Item -LiteralPath $tmp -Recurse -Force
-        Write-Entry $Entry 'skipped' 'target appeared during copy'; return
-    }
-    Move-Item -LiteralPath $tmp -Destination $target -ErrorAction Stop
-    Write-Entry $Entry 'copied' "$method, $(Get-Measured $Entry.Options)"
 }
 
-function Get-ComposeProject([string]$Directory) {
+# From the resolved Compose config: the project name, the volume's real name,
+# whether it is external, and the platforms of the services mounting it.
+function Get-ComposeFacts([string]$Directory, [string]$Key) {
     Push-Location -LiteralPath $Directory
     try {
-        $line = docker compose config 2>$null | Where-Object { $_ -like 'name: *' } | Select-Object -First 1
+        $json = docker compose config --format json 2>$null
     } finally {
         Pop-Location
     }
-    if (-not $line) { return '' }
-    return ($line -replace '^name: ', '').Trim('"', "'")
+    if ($LASTEXITCODE -ne 0 -or -not $json) { return $null }
+    $config = ($json -join "`n") | ConvertFrom-Json
+    $volume = $null
+    if ($config.volumes) { $volume = $config.volumes.PSObject.Properties[$Key] }
+    $platforms = @()
+    if ($config.services) {
+        foreach ($service in $config.services.PSObject.Properties) {
+            if (@($service.Value.volumes | Where-Object { $_.type -eq 'volume' -and $_.source -eq $Key }).Count -gt 0) {
+                $platforms += $(if ($service.Value.platform) { $service.Value.platform } else { 'default' })
+            }
+        }
+    }
+    return [pscustomobject]@{
+        Project   = "$($config.name)"
+        Volume    = $(if ($volume) { "$($volume.Value.name)" } else { '' })
+        External  = [bool]($volume -and $volume.Value.external)
+        Platforms = (@($platforms | Sort-Object -Unique) -join ' ')
+    }
+}
+
+function Get-VolumeLabel([string]$Volume, [string]$Label) {
+    $value = docker volume inspect --format "{{index .Labels `"$Label`"}}" $Volume 2>$null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return "$value"
 }
 
 function Invoke-CopyVolume($Entry) {
@@ -184,37 +246,55 @@ function Invoke-CopyVolume($Entry) {
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Write-Entry $Entry 'skipped' 'docker not found'; return }
     docker info *> $null
     if ($LASTEXITCODE -ne 0) { Write-Entry $Entry 'skipped' 'docker daemon not reachable'; return }
-    docker image inspect $image *> $null
-    if ($LASTEXITCODE -ne 0) { Write-Entry $Entry 'skipped' "image $image not present locally"; return }
-    $sourceProject = Get-ComposeProject $main
-    $targetProject = Get-ComposeProject $root
-    if (-not $sourceProject -or -not $targetProject) { Write-Entry $Entry 'skipped' 'compose project name not found'; return }
-    $sourceVolume = "${sourceProject}_$key"
-    $targetVolume = "${targetProject}_$key"
+    $imageId = docker image inspect --format '{{.Id}}' $image 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $imageId) { Write-Entry $Entry 'skipped' "image $image not present locally"; return }
+    $imageId = "$imageId".Trim()
+    $sourceFacts = Get-ComposeFacts $main $key
+    $targetFacts = Get-ComposeFacts $root $key
+    if (-not $sourceFacts -or -not $targetFacts -or -not $sourceFacts.Project -or -not $targetFacts.Project) {
+        Write-Entry $Entry 'skipped' 'compose project name not found'; return
+    }
+    $sourceVolume = $sourceFacts.Volume
+    $targetVolume = $targetFacts.Volume
+    if (-not $sourceVolume -or -not $targetVolume) { Write-Entry $Entry 'skipped' "volume key $key not in both compose configs"; return }
+    if ($sourceFacts.External -or $targetFacts.External) { Write-Entry $Entry 'skipped' 'external volume'; return }
+    if ($sourceVolume -ne "$($sourceFacts.Project)_$key" -or $targetVolume -ne "$($targetFacts.Project)_$key") {
+        Write-Entry $Entry 'skipped' 'volume has an explicit name, so worktrees share it'; return
+    }
     if ($sourceVolume -eq $targetVolume) { Write-Entry $Entry 'skipped' "both worktrees use volume $sourceVolume"; return }
-    docker volume inspect $sourceVolume *> $null
-    if ($LASTEXITCODE -ne 0) { Write-Entry $Entry 'skipped' "no source volume $sourceVolume"; return }
+    if ($sourceFacts.Platforms -ne $targetFacts.Platforms) { Write-Entry $Entry 'skipped' 'service platform differs between worktrees'; return }
+    $owner = "$(Get-VolumeLabel $sourceVolume 'com.docker.compose.project')/$(Get-VolumeLabel $sourceVolume 'com.docker.compose.volume')"
+    if ($owner -ne "$($sourceFacts.Project)/$key") {
+        Write-Entry $Entry 'skipped' "no source volume $sourceVolume created by compose project $($sourceFacts.Project)"; return
+    }
     docker volume inspect $targetVolume *> $null
     if ($LASTEXITCODE -eq 0) { Write-Entry $Entry 'skipped' "target volume $targetVolume exists"; return }
-    if (docker ps -q --filter "volume=$sourceVolume") {
-        Write-Entry $Entry 'skipped' "source volume $sourceVolume is mounted by a running container"; return
-    }
-    docker volume create --label "com.docker.compose.project=$targetProject" --label "com.docker.compose.volume=$key" $targetVolume *> $null
-    if ($LASTEXITCODE -ne 0) { Write-Entry $Entry 'failed' "cannot create volume $targetVolume"; return }
-    docker run --rm --network none --entrypoint sh -v "${sourceVolume}:/from:ro" -v "${targetVolume}:/to" $image -c 'cp -a /from/. /to/' *> $null
-    if ($LASTEXITCODE -ne 0) {
-        # Remove only the volume this run created, so a later run starts clean.
-        docker volume rm $targetVolume *> $null
-        Write-Entry $Entry 'failed' "copy error; removed $targetVolume"; return
-    }
-    Write-Entry $Entry 'copied' "$sourceVolume -> $targetVolume, $(Get-Measured $Entry.Options)"
-}
-
-function Invoke-SharedCache($Entry) {
-    if (Get-Command $Entry.Name -ErrorAction SilentlyContinue) {
-        Write-Entry $Entry 'shared' (Get-Measured $Entry.Options)
-    } else {
-        Write-Entry $Entry 'skipped' "$($Entry.Name) not found"
+    $busy = docker ps -q --filter "volume=$sourceVolume" 2>$null
+    if ($LASTEXITCODE -ne 0) { Write-Entry $Entry 'skipped' "cannot check whether $sourceVolume is in use"; return }
+    if ($busy) { Write-Entry $Entry 'skipped' "source volume $sourceVolume is mounted by a running container"; return }
+    $created = $false
+    try {
+        docker volume create --label "com.docker.compose.project=$($targetFacts.Project)" --label "com.docker.compose.volume=$key" `
+            --label "worktree-build-warmup.run=$runId" $targetVolume *> $null
+        if ($LASTEXITCODE -ne 0) { Write-Entry $Entry 'failed' "cannot create volume $targetVolume"; return }
+        # docker volume create returns an existing volume of the same name.
+        if ((Get-VolumeLabel $targetVolume 'worktree-build-warmup.run') -ne $runId) {
+            Write-Entry $Entry 'skipped' "target volume $targetVolume was created concurrently"; return
+        }
+        $created = $true
+        docker run --rm --pull=never --network none --entrypoint sh -v "${sourceVolume}:/from:ro" -v "${targetVolume}:/to" $imageId -c 'cp -a /from/. /to/' *> $null
+        if ($LASTEXITCODE -ne 0) {
+            $created = $false
+            docker volume rm $targetVolume *> $null
+            if ($LASTEXITCODE -eq 0) { Write-Entry $Entry 'failed' "copy error; removed $targetVolume" }
+            else { Write-Entry $Entry 'failed' "copy error; could not remove $targetVolume, remove it before the next run" }
+            return
+        }
+        $created = $false
+        Write-Entry $Entry 'copied' "$sourceVolume -> $targetVolume, $(Get-Measured $Entry.Options)"
+    } finally {
+        # An interrupted copy leaves a partial volume; remove it only while this run owns it.
+        if ($created -and (Get-VolumeLabel $targetVolume 'worktree-build-warmup.run') -eq $runId) { docker volume rm $targetVolume *> $null }
     }
 }
 
@@ -224,12 +304,11 @@ foreach ($entry in $entries) {
         switch ($entry.Kind) {
             'copy-dir' { Invoke-CopyDir $entry }
             'copy-volume' { Invoke-CopyVolume $entry }
-            'shared-cache' { Invoke-SharedCache $entry }
         }
     } catch {
         Write-Entry $entry 'failed' "$($_.Exception.Message)"
     }
 }
 
-Write-Output ("${prefix}: done ({0} copied, {1} shared, {2} skipped, {3} failed)" -f $counts.copied, $counts.shared, $counts.skipped, $counts.failed)
+Write-Output ("${prefix}: done ({0} copied, {1} skipped, {2} failed)" -f $counts.copied, $counts.skipped, $counts.failed)
 exit 0

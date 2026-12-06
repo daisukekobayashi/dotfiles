@@ -1,6 +1,6 @@
 # Recipes
 
-Each recipe names the config lines and its status. **Verified** means measured
+Each recipe names its config lines or cache setting and its status. **Verified** means measured
 cold against warm on a worker-authored sample with pinned dependencies, one
 run per arm, on macOS 27 arm64 with APFS, 2026-12-06; Docker results were on
 OrbStack. Everything else is **unverified**. A verified recipe still needs
@@ -27,6 +27,8 @@ the outputs; compare it against the cold build before keeping the entry.
 ## Execution environment
 
 - Host builds use `copy-dir`.
+- A shared cache has no config line: the setup writes or proposes its
+  setting, and the measurement checks its hit counts.
 - Compose named volumes use `copy-volume <key> image=<image>`, where `<key>`
   is the volume key under `volumes:` and the image is one the project already
   pulls and that has `sh` and `cp`. The engine never pulls. A volume with an
@@ -37,11 +39,13 @@ the outputs; compare it against the cold build before keeping the entry.
 
 ## Rust (Cargo)
 
-`copy-dir target lock=debug/.cargo-lock` — **Verified.** Cold 7.7 s against
+`copy-dir target lock=*/.cargo-lock lock=*/*/.cargo-lock` — **Verified.** The
+locks cover every profile, including `<triple>/<profile>` when cross-compiling,
+so the copy waits out any build in progress. Cold 7.7 s against
 0.9 s copy plus 2.4 s build (1 run): all 44 dependency units `Fresh`, only the
 sample crate recompiled, same test results. The limiter is the sample crate's
-own compile and link. With sccache installed, `shared-cache sccache` and a
-project `.cargo/config.toml` `rustc-wrapper` are unverified.
+own compile and link. With sccache installed, a project
+`.cargo/config.toml` `rustc-wrapper` set to sccache is unverified.
 
 ## Elixir (Mix, host)
 
@@ -62,11 +66,11 @@ the main worktree's tree, drift included: the sample's copy lacked the
 optional `fsevents` package that `npm ci` installs. Copying `dist/`
 with a `tsc -b` build info file gave no reuse: `tsc -b` rebuilt because the
 checked-out `tsconfig.json` was newer than the build info. A pnpm store is a
-shared cache safe for concurrent use (`shared-cache pnpm`, unverified).
+shared cache safe for concurrent use (unverified).
 
 ## Java (Gradle)
 
-`shared-cache gradle` with `org.gradle.caching=true` in `gradle.properties` —
+The Gradle build cache, `org.gradle.caching=true` in `gradle.properties` —
 **Verified.** 3 of 4 tasks `FROM-CACHE`; 5.3 s cold against 4.2 s warm with
 `--no-daemon` (1 run), limited by JVM startup and configuration, same test
 results. `copy-dir build` is **verified ineffective**: without the project
@@ -74,7 +78,7 @@ results. `copy-dir build` is **verified ineffective**: without the project
 
 ## Bazel
 
-`shared-cache bazel` with a `.bazelrc` line `common --disk_cache=<path>` —
+The Bazel disk cache, a `.bazelrc` line `common --disk_cache=<path>` —
 **Verified.** 149 of 149 actions were disk cache hits; 28.6 s cold against
 1.5 s warm (1 run), same test results. Each worktree keeps its own output base,
 which Bazel keys by workspace path; never copy `bazel-*` links or the output
@@ -89,7 +93,7 @@ volume for the same test results.
 
 ## Python (uv)
 
-`shared-cache uv` — **Verified.** The uv cache is shared by default. With it,
+The uv cache, shared by default with no setting — **Verified.** With it,
 `uv sync` prepared 1 package (the project) instead of 20 and took 1.0 s
 against 2.4 s with an empty cache (1 run; the cold arm includes downloads),
 same test results. Never copy `.venv/`: its scripts hold absolute paths.
@@ -103,7 +107,7 @@ The NuGet global packages folder is already shared.
 
 ## C and C++ (CMake)
 
-`shared-cache ccache` with `CMAKE_CXX_COMPILER_LAUNCHER=ccache` — **Verified.**
+ccache, with `CMAKE_CXX_COMPILER_LAUNCHER=ccache` — **Verified.**
 Worktrees differ in absolute paths, so set ccache `base_dir` to a directory
 above every worktree and, with debug info, `hash_dir = false`. With both, a
 Debug build hit 61 of 61 compilations and took 1.7 s against 11.0 s with

@@ -28,7 +28,8 @@ These hold for every project, measured or not:
   `node_modules/`, Compose volumes) are copied per worktree, never shared.
 - Copy only outputs that the same host built for itself, from the project's
   main worktree. Outputs a container wrote into a bind-mounted host directory
-  come from another OS; list them as `copy-volume` or leave them out.
+  come from another OS; list them as `copy-volume` or leave them out. Leave
+  out a directory the project builds under emulation or for another target.
 - Never overwrite: the engine skips an entry whose target exists. Leave that
   guarantee to the engine rather than deleting a target to make room.
 - Tool installs, shell configuration, and user-level tool settings are
@@ -50,17 +51,16 @@ scripts directory. Identify:
 - the host OS, architecture, and filesystem, and whether the project targets
   Windows development, from its docs or CI, or by asking the user;
 - the main worktree (first entry of `git worktree list --porcelain`) and the
-  instruction file that documents worktree setup;
-- the project's established scripts directory, defaulting to `scripts/`.
+  instruction file that documents worktree setup.
 
 Done when every build output and cache has a recipe from
 [references/recipes.md](references/recipes.md) or is noted as having none.
 
 ## 2. Write the setup
 
-1. Copy the engine `.sh` unchanged into the scripts directory as
-   `worktree-build-warmup.sh`. Add the `.ps1` only when the project targets
-   Windows development.
+1. Copy the engine `.sh` unchanged into `scripts/` as
+   `worktree-build-warmup.sh`, the path the instruction step below names.
+   Add the `.ps1` only when the project targets Windows development.
 2. Write `worktree-build-warmup.conf` beside it with one line per entry the
    recipes allow. Mark an entry `measured-on=<platform>` only after step 3
    measures it here; recipes verified elsewhere stay unmarked.
@@ -73,13 +73,14 @@ Done when every build output and cache has a recipe from
 
    ```markdown
    After creating a worktree, run `scripts/worktree-build-warmup.sh` from its
-   root (Windows: `pwsh -File scripts/worktree-build-warmup.ps1`). It copies or
-   shares build outputs from the main worktree, never overwrites, and exits 0
+   root (Windows: `pwsh -File scripts/worktree-build-warmup.ps1`). It copies
+   build outputs from the main worktree, never overwrites, and exits 0
    unless its config is invalid. Set `WORKTREE_BUILD_WARMUP=off` to skip it.
    ```
 
 Done when the engine runs from a fresh linked worktree with exit 0 and one
-line per entry.
+line per entry. A new worktree checks out only committed files, so copy the
+uncommitted engine and config into its `scripts/` before running it there.
 
 ## 3. Offer the measurement
 
@@ -96,6 +97,6 @@ that way.
 ## 4. Report
 
 List the files written, each config entry with its measured or unmeasured
-status and evidence, the proposals the user has not applied, and every
+status and evidence, each cache setting with its hit counts or as unmeasured, the proposals the user has not applied, and every
 measurement worktree, directory, and volume still present with the command
 that would remove it.
