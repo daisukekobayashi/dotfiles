@@ -175,7 +175,7 @@ mtime() {
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"copy-dir target: failed (copy error; remove ${wt}/target and rerun)"* ]]
-  [ -d "${wt}/target/.worktree-build-warmup-incomplete" ]
+  [ -f "${wt}/target/.worktree-build-warmup-incomplete" ]
   [ "$(cat "${wt}/target/debug/app")" = "built" ]
 }
 
@@ -302,7 +302,7 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
   [[ "$output" == *"done (0 copied, 0 skipped, 1 failed)"* ]]
-  [ -d "${wt}/target/.worktree-build-warmup-incomplete" ]
+  [ -f "${wt}/target/.worktree-build-warmup-incomplete" ]
   [ "$(cat "${wt}/target/debug/app")" = "built" ]
 }
 
@@ -311,7 +311,7 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   slow_cp
   (cd "${wt}" && PATH="${BATS_TEST_TMPDIR}/slow:${PATH}" SLOW_SECONDS=3 exec bash scripts/worktree-build-warmup.sh) 3>&- >"${BATS_TEST_TMPDIR}/a.out" &
   local a=$! n=0
-  until [ -d "${wt}/target/.worktree-build-warmup-incomplete" ] || ((n++ > 100)); do sleep 0.1; done
+  until [ -f "${wt}/target/.worktree-build-warmup-incomplete" ] || ((n++ > 100)); do sleep 0.1; done
   warmup "${wt}"
   wait "${a}"
   [ "$status" -eq 0 ]
@@ -345,26 +345,106 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   no_leftovers
 }
 
-@test "sh: a marker that cannot be created is reported as failed" {
+@test "sh: a marked target that appears while creating the target is reported as failed" {
   configure "copy-dir target"
-  mkdir -p "${BATS_TEST_TMPDIR}/nomarker"
-  printf '#!/bin/sh\ncase "$*" in *worktree-build-warmup-incomplete*) exit 1 ;; esac\nexec /bin/mkdir "$@"\n' >"${BATS_TEST_TMPDIR}/nomarker/mkdir"
-  chmod +x "${BATS_TEST_TMPDIR}/nomarker/mkdir"
-  run env PATH="${BATS_TEST_TMPDIR}/nomarker:${PATH}" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  mkdir -p "${BATS_TEST_TMPDIR}/race"
+  # Another run creates the target and its marker just before this one does.
+  printf '#!/bin/sh\nif [ "$1" = -m ]; then /bin/mkdir "$3" && : >"$3/.worktree-build-warmup-incomplete"; exit 1; fi\nexec /bin/mkdir "$@"\n' >"${BATS_TEST_TMPDIR}/race/mkdir"
+  chmod +x "${BATS_TEST_TMPDIR}/race/mkdir"
+  run env PATH="${BATS_TEST_TMPDIR}/race:${PATH}" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir target: failed (cannot create marker; remove ${wt}/target and rerun)"* ]]
-  [ -z "$(ls -A "${wt}/target")" ]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  [ "$(ls -A "${wt}/target")" = ".worktree-build-warmup-incomplete" ]
+}
+
+@test "ps1: overlapping runs delete nothing and exactly one copies" {
+  need_pwsh
+  configure "copy-dir target"
+  # A slow robocopy stand-in keeps the first run's marker in place while the second runs.
+  mkdir -p "${BATS_TEST_TMPDIR}/robo"
+  printf '#!/bin/sh\nsleep 3\n/bin/cp -R -p "$1/." "$2/" && exit 1\nexit 8\n' >"${BATS_TEST_TMPDIR}/robo/robocopy"
+  chmod +x "${BATS_TEST_TMPDIR}/robo/robocopy"
+  local run
+  for run in a b; do
+    (cd "${wt}" && PATH="${BATS_TEST_TMPDIR}/robo:${PATH}" exec pwsh -NoProfile -File scripts/worktree-build-warmup.ps1) 3>&- >"${BATS_TEST_TMPDIR}/${run}.out" &
+  done
+  wait
+  [ "$(cat "${BATS_TEST_TMPDIR}"/[ab].out | grep -c 'copy-dir target: copied')" -eq 1 ]
+  grep -Eq 'copy-dir target: (failed \(interrupted or in-progress copy|skipped \(target)' "${BATS_TEST_TMPDIR}"/[ab].out
+  [ "$(cat "${wt}/target/debug/app")" = "built" ]
+  no_leftovers
+}
+
+dir_copies_read_only_source() {
+  configure "copy-dir target"
+  chmod 555 "${main}/target"
+  warmup "${wt}"
+  chmod 755 "${main}/target"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: copied"* ]]
+  [ "$(mode_of "${wt}/target")" = "555" ]
+  [ ! -e "${wt}/target/.worktree-build-warmup-incomplete" ]
+  chmod 755 "${wt}/target"
+}
+@test "sh: a read-only source copies and keeps its mode" { dir_copies_read_only_source; }
+@test "ps1: a read-only source copies and keeps its mode" { need_pwsh; dir_copies_read_only_source; }
+
+dir_fails_marked_target_with_linked_source() {
+  configure "copy-dir target"
+  mkdir -p "${wt}/target"
+  : >"${wt}/target/.worktree-build-warmup-incomplete"
+  mv "${main}/target" "${main}/real"
+  ln -s real "${main}/target"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+}
+@test "sh: a marked target is failed even when the source is a link" { dir_fails_marked_target_with_linked_source; }
+@test "ps1: a marked target is failed even when the source is a link" { need_pwsh; dir_fails_marked_target_with_linked_source; }
+
+dir_fails_source_holding_marker() {
+  configure "copy-dir target"
+  mkdir "${main}/target/.worktree-build-warmup-incomplete"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (source holds .worktree-build-warmup-incomplete)"* ]]
+  [ ! -e "${wt}/target" ]
+}
+@test "sh: a source holding the marker name fails before the target is made" { dir_fails_source_holding_marker; }
+@test "ps1: a source holding the marker name fails before the target is made" { need_pwsh; dir_fails_source_holding_marker; }
+
+# clone_cp: a cp whose clone (-c) fails, after writing a partial file when CLONE_PARTIAL is set.
+clone_cp() {
+  mkdir -p "${BATS_TEST_TMPDIR}/clone"
+  printf '#!/bin/sh\nif [ "$1" = -c ]; then [ -n "${CLONE_PARTIAL:-}" ] && echo partial >"$5/partial"; exit 1; fi\nexec /bin/cp "$@"\n' >"${BATS_TEST_TMPDIR}/clone/cp"
+  chmod +x "${BATS_TEST_TMPDIR}/clone/cp"
+}
+
+@test "sh: macOS falls back to a full copy only when the clone wrote nothing" {
+  [[ "$(uname -s)" == Darwin ]] || skip "macOS clone path"
+  configure "copy-dir target"
+  clone_cp
+  run env PATH="${BATS_TEST_TMPDIR}/clone:${PATH}" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  [[ "$output" == *"copy-dir target: copied (full copy"* ]]
+  no_leftovers
+  rm -rf "${wt}/target"
+  run env PATH="${BATS_TEST_TMPDIR}/clone:${PATH}" CLONE_PARTIAL=1 bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (copy error; remove ${wt}/target and rerun)"* ]]
+  [ "$(cat "${wt}/target/partial")" = "partial" ]
+  [ ! -e "${wt}/target/debug" ]
 }
 
 dir_leaves_marked_target() {
   configure "copy-dir target"
-  mkdir -p "${wt}/target/.worktree-build-warmup-incomplete"
+  mkdir -p "${wt}/target"
+  : >"${wt}/target/.worktree-build-warmup-incomplete"
   printf 'partial\n' >"${wt}/target/leftover"
   warmup "${wt}"
   [ "$status" -eq 0 ]
   [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
   [ "$(cat "${wt}/target/leftover")" = "partial" ]
-  [ -d "${wt}/target/.worktree-build-warmup-incomplete" ]
+  [ -f "${wt}/target/.worktree-build-warmup-incomplete" ]
   [ ! -e "${wt}/target/debug" ]
 }
 @test "sh: a target holding the marker is left untouched and reported as failed" { dir_leaves_marked_target; }

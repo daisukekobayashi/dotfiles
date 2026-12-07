@@ -21,10 +21,10 @@
 # not run inside a linked worktree, before any change.
 # The engine never overwrites or deletes: an entry whose target exists is
 # skipped. A CMake build directory (one holding CMakeCache.txt) is never
-# copied. The engine creates each target owner-only holding the empty
-# directory .worktree-build-warmup-incomplete and removes it last; a target
-# that still holds it is an interrupted or running copy, reported as failed
-# and left for the user to remove.
+# copied. The engine creates each target owner-only holding the empty file
+# .worktree-build-warmup-incomplete and removes it last; a target that still
+# holds it is an interrupted or running copy, reported as failed and left for
+# the user to remove.
 set -uo pipefail
 
 prefix="worktree-build-warmup"
@@ -184,6 +184,8 @@ copy_tree() { # copy_tree <src> <dst>: copy the contents of src into dst; prints
         printf 'clone'
         return 0
       fi
+      # Fall back only before the clone wrote anything; never copy over its output.
+      [[ "$(ls -A "$2")" == "${marker}" ]] || return 1
       cp -R -p "$1/." "$2/" && printf 'full copy'
       ;;
     linux-*)
@@ -199,23 +201,28 @@ mode_of() { # mode_of <path>: octal permission bits
   stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"
 }
 
+report_existing() { # report_existing <path> <target> [skip detail]: failed when marked, else skipped
+  if [[ -e "$2/${marker}" || -L "$2/${marker}" ]]; then
+    report copy-dir "$1" failed "interrupted or in-progress copy; remove $2 and rerun"
+  else
+    report copy-dir "$1" skipped "${3:-target exists}"
+  fi
+}
+
 copy_dir() { # copy_dir <path> <opts>
   local src="${main}/$1" dst="${root}/$1" parent expected method mode
   local remove="remove ${root}/$1 and rerun"
-  if symlinked "${main}" "$1"; then
-    report copy-dir "$1" skipped "source path has a symbolic link"
-    return
-  fi
   if symlinked "${root}" "$1"; then
     report copy-dir "$1" skipped "target path has a symbolic link"
     return
   fi
+  # A marked target is reported before any source check can return early.
   if [[ -e "${dst}" ]]; then
-    if [[ -e "${dst}/${marker}" || -L "${dst}/${marker}" ]]; then
-      report copy-dir "$1" failed "interrupted or in-progress copy; ${remove}"
-    else
-      report copy-dir "$1" skipped "target exists"
-    fi
+    report_existing "$1" "${dst}"
+    return
+  fi
+  if symlinked "${main}" "$1"; then
+    report copy-dir "$1" skipped "source path has a symbolic link"
     return
   fi
   if [[ ! -d "${src}" ]]; then
@@ -232,6 +239,10 @@ copy_dir() { # copy_dir <path> <opts>
     0) report copy-dir "$1" skipped "source build in progress: a lock file is open"; return ;;
     2) report copy-dir "$1" skipped "cannot check lock files: lsof not found"; return ;;
   esac
+  if [[ -e "${src}/${marker}" || -L "${src}/${marker}" ]]; then
+    report copy-dir "$1" failed "source holds ${marker}"
+    return
+  fi
   parent="$(dirname "${dst}")"
   mkdir -p "${parent}" || { report copy-dir "$1" failed "cannot create parent directory"; return; }
   expected="${root}"
@@ -240,30 +251,37 @@ copy_dir() { # copy_dir <path> <opts>
     report copy-dir "$1" skipped "target parent resolves outside the worktree"
     return
   fi
-  # mkdir is exclusive and never follows a link, for the target and the
-  # marker alike. The marker goes in first and comes out last.
+  # mkdir is exclusive, so the new target is this run's own; noclobber then
+  # creates the marker only if nothing is there. The marker goes in first and
+  # comes out last.
   if ! mkdir -m 700 "${dst}" 2>/dev/null; then
     if [[ -e "${dst}" || -L "${dst}" ]]; then
-      report copy-dir "$1" skipped "target appeared during copy"
+      report_existing "$1" "${dst}" "target appeared during copy"
     else
       report copy-dir "$1" failed "cannot create target"
     fi
     return
   fi
-  if ! mkdir "${dst}/${marker}" 2>/dev/null; then
-    report copy-dir "$1" failed "cannot create marker; ${remove}"
+  if ! (set -C && : >"${dst}/${marker}") 2>/dev/null; then
+    if [[ -e "${dst}/${marker}" || -L "${dst}/${marker}" ]]; then
+      report_existing "$1" "${dst}"
+    else
+      report copy-dir "$1" failed "cannot create marker; ${remove}"
+    fi
     return
   fi
   if ! method="$(copy_tree "${src}" "${dst}")"; then
     report copy-dir "$1" failed "copy error; ${remove}"
     return
   fi
-  if ! mode="$(mode_of "${src}")" || ! chmod "${mode}" "${dst}"; then
-    report copy-dir "$1" failed "cannot restore target mode; ${remove}"
+  # cp -p may have given the target the source's mode; keep it writable until
+  # the marker is gone, then apply that mode.
+  if ! chmod 700 "${dst}" || ! rm "${dst:?}/${marker}"; then
+    report copy-dir "$1" failed "cannot remove marker; ${remove}"
     return
   fi
-  if ! rmdir "${dst}/${marker}" 2>/dev/null; then
-    report copy-dir "$1" failed "cannot remove marker; ${remove}"
+  if ! mode="$(mode_of "${src}")" || ! chmod "${mode}" "${dst}"; then
+    report copy-dir "$1" failed "cannot restore target mode; chmod ${root}/$1 to match ${src}"
     return
   fi
   report copy-dir "$1" copied "${method}, $(measured "$2")"

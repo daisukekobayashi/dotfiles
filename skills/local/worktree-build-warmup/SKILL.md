@@ -84,8 +84,10 @@ Done when every build output and cache has a recipe from
    After creating a worktree, run `scripts/worktree-build-warmup.sh` from its
    root (Windows: `pwsh -File scripts/worktree-build-warmup.ps1`). It copies
    build outputs from the main worktree, never overwrites or deletes, and
-   exits 0 unless its config is invalid. A `failed` line names a target to
-   remove before rerunning. Set `WORKTREE_BUILD_WARMUP=off` to skip it.
+   exits 0 unless its config is invalid or it runs outside a linked worktree
+   (exit 2). When a `failed` line says to remove a target, remove it before
+   rerunning; other `failed` lines need no removal. Set
+   `WORKTREE_BUILD_WARMUP=off` to skip it.
    ```
 
 Done when the engine runs from a fresh linked worktree with exit 0 and one

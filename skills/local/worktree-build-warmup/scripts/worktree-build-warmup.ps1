@@ -104,8 +104,8 @@ function Write-Entry($Entry, [string]$Status, [string]$Detail) {
     $counts[$Status]++
 }
 
-# The engine never deletes. It creates each target holding this empty
-# directory and removes it last; a target that still holds it is reported as failed.
+# The engine never deletes. It creates each target holding this empty file
+# and removes it last; a target that still holds it is reported as failed.
 $marker = '.worktree-build-warmup-incomplete'
 
 function Test-LinkInPath([string]$Base, [string]$Relative) {
@@ -145,20 +145,23 @@ function Copy-Tree([string]$Source, [string]$Target) {
     return 'full copy'
 }
 
+function Write-Existing($Entry, [string]$Target, [string]$Skip = 'target exists') {
+    if (Get-Item -LiteralPath (Join-Path $Target $marker) -Force -ErrorAction SilentlyContinue) {
+        Write-Entry $Entry 'failed' "interrupted or in-progress copy; remove $Target and rerun"
+    } else {
+        Write-Entry $Entry 'skipped' $Skip
+    }
+}
+
 function Invoke-CopyDir($Entry) {
     $source = Join-Path $main $Entry.Name
     $target = Join-Path $root $Entry.Name
-    if (Test-LinkInPath $main $Entry.Name) { Write-Entry $Entry 'skipped' 'source path has a symbolic link'; return }
+    $markerPath = Join-Path $target $marker
     if (Test-LinkInPath $root $Entry.Name) { Write-Entry $Entry 'skipped' 'target path has a symbolic link'; return }
     $remove = "remove $target and rerun"
-    if (Test-Path -LiteralPath $target) {
-        if (Get-Item -LiteralPath (Join-Path $target $marker) -Force -ErrorAction SilentlyContinue) {
-            Write-Entry $Entry 'failed' "interrupted or in-progress copy; $remove"
-        } else {
-            Write-Entry $Entry 'skipped' 'target exists'
-        }
-        return
-    }
+    # A marked target is reported before any source check can return early.
+    if (Test-Path -LiteralPath $target) { Write-Existing $Entry $target; return }
+    if (Test-LinkInPath $main $Entry.Name) { Write-Entry $Entry 'skipped' 'source path has a symbolic link'; return }
     if (-not (Test-Path -LiteralPath $source -PathType Container)) {
         Write-Entry $Entry 'skipped' "no source directory in $main"; return
     }
@@ -169,24 +172,43 @@ function Invoke-CopyDir($Entry) {
     if (Test-LockHeld $source $Entry.Options['lock']) {
         Write-Entry $Entry 'skipped' 'source build in progress: a lock file is open'; return
     }
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+    if (Get-Item -LiteralPath (Join-Path $source $marker) -Force -ErrorAction SilentlyContinue) {
+        Write-Entry $Entry 'failed' "source holds $marker"; return
+    }
+    try {
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) -ErrorAction Stop | Out-Null
+    } catch {
+        Write-Entry $Entry 'failed' 'cannot create parent directory'; return
+    }
     if (Test-LinkInPath $root $Entry.Name) { Write-Entry $Entry 'skipped' 'target path has a symbolic link'; return }
-    # New-Item without -Force is exclusive, for the target and the marker alike.
-    # The marker goes in first and comes out last.
+    # New-Item can succeed on a directory another run just made, so the marker,
+    # opened with CreateNew, is what makes a target this run's own. It goes in
+    # first and comes out last.
     $unix = $IsLinux -or $IsMacOS
     try {
         New-Item -ItemType Directory -Path $target -ErrorAction Stop | Out-Null
     } catch {
-        if (Test-Path -LiteralPath $target) { Write-Entry $Entry 'skipped' 'target appeared during copy' }
+        if (Test-Path -LiteralPath $target) { Write-Existing $Entry $target 'target appeared during copy' }
         else { Write-Entry $Entry 'failed' 'cannot create target' }
         return
     }
     try {
+        [System.IO.File]::Open($markerPath, 'CreateNew', 'Write', 'None').Dispose()
+    } catch {
+        if (Get-Item -LiteralPath $markerPath -Force -ErrorAction SilentlyContinue) { Write-Existing $Entry $target }
+        else { Write-Entry $Entry 'failed' "cannot create marker; $remove" }
+        return
+    }
+    if (@(Get-ChildItem -LiteralPath $target -Force).Count -ne 1) {
+        # Another run finished this target between New-Item and the marker; leave it as it was.
+        [System.IO.File]::Delete($markerPath)
+        Write-Entry $Entry 'skipped' 'target appeared during copy'; return
+    }
+    try {
         # Owner-only while copying on Linux and macOS; on Windows the target inherits its parent's ACL.
         if ($unix) { [System.IO.File]::SetUnixFileMode($target, [System.IO.UnixFileMode]'UserRead, UserWrite, UserExecute') }
-        New-Item -ItemType Directory -Path (Join-Path $target $marker) -ErrorAction Stop | Out-Null
     } catch {
-        Write-Entry $Entry 'failed' "cannot create marker; $remove"; return
+        Write-Entry $Entry 'failed' "cannot make target owner-only; $remove"; return
     }
     try {
         $method = Copy-Tree $source $target
@@ -194,14 +216,14 @@ function Invoke-CopyDir($Entry) {
         Write-Entry $Entry 'failed' "copy error; $remove"; return
     }
     try {
-        if ($unix) { [System.IO.File]::SetUnixFileMode($target, [System.IO.File]::GetUnixFileMode($source)) }
-    } catch {
-        Write-Entry $Entry 'failed' "cannot restore target mode; $remove"; return
-    }
-    try {
-        [System.IO.Directory]::Delete((Join-Path $target $marker), $false)
+        [System.IO.File]::Delete($markerPath)
     } catch {
         Write-Entry $Entry 'failed' "cannot remove marker; $remove"; return
+    }
+    try {
+        if ($unix) { [System.IO.File]::SetUnixFileMode($target, [System.IO.File]::GetUnixFileMode($source)) }
+    } catch {
+        Write-Entry $Entry 'failed' "cannot restore target mode; set $target to the mode of $source"; return
     }
     Write-Entry $Entry 'copied' "$method, $(Get-Measured $Entry.Options)"
 }
