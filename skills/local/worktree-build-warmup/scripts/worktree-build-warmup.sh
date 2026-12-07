@@ -20,9 +20,9 @@
 # Exit status: 0 for every runtime outcome; 2 for an invalid config or when
 # not run inside a linked worktree, before any change.
 # Copies never overwrite: an entry whose target exists is skipped. A CMake
-# build directory (one holding CMakeCache.txt) is never copied. Each copy is
-# staged beside its target as .<name>.worktree-build-warmup.<pid>.<random>,
-# removed if the run is interrupted, or by a later run once that PID is gone.
+# build directory (one holding CMakeCache.txt) is never copied. The engine
+# creates each target holding the file .worktree-build-warmup-incomplete and
+# removes that file last; a later run redoes a target that still holds it.
 set -uo pipefail
 
 prefix="worktree-build-warmup"
@@ -83,7 +83,7 @@ while IFS= read -r line || [[ -n "${line}" ]]; do
   [[ -n "${name}" ]] || die "line ${line_no}: missing name"
   case "${kind}" in
     copy-dir)
-      [[ "${name}" =~ ${path_re} ]] || die "line ${line_no}: invalid path: ${name}"
+      [[ "${name}" =~ ${path_re} && "${name}" != */ ]] || die "line ${line_no}: invalid path: ${name}"
       [[ "/${name}/" != */../* && "/${name}/" != */./* && "${name}" != "." ]] || die "line ${line_no}: path must stay inside the worktree: ${name}"
       [[ "${name}" != .git && "${name}" != .git/* ]] || die "line ${line_no}: path must not be inside .git"
       ;;
@@ -117,21 +117,7 @@ copied=0
 skipped=0
 failed=0
 
-# An interrupted run removes its stage; stage_tag names stages for the sweep.
-stage_tag="worktree-build-warmup"
-current_stage=""
-trap '[[ -z "${current_stage}" ]] || rm -rf "${current_stage}"; exit 129' HUP
-trap '[[ -z "${current_stage}" ]] || rm -rf "${current_stage}"; exit 130' INT
-trap '[[ -z "${current_stage}" ]] || rm -rf "${current_stage}"; exit 143' TERM
-
-sweep_stages() { # sweep_stages <parent> <leaf>: remove stages of runs that are gone
-  local stage pid
-  for stage in "$1/.$2.${stage_tag}."*; do
-    [[ "${stage##*/}" =~ ^\..+\.${stage_tag}\.([0-9]+)\.[A-Za-z0-9]{6}$ && -d "${stage}" && ! -L "${stage}" ]] || continue
-    pid="${BASH_REMATCH[1]}"
-    ps -p "${pid}" >/dev/null 2>&1 || rm -rf "${stage}"
-  done
-}
+marker=".worktree-build-warmup-incomplete"
 
 options() { # options <opts> <key>: every value of key, one per line
   local field
@@ -189,27 +175,26 @@ locks_held() { # locks_held <src> <opts>: 0 held, 1 free, 2 cannot check
   return 1
 }
 
-copy_tree() { # copy_tree <src> <dst>; prints the method used
+copy_tree() { # copy_tree <src> <dst>: copy the contents of src into dst; prints the method used
   case "${host}" in
     darwin-*)
-      if cp -c -R -p "$1" "$2" 2>/dev/null; then
+      if cp -c -R -p "$1/." "$2/" 2>/dev/null; then
         printf 'clone'
         return 0
       fi
-      rm -rf "$2"
-      cp -R -p "$1" "$2" && printf 'full copy'
+      cp -R -p "$1/." "$2/" && printf 'full copy'
       ;;
     linux-*)
-      cp -a --reflink=auto "$1" "$2" && printf 'reflink=auto'
+      cp -a --reflink=auto "$1/." "$2/" && printf 'reflink=auto'
       ;;
     *)
-      cp -R -p "$1" "$2" && printf 'full copy'
+      cp -R -p "$1/." "$2/" && printf 'full copy'
       ;;
   esac
 }
 
 copy_dir() { # copy_dir <path> <opts>
-  local src="${main}/$1" dst="${root}/$1" leaf="${1##*/}" parent expected payload method
+  local src="${main}/$1" dst="${root}/$1" parent expected method redo=""
   if symlinked "${main}" "$1"; then
     report copy-dir "$1" skipped "source path has a symbolic link"
     return
@@ -218,11 +203,12 @@ copy_dir() { # copy_dir <path> <opts>
     report copy-dir "$1" skipped "target path has a symbolic link"
     return
   fi
-  # Sweep before any skip, so an interrupted run's stage goes even when the target exists.
-  sweep_stages "$(dirname "${dst}")" "${leaf}"
   if [[ -e "${dst}" ]]; then
-    report copy-dir "$1" skipped "target exists"
-    return
+    if [[ ! -f "${dst}/${marker}" || -L "${dst}/${marker}" ]]; then
+      report copy-dir "$1" skipped "target exists"
+      return
+    fi
+    redo="redid an interrupted copy, "
   fi
   if [[ ! -d "${src}" ]]; then
     report copy-dir "$1" skipped "no source directory in ${main}"
@@ -246,38 +232,21 @@ copy_dir() { # copy_dir <path> <opts>
     report copy-dir "$1" skipped "target parent resolves outside the worktree"
     return
   fi
-  # Staging in the target's parent keeps the final mv a rename on one filesystem.
-  current_stage="$(mktemp -d "${parent}/.${leaf}.${stage_tag}.$$.XXXXXX")" ||
-    { report copy-dir "$1" failed "cannot create staging directory"; return; }
-  payload="${current_stage}/${current_stage##*/}"
-  if ! method="$(copy_tree "${src}" "${payload}")"; then
-    rm -rf "${current_stage}"
-    current_stage=""
+  # The marker goes in first and comes out last, so an interrupted copy is
+  # recognizable as this engine's own; mkdir without -p never reuses a target.
+  [[ -z "${redo}" ]] || rm -rf "${dst:?}"
+  if ! mkdir "${dst}" 2>/dev/null; then
+    report copy-dir "$1" skipped "target appeared during copy"
+    return
+  fi
+  : >"${dst}/${marker}"
+  if ! method="$(copy_tree "${src}" "${dst}")"; then
+    rm -rf "${dst:?}"
     report copy-dir "$1" failed "copy error"
     return
   fi
-  if [[ -e "${dst}" ]]; then
-    rm -rf "${current_stage}"
-    current_stage=""
-    report copy-dir "$1" skipped "target appeared during copy"
-    return
-  fi
-  if ! mv "${payload}" "${dst}"; then
-    rm -rf "${current_stage}"
-    current_stage=""
-    report copy-dir "$1" failed "cannot move copy into place"
-    return
-  fi
-  if [[ -e "${dst}/${payload##*/}" ]]; then
-    # mv moved the copy into a directory created after the check; take it back out.
-    rm -rf "${dst:?}/${payload##*/}" "${current_stage}"
-    current_stage=""
-    report copy-dir "$1" skipped "target appeared during copy"
-    return
-  fi
-  rm -rf "${current_stage}"
-  current_stage=""
-  report copy-dir "$1" copied "${method}, $(measured "$2")"
+  rm -f "${dst:?}/${marker}"
+  report copy-dir "$1" copied "${method}, ${redo}$(measured "$2")"
 }
 
 i=0

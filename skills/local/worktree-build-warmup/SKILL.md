@@ -30,8 +30,10 @@ These hold for every project, measured or not:
   main worktree. Outputs a container wrote into a bind-mounted host directory
   come from another OS; leave them out. Leave out a directory the project
   builds under emulation or for another target.
-- Never overwrite: the engine skips an entry whose target exists. Leave that
-  guarantee to the engine rather than deleting a target to make room.
+- Never overwrite: the engine skips an entry whose target exists, unless the
+  target holds the engine's own `.worktree-build-warmup-incomplete` marker
+  from an interrupted copy, which it redoes. Leave that guarantee to the
+  engine rather than deleting a target to make room.
 - The engine guards against accidents: an existing target, a link in a path,
   an interrupted run, and a source build in progress. It trusts the checkout
   and local tools as the project's own setup does, and does not defend

@@ -55,14 +55,14 @@ need_pwsh() {
   engine=ps1
 }
 
-# Copies are staged beside their targets; no stage and no untracked file may be left.
+# No untracked file may be left outside the ignored targets, and no marker inside them.
 no_leftovers() {
   local untracked
   untracked="$(git -C "${wt}" status --porcelain --untracked-files=all | grep '^??' || true)"
   [ -z "${untracked}" ] || { echo "${untracked}"; false; }
-  local stages
-  stages="$(find "${wt}" -name '.*.worktree-build-warmup.*')"
-  [ -z "${stages}" ] || { echo "${stages}"; false; }
+  local markers
+  markers="$(find "${wt}" -name '.worktree-build-warmup-incomplete')"
+  [ -z "${markers}" ] || { echo "${markers}"; false; }
 }
 
 mtime() {
@@ -204,7 +204,7 @@ mtime() {
 @test "invalid config lines exit 2 before any copy" {
   local bad
   for bad in "copy-dir /etc" "copy-dir ../outside" "copy-dir a/../../b" "copy-dir ." \
-    "copy-dir .git/hooks" "copy-dir target lock=../x" "make-dir target" \
+    "copy-dir .git/hooks" "copy-dir target/" "copy-dir target lock=../x" "make-dir target" \
     "copy-dir target extra" "copy-volume deps image=node:24-alpine" "shared-cache ccache" "copy-dir"; do
     configure "copy-dir target" "${bad}"
     warmup "${wt}"
@@ -273,58 +273,54 @@ dir_checks_every_lock_pattern() {
   dir_checks_every_lock_pattern
 }
 
-@test "sh: an interrupted copy-dir leaves no staged copy and a rerun copies" {
+@test "sh: an interrupted copy-dir is redone by the next run" {
   configure "copy-dir target"
   mkdir -p "${BATS_TEST_TMPDIR}/slow"
-  # A slow copy: the real cp runs, then the copy is still in progress when cut off.
+  # A slow copy: the real cp runs, then the copy is still in progress when killed.
   printf '#!/bin/sh\n/bin/cp "$@" || exit $?\nexec sleep 30\n' >"${BATS_TEST_TMPDIR}/slow/cp"
   chmod +x "${BATS_TEST_TMPDIR}/slow/cp"
   (cd "${wt}" && PATH="${BATS_TEST_TMPDIR}/slow:${PATH}" exec perl -e 'setpgrp(0,0); exec @ARGV' bash scripts/worktree-build-warmup.sh) 3>&- >/dev/null &
   local pid=$!
   sleep 2
-  kill -TERM -- "-${pid}"
+  kill -KILL -- "-${pid}"
   wait "${pid}" || true
-  no_leftovers
-  [ ! -e "${wt}/target" ]
+  [ -f "${wt}/target/.worktree-build-warmup-incomplete" ]
   warmup "${wt}"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir target: copied"* ]]
+  [[ "$output" == *"copy-dir target: copied ("*", redid an interrupted copy, unmeasured)"* ]]
+  [ "$(cat "${wt}/target/debug/app")" = "built" ]
   no_leftovers
 }
 
-dir_removes_stale_staging() {
-  mkdir -p "${main}/apps/web/target" "${wt}/apps/web"
-  printf 'x\n' >"${main}/apps/web/target/app"
-  configure "copy-dir apps/web/target"
-  sleep 60 3>&- &
-  local live=$!
-  # PID 999999 is not running: a run killed without cleanup left this stage.
-  mkdir -p "${wt}/apps/web/.target.worktree-build-warmup.999999.abc123/x"
-  mkdir -p "${wt}/apps/web/.target.worktree-build-warmup.${live}.def456/x"
-  mkdir -p "${wt}/apps/web/.target.worktree-build-warmup.999999.notours"
-  warmup "${wt}"
-  kill "${live}"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir apps/web/target: copied"* ]]
-  [ ! -e "${wt}/apps/web/.target.worktree-build-warmup.999999.abc123" ]
-  [ -d "${wt}/apps/web/.target.worktree-build-warmup.${live}.def456" ]
-  [ -d "${wt}/apps/web/.target.worktree-build-warmup.999999.notours" ]
-}
-@test "sh: a run removes staging left by a dead run" { dir_removes_stale_staging; }
-@test "ps1: a run removes staging left by a dead run" { need_pwsh; dir_removes_stale_staging; }
-
-dir_sweeps_stale_stage_beside_existing_target() {
+dir_redoes_marked_target() {
   configure "copy-dir target"
-  mkdir -p "${wt}/target" "${wt}/.target.worktree-build-warmup.999999.abc123/x"
+  mkdir -p "${wt}/target"
+  : >"${wt}/target/.worktree-build-warmup-incomplete"
+  printf 'partial\n' >"${wt}/target/leftover"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: copied ("*"redid an interrupted copy"* ]]
+  [ "$(cat "${wt}/target/debug/app")" = "built" ]
+  [ ! -e "${wt}/target/leftover" ]
+  no_leftovers
+}
+@test "sh: a target holding the incomplete marker is redone" { dir_redoes_marked_target; }
+@test "ps1: a target holding the incomplete marker is redone" { need_pwsh; dir_redoes_marked_target; }
+
+dir_skips_marker_link() {
+  configure "copy-dir target"
+  mkdir -p "${wt}/target"
   printf 'mine\n' >"${wt}/target/app"
+  printf 'x\n' >"${BATS_TEST_TMPDIR}/elsewhere"
+  ln -s "${BATS_TEST_TMPDIR}/elsewhere" "${wt}/target/.worktree-build-warmup-incomplete"
   warmup "${wt}"
   [ "$status" -eq 0 ]
   [[ "$output" == *"copy-dir target: skipped (target exists)"* ]]
-  [ ! -e "${wt}/.target.worktree-build-warmup.999999.abc123" ]
   [ "$(cat "${wt}/target/app")" = "mine" ]
+  [ -L "${wt}/target/.worktree-build-warmup-incomplete" ]
 }
-@test "sh: a stale stage is swept even when the target exists" { dir_sweeps_stale_stage_beside_existing_target; }
-@test "ps1: a stale stage is swept even when the target exists" { need_pwsh; dir_sweeps_stale_stage_beside_existing_target; }
+@test "sh: a marker that is a link does not make a target redoable" { dir_skips_marker_link; }
+@test "ps1: a marker that is a link does not make a target redoable" { need_pwsh; dir_skips_marker_link; }
 
 @test "the PowerShell engine follows the same contract" {
   need_pwsh
@@ -344,7 +340,7 @@ dir_sweeps_stale_stage_beside_existing_target() {
   [ "$(cat "${wt}/target/debug/app")" = "mine" ]
 
   local bad
-  for bad in "copy-dir ../outside" "shared-cache ccache" "copy-volume deps image=node:24-alpine"; do
+  for bad in "copy-dir ../outside" "copy-dir target/" "shared-cache ccache" "copy-volume deps image=node:24-alpine"; do
     configure "${bad}"
     warmup "${wt}"
     [ "$status" -eq 2 ] || { echo "accepted: ${bad}"; false; }

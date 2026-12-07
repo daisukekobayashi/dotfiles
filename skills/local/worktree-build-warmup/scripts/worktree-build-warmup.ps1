@@ -65,7 +65,7 @@ foreach ($raw in [System.IO.File]::ReadAllLines($config)) {
     $name = $fields[1]
     switch ($kind) {
         'copy-dir' {
-            if ($name -cnotmatch $pathPattern) { Stop-Invalid "line ${lineNo}: invalid path: $name" }
+            if ($name -cnotmatch $pathPattern -or $name.EndsWith('/')) { Stop-Invalid "line ${lineNo}: invalid path: $name" }
             if ("/$name/" -like '*/../*' -or "/$name/" -like '*/./*' -or $name -eq '.') { Stop-Invalid "line ${lineNo}: path must stay inside the worktree: $name" }
             if ($name -eq '.git' -or $name -like '.git/*') { Stop-Invalid "line ${lineNo}: path must not be inside .git" }
         }
@@ -104,18 +104,9 @@ function Write-Entry($Entry, [string]$Status, [string]$Detail) {
     $counts[$Status]++
 }
 
-# Each copy is staged beside its target as .<name>.worktree-build-warmup.<pid>.<random>;
-# finally removes it, and a later run sweeps stages whose PID is gone.
-$stageTag = 'worktree-build-warmup'
-
-function Remove-StaleStages([string]$Parent, [string]$Leaf) {
-    foreach ($stage in @(Get-ChildItem -LiteralPath $Parent -Directory -Force -Filter ".$Leaf.$stageTag.*" -ErrorAction SilentlyContinue)) {
-        if ($stage.LinkType -or $stage.Name -cnotmatch "^\.$([regex]::Escape($Leaf))\.$stageTag\.(\d+)\.[A-Za-z0-9]{6}$") { continue }
-        if (-not (Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue)) {
-            Remove-Item -LiteralPath $stage.FullName -Recurse -Force -ErrorAction SilentlyContinue
-        }
-    }
-}
+# The engine creates each target holding this file and removes it last; a
+# later run redoes a target that still holds it.
+$marker = '.worktree-build-warmup-incomplete'
 
 function Test-LinkInPath([string]$Base, [string]$Relative) {
     $path = $Base
@@ -150,7 +141,7 @@ function Copy-Tree([string]$Source, [string]$Target) {
         if ($LASTEXITCODE -ge 8) { throw "robocopy exit $LASTEXITCODE" }
         return 'robocopy'
     }
-    Copy-Item -LiteralPath $Source -Destination $Target -Recurse -ErrorAction Stop
+    Get-ChildItem -LiteralPath $Source -Force | Copy-Item -Destination $Target -Recurse -Force -ErrorAction Stop
     return 'full copy'
 }
 
@@ -159,9 +150,12 @@ function Invoke-CopyDir($Entry) {
     $target = Join-Path $root $Entry.Name
     if (Test-LinkInPath $main $Entry.Name) { Write-Entry $Entry 'skipped' 'source path has a symbolic link'; return }
     if (Test-LinkInPath $root $Entry.Name) { Write-Entry $Entry 'skipped' 'target path has a symbolic link'; return }
-    # Sweep before any skip, so an interrupted run's stage goes even when the target exists.
-    Remove-StaleStages (Split-Path -Parent $target) (Split-Path -Leaf $target)
-    if (Test-Path -LiteralPath $target) { Write-Entry $Entry 'skipped' 'target exists'; return }
+    $redo = ''
+    if (Test-Path -LiteralPath $target) {
+        $markerItem = Get-Item -LiteralPath (Join-Path $target $marker) -Force -ErrorAction SilentlyContinue
+        if (-not $markerItem -or $markerItem.PSIsContainer -or $markerItem.LinkType) { Write-Entry $Entry 'skipped' 'target exists'; return }
+        $redo = 'redid an interrupted copy, '
+    }
     if (-not (Test-Path -LiteralPath $source -PathType Container)) {
         Write-Entry $Entry 'skipped' "no source directory in $main"; return
     }
@@ -172,33 +166,25 @@ function Invoke-CopyDir($Entry) {
     if (Test-LockHeld $source $Entry.Options['lock']) {
         Write-Entry $Entry 'skipped' 'source build in progress: a lock file is open'; return
     }
-    $parent = Split-Path -Parent $target
-    $leaf = Split-Path -Leaf $target
-    New-Item -ItemType Directory -Force -Path $parent | Out-Null
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
     if (Test-LinkInPath $root $Entry.Name) { Write-Entry $Entry 'skipped' 'target path has a symbolic link'; return }
-    # Staging in the target's parent keeps the final move a rename on one volume.
-    $stageName = ".$leaf.$stageTag.$PID.$([guid]::NewGuid().ToString('N').Substring(0, 6))"
-    $stage = Join-Path $parent $stageName
-    New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
+    # The marker goes in first and comes out last, so an interrupted copy is
+    # recognizable as this engine's own; New-Item without -Force never reuses a target.
+    if ($redo) { Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop }
     try {
-        $payload = Join-Path $stage $stageName
-        try {
-            $method = Copy-Tree $source $payload
-        } catch {
-            Write-Entry $Entry 'failed' 'copy error'; return
-        }
-        try {
-            # Directory.Move refuses an existing target, so a concurrent copy is never overwritten.
-            [System.IO.Directory]::Move($payload, $target)
-        } catch {
-            if (Test-Path -LiteralPath $target) { Write-Entry $Entry 'skipped' 'target appeared during copy' }
-            else { Write-Entry $Entry 'failed' 'cannot move copy into place' }
-            return
-        }
-        Write-Entry $Entry 'copied' "$method, $(Get-Measured $Entry.Options)"
-    } finally {
-        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Path $target -ErrorAction Stop | Out-Null
+    } catch {
+        Write-Entry $Entry 'skipped' 'target appeared during copy'; return
     }
+    New-Item -ItemType File -Path (Join-Path $target $marker) -ErrorAction Stop | Out-Null
+    try {
+        $method = Copy-Tree $source $target
+    } catch {
+        Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Entry $Entry 'failed' 'copy error'; return
+    }
+    Remove-Item -LiteralPath (Join-Path $target $marker) -Force -ErrorAction Stop
+    Write-Entry $Entry 'copied' "$method, $redo$(Get-Measured $Entry.Options)"
 }
 
 $ErrorActionPreference = 'Continue'

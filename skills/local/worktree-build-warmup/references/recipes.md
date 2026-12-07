@@ -109,10 +109,15 @@ The hard rules still apply:
   propose removing the `name:`.
 - Default storage only: stop when either config sets `driver` or
   `driver_opts` for the volume; the recipe creates a plain local volume.
-- Same effective platform: for the services that mount the key, the
-  `platform` in each config, or else `DOCKER_DEFAULT_PLATFORM` when each side
-  ran, or else the daemon's own platform, must match. Stop when you cannot
-  tell which platform the main worktree's volume was filled under.
+- Same effective platform, read from the images actually used, not the
+  daemon: on the main side, the image of the container that filled the
+  volume (`docker compose ps -a`, then `docker inspect --format
+  '{{.Image}}' <container>` and `docker image inspect --format
+  '{{.Os}}/{{.Architecture}}' <image>`); on the new side, the service
+  `platform` if set, or else `DOCKER_DEFAULT_PLATFORM` if set, or else that
+  of the local image the service will run.
+  They must match. Stop when either side cannot be determined, such as when
+  the main container is gone.
 - Use an image the project already has locally, with `sh` and `cp`.
 
 **Verified on OrbStack** with `node_modules` and `node:24-alpine`: a
