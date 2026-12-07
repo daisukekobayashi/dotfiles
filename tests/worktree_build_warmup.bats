@@ -1,0 +1,494 @@
+#!/usr/bin/env bats
+
+bats_require_minimum_version 1.5.0
+
+load 'helpers/test_helper.bash'
+
+ENGINE_REL="skills/local/worktree-build-warmup/scripts"
+
+setup() {
+  local base
+  base="$(cd "${BATS_TEST_TMPDIR}" && pwd -P)"
+  main="${base}/project"
+  wt="${base}/project-wt"
+  git init -q "${main}"
+  git -C "${main}" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+  mkdir -p "${main}/scripts"
+  cp "$(repo_root)/${ENGINE_REL}/worktree-build-warmup.sh" "$(repo_root)/${ENGINE_REL}/worktree-build-warmup.ps1" "${main}/scripts/"
+  : >"${main}/scripts/worktree-build-warmup.conf"
+  printf 'target/\n_build/\nbuild/\napps/\n' >"${main}/.gitignore"
+  git -C "${main}" add scripts .gitignore
+  git -C "${main}" -c user.name=t -c user.email=t@example.com commit -q -m engine
+  git -C "${main}" worktree add -q "${wt}"
+  mkdir -p "${main}/target/debug"
+  printf 'built\n' >"${main}/target/debug/app"
+  touch -t 202001020304 "${main}/target/debug/app"
+  host_platform="$(platform)"
+  unset WORKTREE_BUILD_WARMUP
+}
+
+platform() {
+  local os arch
+  os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+  arch="$(uname -m)"
+  case "${arch}" in aarch64) arch="arm64" ;; amd64) arch="x86_64" ;; esac
+  printf '%s-%s' "${os}" "${arch}"
+}
+
+configure() {
+  printf '%s\n' "$@" >"${wt}/scripts/worktree-build-warmup.conf"
+}
+
+# warmup <dir> [env assignments...]: run the engine selected by $engine (sh or ps1).
+warmup() {
+  local dir="$1"
+  shift
+  if [[ "${engine:-sh}" == ps1 ]]; then
+    run env "$@" bash -c 'cd "$1" && exec pwsh -NoProfile -File scripts/worktree-build-warmup.ps1' _ "${dir}"
+  else
+    run env "$@" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${dir}"
+  fi
+}
+
+need_pwsh() {
+  command -v pwsh >/dev/null 2>&1 || skip "pwsh not installed"
+  engine=ps1
+}
+
+# No untracked file may be left outside the ignored targets, and no marker inside them.
+no_leftovers() {
+  local untracked
+  untracked="$(git -C "${wt}" status --porcelain --untracked-files=all | grep '^??' || true)"
+  [ -z "${untracked}" ] || { echo "${untracked}"; false; }
+  local markers
+  markers="$(find "${wt}" -name '.worktree-build-warmup-incomplete')"
+  [ -z "${markers}" ] || { echo "${markers}"; false; }
+}
+
+mtime() {
+  if stat -f %m "$1" >/dev/null 2>&1; then stat -f %m "$1"; else stat -c %Y "$1"; fi
+}
+
+@test "copy-dir copies the main worktree output with its timestamps" {
+  configure "copy-dir target measured-on=${host_platform}"
+
+  warmup "${wt}"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: copied ("*"measured on ${host_platform})"* ]]
+  [[ "$output" == *"done (1 copied, 0 skipped, 0 failed)"* ]]
+  [ "$(cat "${wt}/target/debug/app")" = "built" ]
+  [ "$(mtime "${wt}/target/debug/app")" = "$(mtime "${main}/target/debug/app")" ]
+  no_leftovers
+}
+
+@test "copy-dir reports unmeasured when the host is not listed" {
+  configure "copy-dir target measured-on=plan9-mips"
+
+  warmup "${wt}"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copied ("*"unmeasured on ${host_platform})"* ]]
+}
+
+@test "an existing target is never overwritten and a rerun is a no-op" {
+  configure "copy-dir target"
+  mkdir -p "${wt}/target/debug"
+  printf 'mine\n' >"${wt}/target/debug/app"
+
+  warmup "${wt}"
+  warmup "${wt}"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: skipped (target exists)"* ]]
+  [ "$(cat "${wt}/target/debug/app")" = "mine" ]
+}
+
+@test "a rerun after a copy keeps the target unchanged" {
+  configure "copy-dir target"
+  warmup "${wt}"
+  printf 'rebuilt\n' >"${wt}/target/debug/app"
+
+  warmup "${wt}"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipped (target exists)"* ]]
+  [ "$(cat "${wt}/target/debug/app")" = "rebuilt" ]
+}
+
+@test "a missing source is skipped with exit 0" {
+  configure "copy-dir _build"
+
+  warmup "${wt}"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir _build: skipped (no source directory in ${main})"* ]]
+  [ ! -e "${wt}/_build" ]
+}
+
+@test "a CMake build directory is never copied" {
+  configure "copy-dir build"
+  mkdir -p "${main}/build"
+  : >"${main}/build/CMakeCache.txt"
+
+  warmup "${wt}"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir build: skipped (CMake build directory; use a shared compiler cache)"* ]]
+  [ ! -e "${wt}/build" ]
+}
+
+@test "a held source build lock skips the copy" {
+  configure "copy-dir target lock=debug/.cargo-lock"
+  : >"${main}/target/debug/.cargo-lock"
+  # The holder keeps the lock file open on fd 4, as a running cargo would.
+  (exec 4<"${main}/target/debug/.cargo-lock" && exec sleep 60) 3>&- &
+  local holder=$!
+
+  warmup "${wt}"
+  kill "${holder}"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipped (source build in progress: a lock file is open)"* ]]
+  [ ! -e "${wt}/target" ]
+}
+
+@test "a free source build lock lets the copy run" {
+  configure "copy-dir target lock=debug/.cargo-lock"
+  : >"${main}/target/debug/.cargo-lock"
+
+  warmup "${wt}"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: copied"* ]]
+}
+
+@test "a copy error is reported as failed with exit 0 and deletes nothing" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads unreadable directories"
+  configure "copy-dir target"
+  mkdir -p "${main}/target/secret"
+  printf 'x\n' >"${main}/target/secret/file"
+  chmod 000 "${main}/target/secret"
+
+  warmup "${wt}"
+  chmod 755 "${main}/target/secret"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (copy error; remove ${wt}/target and rerun)"* ]]
+  [ -f "${wt}/target/.worktree-build-warmup-incomplete" ]
+  [ "$(cat "${wt}/target/debug/app")" = "built" ]
+}
+
+@test "WORKTREE_BUILD_WARMUP opts out with exit 0 and no changes" {
+  configure "copy-dir target"
+  local value
+  for value in off 0 false; do
+    run env WORKTREE_BUILD_WARMUP="${value}" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+    [ "$status" -eq 0 ]
+    [ "$output" = "worktree-build-warmup: skipped (WORKTREE_BUILD_WARMUP=${value})" ]
+  done
+  [ ! -e "${wt}/target" ]
+}
+
+@test "the main worktree exits 2 without changes" {
+  printf 'copy-dir target\n' >"${main}/scripts/worktree-build-warmup.conf"
+  rm -rf "${main}/target"
+
+  warmup "${main}"
+
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"error: not a linked worktree"* ]]
+  [ ! -e "${main}/target" ]
+}
+
+@test "invalid config lines exit 2 before any copy" {
+  local bad
+  for bad in "copy-dir /etc" "copy-dir ../outside" "copy-dir a/../../b" "copy-dir ." \
+    "copy-dir .git/hooks" "copy-dir target/" "copy-dir target lock=../x" "make-dir target" \
+    "copy-dir target extra" "copy-volume deps image=node:24-alpine" "shared-cache ccache" "copy-dir"; do
+    configure "copy-dir target" "${bad}"
+    warmup "${wt}"
+    [ "$status" -eq 2 ] || { echo "accepted: ${bad}"; false; }
+    [[ "$output" == *"error: line 2:"* ]]
+    [ ! -e "${wt}/target" ]
+  done
+}
+
+@test "a missing config exits 2" {
+  rm "${wt}/scripts/worktree-build-warmup.conf"
+
+  warmup "${wt}"
+
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"error: config not found"* ]]
+}
+
+# Each copy-dir scenario below runs on both engines.
+dir_refuses_symlinked_target_parent() {
+  local outside="${BATS_TEST_TMPDIR}/outside"
+  mkdir -p "${outside}" "${main}/apps/web/target"
+  printf 'x\n' >"${main}/apps/web/target/app"
+  configure "copy-dir apps/web/target"
+  ln -s "${outside}" "${wt}/apps"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir apps/web/target: skipped (target path has a symbolic link)"* ]]
+  [ -z "$(ls -A "${outside}")" ]
+}
+@test "sh: copy-dir never writes through a symlinked target parent" { dir_refuses_symlinked_target_parent; }
+@test "ps1: copy-dir never writes through a symlinked target parent" { need_pwsh; dir_refuses_symlinked_target_parent; }
+
+dir_refuses_symlinked_source_parent() {
+  local outside="${BATS_TEST_TMPDIR}/outside"
+  mkdir -p "${outside}/web/target"
+  printf 'secret\n' >"${outside}/web/target/app"
+  ln -s "${outside}" "${main}/apps"
+  configure "copy-dir apps/web/target"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir apps/web/target: skipped (source path has a symbolic link)"* ]]
+  [ ! -e "${wt}/apps/web/target" ]
+}
+@test "sh: copy-dir never reads through a symlinked source parent" { dir_refuses_symlinked_source_parent; }
+@test "ps1: copy-dir never reads through a symlinked source parent" { need_pwsh; dir_refuses_symlinked_source_parent; }
+
+dir_checks_every_lock_pattern() {
+  mkdir -p "${main}/target/release"
+  : >"${main}/target/debug/.cargo-lock"
+  : >"${main}/target/release/.cargo-lock"
+  configure "copy-dir target lock=*/.cargo-lock lock=*/*/.cargo-lock"
+  # A release build holds only target/release/.cargo-lock open.
+  (exec 4<"${main}/target/release/.cargo-lock" && exec sleep 60) 3>&- &
+  local holder=$!
+  warmup "${wt}"
+  kill "${holder}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: skipped (source build in progress: a lock file is open)"* ]]
+  [ ! -e "${wt}/target" ]
+}
+@test "sh: copy-dir skips while any matching lock is held" { dir_checks_every_lock_pattern; }
+@test "ps1: copy-dir skips while any matching lock is held" {
+  need_pwsh
+  [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* ]] || skip "the .ps1 lock check uses Windows sharing modes"
+  dir_checks_every_lock_pattern
+}
+
+# slow_cp: a cp that runs the real copy, then sleeps as if still copying, and
+# records the target directory's mode when the copy starts.
+slow_cp() {
+  mkdir -p "${BATS_TEST_TMPDIR}/slow"
+  cat >"${BATS_TEST_TMPDIR}/slow/cp" <<'EOF'
+#!/bin/sh
+for last; do :; done
+d="${last%/}"
+{ stat -c %a "$d" 2>/dev/null || stat -f %Lp "$d"; } >"${MODE_LOG:-/dev/null}"
+/bin/cp "$@" || exit $?
+exec sleep "${SLOW_SECONDS:-30}"
+EOF
+  chmod +x "${BATS_TEST_TMPDIR}/slow/cp"
+}
+
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+
+@test "sh: a copy killed midway is reported as failed on the next run and nothing is deleted" {
+  configure "copy-dir target"
+  slow_cp
+  (cd "${wt}" && PATH="${BATS_TEST_TMPDIR}/slow:${PATH}" exec perl -e 'setpgrp(0,0); exec @ARGV' bash scripts/worktree-build-warmup.sh) 3>&- >/dev/null &
+  local pid=$!
+  sleep 2
+  kill -KILL -- "-${pid}"
+  wait "${pid}" || true
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  [[ "$output" == *"done (0 copied, 0 skipped, 1 failed)"* ]]
+  [ -f "${wt}/target/.worktree-build-warmup-incomplete" ]
+  [ "$(cat "${wt}/target/debug/app")" = "built" ]
+}
+
+@test "sh: overlapping runs delete nothing and at most one copies" {
+  configure "copy-dir target"
+  slow_cp
+  (cd "${wt}" && PATH="${BATS_TEST_TMPDIR}/slow:${PATH}" SLOW_SECONDS=3 exec bash scripts/worktree-build-warmup.sh) 3>&- >"${BATS_TEST_TMPDIR}/a.out" &
+  local a=$! n=0
+  until [ -f "${wt}/target/.worktree-build-warmup-incomplete" ] || ((n++ > 100)); do sleep 0.1; done
+  warmup "${wt}"
+  wait "${a}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  grep -q "copy-dir target: copied" "${BATS_TEST_TMPDIR}/a.out"
+  [ "$(cat "${wt}/target/debug/app")" = "built" ]
+  no_leftovers
+}
+
+@test "sh: the target is owner-only while copying and takes the source mode after" {
+  configure "copy-dir target"
+  chmod 750 "${main}/target"
+  slow_cp
+  run env PATH="${BATS_TEST_TMPDIR}/slow:${PATH}" SLOW_SECONDS=0 MODE_LOG="${BATS_TEST_TMPDIR}/mode" \
+    bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: copied"* ]]
+  [ "$(cat "${BATS_TEST_TMPDIR}/mode")" = "700" ]
+  [ "$(mode_of "${wt}/target")" = "750" ]
+  no_leftovers
+}
+
+@test "ps1: the target takes the source mode after the copy" {
+  need_pwsh
+  configure "copy-dir target"
+  chmod 750 "${main}/target"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: copied"* ]]
+  [ "$(mode_of "${wt}/target")" = "750" ]
+  no_leftovers
+}
+
+@test "sh: a marked target that appears while creating the target is reported as failed" {
+  configure "copy-dir target"
+  mkdir -p "${BATS_TEST_TMPDIR}/race"
+  # Another run creates the target and its marker just before this one does.
+  printf '#!/bin/sh\nif [ "$1" = -m ]; then /bin/mkdir "$3" && : >"$3/.worktree-build-warmup-incomplete"; exit 1; fi\nexec /bin/mkdir "$@"\n' >"${BATS_TEST_TMPDIR}/race/mkdir"
+  chmod +x "${BATS_TEST_TMPDIR}/race/mkdir"
+  run env PATH="${BATS_TEST_TMPDIR}/race:${PATH}" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  [ "$(ls -A "${wt}/target")" = ".worktree-build-warmup-incomplete" ]
+}
+
+@test "ps1: overlapping runs delete nothing and exactly one copies" {
+  need_pwsh
+  configure "copy-dir target"
+  # A slow robocopy stand-in keeps the first run's marker in place while the second runs.
+  mkdir -p "${BATS_TEST_TMPDIR}/robo"
+  printf '#!/bin/sh\nsleep 3\n/bin/cp -R -p "$1/." "$2/" && exit 1\nexit 8\n' >"${BATS_TEST_TMPDIR}/robo/robocopy"
+  chmod +x "${BATS_TEST_TMPDIR}/robo/robocopy"
+  local run
+  for run in a b; do
+    (cd "${wt}" && PATH="${BATS_TEST_TMPDIR}/robo:${PATH}" exec pwsh -NoProfile -File scripts/worktree-build-warmup.ps1) 3>&- >"${BATS_TEST_TMPDIR}/${run}.out" &
+  done
+  wait
+  [ "$(cat "${BATS_TEST_TMPDIR}"/[ab].out | grep -c 'copy-dir target: copied')" -eq 1 ]
+  grep -Eq 'copy-dir target: (failed \(interrupted or in-progress copy|skipped \(target)' "${BATS_TEST_TMPDIR}"/[ab].out
+  [ "$(cat "${wt}/target/debug/app")" = "built" ]
+  no_leftovers
+}
+
+dir_copies_read_only_source() {
+  configure "copy-dir target"
+  chmod 555 "${main}/target"
+  warmup "${wt}"
+  chmod 755 "${main}/target"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: copied"* ]]
+  [ "$(mode_of "${wt}/target")" = "555" ]
+  [ ! -e "${wt}/target/.worktree-build-warmup-incomplete" ]
+  chmod 755 "${wt}/target"
+}
+@test "sh: a read-only source copies and keeps its mode" { dir_copies_read_only_source; }
+@test "ps1: a read-only source copies and keeps its mode" { need_pwsh; dir_copies_read_only_source; }
+
+dir_fails_marked_target_with_linked_source() {
+  configure "copy-dir target"
+  mkdir -p "${wt}/target"
+  : >"${wt}/target/.worktree-build-warmup-incomplete"
+  mv "${main}/target" "${main}/real"
+  ln -s real "${main}/target"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+}
+@test "sh: a marked target is failed even when the source is a link" { dir_fails_marked_target_with_linked_source; }
+@test "ps1: a marked target is failed even when the source is a link" { need_pwsh; dir_fails_marked_target_with_linked_source; }
+
+dir_fails_source_holding_marker() {
+  configure "copy-dir target"
+  mkdir "${main}/target/.worktree-build-warmup-incomplete"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (source holds .worktree-build-warmup-incomplete)"* ]]
+  [ ! -e "${wt}/target" ]
+}
+@test "sh: a source holding the marker name fails before the target is made" { dir_fails_source_holding_marker; }
+@test "ps1: a source holding the marker name fails before the target is made" { need_pwsh; dir_fails_source_holding_marker; }
+
+# clone_cp: a cp whose clone (-c) fails, after writing a partial file when CLONE_PARTIAL is set.
+clone_cp() {
+  mkdir -p "${BATS_TEST_TMPDIR}/clone"
+  printf '#!/bin/sh\nif [ "$1" = -c ]; then [ -n "${CLONE_PARTIAL:-}" ] && echo partial >"$5/partial"; exit 1; fi\nexec /bin/cp "$@"\n' >"${BATS_TEST_TMPDIR}/clone/cp"
+  chmod +x "${BATS_TEST_TMPDIR}/clone/cp"
+}
+
+@test "sh: macOS falls back to a full copy only when the clone wrote nothing" {
+  [[ "$(uname -s)" == Darwin ]] || skip "macOS clone path"
+  configure "copy-dir target"
+  clone_cp
+  run env PATH="${BATS_TEST_TMPDIR}/clone:${PATH}" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  [[ "$output" == *"copy-dir target: copied (full copy"* ]]
+  no_leftovers
+  rm -rf "${wt}/target"
+  run env PATH="${BATS_TEST_TMPDIR}/clone:${PATH}" CLONE_PARTIAL=1 bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (copy error; remove ${wt}/target and rerun)"* ]]
+  [ "$(cat "${wt}/target/partial")" = "partial" ]
+  [ ! -e "${wt}/target/debug" ]
+}
+
+dir_leaves_marked_target() {
+  configure "copy-dir target"
+  mkdir -p "${wt}/target"
+  : >"${wt}/target/.worktree-build-warmup-incomplete"
+  printf 'partial\n' >"${wt}/target/leftover"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  [ "$(cat "${wt}/target/leftover")" = "partial" ]
+  [ -f "${wt}/target/.worktree-build-warmup-incomplete" ]
+  [ ! -e "${wt}/target/debug" ]
+}
+@test "sh: a target holding the marker is left untouched and reported as failed" { dir_leaves_marked_target; }
+@test "ps1: a target holding the marker is left untouched and reported as failed" { need_pwsh; dir_leaves_marked_target; }
+
+dir_never_writes_through_marker_link() {
+  configure "copy-dir target"
+  mkdir -p "${wt}/target"
+  printf 'keep\n' >"${BATS_TEST_TMPDIR}/elsewhere"
+  ln -s "${BATS_TEST_TMPDIR}/elsewhere" "${wt}/target/.worktree-build-warmup-incomplete"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  [ "$(cat "${BATS_TEST_TMPDIR}/elsewhere")" = "keep" ]
+  [ -L "${wt}/target/.worktree-build-warmup-incomplete" ]
+}
+@test "sh: a marker that is a link is never written through" { dir_never_writes_through_marker_link; }
+@test "ps1: a marker that is a link is never written through" { need_pwsh; dir_never_writes_through_marker_link; }
+
+@test "the PowerShell engine follows the same contract" {
+  need_pwsh
+  configure "copy-dir target measured-on=${host_platform}" "copy-dir _build"
+
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: copied ("*"measured on ${host_platform})"* ]]
+  [[ "$output" == *"copy-dir _build: skipped (no source directory in ${main})"* ]]
+  [ "$(cat "${wt}/target/debug/app")" = "built" ]
+  no_leftovers
+
+  printf 'mine\n' >"${wt}/target/debug/app"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipped (target exists)"* ]]
+  [ "$(cat "${wt}/target/debug/app")" = "mine" ]
+
+  local bad
+  for bad in "copy-dir ../outside" "copy-dir target/" "shared-cache ccache" "copy-volume deps image=node:24-alpine"; do
+    configure "${bad}"
+    warmup "${wt}"
+    [ "$status" -eq 2 ] || { echo "accepted: ${bad}"; false; }
+  done
+
+  warmup "${wt}" WORKTREE_BUILD_WARMUP=off
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipped (WORKTREE_BUILD_WARMUP=off)"* ]]
+}
