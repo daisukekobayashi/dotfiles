@@ -19,10 +19,12 @@
 #   worktree-build-warmup: <kind> <name>: <copied|skipped|failed> (<detail>)
 # Exit status: 0 for every runtime outcome; 2 for an invalid config or when
 # not run inside a linked worktree, before any change.
-# Copies never overwrite: an entry whose target exists is skipped. A CMake
-# build directory (one holding CMakeCache.txt) is never copied. The engine
-# creates each target holding the file .worktree-build-warmup-incomplete and
-# removes that file last; a later run redoes a target that still holds it.
+# The engine never overwrites or deletes: an entry whose target exists is
+# skipped. A CMake build directory (one holding CMakeCache.txt) is never
+# copied. The engine creates each target owner-only holding the empty
+# directory .worktree-build-warmup-incomplete and removes it last; a target
+# that still holds it is an interrupted or running copy, reported as failed
+# and left for the user to remove.
 set -uo pipefail
 
 prefix="worktree-build-warmup"
@@ -193,8 +195,13 @@ copy_tree() { # copy_tree <src> <dst>: copy the contents of src into dst; prints
   esac
 }
 
+mode_of() { # mode_of <path>: octal permission bits
+  stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"
+}
+
 copy_dir() { # copy_dir <path> <opts>
-  local src="${main}/$1" dst="${root}/$1" parent expected method redo=""
+  local src="${main}/$1" dst="${root}/$1" parent expected method mode
+  local remove="remove ${root}/$1 and rerun"
   if symlinked "${main}" "$1"; then
     report copy-dir "$1" skipped "source path has a symbolic link"
     return
@@ -204,11 +211,12 @@ copy_dir() { # copy_dir <path> <opts>
     return
   fi
   if [[ -e "${dst}" ]]; then
-    if [[ ! -f "${dst}/${marker}" || -L "${dst}/${marker}" ]]; then
+    if [[ -e "${dst}/${marker}" || -L "${dst}/${marker}" ]]; then
+      report copy-dir "$1" failed "interrupted or in-progress copy; ${remove}"
+    else
       report copy-dir "$1" skipped "target exists"
-      return
     fi
-    redo="redid an interrupted copy, "
+    return
   fi
   if [[ ! -d "${src}" ]]; then
     report copy-dir "$1" skipped "no source directory in ${main}"
@@ -232,21 +240,33 @@ copy_dir() { # copy_dir <path> <opts>
     report copy-dir "$1" skipped "target parent resolves outside the worktree"
     return
   fi
-  # The marker goes in first and comes out last, so an interrupted copy is
-  # recognizable as this engine's own; mkdir without -p never reuses a target.
-  [[ -z "${redo}" ]] || rm -rf "${dst:?}"
-  if ! mkdir "${dst}" 2>/dev/null; then
-    report copy-dir "$1" skipped "target appeared during copy"
+  # mkdir is exclusive and never follows a link, for the target and the
+  # marker alike. The marker goes in first and comes out last.
+  if ! mkdir -m 700 "${dst}" 2>/dev/null; then
+    if [[ -e "${dst}" || -L "${dst}" ]]; then
+      report copy-dir "$1" skipped "target appeared during copy"
+    else
+      report copy-dir "$1" failed "cannot create target"
+    fi
     return
   fi
-  : >"${dst}/${marker}"
+  if ! mkdir "${dst}/${marker}" 2>/dev/null; then
+    report copy-dir "$1" failed "cannot create marker; ${remove}"
+    return
+  fi
   if ! method="$(copy_tree "${src}" "${dst}")"; then
-    rm -rf "${dst:?}"
-    report copy-dir "$1" failed "copy error"
+    report copy-dir "$1" failed "copy error; ${remove}"
     return
   fi
-  rm -f "${dst:?}/${marker}"
-  report copy-dir "$1" copied "${method}, ${redo}$(measured "$2")"
+  if ! mode="$(mode_of "${src}")" || ! chmod "${mode}" "${dst}"; then
+    report copy-dir "$1" failed "cannot restore target mode; ${remove}"
+    return
+  fi
+  if ! rmdir "${dst}/${marker}" 2>/dev/null; then
+    report copy-dir "$1" failed "cannot remove marker; ${remove}"
+    return
+  fi
+  report copy-dir "$1" copied "${method}, $(measured "$2")"
 }
 
 i=0

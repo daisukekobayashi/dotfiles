@@ -30,12 +30,13 @@ These hold for every project, measured or not:
   main worktree. Outputs a container wrote into a bind-mounted host directory
   come from another OS; leave them out. Leave out a directory the project
   builds under emulation or for another target.
-- Never overwrite: the engine skips an entry whose target exists, unless the
-  target holds the engine's own `.worktree-build-warmup-incomplete` marker
-  from an interrupted copy, which it redoes. Leave that guarantee to the
-  engine rather than deleting a target to make room.
+- The engine never overwrites or deletes: it skips an entry whose target
+  exists. An interrupted copy leaves its target holding the
+  `.worktree-build-warmup-incomplete` marker; later runs report that target
+  as failed, and the user removes it. Leave these guarantees to the engine
+  rather than deleting a target to make room.
 - The engine guards against accidents: an existing target, a link in a path,
-  an interrupted run, and a source build in progress. It trusts the checkout
+  an interrupted or overlapping run, and a source build in progress. It trusts the checkout
   and local tools as the project's own setup does, and does not defend
   against a concurrent process that rewrites the checkout between its check
   and its copy.
@@ -82,8 +83,9 @@ Done when every build output and cache has a recipe from
    ```markdown
    After creating a worktree, run `scripts/worktree-build-warmup.sh` from its
    root (Windows: `pwsh -File scripts/worktree-build-warmup.ps1`). It copies
-   build outputs from the main worktree, never overwrites, and exits 0
-   unless its config is invalid. Set `WORKTREE_BUILD_WARMUP=off` to skip it.
+   build outputs from the main worktree, never overwrites or deletes, and
+   exits 0 unless its config is invalid. A `failed` line names a target to
+   remove before rerunning. Set `WORKTREE_BUILD_WARMUP=off` to skip it.
    ```
 
 Done when the engine runs from a fresh linked worktree with exit 0 and one
