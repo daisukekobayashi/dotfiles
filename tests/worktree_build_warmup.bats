@@ -524,6 +524,21 @@ dir_fails_unlistable_source() {
   done
 }
 
+@test "sh: a lock pattern is not expanded against the worktree" {
+  configure "copy-dir target lock=*/.cargo-lock"
+  mkdir -p "${main}/target/release" "${wt}/lock=debug"
+  : >"${main}/target/release/.cargo-lock"
+  # A name in the worktree that the pattern option itself would match.
+  : >"${wt}/lock=debug/.cargo-lock"
+  (exec 4<"${main}/target/release/.cargo-lock" && exec sleep 60) 3>&- &
+  local holder=$!
+  warmup "${wt}"
+  kill "${holder}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: skipped (source build in progress: a lock file is open)"* ]]
+  [ ! -e "${wt}/target" ]
+}
+
 @test "sh: inherited glob options do not hide a held source build lock" {
   configure "copy-dir target lock=*/.cargo-lock"
   : >"${main}/target/debug/.cargo-lock"
@@ -556,7 +571,7 @@ dir_fails_unlistable_source() {
 # clone_cp: a cp whose clone (-c) fails, after writing a partial file when CLONE_PARTIAL is set.
 clone_cp() {
   mkdir -p "${BATS_TEST_TMPDIR}/clone"
-  printf '#!/bin/sh\nif [ "$1" = -c ]; then [ -n "${CLONE_PARTIAL:-}" ] && echo partial >"$5/partial"; [ -n "${CLONE_MESSAGE:-}" ] && echo "${CLONE_MESSAGE}" >&2; exit 1; fi\nexec /bin/cp "$@"\n' >"${BATS_TEST_TMPDIR}/clone/cp"
+  printf '#!/bin/sh\nif [ "$1" = -c ]; then [ -n "${CLONE_PARTIAL:-}" ] && echo partial >"$5/partial"; [ -n "${CLONE_EMPTY:-}" ] && rm -f "$5/.worktree-build-warmup-incomplete"; [ -n "${CLONE_MESSAGE:-}" ] && echo "${CLONE_MESSAGE}" >&2; exit 1; fi\nexec /bin/cp "$@"\n' >"${BATS_TEST_TMPDIR}/clone/cp"
   chmod +x "${BATS_TEST_TMPDIR}/clone/cp"
 }
 
@@ -573,6 +588,16 @@ clone_cp() {
   [[ "$output" == *"copy-dir target: failed (copy error; $(removal "${wt}/target"))"* ]]
   [ "$(cat "${wt}/target/partial")" = "partial" ]
   [ ! -e "${wt}/target/debug" ]
+}
+
+@test "sh: macOS does not fall back to a full copy when the clone left the target without its marker" {
+  [[ "$(uname -s)" == Darwin ]] || skip "macOS clone path"
+  configure "copy-dir target"
+  clone_cp
+  run env PATH="${BATS_TEST_TMPDIR}/clone:${PATH}" CLONE_EMPTY=1 bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (copy error; $(removal "${wt}/target"))"* ]]
+  [ -z "$(ls -A "${wt}/target")" ]
 }
 
 @test "sh: macOS reports a target it cannot list as failed with the cause" {

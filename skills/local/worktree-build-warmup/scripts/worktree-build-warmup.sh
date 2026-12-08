@@ -128,8 +128,11 @@ failed=0
 marker=".worktree-build-warmup-incomplete"
 
 options() { # options <opts> <key>: every value of key, one per line
-  local field
-  for field in $1; do
+  local fields field
+  # read splits without pathname expansion, so a lock pattern stays a pattern.
+  read -r -a fields <<<"$1"
+  ((${#fields[@]} > 0)) || return 0 # macOS bash 3.2 rejects an empty "${fields[@]}" under set -u
+  for field in "${fields[@]}"; do
     [[ "${field}" == "$2="* ]] && printf '%s\n' "${field#"$2="}"
   done
 }
@@ -192,14 +195,15 @@ copy_tree() { # copy_tree <src> <dst>: copy the contents of src into dst
         method="clone"
         return 0
       fi
-      # Fall back only before the clone wrote anything; never copy over its output.
+      # Fall back only while the target holds just the marker; never copy over
+      # the clone's output or into a target that lost its marker.
       # The clone's diagnostic follows the cause of every failure below.
       if ! listing="$(LC_ALL=C find "$2" -mindepth 1 -maxdepth 1 ! -name "${marker}" -print -quit 2>&1)"; then
         reason="cannot list target"
         cause="${listing}"$'\n'"${clone_err}"
         return 1
       fi
-      if [[ -n "${listing}" ]]; then
+      if [[ -n "${listing}" ]] || [[ ! -e "$2/${marker}" && ! -L "$2/${marker}" ]]; then
         reason="copy error"
         cause="${clone_err}"
         return 1
