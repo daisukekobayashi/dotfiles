@@ -73,9 +73,12 @@
 // "unknown", the applied column and current tier, the procedure row values,
 // the security reviewer state, owed full reviews, local and hosted round
 // counts, the reviewers of the next or current round when one is given, and
-// whether open
-// security findings block advancing and merging. Each "unknown" value names
-// the input to resolve in the "unknown" list.
+// whether open security findings block advancing and merging. In next and
+// current, fullReviewers lists the full reviews still to run in that round:
+// every selected reviewer for a new full round; the selected reviewers not in
+// the last round's fullReviews for a current full round; and owedFullReviews
+// for a focused round. Each "unknown" value names the input to resolve in the
+// "unknown" list.
 //
 // Exit status:
 //   0  resolved
@@ -325,7 +328,8 @@ function resolve(input) {
   const roundReviewers = (spec, name) => {
     if (spec.kind === "full") {
       if (security === "unknown") unknown.push(`${name}.fullReviewers: whether change-security-review is selected`);
-      const fullReviewers = name === "next" ? [...localReviewers] : [...owedFullReviews];
+      const done = name === "next" ? [] : state.rounds.at(-1).fullReviews;
+      const fullReviewers = localReviewers.filter((reviewer) => !done.includes(reviewer));
       return { kind: "full", fullReviewers, focusedReviewers: [], securityInFocus: null };
     }
     let securityInFocus;

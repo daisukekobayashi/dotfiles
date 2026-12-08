@@ -1,0 +1,19 @@
+{
+  "status": 0,
+  "output": {
+    "owedFullReviews": [],
+    "localRounds": {
+      "spent": 2,
+      "remaining": 1
+    },
+    "current": {
+      "kind": "full",
+      "fullReviewers": [
+        "change-adversarial-review",
+        "change-security-review"
+      ],
+      "focusedReviewers": [],
+      "securityInFocus": null
+    }
+  }
+}
