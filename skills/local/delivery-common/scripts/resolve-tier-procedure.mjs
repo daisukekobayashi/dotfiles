@@ -37,6 +37,11 @@
 //                     {"kind": "full"}
 //                     {"kind": "focused", "deltaSensitive": S,
 //                      "fixesMaterialSecurityFinding": true | false}
+//   current         optional, null by default: the round in progress, which
+//                   is the last entry of rounds and on head, in the same
+//                   shape as next and of the same kind. It is already
+//                   counted, may finish at the limit, and cannot be given
+//                   together with next.
 //   openMaterialSecurityFindings   the count of open material
 //                   change-security-review findings, an integer >= 0
 //   hostedRoundsSpent  hosted AI review rounds with actual output, an integer
@@ -57,14 +62,18 @@
 //   rounds spent before a rise count toward the heavier column.
 // - A selected reviewer without a full review on record owes one, on the
 //   current head and within the round in progress when there is one.
-// - In a focused round the security reviewer is included when the column is
-//   High, the delta matched a sensitive path, or the delta fixes a material
-//   security finding.
+// - In a focused round a selected security reviewer is included when the
+//   column is High, the delta matched a sensitive path, or the delta fixes a
+//   material security finding. A security reviewer never selected stays out,
+//   with a note when the delta matched a sensitive path.
+// - Open material security findings, or a delta that fixes one, without a
+//   selected security reviewer are invalid input.
 //
 // Output: one JSON object on stdout, version 1, with outcome "resolved" or
 // "unknown", the applied column and current tier, the procedure row values,
 // the security reviewer state, owed full reviews, local and hosted round
-// counts, the next round's reviewers when next is given, and whether open
+// counts, the reviewers of the next or current round when one is given, and
+// whether open
 // security findings block advancing and merging. Each "unknown" value names
 // the input to resolve in the "unknown" list.
 //
@@ -166,9 +175,28 @@ function readTier(entry, where) {
   return { stage: "final", head: entry.head, tier: entry.tier, lowCheck: entry.lowCheck, taskDiffSensitive: entry.taskDiffSensitive };
 }
 
+function readRoundSpec(spec, where, head, rounds) {
+  if (spec === null) return null;
+  const kind = isObject(spec) ? spec.kind : undefined;
+  members(spec, where, kind === "focused" ? ["kind", "deltaSensitive", "fixesMaterialSecurityFinding"] : ["kind"]);
+  oneOf(kind, ["full", "focused"], `${where}.kind`);
+  if (head === null) fail(`${where} needs a current head`);
+  if (kind === "focused") {
+    oneOf(spec.deltaSensitive, SENSITIVE, `${where}.deltaSensitive`);
+    if (typeof spec.fixesMaterialSecurityFinding !== "boolean") {
+      fail(`${where}.fixesMaterialSecurityFinding must be true or false`);
+    }
+    if (where === "state.next" && !rounds.some((round) => round.kind === "full")) {
+      fail(`${where}: a focused round needs a full review first`);
+    }
+  }
+  return { ...spec };
+}
+
 function readState(state) {
   members(state, "state",
-    ["version", "head", "tiers", "rounds", "next", "openMaterialSecurityFindings", "hostedRoundsSpent", "userLimits"]);
+    ["version", "head", "tiers", "rounds", "next", "openMaterialSecurityFindings", "hostedRoundsSpent", "userLimits"],
+    ["current"]);
   if (state.version !== VERSION) fail(`state.version must be ${VERSION}`);
   const head = state.head === null ? null : sha(state.head, "state.head");
 
@@ -204,22 +232,14 @@ function readState(state) {
   if (rounds.length && rounds[0].kind !== "full") fail("state.rounds: the first round must be full");
   if (rounds.length && head === null) fail("state.rounds: rounds need a current head");
 
-  let next = null;
-  if (state.next !== null) {
-    const kind = isObject(state.next) ? state.next.kind : undefined;
-    members(state.next, "state.next", kind === "focused"
-      ? ["kind", "deltaSensitive", "fixesMaterialSecurityFinding"]
-      : ["kind"]);
-    oneOf(kind, ["full", "focused"], "state.next.kind");
-    if (head === null) fail("state.next needs a current head");
-    if (kind === "focused") {
-      if (!rounds.some((round) => round.kind === "full")) fail("state.next: a focused round needs a full review first");
-      oneOf(state.next.deltaSensitive, SENSITIVE, "state.next.deltaSensitive");
-      if (typeof state.next.fixesMaterialSecurityFinding !== "boolean") {
-        fail("state.next.fixesMaterialSecurityFinding must be true or false");
-      }
+  const next = readRoundSpec(state.next, "state.next", head, rounds);
+  const current = readRoundSpec(state.current ?? null, "state.current", head, rounds);
+  if (current) {
+    if (next) fail("state: give either next or current, not both");
+    const last = rounds.at(-1);
+    if (!last || last.head !== head || last.kind !== current.kind) {
+      fail("state.current must describe the last round, on state.head and of the same kind");
     }
-    next = { ...state.next };
   }
 
   const openMaterialSecurityFindings = count(state.openMaterialSecurityFindings, "state.openMaterialSecurityFindings");
@@ -232,7 +252,7 @@ function readState(state) {
     extraLocalReviewRounds: count(state.userLimits.extraLocalReviewRounds, "state.userLimits.extraLocalReviewRounds"),
     extraHostedReviewRounds: count(state.userLimits.extraHostedReviewRounds, "state.userLimits.extraHostedReviewRounds"),
   };
-  return { head, tiers, finals, rounds, next, openMaterialSecurityFindings, hostedRoundsSpent, userLimits };
+  return { head, tiers, finals, rounds, next, current, openMaterialSecurityFindings, hostedRoundsSpent, userLimits };
 }
 
 const applied = ({ tier, lowCheck }) => (tier === "low" && lowCheck !== "confirmed" ? "medium" : tier);
@@ -261,7 +281,11 @@ function resolve(input) {
     security = "selected";
   } else if (state.finals.some((entry) => entry.taskDiffSensitive === "unknown")) {
     security = "unknown";
-    unknown.push("securityReviewer: a recorded taskDiffSensitive is unknown");
+    state.tiers.forEach((entry, index) => {
+      if (entry.stage === "final" && entry.taskDiffSensitive === "unknown") {
+        unknown.push(`securityReviewer: tiers[${index}] (head ${entry.head}) taskDiffSensitive is unknown`);
+      }
+    });
   } else {
     security = "not selected";
   }
@@ -286,37 +310,52 @@ function resolve(input) {
     remaining: state.hostedRoundsSpent === null ? null : Math.max(0, hostedLimit - state.hostedRoundsSpent),
   };
 
-  let next = null;
-  if (state.next) {
-    const allowed = localRounds.remaining > 0;
-    if (state.next.kind === "full") {
-      next = { kind: "full", allowed, fullReviewers: [...localReviewers], focusedReviewers: [], securityInFocus: null };
-      if (security === "unknown") unknown.push("next.fullReviewers: whether change-security-review is selected");
-    } else {
-      const owed = new Set(owedFullReviews);
-      let securityInFocus;
-      if (security === "not selected" || owed.has(SECURITY)) {
-        securityInFocus = "not included";
-      } else if (security === "unknown") {
-        securityInFocus = "unknown";
-      } else if (column === "high" || state.next.deltaSensitive === "matched" || state.next.fixesMaterialSecurityFinding) {
-        securityInFocus = "included";
-      } else if (state.next.deltaSensitive === "unknown") {
-        securityInFocus = "unknown";
-      } else {
-        securityInFocus = "not included";
+  if (security === "not selected") {
+    if (state.openMaterialSecurityFindings > 0) {
+      throw new InputError("state.openMaterialSecurityFindings is above 0, but change-security-review was never selected");
+    }
+    for (const name of ["next", "current"]) {
+      if (state[name]?.fixesMaterialSecurityFinding) {
+        throw new InputError(`state.${name}.fixesMaterialSecurityFinding is true, but change-security-review was never selected`);
       }
-      if (securityInFocus === "unknown") unknown.push("next.securityInFocus: resolve the unknown sensitive path match");
-      next = {
-        kind: "focused",
-        allowed,
-        fullReviewers: [...owedFullReviews],
-        // The caller picks those whose area of coverage the changes affect.
-        focusedReviewers: [REVIEW, ADVERSARIAL].filter((name) => localReviewers.includes(name) && !owed.has(name)),
-        securityInFocus,
-      };
     }
   }
+
+  const owed = new Set(owedFullReviews);
+  const roundReviewers = (spec, name) => {
+    if (spec.kind === "full") {
+      if (security === "unknown") unknown.push(`${name}.fullReviewers: whether change-security-review is selected`);
+      const fullReviewers = name === "next" ? [...localReviewers] : [...owedFullReviews];
+      return { kind: "full", fullReviewers, focusedReviewers: [], securityInFocus: null };
+    }
+    let securityInFocus;
+    if (security === "not selected" || owed.has(SECURITY)) {
+      securityInFocus = "not included";
+      if (security === "not selected" && spec.deltaSensitive === "matched") {
+        notes.push(`${name}: the delta matched a sensitive path, but change-security-review was never selected, so it stays out`);
+      }
+    } else if (security === "unknown") {
+      securityInFocus = "unknown";
+    } else if (column === "high" || spec.deltaSensitive === "matched" || spec.fixesMaterialSecurityFinding) {
+      securityInFocus = "included";
+    } else if (spec.deltaSensitive === "unknown") {
+      securityInFocus = "unknown";
+    } else {
+      securityInFocus = "not included";
+    }
+    if (securityInFocus === "unknown") unknown.push(`${name}.securityInFocus: resolve the unknown sensitive path match`);
+    return {
+      kind: "focused",
+      fullReviewers: [...owedFullReviews],
+      // The caller picks those whose area of coverage the changes affect.
+      focusedReviewers: [REVIEW, ADVERSARIAL].filter((reviewer) => localReviewers.includes(reviewer) && !owed.has(reviewer)),
+      securityInFocus,
+    };
+  };
+  const next = state.next
+    ? (({ kind, ...rest }) => ({ kind, allowed: localRounds.remaining > 0, ...rest }))(roundReviewers(state.next, "next"))
+    : null;
+  const current = state.current ? roundReviewers(state.current, "current") : null;
 
   return {
     version: VERSION,
@@ -339,6 +378,7 @@ function resolve(input) {
     localRounds,
     hostedRounds,
     next,
+    current,
     securityFindingsBlockAdvanceAndMerge: state.openMaterialSecurityFindings > 0,
   };
 }

@@ -122,17 +122,29 @@ lightens: the script applies the heaviest tier recorded in this delivery.
 
 The coordinator keeps the script's input, the state file its header defines, in
 the task's private records under the [Report path](report-handoff.md#report-path)
-rules, with the user's limits and approved extensions from the user's own
-messages. Update it each time a tier or a local review round is recorded, and
-run `node <script> -- <state.json>` after each update, before starting a local
-review round, and before advancing:
+rules, with the user's local and hosted round limits and approved extensions
+from the user's own messages. Count a material security finding as open until a
+verified fix or the user's own-message acceptance closes it under
+[Select the security review](#select-the-security-review), and an acceptance as
+open again after a resume until the user reconfirms it; the script's output
+never replaces those closure rules. Update the file each time a tier or a
+local review round is recorded and each time a hosted review round returns
+output. Run `node <script> -- <state.json>` after each update, on resume,
+before starting a local review round, before requesting a hosted review, and
+before advancing:
 
 - Run each reviewer in `owedFullReviews` as a full review of the whole task
   diff on the current head, in the round in progress when there is one.
 - Start a round only when `next.allowed` is true; at the limit, apply
-  [Repeat and advance](local-review.md#repeat-and-advance).
+  [Repeat and advance](local-review.md#repeat-and-advance). Request a hosted
+  review only while `hostedRounds.remaining` is above 0.
 - In a focused follow-up, include `change-security-review` only when
   `next.securityInFocus` is `included`.
+- On resume and after a rise during a round, describe that round as `current`
+  and add, within it, each reviewer it now requires: those in
+  `owedFullReviews` as full reviews, and `change-security-review` when
+  `current.securityInFocus` is `included`. A resumed round may finish at the
+  limit.
 - On exit 3, resolve the inputs its `unknown` list names, such as the
   sensitive path match, and run it again; never guess them. On exit 2 or any
   other failure, stop and report it; never fall back to reading the mapping

@@ -1,0 +1,11 @@
+{
+  "status": 0,
+  "output": {
+    "column": "medium",
+    "hostedRounds": {
+      "spent": 1,
+      "limit": 3,
+      "remaining": 2
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "head": "3333333333333333333333333333333333333333",
+  "tiers": [
+    {
+      "stage": "final",
+      "head": "1111111111111111111111111111111111111111",
+      "tier": "high",
+      "taskDiffSensitive": "none"
+    },
+    {
+      "stage": "final",
+      "head": "2222222222222222222222222222222222222222",
+      "tier": "high",
+      "taskDiffSensitive": "none"
+    },
+    {
+      "stage": "final",
+      "head": "3333333333333333333333333333333333333333",
+      "tier": "high",
+      "taskDiffSensitive": "none"
+    }
+  ],
+  "rounds": [
+    {
+      "kind": "full",
+      "head": "1111111111111111111111111111111111111111",
+      "fullReviews": [
+        "change-review",
+        "change-adversarial-review",
+        "change-security-review"
+      ]
+    },
+    {
+      "kind": "focused",
+      "head": "2222222222222222222222222222222222222222",
+      "fullReviews": []
+    },
+    {
+      "kind": "focused",
+      "head": "3333333333333333333333333333333333333333",
+      "fullReviews": []
+    }
+  ],
+  "next": null,
+  "openMaterialSecurityFindings": 0,
+  "hostedRoundsSpent": 0,
+  "userLimits": {
+    "localReviewRounds": null,
+    "hostedReviewRounds": null,
+    "extraLocalReviewRounds": 0,
+    "extraHostedReviewRounds": 0
+  },
+  "current": {
+    "kind": "focused",
+    "deltaSensitive": "none",
+    "fixesMaterialSecurityFinding": false
+  }
+}

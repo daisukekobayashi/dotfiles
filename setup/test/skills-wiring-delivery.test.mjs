@@ -801,7 +801,9 @@ test("the risk tier table scales the delivery procedure", async () => {
   assert.match(rules, /\[`resolve-tier-procedure\.mjs`\]\(\.\.\/scripts\/resolve-tier-procedure\.mjs\)/);
   assert.ok(existsSync(path.join(deliveryCommon, "scripts", "resolve-tier-procedure.mjs")));
   assert.match(rules, /The procedure never lightens: the script applies the heaviest tier recorded in this delivery\./);
-  assert.match(rules, /Update it each time a tier or a local review round is recorded, and run `node <script> -- <state\.json>` after each update, before starting a local review round, and before advancing/);
+  assert.match(rules, /Update the file each time a tier or a local review round is recorded and each time a hosted review round returns output\. Run `node <script> -- <state\.json>` after each update, on resume, before starting a local review round, before requesting a hosted review, and before advancing/);
+  assert.match(rules, /Count a material security finding as open until a verified fix or the user's own-message acceptance closes it under \[Select the security review\]\(#select-the-security-review\), and an acceptance as open again after a resume until the user reconfirms it; the script's output never replaces those closure rules\./);
+  assert.match(rules, /On resume and after a rise during a round, describe that round as `current` and add, within it, each reviewer it now requires: those in `owedFullReviews` as full reviews, and `change-security-review` when `current\.securityInFocus` is `included`\. A resumed round may finish at the limit\./);
   assert.match(rules, /Run each reviewer in `owedFullReviews` as a full review of the whole task diff on the current head, in the round in progress when there is one\./);
   assert.match(rules, /On exit 3, resolve the inputs its `unknown` list names, .* never guess them\. On exit 2 or any other failure, stop and report it; never fall back to reading the mapping from this text\./);
   assert.match(rules, /A rise after preflight keeps the completed preflight/);
