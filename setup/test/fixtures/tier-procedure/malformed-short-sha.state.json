@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "head": "abc123",
+  "tiers": [
+    {
+      "stage": "final",
+      "head": "abc123",
+      "tier": "medium",
+      "taskDiffSensitive": "none"
+    }
+  ],
+  "rounds": [],
+  "next": null,
+  "openMaterialSecurityFindings": 0,
+  "hostedRoundsSpent": 0,
+  "userLimits": {
+    "localReviewRounds": null,
+    "hostedReviewRounds": null,
+    "extraLocalReviewRounds": 0,
+    "extraHostedReviewRounds": 0
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "status": 0,
+  "output": {
+    "localRounds": {
+      "spent": 3,
+      "limit": 4,
+      "remaining": 1
+    },
+    "next": {
+      "allowed": true
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "head": null,
+  "tiers": [],
+  "rounds": [],
+  "next": null,
+  "openMaterialSecurityFindings": 0,
+  "hostedRoundsSpent": 0,
+  "userLimits": {
+    "localReviewRounds": null,
+    "hostedReviewRounds": null,
+    "extraLocalReviewRounds": 0,
+    "extraHostedReviewRounds": 0
+  }
+}

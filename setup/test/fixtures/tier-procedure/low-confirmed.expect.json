@@ -1,0 +1,41 @@
+{
+  "status": 0,
+  "output": {
+    "column": "low",
+    "currentTier": "low",
+    "securityReviewer": "not selected",
+    "procedure": {
+      "designPreflight": "quick, with its direction and assumptions read back for the user's confirmation",
+      "localReviewers": [
+        "change-review"
+      ],
+      "localReviewRounds": 3,
+      "hostedReviewRounds": 1,
+      "freshHostedRoundOnlyOnMaterialDelta": false,
+      "mergeAndCleanupConfirmation": "combined",
+      "recommendedHumanReview": "AI review only"
+    },
+    "owedFullReviews": [
+      "change-review"
+    ],
+    "localRounds": {
+      "spent": 0,
+      "limit": 3,
+      "remaining": 3
+    },
+    "hostedRounds": {
+      "spent": 0,
+      "limit": 1,
+      "remaining": 1
+    },
+    "next": {
+      "kind": "full",
+      "allowed": true,
+      "fullReviewers": [
+        "change-review"
+      ],
+      "focusedReviewers": [],
+      "securityInFocus": null
+    }
+  }
+}

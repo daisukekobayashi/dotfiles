@@ -1,0 +1,18 @@
+{
+  "status": 0,
+  "output": {
+    "owedFullReviews": [
+      "change-security-review"
+    ],
+    "next": {
+      "fullReviewers": [
+        "change-security-review"
+      ],
+      "focusedReviewers": [
+        "change-review",
+        "change-adversarial-review"
+      ],
+      "securityInFocus": "not included"
+    }
+  }
+}

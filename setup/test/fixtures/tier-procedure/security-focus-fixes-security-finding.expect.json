@@ -1,0 +1,9 @@
+{
+  "status": 0,
+  "output": {
+    "next": {
+      "securityInFocus": "included"
+    },
+    "securityFindingsBlockAdvanceAndMerge": true
+  }
+}

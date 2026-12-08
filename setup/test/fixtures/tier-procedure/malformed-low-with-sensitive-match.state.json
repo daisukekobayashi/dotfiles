@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "head": "1111111111111111111111111111111111111111",
+  "tiers": [
+    {
+      "stage": "final",
+      "head": "1111111111111111111111111111111111111111",
+      "tier": "low",
+      "lowCheck": "confirmed",
+      "taskDiffSensitive": "matched"
+    }
+  ],
+  "rounds": [],
+  "next": null,
+  "openMaterialSecurityFindings": 0,
+  "hostedRoundsSpent": 0,
+  "userLimits": {
+    "localReviewRounds": null,
+    "hostedReviewRounds": null,
+    "extraLocalReviewRounds": 0,
+    "extraHostedReviewRounds": 0
+  }
+}

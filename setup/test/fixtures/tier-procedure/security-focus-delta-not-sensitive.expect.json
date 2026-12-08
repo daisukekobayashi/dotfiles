@@ -1,0 +1,15 @@
+{
+  "status": 0,
+  "output": {
+    "next": {
+      "kind": "focused",
+      "allowed": true,
+      "fullReviewers": [],
+      "focusedReviewers": [
+        "change-review",
+        "change-adversarial-review"
+      ],
+      "securityInFocus": "not included"
+    }
+  }
+}

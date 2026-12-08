@@ -1,0 +1,10 @@
+{
+  "status": 0,
+  "output": {
+    "column": "high",
+    "currentTier": "medium",
+    "next": {
+      "securityInFocus": "included"
+    }
+  }
+}
