@@ -1173,6 +1173,7 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
   // Resume re-reads the rules that make a resume require fresh confirmations.
   assert.match(row("Resume, including after context compaction"), /Delivery Completion: [^;]*Merge confirmation/);
   assert.match(row("Resume, including after context compaction"), /Risk Tier: [^;]*Select the security review/);
+  assert.match(row("Resume, including after context compaction"), /Risk Tier: [^;]*Tier procedure/);
   assert.match(row("Report and cleanup"), /Delivery Completion: [^;]*Merge confirmation/);
   // Hosted findings are assessed during publication, where the workflow runs a hosted review.
   assert.match(row("Publication"), /Local Review \(when assessing hosted findings\): [^;]*Triage classes[^;]*Assess findings/);
