@@ -120,16 +120,6 @@ skipped=0
 failed=0
 
 marker=".worktree-build-warmup-incomplete"
-# The marker name as a glob that ignores ASCII case, such as .[wW][oO]...
-marker_glob=""
-upper="$(printf '%s' "${marker}" | LC_ALL=C tr 'a-z' 'A-Z')"
-for ((i = 0; i < ${#marker}; i++)); do
-  if [[ "${marker:i:1}" == "${upper:i:1}" ]]; then
-    marker_glob+="${marker:i:1}"
-  else
-    marker_glob+="[${marker:i:1}${upper:i:1}]"
-  fi
-done
 
 options() { # options <opts> <key>: every value of key, one per line
   local field
@@ -189,26 +179,28 @@ locks_held() { # locks_held <src> <opts>: 0 held, 1 free, 2 cannot check
 
 copy_tree() { # copy_tree <src> <dst>: copy the contents of src into dst
   # Sets method on success; on failure sets reason and cause (the tool's error) and returns 1.
-  local err listing
+  local err listing clone_err
   case "${host}" in
     darwin-*)
-      if err="$(cp -c -R -p "$1/." "$2/" 2>&1)"; then
+      if clone_err="$(cp -c -R -p "$1/." "$2/" 2>&1)"; then
         method="clone"
         return 0
       fi
       # Fall back only before the clone wrote anything; never copy over its output.
+      # The clone's diagnostic follows the cause of every failure below.
       if ! listing="$(ls -A "$2" 2>&1)"; then
         reason="cannot list target"
-        cause="${listing}"
+        cause="${listing}"$'\n'"${clone_err}"
         return 1
       fi
       if [[ "${listing}" != "${marker}" ]]; then
         reason="copy error"
-        cause="${err}"
+        cause="${clone_err}"
         return 1
       fi
       method="full copy"
       err="$(cp -R -p "$1/." "$2/" 2>&1)" && return 0
+      err+=$'\n'"${clone_err}"
       ;;
     linux-*)
       method="reflink=auto"
@@ -239,7 +231,7 @@ quote() { # quote <path>: the path in POSIX single quotes
 removal() { # removal <target>: advice that ends a failed detail asking for removal
   local q
   q="$(quote "$1")"
-  printf 'make sure no warmup is running, then run chmod -R u+w %s && rm -rf %s and rerun' "${q}" "${q}"
+  printf 'make sure no warmup is running, then run chmod -R u+rwX %s && rm -rf %s and rerun' "${q}" "${q}"
 }
 
 mode_of() { # mode_of <path>: octal permission bits
@@ -255,7 +247,7 @@ report_existing() { # report_existing <path> <target>: failed when marked, else 
 }
 
 copy_dir() { # copy_dir <path> <opts>
-  local src="${main}/$1" dst="${root}/$1" parent expected method mode reason cause held
+  local src="${main}/$1" dst="${root}/$1" parent expected method mode reason cause entries held
   local remove
   remove="$(removal "${dst}")"
   if symlinked "${root}" "$1"; then
@@ -285,14 +277,19 @@ copy_dir() { # copy_dir <path> <opts>
     0) report copy-dir "$1" skipped "source build in progress: a lock file is open"; return ;;
     2) report copy-dir "$1" skipped "cannot check lock files: lsof not found"; return ;;
   esac
-  # A name that differs from the marker only in case is the marker on a
-  # case-insensitive target, so it is refused on every platform.
-  for held in "${src}"/${marker_glob}; do
-    if [[ -e "${held}" || -L "${held}" ]]; then
-      report copy-dir "$1" failed "source holds ${held##*/}"
-      return
-    fi
-  done
+  # A name that differs from the marker only in ASCII case is the marker on a
+  # case-insensitive target, so it is refused on every platform. ls, not a
+  # glob, lists the root, so inherited shell options cannot change the result.
+  if ! entries="$(ls -A "${src}" 2>&1)"; then
+    printf '%s\n' "${entries}" >&2
+    report copy-dir "$1" failed "cannot list source: $(first_line "${entries}")"
+    return
+  fi
+  held="$(printf '%s\n' "${entries}" | LC_ALL=C grep -i -x -F -m 1 -- "${marker}")"
+  if [[ -n "${held}" ]]; then
+    report copy-dir "$1" failed "source holds ${held}"
+    return
+  fi
   parent="$(dirname "${dst}")"
   mkdir -p "${parent}" || { report copy-dir "$1" failed "cannot create parent directory"; return; }
   expected="${root}"

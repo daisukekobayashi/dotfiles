@@ -139,10 +139,11 @@ function Copy-Tree([string]$Source, [string]$Target) {
         # robocopy keeps file and directory timestamps; exit codes below 8 mean success.
         $log = @(robocopy $Source $Target /E /SL /COPY:DAT /DCOPY:T /R:0 /W:0 /NFL /NDL /NJH /NJS /NP)
         if ($LASTEXITCODE -ge 8) {
-            # robocopy writes its errors to standard output.
-            $errors = @($log | Where-Object { $_ -match 'ERROR' })
-            if ($errors.Count -gt 0) { throw ($errors -join "`n") }
-            throw "robocopy exit $LASTEXITCODE"
+            # robocopy writes its errors to standard output. The first ERROR line
+            # leads, then its whole output.
+            $first = @($log | Where-Object { $_ -match 'ERROR' } | Select-Object -First 1)
+            if ($first.Count -eq 0) { $first = @("robocopy exit $LASTEXITCODE") }
+            throw (($first + $log) -join "`n")
         }
         return 'robocopy'
     }
@@ -150,13 +151,19 @@ function Copy-Tree([string]$Source, [string]$Target) {
     return 'full copy'
 }
 
+# A PowerShell single-quoted string literal of Text. PowerShell reads ' and the
+# typographic quotes U+2018 to U+201B as single quotes; each is doubled.
+function Format-PSLiteral([string]$Text) {
+    return "'" + ($Text -replace "(['\u2018-\u201B])", '$1$1') + "'"
+}
+
 # Advice that ends a failed detail asking for removal, with the path quoted for its shell.
 function Get-Removal([string]$Target) {
     if ($IsLinux -or $IsMacOS) {
         $q = "'" + $Target.Replace("'", "'\''") + "'"
-        return "make sure no warmup is running, then run chmod -R u+w $q && rm -rf $q and rerun"
+        return "make sure no warmup is running, then run chmod -R u+rwX $q && rm -rf $q and rerun"
     }
-    $q = "'" + $Target.Replace("'", "''") + "'"
+    $q = Format-PSLiteral $Target
     return "make sure no warmup is running, then run Remove-Item -LiteralPath $q -Recurse -Force and rerun"
 }
 
@@ -189,8 +196,13 @@ function Invoke-CopyDir($Entry) {
     }
     # A name that differs from the marker only in ASCII case is the marker on a
     # case-insensitive target, so it is refused on every platform.
-    $held = @(Get-ChildItem -LiteralPath $source -Force -ErrorAction SilentlyContinue | Where-Object {
-            $_.Name -cmatch '^[\x00-\x7F]*$' -and $_.Name.ToLowerInvariant() -ceq $marker })
+    try {
+        $entries = @(Get-ChildItem -LiteralPath $source -Force -ErrorAction Stop)
+    } catch {
+        [Console]::Error.WriteLine("$($_.Exception.Message)")
+        Write-Entry $Entry 'failed' "cannot list source: $(@("$($_.Exception.Message)" -split "\r?\n")[0])"; return
+    }
+    $held = @($entries | Where-Object { $_.Name -cmatch '^[\x00-\x7F]*$' -and $_.Name.ToLowerInvariant() -ceq $marker })
     if ($held.Count -gt 0) { Write-Entry $Entry 'failed' "source holds $($held[0].Name)"; return }
     try {
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) -ErrorAction Stop | Out-Null
@@ -198,16 +210,36 @@ function Invoke-CopyDir($Entry) {
         Write-Entry $Entry 'failed' 'cannot create parent directory'; return
     }
     if (Test-LinkInPath $root $Entry.Name) { Write-Entry $Entry 'skipped' 'target path has a symbolic link'; return }
-    # New-Item and .NET succeed on a directory another run just made, so an
-    # external mkdir, which fails when the target exists, makes it this run's
-    # own, owner-only on Linux and macOS. The marker goes in first and comes out last.
+    # New-Item and .NET succeed on a directory another run just made, so
+    # /bin/mkdir on Linux and macOS (owner-only) and CreateDirectoryW on Windows,
+    # which fail when the target exists, make it this run's own. The path goes
+    # to CreateDirectoryW as data, never through a command line. The marker goes
+    # in first and comes out last.
     $unix = $IsLinux -or $IsMacOS
     if ($unix) {
-        & (Get-Command mkdir -CommandType Application | Select-Object -First 1).Source -m 700 $target 2>$null
+        /bin/mkdir -m 700 $target 2>$null
+        # mkdir has no separate exit status for an existing target; the checks below tell.
+        $exists = $LASTEXITCODE -ne 0
+        $createError = $null
     } else {
-        cmd /d /c mkdir $target 2>$null
+        if (-not ('WorktreeBuildWarmup.Native' -as [type])) {
+            Add-Type -Namespace WorktreeBuildWarmup -Name Native -MemberDefinition @'
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+private static extern bool CreateDirectoryW(string path, IntPtr securityAttributes);
+// 0 when created, else the Win32 error code, read before any other call can reset it.
+public static int CreateDirectory(string path) {
+    return CreateDirectoryW(path, IntPtr.Zero) ? 0 : Marshal.GetLastWin32Error();
+}
+'@
+        }
+        $code = [WorktreeBuildWarmup.Native]::CreateDirectory($target)
+        $exists = $code -eq 183 # ERROR_ALREADY_EXISTS
+        $createError = if ($code -ne 0 -and -not $exists) { "Win32 error $code" } else { $null }
     }
-    if ($LASTEXITCODE -ne 0) {
+    if ($createError) {
+        Write-Entry $Entry 'failed' "cannot create target: $createError"; return
+    }
+    if ($exists) {
         if (Get-Item -LiteralPath $markerPath -Force -ErrorAction SilentlyContinue) {
             # Another run owns this target and may still be copying it.
             Write-Entry $Entry 'failed' 'another warmup is copying this target; rerun after it finishes'

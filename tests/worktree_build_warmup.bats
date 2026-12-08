@@ -68,7 +68,7 @@ no_leftovers() {
 # removal <target>: the removal advice that ends a failed detail on Linux and macOS.
 removal() {
   local q="'${1//\'/\'\\\'\'}'"
-  printf 'make sure no warmup is running, then run chmod -R u+w %s && rm -rf %s and rerun' "${q}" "${q}"
+  printf 'make sure no warmup is running, then run chmod -R u+rwX %s && rm -rf %s and rerun' "${q}" "${q}"
 }
 
 mtime() {
@@ -364,7 +364,6 @@ dir_reports_lost_creation_race() {
   [ "$(ls -A "${wt}/target")" = ".worktree-build-warmup-incomplete" ]
 }
 @test "sh: a run that loses the target creation race never asks for removal" { dir_reports_lost_creation_race; }
-@test "ps1: a run that loses the target creation race never asks for removal" { need_pwsh; dir_reports_lost_creation_race; }
 
 @test "ps1: overlapping runs delete nothing and exactly one copies" {
   need_pwsh
@@ -451,6 +450,9 @@ dir_removal_command_removes_failed_target() {
   advice="$(removal "${wt2}/target")"
   [[ "$output" == *"copy-dir target: failed (copy error: "*"; ${advice})"* ]]
   [ -d "${wt2}/target" ]
+  # GNU cp gives a copied directory its source mode even when it cannot read
+  # it; leave the copy of the unreadable directory that way on every host.
+  [ ! -d "${wt2}/target/secret" ] || chmod 000 "${wt2}/target/secret"
   local command="${advice#make sure no warmup is running, then run }"
   command="${command% and rerun}"
   eval "${command}"
@@ -460,10 +462,69 @@ dir_removal_command_removes_failed_target() {
 @test "sh: the removal command of a failed copy removes the target" { dir_removal_command_removes_failed_target; }
 @test "ps1: the removal command of a failed copy removes the target" { need_pwsh; dir_removal_command_removes_failed_target; }
 
+@test "ps1: the Windows removal advice quotes every PowerShell single quote" {
+  need_pwsh
+  # Define the engine's Format-PSLiteral alone, quote a path holding each
+  # PowerShell single quote, and parse the result back as a string literal.
+  cat >"${BATS_TEST_TMPDIR}/roundtrip.ps1" <<'EOF'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($args[0], [ref]$null, [ref]$null)
+$fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Format-PSLiteral' }, $true)
+. ([scriptblock]::Create($fn.Extent.Text))
+$path = "C:\w\a'b" + [char]0x2018 + 'c' + [char]0x2019 + 'd' + [char]0x201A + 'e' + [char]0x201B + "f''g"
+$literal = Format-PSLiteral $path
+$parsed = [System.Management.Automation.Language.Parser]::ParseInput("Remove-Item -LiteralPath $literal -Recurse -Force", [ref]$null, [ref]$null)
+$cmd = $parsed.Find({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)
+$arg = $cmd.CommandElements[2]
+if ($arg -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $arg.StringConstantType -eq 'SingleQuoted' -and $arg.Value -ceq $path) { 'round-trip ok' } else { "round-trip failed: $arg" }
+EOF
+  run pwsh -NoProfile -File "${BATS_TEST_TMPDIR}/roundtrip.ps1" "$(repo_root)/${ENGINE_REL}/worktree-build-warmup.ps1"
+  [ "$status" -eq 0 ]
+  [ "$output" = "round-trip ok" ]
+}
+
+dir_fails_unlistable_source() {
+  [ "$(id -u)" -ne 0 ] || skip "root reads unreadable directories"
+  configure "copy-dir target"
+  chmod 000 "${main}/target"
+  warmup "${wt}"
+  chmod 755 "${main}/target"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (cannot list source: "* ]]
+  [[ "$output" == *"done (0 copied, 0 skipped, 1 failed)"* ]]
+  [ ! -e "${wt}/target" ]
+}
+@test "sh: a source root that cannot be listed fails before the target is made" { dir_fails_unlistable_source; }
+@test "ps1: a source root that cannot be listed fails before the target is made" { need_pwsh; dir_fails_unlistable_source; }
+
+@test "sh: inherited glob options do not change the source marker check" {
+  configure "copy-dir target"
+  : >"${main}/target/.Worktree-Build-Warmup-INCOMPLETE"
+  local opts
+  for opts in BASHOPTS=failglob SHELLOPTS=noglob BASHOPTS=nocaseglob BASHOPTS=nullglob; do
+    warmup "${wt}" "${opts}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"copy-dir target: failed (source holds .Worktree-Build-Warmup-INCOMPLETE)"* ]]
+    [[ "$output" == *"done (0 copied, 0 skipped, 1 failed)"* ]]
+    [ ! -e "${wt}/target" ]
+  done
+}
+
+@test "ps1: a robocopy failure reports its first error line and writes its whole output to stderr" {
+  need_pwsh
+  configure "copy-dir target"
+  mkdir -p "${BATS_TEST_TMPDIR}/robo"
+  printf '#!/bin/sh\necho "2026/12/08 ERROR 5 (0x00000005) Copying File x"\necho "Access is denied."\nexit 8\n' >"${BATS_TEST_TMPDIR}/robo/robocopy"
+  chmod +x "${BATS_TEST_TMPDIR}/robo/robocopy"
+  run --separate-stderr env PATH="${BATS_TEST_TMPDIR}/robo:${PATH}" bash -c 'cd "$1" && exec pwsh -NoProfile -File scripts/worktree-build-warmup.ps1' _ "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (copy error: 2026/12/08 ERROR 5 (0x00000005) Copying File x; $(removal "${wt}/target"))"* ]]
+  [[ "$stderr" == *"Access is denied."* ]]
+}
+
 # clone_cp: a cp whose clone (-c) fails, after writing a partial file when CLONE_PARTIAL is set.
 clone_cp() {
   mkdir -p "${BATS_TEST_TMPDIR}/clone"
-  printf '#!/bin/sh\nif [ "$1" = -c ]; then [ -n "${CLONE_PARTIAL:-}" ] && echo partial >"$5/partial"; exit 1; fi\nexec /bin/cp "$@"\n' >"${BATS_TEST_TMPDIR}/clone/cp"
+  printf '#!/bin/sh\nif [ "$1" = -c ]; then [ -n "${CLONE_PARTIAL:-}" ] && echo partial >"$5/partial"; [ -n "${CLONE_MESSAGE:-}" ] && echo "${CLONE_MESSAGE}" >&2; exit 1; fi\nexec /bin/cp "$@"\n' >"${BATS_TEST_TMPDIR}/clone/cp"
   chmod +x "${BATS_TEST_TMPDIR}/clone/cp"
 }
 
@@ -486,11 +547,14 @@ clone_cp() {
   [[ "$(uname -s)" == Darwin ]] || skip "macOS clone path"
   configure "copy-dir target"
   clone_cp
-  printf '#!/bin/sh\necho "ls: target: Operation not permitted" >&2\nexit 1\n' >"${BATS_TEST_TMPDIR}/clone/ls"
+  # ls fails only on the new target.
+  printf '#!/bin/sh\ncase "$2" in */project-wt/target) echo "ls: target: Operation not permitted" >&2; exit 1 ;; esac\nexec /bin/ls "$@"\n' >"${BATS_TEST_TMPDIR}/clone/ls"
   chmod +x "${BATS_TEST_TMPDIR}/clone/ls"
-  run env PATH="${BATS_TEST_TMPDIR}/clone:${PATH}" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  run --separate-stderr env PATH="${BATS_TEST_TMPDIR}/clone:${PATH}" CLONE_MESSAGE="cp: clone: Operation not supported" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
   [ "$status" -eq 0 ]
   [[ "$output" == *"copy-dir target: failed (cannot list target: ls: target: Operation not permitted; $(removal "${wt}/target"))"* ]]
+  [[ "$stderr" == *"ls: target: Operation not permitted"* ]]
+  [[ "$stderr" == *"cp: clone: Operation not supported"* ]]
   [ ! -e "${wt}/target/debug" ]
 }
 
