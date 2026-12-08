@@ -31,7 +31,8 @@
 //                     {"kind": "full" | "focused", "head": SHA,
 //                      "fullReviews": [reviewer, ...]}
 //                   fullReviews names each reviewer that reviewed the whole
-//                   task diff in that round. Each head has a final entry, and
+//                   task diff in that round, each selected as of the last
+//                   tier entry for that round's head. Each head has a final entry, and
 //                   the first round is full.
 //   next            null, or the round the caller is about to start on head:
 //                     {"kind": "full"}
@@ -297,6 +298,25 @@ function resolve(input) {
   if (column !== "low") localReviewers.push(ADVERSARIAL);
   if (security === "selected") localReviewers.push(SECURITY);
 
+  // A full review counts only for a reviewer selected as of that round's head,
+  // so a reviewer selected later still owes one.
+  state.rounds.forEach((round, index) => {
+    const upTo = state.tiers.findLastIndex((entry) => entry.stage === "final" && entry.head === round.head);
+    const entries = state.tiers.slice(0, upTo + 1);
+    const finals = entries.filter((entry) => entry.stage === "final");
+    const roundColumn = entries.map(applied).reduce(heavier);
+    for (const reviewer of round.fullReviews) {
+      if (reviewer === ADVERSARIAL && roundColumn === "low") {
+        throw new InputError(`state.rounds[${index}].fullReviews names ${ADVERSARIAL}, which was not selected as of its head`);
+      }
+      if (reviewer !== SECURITY || roundColumn === "high" || finals.some((entry) => entry.taskDiffSensitive === "matched")) continue;
+      if (finals.some((entry) => entry.taskDiffSensitive === "unknown")) {
+        unknown.push(`state.rounds[${index}].fullReviews: whether ${SECURITY} was selected as of its head`);
+      } else {
+        throw new InputError(`state.rounds[${index}].fullReviews names ${SECURITY}, which was not selected as of its head`);
+      }
+    }
+  });
   const reviewedFull = new Set(state.rounds.flatMap((round) => round.fullReviews));
   const owedFullReviews = state.head === null ? [] : localReviewers.filter((name) => !reviewedFull.has(name));
 
