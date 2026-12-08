@@ -120,6 +120,16 @@ skipped=0
 failed=0
 
 marker=".worktree-build-warmup-incomplete"
+# The marker name as a glob that ignores ASCII case, such as .[wW][oO]...
+marker_glob=""
+upper="$(printf '%s' "${marker}" | LC_ALL=C tr 'a-z' 'A-Z')"
+for ((i = 0; i < ${#marker}; i++)); do
+  if [[ "${marker:i:1}" == "${upper:i:1}" ]]; then
+    marker_glob+="${marker:i:1}"
+  else
+    marker_glob+="[${marker:i:1}${upper:i:1}]"
+  fi
+done
 
 options() { # options <opts> <key>: every value of key, one per line
   local field
@@ -177,41 +187,77 @@ locks_held() { # locks_held <src> <opts>: 0 held, 1 free, 2 cannot check
   return 1
 }
 
-copy_tree() { # copy_tree <src> <dst>: copy the contents of src into dst; prints the method used
+copy_tree() { # copy_tree <src> <dst>: copy the contents of src into dst
+  # Sets method on success; on failure sets reason and cause (the tool's error) and returns 1.
+  local err listing
   case "${host}" in
     darwin-*)
-      if cp -c -R -p "$1/." "$2/" 2>/dev/null; then
-        printf 'clone'
+      if err="$(cp -c -R -p "$1/." "$2/" 2>&1)"; then
+        method="clone"
         return 0
       fi
       # Fall back only before the clone wrote anything; never copy over its output.
-      [[ "$(ls -A "$2")" == "${marker}" ]] || return 1
-      cp -R -p "$1/." "$2/" && printf 'full copy'
+      if ! listing="$(ls -A "$2" 2>&1)"; then
+        reason="cannot list target"
+        cause="${listing}"
+        return 1
+      fi
+      if [[ "${listing}" != "${marker}" ]]; then
+        reason="copy error"
+        cause="${err}"
+        return 1
+      fi
+      method="full copy"
+      err="$(cp -R -p "$1/." "$2/" 2>&1)" && return 0
       ;;
     linux-*)
-      cp -a --reflink=auto "$1/." "$2/" && printf 'reflink=auto'
+      method="reflink=auto"
+      err="$(cp -a --reflink=auto "$1/." "$2/" 2>&1)" && return 0
       ;;
     *)
-      cp -R -p "$1/." "$2/" && printf 'full copy'
+      method="full copy"
+      err="$(cp -R -p "$1/." "$2/" 2>&1)" && return 0
       ;;
   esac
+  reason="copy error"
+  cause="${err}"
+  return 1
+}
+
+first_line() { # first_line <text>: its first non-empty line
+  local line
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    [[ -n "${line}" ]] && { printf '%s' "${line}"; return; }
+  done <<<"$1"
+}
+
+quote() { # quote <path>: the path in POSIX single quotes
+  printf "'%s'" "${1//\'/\'\\\'\'}"
+}
+
+removal() { # removal <target>: advice that ends a failed detail asking for removal
+  local q
+  q="$(quote "$1")"
+  printf 'make sure no warmup is running, then run chmod -R u+w %s && rm -rf %s and rerun' "${q}" "${q}"
 }
 
 mode_of() { # mode_of <path>: octal permission bits
   stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"
 }
 
-report_existing() { # report_existing <path> <target> [skip detail]: failed when marked, else skipped
+report_existing() { # report_existing <path> <target>: failed when marked, else skipped
   if [[ -e "$2/${marker}" || -L "$2/${marker}" ]]; then
-    report copy-dir "$1" failed "interrupted or in-progress copy; remove $2 and rerun"
+    report copy-dir "$1" failed "interrupted or in-progress copy; $(removal "$2")"
   else
-    report copy-dir "$1" skipped "${3:-target exists}"
+    report copy-dir "$1" skipped "target exists"
   fi
 }
 
 copy_dir() { # copy_dir <path> <opts>
-  local src="${main}/$1" dst="${root}/$1" parent expected method mode
-  local remove="remove ${root}/$1 and rerun"
+  local src="${main}/$1" dst="${root}/$1" parent expected method mode reason cause held
+  local remove
+  remove="$(removal "${dst}")"
   if symlinked "${root}" "$1"; then
     report copy-dir "$1" skipped "target path has a symbolic link"
     return
@@ -239,10 +285,14 @@ copy_dir() { # copy_dir <path> <opts>
     0) report copy-dir "$1" skipped "source build in progress: a lock file is open"; return ;;
     2) report copy-dir "$1" skipped "cannot check lock files: lsof not found"; return ;;
   esac
-  if [[ -e "${src}/${marker}" || -L "${src}/${marker}" ]]; then
-    report copy-dir "$1" failed "source holds ${marker}"
-    return
-  fi
+  # A name that differs from the marker only in case is the marker on a
+  # case-insensitive target, so it is refused on every platform.
+  for held in "${src}"/${marker_glob}; do
+    if [[ -e "${held}" || -L "${held}" ]]; then
+      report copy-dir "$1" failed "source holds ${held##*/}"
+      return
+    fi
+  done
   parent="$(dirname "${dst}")"
   mkdir -p "${parent}" || { report copy-dir "$1" failed "cannot create parent directory"; return; }
   expected="${root}"
@@ -255,8 +305,11 @@ copy_dir() { # copy_dir <path> <opts>
   # creates the marker only if nothing is there. The marker goes in first and
   # comes out last.
   if ! mkdir -m 700 "${dst}" 2>/dev/null; then
-    if [[ -e "${dst}" || -L "${dst}" ]]; then
-      report_existing "$1" "${dst}" "target appeared during copy"
+    if [[ -e "${dst}/${marker}" || -L "${dst}/${marker}" ]]; then
+      # Another run owns this target and may still be copying it.
+      report copy-dir "$1" failed "another warmup is copying this target; rerun after it finishes"
+    elif [[ -e "${dst}" || -L "${dst}" ]]; then
+      report copy-dir "$1" skipped "target appeared during copy"
     else
       report copy-dir "$1" failed "cannot create target"
     fi
@@ -270,8 +323,10 @@ copy_dir() { # copy_dir <path> <opts>
     fi
     return
   fi
-  if ! method="$(copy_tree "${src}" "${dst}")"; then
-    report copy-dir "$1" failed "copy error; ${remove}"
+  if ! copy_tree "${src}" "${dst}"; then
+    [[ -z "${cause}" ]] || printf '%s\n' "${cause}" >&2
+    cause="$(first_line "${cause}")"
+    report copy-dir "$1" failed "${reason}${cause:+: ${cause}}; ${remove}"
     return
   fi
   # cp -p may have given the target the source's mode; keep it writable until
