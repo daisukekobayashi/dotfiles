@@ -509,6 +509,38 @@ dir_fails_unlistable_source() {
   done
 }
 
+@test "sh: inherited display settings do not change the source marker check" {
+  configure "copy-dir target"
+  # An executable file is one that colored ls output decorates.
+  printf 'payload\n' >"${main}/target/.Worktree-Build-Warmup-Incomplete"
+  chmod +x "${main}/target/.Worktree-Build-Warmup-Incomplete"
+  local env
+  for env in "CLICOLOR=1 CLICOLOR_FORCE=1 TERM=xterm-256color" "QUOTING_STYLE=shell-always"; do
+    # shellcheck disable=SC2086 # each entry is several assignments
+    warmup "${wt}" ${env}
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"copy-dir target: failed (source holds .Worktree-Build-Warmup-Incomplete)"* ]]
+    [ ! -e "${wt}/target" ]
+  done
+}
+
+@test "sh: inherited glob options do not hide a held source build lock" {
+  configure "copy-dir target lock=*/.cargo-lock"
+  : >"${main}/target/debug/.cargo-lock"
+  (exec 4<"${main}/target/debug/.cargo-lock" && exec sleep 60) 3>&- &
+  local holder=$! opts
+  for opts in BASHOPTS=failglob SHELLOPTS=noglob GLOBIGNORE='*/.cargo-lock'; do
+    warmup "${wt}" "${opts}"
+    [ "$status" -eq 0 ] || break
+    [[ "$output" == *"copy-dir target: skipped (source build in progress: a lock file is open)"* ]] || break
+    [ ! -e "${wt}/target" ] || break
+  done
+  kill "${holder}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: skipped (source build in progress: a lock file is open)"* ]]
+  [ ! -e "${wt}/target" ]
+}
+
 @test "ps1: a robocopy failure reports its first error line and writes its whole output to stderr" {
   need_pwsh
   configure "copy-dir target"
@@ -547,13 +579,13 @@ clone_cp() {
   [[ "$(uname -s)" == Darwin ]] || skip "macOS clone path"
   configure "copy-dir target"
   clone_cp
-  # ls fails only on the new target.
-  printf '#!/bin/sh\ncase "$2" in */project-wt/target) echo "ls: target: Operation not permitted" >&2; exit 1 ;; esac\nexec /bin/ls "$@"\n' >"${BATS_TEST_TMPDIR}/clone/ls"
-  chmod +x "${BATS_TEST_TMPDIR}/clone/ls"
+  # find fails only on the new target.
+  printf '#!/bin/sh\ncase "$1" in */project-wt/target) echo "find: target: Operation not permitted" >&2; exit 1 ;; esac\nexec /usr/bin/find "$@"\n' >"${BATS_TEST_TMPDIR}/clone/find"
+  chmod +x "${BATS_TEST_TMPDIR}/clone/find"
   run --separate-stderr env PATH="${BATS_TEST_TMPDIR}/clone:${PATH}" CLONE_MESSAGE="cp: clone: Operation not supported" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir target: failed (cannot list target: ls: target: Operation not permitted; $(removal "${wt}/target"))"* ]]
-  [[ "$stderr" == *"ls: target: Operation not permitted"* ]]
+  [[ "$output" == *"copy-dir target: failed (cannot list target: find: target: Operation not permitted; $(removal "${wt}/target"))"* ]]
+  [[ "$stderr" == *"find: target: Operation not permitted"* ]]
   [[ "$stderr" == *"cp: clone: Operation not supported"* ]]
   [ ! -e "${wt}/target/debug" ]
 }

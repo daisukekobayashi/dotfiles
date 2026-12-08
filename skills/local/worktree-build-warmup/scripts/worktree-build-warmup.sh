@@ -26,6 +26,12 @@
 # holds it is an interrupted or running copy, reported as failed and left for
 # the user to remove.
 set -uo pipefail
+# Expand unquoted words and globs with the defaults, whatever shell options or
+# GLOBIGNORE the caller exported.
+set +f
+shopt -u failglob nullglob nocaseglob nocasematch dotglob extglob
+shopt -u globstar 2>/dev/null || true # bash 4 and later
+unset GLOBIGNORE
 
 prefix="worktree-build-warmup"
 
@@ -188,12 +194,12 @@ copy_tree() { # copy_tree <src> <dst>: copy the contents of src into dst
       fi
       # Fall back only before the clone wrote anything; never copy over its output.
       # The clone's diagnostic follows the cause of every failure below.
-      if ! listing="$(ls -A "$2" 2>&1)"; then
+      if ! listing="$(LC_ALL=C find "$2" -mindepth 1 -maxdepth 1 ! -name "${marker}" -print -quit 2>&1)"; then
         reason="cannot list target"
         cause="${listing}"$'\n'"${clone_err}"
         return 1
       fi
-      if [[ "${listing}" != "${marker}" ]]; then
+      if [[ -n "${listing}" ]]; then
         reason="copy error"
         cause="${clone_err}"
         return 1
@@ -247,7 +253,7 @@ report_existing() { # report_existing <path> <target>: failed when marked, else 
 }
 
 copy_dir() { # copy_dir <path> <opts>
-  local src="${main}/$1" dst="${root}/$1" parent expected method mode reason cause entries held
+  local src="${main}/$1" dst="${root}/$1" parent expected method mode reason cause held
   local remove
   remove="$(removal "${dst}")"
   if symlinked "${root}" "$1"; then
@@ -278,16 +284,15 @@ copy_dir() { # copy_dir <path> <opts>
     2) report copy-dir "$1" skipped "cannot check lock files: lsof not found"; return ;;
   esac
   # A name that differs from the marker only in ASCII case is the marker on a
-  # case-insensitive target, so it is refused on every platform. ls, not a
-  # glob, lists the root, so inherited shell options cannot change the result.
-  if ! entries="$(ls -A "${src}" 2>&1)"; then
-    printf '%s\n' "${entries}" >&2
-    report copy-dir "$1" failed "cannot list source: $(first_line "${entries}")"
+  # case-insensitive target, so it is refused on every platform. find prints
+  # raw names, and LC_ALL=C limits -iname to ASCII case.
+  if ! held="$(LC_ALL=C find "${src}" -mindepth 1 -maxdepth 1 -iname "${marker}" -print -quit 2>&1)"; then
+    printf '%s\n' "${held}" >&2
+    report copy-dir "$1" failed "cannot list source: $(first_line "${held}")"
     return
   fi
-  held="$(printf '%s\n' "${entries}" | LC_ALL=C grep -i -x -F -m 1 -- "${marker}")"
   if [[ -n "${held}" ]]; then
-    report copy-dir "$1" failed "source holds ${held}"
+    report copy-dir "$1" failed "source holds ${held##*/}"
     return
   fi
   parent="$(dirname "${dst}")"
