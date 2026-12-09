@@ -148,6 +148,21 @@ suite and `change-adversarial-review` supply `delivery-common` and
 next comparison reruns the old snapshot under the new supplied set instead of
 reusing earlier baseline runs.
 
+The `change-review` suite's `execution.layer_comparison` records a matched
+comparison of the review layers (#391): what `change-adversarial-review` adds
+over `change-review` alone on identical inputs. It names three defective and
+repaired pairs from the two review suites, the known defects by case and
+assertion, one neutral prompt for both reviewers, and its own Codex model and
+effort, so its results are not comparable with the suite's baseline runs. Each
+reviewer runs with-skill on both cases of every pair. Because the preparation
+helper reads fixtures only inside its suite, the runs use one temporary suite
+per reviewer built from those cases. Each final answer is first rewritten into
+a common finding format without reviewer-specific headings, verdict words, or
+proof labels. A blind judge from another model family then grades those packets
+by mechanism and severity and groups verified off-list defects across both
+reviewers. The decision rule is fixed before any run and counts only valid runs. `tests/skill_evals_test.py` checks that the named cases exist
+and share their inputs. Results stay in ignored storage and are not committed.
+
 The `github-issue-triage` suite checks that triage under the detail band, which
 reads issue text only where the recommendation depends on it, keeps the
 recommendation of a triage that reads every issue in full. Each of its four
