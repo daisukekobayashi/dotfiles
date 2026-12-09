@@ -761,6 +761,56 @@ local skill; that name is not an upstream standalone skill.
 These are curated adaptations, not an automatically synchronized plugin fork.
 Compare relevant upstream changes against these local contracts before updating.
 
+##### Upstream workflow skill classification
+
+Every skill under upstream `pstack/skills/` at
+[`e8c120c934bfba4e95da2644a9fa573181c92bff`](https://github.com/cursor/plugins/tree/e8c120c934bfba4e95da2644a9fa573181c92bff/pstack)
+has one disposition, decided in
+[ADR 0006](adr/0006-classify-upstream-pstack-workflow-skills.md): adopted,
+covered (with what the target leaves out), not adopted, or deferred (with the
+evidence that would promote it). Adopted skills keep the source revisions
+listed above. A later comparison updates this pin and the rows together.
+
+| Upstream skill | Disposition | Reason or target |
+|---|---|---|
+| `principle-*` (24) | Classified in ADR 0004 | Rows live in the `principles` index; see [ADR 0004](adr/0004-adopt-pstack-principles-through-an-index.md). |
+| `architect` | Adopted | [`architect`](../skills/local/architect/SKILL.md#source): host discovery, explicit preflight and `arena` invocation, and design-only requests that return a sketch. |
+| `arena` | Adopted | [`arena`](../skills/local/arena/SKILL.md#source): explicit invocation, including High-tier delivery preflight, and bounded fan-out over permitted models with isolated candidates. |
+| `automate-me` | Not adopted | Drafts a personal `-mode` skill; local working preferences live in `ai-rules` and the user's instruction files. |
+| `benchmark-checklist` | Adopted | [`benchmark-checklist`](../skills/local/benchmark-checklist/SKILL.md#source): explicit invocation plus a delivery step; it runs only the existing measurement of trusted code and asks before unconfirmed code, installs, or tuning. |
+| `blast-radius` | Adopted | [`blast-radius`](../skills/local/blast-radius/SKILL.md#source): explicit invocation with isolated probes; it leaves repairs to the caller and omits upstream's automatic arena and editing passes. |
+| `bro` | Not adopted | Restating a message in plain words needs no skill. |
+| `correct` | Deferred | `principle-encode-lessons-in-structure` and the [#392](https://github.com/daisukekobayashi/dotfiles/issues/392) path turn repeated mistakes into checks. Promote when [#404](https://github.com/daisukekobayashi/dotfiles/issues/404) or a later audit records a repeated agent mistake that they did not turn into a check. |
+| `create-formal-verification-skill` | Adopted | Port pending in [#409](https://github.com/daisukekobayashi/dotfiles/issues/409). |
+| `create-verification-skill` | Adopted | [`create-verification-skill`](../skills/local/create-verification-skill/SKILL.md#source): explicit invocation, project-owned targets, protected user files, and scoped evidence storage. The feature-map examples and fixed headings are ported in [#410](https://github.com/daisukekobayashi/dotfiles/issues/410). |
+| `figure-it-out` | Covered | `github-issue-delivery` and `design-preflight`; leaves out a decision-logged playbook for work outside an issue. |
+| `how` | Adopted | [`how`](../skills/local/how/SKILL.md#source): direct investigation for narrow questions, bounded delegation without Cursor model routing, and a read-only scope. |
+| `in-your-own-words` | Covered | `shared-understanding`'s one-sentence readback of an existing written request, issue, or Work Item; leaves out restating goals from the conversation alone, with no written request. |
+| `interrogate` | Adopted | [`interrogate`](../skills/local/interrogate/SKILL.md#source): explicit invocation and a read-only review; delivery's `change-adversarial-review` owns run-to-prove. |
+| `ketchup` | Not adopted | Chat catch-up; delivery's decision summary already lists what waits on the user. |
+| `ketchup-video` | Not adopted | Needs video rendering tools that no profile installs. |
+| `maintain-formal-verification-skill` | Adopted | Port pending in [#409](https://github.com/daisukekobayashi/dotfiles/issues/409). |
+| `maintain-verification-skill` | Adopted | [`maintain-verification-skill`](../skills/local/maintain-verification-skill/SKILL.md#source): explicit invocation and project ownership; a local outcome replaces automatic PR publication. |
+| `make-bot-ui` | Not adopted | Builds UIs for a Grok Bot webhook and Tailscale; nothing to apply to. |
+| `no-comments` | Not adopted | After its review it edits application code: it deletes dead paths, drops parameters, and implements root-cause fixes. Local review stays read-only and leaves fixes to the caller, and `change-review` and `REVIEW.md` decide what it covers. |
+| `no-prose` | Deferred | Overlaps the audit experiment in [#404](https://github.com/daisukekobayashi/dotfiles/issues/404). Promote when an audit records an enforceable prose rule that the audit's questions miss. |
+| `poteto-help` | Not adopted | Help for pstack setup and skill choice; these docs serve that role. Its formal verification signpost moves to `principle-prove-it-works` in #409. |
+| `poteto-mode` | Covered | Its Principles section is the `principles` index; leaves out the response style and the explicit mode. |
+| `recall` | Covered | `handoff` and delivery's resume records; leaves out rebuilding context from chat history. |
+| `reflect` | Deferred | `principle-encode-lessons-in-structure` acts only when a correction repeats; no local workflow routes a session's first durable lesson to an edit on an existing skill. Promote when such a lesson is lost and the mistake recurs. |
+| `reframe` | Deferred | No local counterpart. Promote when a vague description blocks `find-unknowns` or `shared-understanding` and expert vocabulary would have settled it. |
+| `setup-pstack` | Not adopted | Configures Cursor model roles; local delivery takes models from the user's request. Its formal verification offer moves to #409. |
+| `sharpen` | Covered | `find-unknowns` and `grilling`; leaves out rewriting the prompt. |
+| `show-me-your-work` | Covered | Delivery's progress records and reports; leaves out a decision log for autonomous work outside delivery. |
+| `statechart` | Adopted | Port pending in [#409](https://github.com/daisukekobayashi/dotfiles/issues/409). Its first TLA+ run downloads TLC and Java through mise under the existing approval tiers. |
+| `swarm` | Deferred | `arena` and `interrogate` run bounded parallel workers for their own tasks. Promote when a task needs generic fan-out, such as coverage slices or races, that they do not fit. |
+| `tdd` | Covered | The `tdd` skill from `mattpocock/skills` in `base` covers test-first work; leaves out upstream's rule for when to skip TDD and its fallback when a failing test is impractical. |
+| `teach` | Covered | The `teach` skill from `mattpocock/skills` in `base`, with `how`, `why`, and `learning-partner`; leaves out one explanation that combines `how` and `why`, since the installed `teach` starts a learning workspace instead. |
+| `technical-writing` | Deferred | `writing-for-agents` covers agent-facing text. Promote when a recorded documentation defect is one its standard would have caught. |
+| `typescript-best-practices` | Deferred | TypeScript-specific. Promote when a consuming TypeScript repository records review findings it would have prevented. |
+| `unslop` | Deferred | `writing-for-agents` covers agent-facing text. Promote when a recorded prose defect is one it would have caught. |
+| `why` | Adopted | [`why`](../skills/local/why/SKILL.md#source): provider-neutral Git, PR, issue, and ADR research with a strict read-only boundary. |
+
 ### `github`
 
 GitHub workflow skills:
