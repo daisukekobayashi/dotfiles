@@ -556,6 +556,44 @@ dir_fails_unlistable_source() {
   [ ! -e "${wt}/target" ]
 }
 
+@test "sh: inherited errexit and keyword options still print the result and exit 0" {
+  configure "copy-dir target measured-on=plan9-mips"
+  local opts
+  for opts in SHELLOPTS=errexit SHELLOPTS=keyword; do
+    rm -rf "${wt}/target"
+    warmup "${wt}" "${opts}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"copy-dir target: copied ("*"unmeasured on ${host_platform})"* ]]
+    [[ "$output" == *"done (1 copied, 0 skipped, 0 failed)"* ]]
+    [ "$(cat "${wt}/target/debug/app")" = "built" ]
+  done
+}
+
+@test "sh: an inherited CDPATH does not move the engine away from its config" {
+  configure "copy-dir target"
+  # A CDPATH entry holding scripts/ is where cd scripts would go first. Run the
+  # engine by a relative path, since exec from bash passes an absolute one.
+  mkdir -p "${BATS_TEST_TMPDIR}/elsewhere/scripts"
+  run env CDPATH="${BATS_TEST_TMPDIR}/elsewhere" bash -c 'cd "$1" && bash scripts/worktree-build-warmup.sh' _ "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: copied ("* ]]
+  [[ "$output" == *"done (1 copied, 0 skipped, 0 failed)"* ]]
+}
+
+@test "sh: POSIX mode on macOS bash 3.2 still runs the engine" {
+  # The suite needs bash 4.1 or later, so this runs the system bash when it is 3.x.
+  [[ -x /bin/bash && "$(/bin/bash -c 'echo "${BASH_VERSINFO[0]}"')" == 3 ]] || skip "/bin/bash is not bash 3"
+  configure "copy-dir target"
+  local env
+  for env in POSIXLY_CORRECT=1 SHELLOPTS=posix; do
+    rm -rf "${wt}/target"
+    run env "${env}" /bin/bash -c 'cd "$1" && exec /bin/bash scripts/worktree-build-warmup.sh' _ "${wt}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"copy-dir target: copied ("* ]]
+    [[ "$output" == *"done (1 copied, 0 skipped, 0 failed)"* ]]
+  done
+}
+
 @test "ps1: a robocopy failure reports its first error line and writes its whole output to stderr" {
   need_pwsh
   configure "copy-dir target"

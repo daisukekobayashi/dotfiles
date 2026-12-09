@@ -27,11 +27,15 @@
 # the user to remove.
 set -uo pipefail
 # Expand unquoted words and globs with the defaults, whatever shell options or
-# GLOBIGNORE the caller exported.
-set +f
+# GLOBIGNORE the caller exported. Also undo an exported errexit (a nonzero
+# helper status would end the run without a result), keyword (local x=y would
+# become an environment assignment), and POSIX mode (macOS bash 3.2 rejects
+# process substitution in it; this runs before bash reads that line), and
+# CDPATH (cd to a relative path could leave the script's directory).
+set +e +f +k +o posix
 shopt -u failglob nullglob nocaseglob nocasematch dotglob extglob
 shopt -u globstar 2>/dev/null || true # bash 4 and later
-unset GLOBIGNORE
+unset GLOBIGNORE CDPATH
 
 prefix="worktree-build-warmup"
 
