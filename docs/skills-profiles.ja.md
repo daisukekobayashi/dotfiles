@@ -720,6 +720,56 @@ Principles 節を元にしています。索引と一緒に加えた leaf と #3
 示すだけで、自身では実行しません。自動同期するプラグイン fork ではなく、
 上流の変更とローカルの契約を照合して更新する構成です。
 
+##### Upstream workflow skill classification
+
+上流リビジョン
+[`e8c120c934bfba4e95da2644a9fa573181c92bff`](https://github.com/cursor/plugins/tree/e8c120c934bfba4e95da2644a9fa573181c92bff/pstack)
+の `pstack/skills/` 配下のすべての skill に、
+[ADR 0006](adr/0006-classify-upstream-pstack-workflow-skills.ja.md) で決めた区分を
+1つずつ与えます。区分は adopted、covered（対象が取りこぼすものを併記）、
+not adopted、deferred（昇格させる根拠を併記）です。採用済みの skill は上に挙げた
+出典リビジョンを保ちます。後の照合では、この固定と行をまとめて更新します。
+
+| 上流 skill | 区分 | 理由または対象 |
+|---|---|---|
+| `principle-*`（24） | ADR 0004 で分類済み | 行は `principles` 索引にあります。[ADR 0004](adr/0004-adopt-pstack-principles-through-an-index.ja.md) を参照。 |
+| `architect` | Adopted | `architect`。ローカルでの変更は `Source` 節にあります。 |
+| `arena` | Adopted | `arena`。ローカルでの変更は `Source` 節にあります。 |
+| `automate-me` | Not adopted | 個人用の `-mode` skill を作るもの。ローカルの作業上の好みは `ai-rules` とユーザーの指示ファイルにあります。 |
+| `benchmark-checklist` | Adopted | `benchmark-checklist`。ローカルでの変更は `Source` 節にあります。 |
+| `blast-radius` | Adopted | `blast-radius`。ローカルでの変更は `Source` 節にあります。 |
+| `bro` | Not adopted | メッセージを平易な言葉で言い直すのに skill は要りません。 |
+| `correct` | Deferred | `principle-encode-lessons-in-structure` と [#392](https://github.com/daisukekobayashi/dotfiles/issues/392) の経路が、繰り返す誤りをチェックに変えます。[#404](https://github.com/daisukekobayashi/dotfiles/issues/404) か後の監査が、それらでチェックにならなかった繰り返しの誤りを記録したら昇格します。 |
+| `create-formal-verification-skill` | Adopted | [#409](https://github.com/daisukekobayashi/dotfiles/issues/409) で移植予定。 |
+| `create-verification-skill` | Adopted | `create-verification-skill`。ローカルでの変更は `Source` 節にあります。feature map の実例と固定見出しは [#410](https://github.com/daisukekobayashi/dotfiles/issues/410) で移植します。 |
+| `figure-it-out` | Covered | `github-issue-delivery` と `design-preflight`。Issue の外の作業向けの、判断を記録する playbook は取りこぼします。 |
+| `how` | Adopted | `how`。ローカルでの変更は `Source` 節にあります。 |
+| `in-your-own-words` | Covered | `shared-understanding` の一文での読み返し。Issue や Work Item の外での利用は取りこぼします。 |
+| `interrogate` | Adopted | `interrogate`。ローカルでの変更は `Source` 節にあります。 |
+| `ketchup` | Not adopted | 会話の要約。delivery の decision summary が、ユーザーの判断待ちの項目をすでに挙げます。 |
+| `ketchup-video` | Not adopted | どの profile もインストールしない動画の描画ツールが必要です。 |
+| `maintain-formal-verification-skill` | Adopted | [#409](https://github.com/daisukekobayashi/dotfiles/issues/409) で移植予定。 |
+| `maintain-verification-skill` | Adopted | `maintain-verification-skill`。ローカルでの変更は `Source` 節にあります。 |
+| `make-bot-ui` | Not adopted | Grok Bot の webhook と Tailscale 向けの UI を作るもので、適用する対象がありません。 |
+| `no-comments` | Not adopted | コメントだけを見るレビュー。ローカルのレビュー範囲は `change-review` と `REVIEW.md` が決めます。 |
+| `no-prose` | Deferred | [#404](https://github.com/daisukekobayashi/dotfiles/issues/404) の監査の試行と重なります。監査の問いが見逃す、強制できる文章のルールを監査が記録したら昇格します。 |
+| `poteto-help` | Not adopted | pstack の設定と skill 選びの案内で、この文書がその役割を担います。形式検証の案内は #409 で `principle-prove-it-works` に移ります。 |
+| `poteto-mode` | Covered | Principles 節は `principles` 索引です。応答のスタイルと明示的なモードは取りこぼします。 |
+| `recall` | Covered | `handoff` と delivery の再開用の記録。会話履歴から文脈を組み立て直すことは取りこぼします。 |
+| `reflect` | Covered | `principle-encode-lessons-in-structure`。transcript から skill の修正を掘り出すことは取りこぼします。 |
+| `reframe` | Deferred | 対応するローカルのものはありません。曖昧な説明が `find-unknowns` や `shared-understanding` を止め、専門用語があれば決着していた場合に昇格します。 |
+| `setup-pstack` | Not adopted | Cursor のモデルの役割を設定するもの。ローカルの delivery はモデルをユーザーの依頼から受け取ります。形式検証の提案は #409 に移ります。 |
+| `sharpen` | Covered | `find-unknowns` と `grilling`。プロンプトの書き直しは取りこぼします。 |
+| `show-me-your-work` | Covered | delivery の進捗記録とレポート。delivery の外の自律作業の判断記録は取りこぼします。 |
+| `statechart` | Adopted | [#409](https://github.com/daisukekobayashi/dotfiles/issues/409) で移植予定。最初の TLA+ 実行では、既存の承認の段階のもとで mise を通じて TLC と Java をダウンロードします。 |
+| `swarm` | Deferred | `arena` と `interrogate` は、それぞれの作業のために上限付きの並列 worker を動かします。それらに合わない汎用の fan-out（範囲の分割や競争など）が必要な作業が出たら昇格します。 |
+| `tdd` | Covered | `base` に入る `mattpocock/skills` の `tdd`。 |
+| `teach` | Covered | `base` に入る `mattpocock/skills` の `teach` と、`how`・`why`・`learning-partner`。 |
+| `technical-writing` | Deferred | エージェント向けの文章は `writing-for-agents` が扱います。その基準なら防げた文書の欠陥が記録されたら昇格します。 |
+| `typescript-best-practices` | Deferred | TypeScript 固有のもの。利用側の TypeScript リポジトリで、これなら防げたレビュー指摘が記録されたら昇格します。 |
+| `unslop` | Deferred | エージェント向けの文章は `writing-for-agents` が扱います。これなら防げた文章の欠陥が記録されたら昇格します。 |
+| `why` | Adopted | `why`。ローカルでの変更は `Source` 節にあります。 |
+
 ### `github`
 
 GitHub workflow skill:
