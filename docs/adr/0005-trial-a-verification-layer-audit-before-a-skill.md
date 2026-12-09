@@ -33,7 +33,8 @@ repositories.
   places, and 51 tracked shell files were outside it.
   [PR #400](https://github.com/daisukekobayashi/dotfiles/pull/400) derives the
   set from `git ls-files` in `scripts/check-shell.sh`. The auditing agent
-  first counted shell files by extension and missed 39 extensionless scripts.
+  first counted shell files by extension and missed 39 files without a shell
+  extension.
 - **The consuming application.** Two "never" rules existed only as prose in its
   agent instructions. One had a harmful instance that only human review
   caught; the other stayed in the tree for about two and a half months. A test
@@ -106,7 +107,7 @@ reason.
   project.
 - **A durable audit document in each repository.** The durable outcomes are
   the gate and the entry point that calls it. A later audit takes the earlier
-  findings and rechecks that each gate is still called.
+  gates and filed follow-ups and rechecks that each gate is still called.
 - **Port the formal verification skills now, apart from the inventory.** They
   are explicit-invocation workflows with little context cost. Deciding them
   alone would repeat the one-at-a-time porting that left the other upstream
@@ -118,7 +119,7 @@ reason.
   Audits in other repositories wait for that result.
 - An agent proposes formal verification only after the inventory decides
   where the proposal lives.
-- Revisit this decision when the experiment ends, or when a third audit run
-  repeats one of the recorded agent errors: counting files by hand instead of
-  deriving them, or a gate whose implementer-chosen cases miss a false
-  negative.
+- Revisit this decision when #404 ends. If it keeps the brief, revisit again
+  when a later audit of a repository, run with the brief, repeats one of the
+  recorded agent errors: counting files by hand instead of deriving them, or a
+  gate whose implementer-chosen cases miss a false negative.
