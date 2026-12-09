@@ -78,9 +78,10 @@ cases:
   and `statechart` are adopted. [#409](https://github.com/daisukekobayashi/dotfiles/issues/409)
   ports them together.
 - The proposal lives in `principle-prove-it-works`, as one conditional offer
-  made when verification planning concerns a race, an invariant, or another
-  case tests rarely reach. It states the promise, the order of events that
-  could break it, and the cost, in plain words. It is made once and is not
+  of `create-formal-verification-skill`, made when verification planning
+  concerns a race, an invariant, or another case tests rarely reach and the
+  project has no formal verification skill. It states the promise, the order
+  of events that could break it, and the cost, in plain words. It is made once and is not
   repeated after a refusal within the same conversation or task. Nothing
   records the refusal across sessions. A user who wants a lasting refusal
   writes it in their own instruction files.
