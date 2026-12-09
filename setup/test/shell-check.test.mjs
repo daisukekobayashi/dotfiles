@@ -114,13 +114,3 @@ test("check-shell rejects a warning in an extensionless script and accepts the f
     const accepted = run();
     assert.equal(accepted.status, 0, accepted.stdout);
   });
-
-test("CI and the verification guides call check-shell instead of a file list", () => {
-  const workflow = readFileSync(path.join(repoRoot, ".github/workflows/test.yml"), "utf8");
-  assert.match(workflow, /- name: ShellCheck\n\s+if: runner\.os == 'Linux'\n\s+run: scripts\/check-shell\.sh\n/);
-  for (const file of [".github/workflows/test.yml", "AGENTS.md", "docs/testing.md"]) {
-    const text = readFileSync(path.join(repoRoot, file), "utf8");
-    assert.match(text, /^\s*(run: )?scripts\/check-shell\.sh$/m, file);
-    assert.doesNotMatch(text, /^\s*(run: )?shellcheck /m, file);
-  }
-});

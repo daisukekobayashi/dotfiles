@@ -4,10 +4,8 @@
 
 ```bash
 npm --prefix setup ci              # restore dependencies in a fresh worktree
-npm --prefix setup test
-scripts/check-skills-build.sh
-scripts/check-shell.sh
-bats tests
+scripts/check.sh                   # every routine gate; exits non-zero if any fails
+scripts/check.sh shell             # one gate; scripts/check.sh --list names them
 bats tests/compose_rules.bats      # one file
 ```
 

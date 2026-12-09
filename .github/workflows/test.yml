@@ -40,21 +40,22 @@ jobs:
       - name: Install setup dependencies
         run: npm --prefix setup ci
 
+      # Each step runs one gate of scripts/check.sh, the local entry point.
       - name: Check generated setup scripts
-        run: scripts/check-skills-build.sh
+        run: scripts/check.sh skills-build
 
       - name: ShellCheck
         if: runner.os == 'Linux'
-        run: scripts/check-shell.sh
+        run: scripts/check.sh shell
 
       - name: Node tests
-        run: npm --prefix setup test
+        run: scripts/check.sh node
 
       - name: Bats tests
         id: bats
         run: |
           mkdir -p "${RUNNER_TEMP}/bats-report"
-          bats --timing --print-output-on-failure --report-formatter junit --output "${RUNNER_TEMP}/bats-report" tests
+          scripts/check.sh bats -- --timing --print-output-on-failure --report-formatter junit --output "${RUNNER_TEMP}/bats-report"
 
       # Lists the slowest tests in the log and the job summary whether bats passed
       # or failed; it never fails the job.
