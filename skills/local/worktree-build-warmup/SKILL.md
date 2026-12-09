@@ -33,8 +33,9 @@ These hold for every project, measured or not:
 - The engine never overwrites or deletes: it skips an entry whose target
   exists. An interrupted copy leaves its target holding the
   `.worktree-build-warmup-incomplete` marker; later runs report that target
-  as failed, and the user removes it. Leave these guarantees to the engine
-  rather than deleting a target to make room.
+  as failed, and the user removes it after making sure no warmup is running.
+  Leave these guarantees to the engine rather than deleting a target to make
+  room.
 - The engine guards against accidents: an existing target, a link in a path,
   an interrupted or overlapping run, and a source build in progress. It trusts the checkout
   and local tools as the project's own setup does, and does not defend
@@ -85,8 +86,9 @@ Done when every build output and cache has a recipe from
    root (Windows: `pwsh -File scripts/worktree-build-warmup.ps1`). It copies
    build outputs from the main worktree, never overwrites or deletes, and
    exits 0 unless its config is invalid or it runs outside a linked worktree
-   (exit 2). When a `failed` line says to remove a target, remove it before
-   rerunning; other `failed` lines need no removal. Set
+   (exit 2). When a `failed` line asks to remove a target, make sure no warmup
+   is running, then run the command it gives before rerunning; other `failed`
+   lines need no removal. Set
    `WORKTREE_BUILD_WARMUP=off` to skip it.
    ```
 

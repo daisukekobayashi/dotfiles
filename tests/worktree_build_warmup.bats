@@ -65,6 +65,12 @@ no_leftovers() {
   [ -z "${markers}" ] || { echo "${markers}"; false; }
 }
 
+# removal <target>: the removal advice that ends a failed detail on Linux and macOS.
+removal() {
+  local q="'${1//\'/\'\\\'\'}'"
+  printf 'make sure no warmup is running, then run chmod -R u+rwX %s && rm -rf %s and rerun' "${q}" "${q}"
+}
+
 mtime() {
   if stat -f %m "$1" >/dev/null 2>&1; then stat -f %m "$1"; else stat -c %Y "$1"; fi
 }
@@ -174,7 +180,7 @@ mtime() {
   chmod 755 "${main}/target/secret"
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir target: failed (copy error; remove ${wt}/target and rerun)"* ]]
+  [[ "$output" == *"copy-dir target: failed (copy error: "*"Permission denied"*"; $(removal "${wt}/target"))"* ]]
   [ -f "${wt}/target/.worktree-build-warmup-incomplete" ]
   [ "$(cat "${wt}/target/debug/app")" = "built" ]
 }
@@ -300,7 +306,7 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   wait "${pid}" || true
   warmup "${wt}"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; $(removal "${wt}/target"))"* ]]
   [[ "$output" == *"done (0 copied, 0 skipped, 1 failed)"* ]]
   [ -f "${wt}/target/.worktree-build-warmup-incomplete" ]
   [ "$(cat "${wt}/target/debug/app")" = "built" ]
@@ -315,7 +321,7 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   warmup "${wt}"
   wait "${a}"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; $(removal "${wt}/target"))"* ]]
   grep -q "copy-dir target: copied" "${BATS_TEST_TMPDIR}/a.out"
   [ "$(cat "${wt}/target/debug/app")" = "built" ]
   no_leftovers
@@ -345,17 +351,19 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   no_leftovers
 }
 
-@test "sh: a marked target that appears while creating the target is reported as failed" {
+dir_reports_lost_creation_race() {
   configure "copy-dir target"
   mkdir -p "${BATS_TEST_TMPDIR}/race"
   # Another run creates the target and its marker just before this one does.
   printf '#!/bin/sh\nif [ "$1" = -m ]; then /bin/mkdir "$3" && : >"$3/.worktree-build-warmup-incomplete"; exit 1; fi\nexec /bin/mkdir "$@"\n' >"${BATS_TEST_TMPDIR}/race/mkdir"
   chmod +x "${BATS_TEST_TMPDIR}/race/mkdir"
-  run env PATH="${BATS_TEST_TMPDIR}/race:${PATH}" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  warmup "${wt}" PATH="${BATS_TEST_TMPDIR}/race:${PATH}"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  [[ "$output" == *"copy-dir target: failed (another warmup is copying this target; rerun after it finishes)"* ]]
+  [[ "$output" != *"rm -rf"* ]]
   [ "$(ls -A "${wt}/target")" = ".worktree-build-warmup-incomplete" ]
 }
+@test "sh: a run that loses the target creation race never asks for removal" { dir_reports_lost_creation_race; }
 
 @test "ps1: overlapping runs delete nothing and exactly one copies" {
   need_pwsh
@@ -370,7 +378,7 @@ mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
   done
   wait
   [ "$(cat "${BATS_TEST_TMPDIR}"/[ab].out | grep -c 'copy-dir target: copied')" -eq 1 ]
-  grep -Eq 'copy-dir target: (failed \(interrupted or in-progress copy|skipped \(target)' "${BATS_TEST_TMPDIR}"/[ab].out
+  grep -Eq 'copy-dir target: (failed \((interrupted or in-progress copy|another warmup is copying)|skipped \(target)' "${BATS_TEST_TMPDIR}"/[ab].out
   [ "$(cat "${wt}/target/debug/app")" = "built" ]
   no_leftovers
 }
@@ -397,7 +405,7 @@ dir_fails_marked_target_with_linked_source() {
   ln -s real "${main}/target"
   warmup "${wt}"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; $(removal "${wt}/target"))"* ]]
 }
 @test "sh: a marked target is failed even when the source is a link" { dir_fails_marked_target_with_linked_source; }
 @test "ps1: a marked target is failed even when the source is a link" { need_pwsh; dir_fails_marked_target_with_linked_source; }
@@ -413,10 +421,157 @@ dir_fails_source_holding_marker() {
 @test "sh: a source holding the marker name fails before the target is made" { dir_fails_source_holding_marker; }
 @test "ps1: a source holding the marker name fails before the target is made" { need_pwsh; dir_fails_source_holding_marker; }
 
+dir_fails_source_holding_marker_in_other_case() {
+  configure "copy-dir target"
+  : >"${main}/target/.Worktree-Build-Warmup-INCOMPLETE"
+  warmup "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (source holds .Worktree-Build-Warmup-INCOMPLETE)"* ]]
+  [ ! -e "${wt}/target" ]
+}
+@test "sh: a source name that is the marker name in another case fails before the target is made" { dir_fails_source_holding_marker_in_other_case; }
+@test "ps1: a source name that is the marker name in another case fails before the target is made" { need_pwsh; dir_fails_source_holding_marker_in_other_case; }
+
+# The worktree path has a space and a quote, and the source has read-only directories.
+dir_removal_command_removes_failed_target() {
+  [ "$(id -u)" -ne 0 ] || skip "root reads unreadable directories"
+  local wt2
+  wt2="$(dirname "${main}")/project it's wt"
+  git -C "${main}" worktree add -q --detach "${wt2}"
+  printf 'copy-dir target\n' >"${wt2}/scripts/worktree-build-warmup.conf"
+  mkdir -p "${main}/target/sub" "${main}/target/secret"
+  printf 'x\n' >"${main}/target/sub/file"
+  chmod 555 "${main}/target/sub" "${main}/target"
+  chmod 000 "${main}/target/secret"
+  warmup "${wt2}"
+  chmod 755 "${main}/target" "${main}/target/sub" "${main}/target/secret"
+  [ "$status" -eq 0 ]
+  local advice
+  advice="$(removal "${wt2}/target")"
+  [[ "$output" == *"copy-dir target: failed (copy error: "*"; ${advice})"* ]]
+  [ -d "${wt2}/target" ]
+  # GNU cp gives a copied directory its source mode even when it cannot read
+  # it; leave the copy of the unreadable directory that way on every host.
+  [ ! -d "${wt2}/target/secret" ] || chmod 000 "${wt2}/target/secret"
+  local command="${advice#make sure no warmup is running, then run }"
+  command="${command% and rerun}"
+  eval "${command}"
+  [ ! -e "${wt2}/target" ]
+  [ -d "${wt2}/scripts" ]
+}
+@test "sh: the removal command of a failed copy removes the target" { dir_removal_command_removes_failed_target; }
+@test "ps1: the removal command of a failed copy removes the target" { need_pwsh; dir_removal_command_removes_failed_target; }
+
+@test "ps1: the Windows removal advice quotes every PowerShell single quote" {
+  need_pwsh
+  # Define the engine's Format-PSLiteral alone, quote a path holding each
+  # PowerShell single quote, and parse the result back as a string literal.
+  cat >"${BATS_TEST_TMPDIR}/roundtrip.ps1" <<'EOF'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($args[0], [ref]$null, [ref]$null)
+$fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Format-PSLiteral' }, $true)
+. ([scriptblock]::Create($fn.Extent.Text))
+$path = "C:\w\a'b" + [char]0x2018 + 'c' + [char]0x2019 + 'd' + [char]0x201A + 'e' + [char]0x201B + "f''g"
+$literal = Format-PSLiteral $path
+$parsed = [System.Management.Automation.Language.Parser]::ParseInput("Remove-Item -LiteralPath $literal -Recurse -Force", [ref]$null, [ref]$null)
+$cmd = $parsed.Find({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)
+$arg = $cmd.CommandElements[2]
+if ($arg -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $arg.StringConstantType -eq 'SingleQuoted' -and $arg.Value -ceq $path) { 'round-trip ok' } else { "round-trip failed: $arg" }
+EOF
+  run pwsh -NoProfile -File "${BATS_TEST_TMPDIR}/roundtrip.ps1" "$(repo_root)/${ENGINE_REL}/worktree-build-warmup.ps1"
+  [ "$status" -eq 0 ]
+  [ "$output" = "round-trip ok" ]
+}
+
+dir_fails_unlistable_source() {
+  [ "$(id -u)" -ne 0 ] || skip "root reads unreadable directories"
+  configure "copy-dir target"
+  chmod 000 "${main}/target"
+  warmup "${wt}"
+  chmod 755 "${main}/target"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (cannot list source: "* ]]
+  [[ "$output" == *"done (0 copied, 0 skipped, 1 failed)"* ]]
+  [ ! -e "${wt}/target" ]
+}
+@test "sh: a source root that cannot be listed fails before the target is made" { dir_fails_unlistable_source; }
+@test "ps1: a source root that cannot be listed fails before the target is made" { need_pwsh; dir_fails_unlistable_source; }
+
+@test "sh: inherited glob options do not change the source marker check" {
+  configure "copy-dir target"
+  : >"${main}/target/.Worktree-Build-Warmup-INCOMPLETE"
+  local opts
+  for opts in BASHOPTS=failglob SHELLOPTS=noglob BASHOPTS=nocaseglob BASHOPTS=nullglob; do
+    warmup "${wt}" "${opts}"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"copy-dir target: failed (source holds .Worktree-Build-Warmup-INCOMPLETE)"* ]]
+    [[ "$output" == *"done (0 copied, 0 skipped, 1 failed)"* ]]
+    [ ! -e "${wt}/target" ]
+  done
+}
+
+@test "sh: inherited display settings do not change the source marker check" {
+  configure "copy-dir target"
+  # An executable file is one that colored ls output decorates.
+  printf 'payload\n' >"${main}/target/.Worktree-Build-Warmup-Incomplete"
+  chmod +x "${main}/target/.Worktree-Build-Warmup-Incomplete"
+  local env
+  for env in "CLICOLOR=1 CLICOLOR_FORCE=1 TERM=xterm-256color" "QUOTING_STYLE=shell-always"; do
+    # shellcheck disable=SC2086 # each entry is several assignments
+    warmup "${wt}" ${env}
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"copy-dir target: failed (source holds .Worktree-Build-Warmup-Incomplete)"* ]]
+    [ ! -e "${wt}/target" ]
+  done
+}
+
+@test "sh: a lock pattern is not expanded against the worktree" {
+  configure "copy-dir target lock=*/.cargo-lock"
+  mkdir -p "${main}/target/release" "${wt}/lock=debug"
+  : >"${main}/target/release/.cargo-lock"
+  # A name in the worktree that the pattern option itself would match.
+  : >"${wt}/lock=debug/.cargo-lock"
+  (exec 4<"${main}/target/release/.cargo-lock" && exec sleep 60) 3>&- &
+  local holder=$!
+  warmup "${wt}"
+  kill "${holder}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: skipped (source build in progress: a lock file is open)"* ]]
+  [ ! -e "${wt}/target" ]
+}
+
+@test "sh: inherited glob options do not hide a held source build lock" {
+  configure "copy-dir target lock=*/.cargo-lock"
+  : >"${main}/target/debug/.cargo-lock"
+  (exec 4<"${main}/target/debug/.cargo-lock" && exec sleep 60) 3>&- &
+  local holder=$! opts
+  for opts in BASHOPTS=failglob SHELLOPTS=noglob GLOBIGNORE='*/.cargo-lock'; do
+    warmup "${wt}" "${opts}"
+    [ "$status" -eq 0 ] || break
+    [[ "$output" == *"copy-dir target: skipped (source build in progress: a lock file is open)"* ]] || break
+    [ ! -e "${wt}/target" ] || break
+  done
+  kill "${holder}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: skipped (source build in progress: a lock file is open)"* ]]
+  [ ! -e "${wt}/target" ]
+}
+
+@test "ps1: a robocopy failure reports its first error line and writes its whole output to stderr" {
+  need_pwsh
+  configure "copy-dir target"
+  mkdir -p "${BATS_TEST_TMPDIR}/robo"
+  printf '#!/bin/sh\necho "2026/12/08 ERROR 5 (0x00000005) Copying File x"\necho "Access is denied."\nexit 8\n' >"${BATS_TEST_TMPDIR}/robo/robocopy"
+  chmod +x "${BATS_TEST_TMPDIR}/robo/robocopy"
+  run --separate-stderr env PATH="${BATS_TEST_TMPDIR}/robo:${PATH}" bash -c 'cd "$1" && exec pwsh -NoProfile -File scripts/worktree-build-warmup.ps1' _ "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (copy error: 2026/12/08 ERROR 5 (0x00000005) Copying File x; $(removal "${wt}/target"))"* ]]
+  [[ "$stderr" == *"Access is denied."* ]]
+}
+
 # clone_cp: a cp whose clone (-c) fails, after writing a partial file when CLONE_PARTIAL is set.
 clone_cp() {
   mkdir -p "${BATS_TEST_TMPDIR}/clone"
-  printf '#!/bin/sh\nif [ "$1" = -c ]; then [ -n "${CLONE_PARTIAL:-}" ] && echo partial >"$5/partial"; exit 1; fi\nexec /bin/cp "$@"\n' >"${BATS_TEST_TMPDIR}/clone/cp"
+  printf '#!/bin/sh\nif [ "$1" = -c ]; then [ -n "${CLONE_PARTIAL:-}" ] && echo partial >"$5/partial"; [ -n "${CLONE_EMPTY:-}" ] && rm -f "$5/.worktree-build-warmup-incomplete"; [ -n "${CLONE_MESSAGE:-}" ] && echo "${CLONE_MESSAGE}" >&2; exit 1; fi\nexec /bin/cp "$@"\n' >"${BATS_TEST_TMPDIR}/clone/cp"
   chmod +x "${BATS_TEST_TMPDIR}/clone/cp"
 }
 
@@ -430,8 +585,33 @@ clone_cp() {
   rm -rf "${wt}/target"
   run env PATH="${BATS_TEST_TMPDIR}/clone:${PATH}" CLONE_PARTIAL=1 bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir target: failed (copy error; remove ${wt}/target and rerun)"* ]]
+  [[ "$output" == *"copy-dir target: failed (copy error; $(removal "${wt}/target"))"* ]]
   [ "$(cat "${wt}/target/partial")" = "partial" ]
+  [ ! -e "${wt}/target/debug" ]
+}
+
+@test "sh: macOS does not fall back to a full copy when the clone left the target without its marker" {
+  [[ "$(uname -s)" == Darwin ]] || skip "macOS clone path"
+  configure "copy-dir target"
+  clone_cp
+  run env PATH="${BATS_TEST_TMPDIR}/clone:${PATH}" CLONE_EMPTY=1 bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (copy error; $(removal "${wt}/target"))"* ]]
+  [ -z "$(ls -A "${wt}/target")" ]
+}
+
+@test "sh: macOS reports a target it cannot list as failed with the cause" {
+  [[ "$(uname -s)" == Darwin ]] || skip "macOS clone path"
+  configure "copy-dir target"
+  clone_cp
+  # find fails only on the new target.
+  printf '#!/bin/sh\ncase "$1" in */project-wt/target) echo "find: target: Operation not permitted" >&2; exit 1 ;; esac\nexec /usr/bin/find "$@"\n' >"${BATS_TEST_TMPDIR}/clone/find"
+  chmod +x "${BATS_TEST_TMPDIR}/clone/find"
+  run --separate-stderr env PATH="${BATS_TEST_TMPDIR}/clone:${PATH}" CLONE_MESSAGE="cp: clone: Operation not supported" bash -c 'cd "$1" && exec scripts/worktree-build-warmup.sh' _ "${wt}"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"copy-dir target: failed (cannot list target: find: target: Operation not permitted; $(removal "${wt}/target"))"* ]]
+  [[ "$stderr" == *"find: target: Operation not permitted"* ]]
+  [[ "$stderr" == *"cp: clone: Operation not supported"* ]]
   [ ! -e "${wt}/target/debug" ]
 }
 
@@ -442,7 +622,7 @@ dir_leaves_marked_target() {
   printf 'partial\n' >"${wt}/target/leftover"
   warmup "${wt}"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; $(removal "${wt}/target"))"* ]]
   [ "$(cat "${wt}/target/leftover")" = "partial" ]
   [ -f "${wt}/target/.worktree-build-warmup-incomplete" ]
   [ ! -e "${wt}/target/debug" ]
@@ -457,7 +637,7 @@ dir_never_writes_through_marker_link() {
   ln -s "${BATS_TEST_TMPDIR}/elsewhere" "${wt}/target/.worktree-build-warmup-incomplete"
   warmup "${wt}"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; remove ${wt}/target and rerun)"* ]]
+  [[ "$output" == *"copy-dir target: failed (interrupted or in-progress copy; $(removal "${wt}/target"))"* ]]
   [ "$(cat "${BATS_TEST_TMPDIR}/elsewhere")" = "keep" ]
   [ -L "${wt}/target/.worktree-build-warmup-incomplete" ]
 }
