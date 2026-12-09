@@ -86,6 +86,14 @@ as a third local reviewer and says when a focused follow-up includes it. Always 
 `SECURITY.md` policy comes from the recorded base; in a focused follow-up, name
 the delta and the findings it fixes in its focus text.
 
+Judge a focused follow-up's sensitive path match on the delta's net diff from
+the preceding reviewed head, so an edit and its revert both inside the delta
+match nothing. With a fixed base, such a delta can match only a path that the
+task diff at the preceding reviewed head or at the current head also matches,
+which selects the security review. The script therefore rejects a matched
+delta while the security review was never selected: recheck the task diff's
+sensitive path match at both heads.
+
 Assess its findings with Local Review's Assess findings; its `introduced` and
 `worsened` findings are `material`. A material security finding closes only by a
 verified fix or an explicit decision to accept it in the user's own message

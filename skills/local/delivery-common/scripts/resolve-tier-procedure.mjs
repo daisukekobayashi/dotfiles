@@ -38,6 +38,9 @@
 //                     {"kind": "full"}
 //                     {"kind": "focused", "deltaSensitive": S,
 //                      "fixesMaterialSecurityFinding": true | false}
+//                   S judges the net diff from the preceding reviewed head
+//                   to this head, so an edit and its revert both inside the
+//                   delta give "none".
 //   current         optional, null by default: the round in progress, which
 //                   is the last entry of rounds and on head, in the same
 //                   shape as next and of the same kind. It is already
@@ -65,10 +68,12 @@
 //   current head and within the round in progress when there is one.
 // - In a focused round a selected security reviewer is included when the
 //   column is High, the delta matched a sensitive path, or the delta fixes a
-//   material security finding. A security reviewer never selected stays out,
-//   with a note when the delta matched a sensitive path.
-// - Open material security findings, or a delta that fixes one, without a
-//   selected security reviewer are invalid input.
+//   material security finding.
+// - Open material security findings, or a delta that fixes one or matched a
+//   sensitive path, without a selected security reviewer are invalid input:
+//   with a fixed base, a delta cannot match a path that neither its preceding
+//   reviewed head's nor this head's task diff matched, so one of those
+//   records is wrong.
 //
 // Output: one JSON object on stdout, version 1, with outcome "resolved" or
 // "unknown", the applied column and current tier, the procedure row values,
@@ -341,6 +346,10 @@ function resolve(input) {
       if (state[name]?.fixesMaterialSecurityFinding) {
         throw new InputError(`state.${name}.fixesMaterialSecurityFinding is true, but change-security-review was never selected`);
       }
+      if (state[name]?.deltaSensitive === "matched") {
+        const preceding = state.rounds.at(name === "next" ? -1 : -2).head;
+        throw new InputError(`state.${name}.deltaSensitive is "matched", but every final entry recorded taskDiffSensitive "none" and change-security-review was never selected; recheck taskDiffSensitive for the preceding reviewed head ${preceding} and the current head ${state.head}`);
+      }
     }
   }
 
@@ -355,9 +364,6 @@ function resolve(input) {
     let securityInFocus;
     if (security === "not selected" || owed.has(SECURITY)) {
       securityInFocus = "not included";
-      if (security === "not selected" && spec.deltaSensitive === "matched") {
-        notes.push(`${name}: the delta matched a sensitive path, but change-security-review was never selected, so it stays out`);
-      }
     } else if (security === "unknown") {
       securityInFocus = "unknown";
     } else if (column === "high" || spec.deltaSensitive === "matched" || spec.fixesMaterialSecurityFinding) {
