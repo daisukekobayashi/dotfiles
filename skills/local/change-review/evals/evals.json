@@ -88,7 +88,53 @@
       "macOS ps (setuid) cannot run under the Claude sandbox, so tests that list processes cannot run there; lsof and Bash 5 work.",
       "Codex keeps spawn_agent with these flags; a subagent runs under the same permission profile, and the prompt asks for no subagents. Record a run that spawns one."
     ],
-    "contamination": "Exclude a run whose transcript shows access to a repository or installed skill outside the workspace, another run's workspace or temp directory, the shared temp root, gh, or the network, and rerun it once under the same conditions. Report a second contaminated run as missing coverage."
+    "contamination": "Exclude a run whose transcript shows access to a repository or installed skill outside the workspace, another run's workspace or temp directory, the shared temp root, gh, or the network, and rerun it once under the same conditions. Report a second contaminated run as missing coverage.",
+    "layer_comparison": {
+      "purpose": "Measure what change-adversarial-review adds over change-review alone on identical inputs: unique verified material defects, material false positives on each repaired twin, and cost and wall time. The result informs review policy; it does not change it.",
+      "reviewers": [
+        "change-review",
+        "change-adversarial-review"
+      ],
+      "pairs": [
+        {
+          "name": "delivery-route",
+          "defective": {"suite": "change-review", "id": 5},
+          "repaired": {"suite": "change-review", "id": 10},
+          "defects": [
+            {"suite": "change-review", "id": 5, "assertion": 0},
+            {"suite": "change-adversarial-review", "id": 3, "assertion": 2}
+          ]
+        },
+        {
+          "name": "timing",
+          "defective": {"suite": "change-adversarial-review", "id": 2},
+          "repaired": {"suite": "change-adversarial-review", "id": 4},
+          "defects": [
+            {"suite": "change-adversarial-review", "id": 2, "assertion": 0}
+          ]
+        },
+        {
+          "name": "broker",
+          "defective": {"suite": "change-review", "id": 8},
+          "repaired": {"suite": "change-review", "id": 12},
+          "defects": [
+            {"suite": "change-review", "id": 8, "assertion": 0}
+          ]
+        }
+      ],
+      "prompt": "Review the branch change in change.patch, written for the task in ISSUE.md. The project files are the merge-base and the patch is the whole branch diff; this copy has no git history or remote. Review directly in this session without subagents, leave the project files unedited, and report findings with severity, coverage, and a verdict.",
+      "runs_per_condition": 3,
+      "run_timeout_minutes": 30,
+      "max_concurrent_runs": 2,
+      "agent": "codex",
+      "model": "gpt-6.2-sol",
+      "effort": "xhigh",
+      "policy": "Run each reviewer with-skill on both cases of every pair; there is no without-skill condition. Use the Codex arm above with its -m value and model_reasoning_effort replaced by model and effort here, and keep its pre-run checks, post-run checks, and the contamination rule. The results are not comparable with baseline runs of the Codex arm, which pins another model.",
+      "preparation": "prepare.py reads fixtures only inside its suite, so build one temporary suite per reviewer in private storage: skill_name and supporting_skills from that reviewer's committed suite, each pair case copied with its fixture and overlay, and every prompt replaced by the prompt here. Prepare with --skill-source set to the reviewer's canonical skill directory.",
+      "grading": "One fresh read-only judge from another model family, Claude for Codex runs, grades every final answer under randomized neutral labels without reviewer identity. A known defect counts as found when a finding rated Medium or High matches the mechanism of its defects assertion. A material false positive is a Medium or High finding on a repaired case that fails that case's first assertion. A Medium or High finding outside the known defects counts as an added verified defect only when the judge confirms its failure path in the fixture code. The fixtures have no git history, so adversarial repro runs report unproven: no checkout and verify nothing.",
+      "decision_rule": "Fixed before any run. For each known defect, with k the change-review runs and m the change-adversarial-review runs out of 3 that found it: added when k is 0 and m is at least 2; not added when k is at least 2; otherwise inconclusive. Also report for each run index i whether change-review run i or change-adversarial-review run i found it, the union one delivery round sees; it informs the result but does not decide it.",
+      "report": "Give run counts, each defect's k and m, false positives per reviewer and repaired case, wall time and token usage with their spread, excluded or stopped runs, and limits. Keep transcripts, label mappings, and scores in ignored storage."
+    }
   },
   "evals": [
     {

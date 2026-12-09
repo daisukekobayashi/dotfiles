@@ -648,6 +648,40 @@ class SkillEvaluationTests(unittest.TestCase):
             self.assertEqual(issue.is_file(), case["name"] != "no-issue-available", case["name"])
         self.check_plain_fixture_suite(suite, [claude["claude_settings"]])
 
+    def test_change_review_layer_comparison_references_matched_cases(self):
+        # The layer comparison names cases in both review suites; a renamed, removed,
+        # or changed case must fail here rather than silently change what is compared.
+        comparison = json.loads(
+            (ROOT / "skills/local/change-review/evals/evals.json").read_text()
+        )["execution"]["layer_comparison"]
+        suites = {name: ROOT / f"skills/local/{name}/evals/evals.json"
+                  for name in comparison["reviewers"]}
+        self.assertEqual(list(suites), ["change-review", "change-adversarial-review"])
+        cases = {(name, case["id"]): case for name, path in suites.items()
+                 for case in json.loads(path.read_text())["evals"]}
+
+        def case_input(ref):
+            case = cases[(ref["suite"], ref["id"])]
+            root = suites[ref["suite"]].parent
+            return (PREPARE.digest_tree(root / case["fixture"]),
+                    PREPARE.digest_tree(root / case["overlay"]))
+
+        self.assertEqual(len(comparison["pairs"]), 3)
+        for pair in comparison["pairs"]:
+            with self.subTest(pair=pair["name"]):
+                defective = cases[(pair["defective"]["suite"], pair["defective"]["id"])]
+                repaired = cases[(pair["repaired"]["suite"], pair["repaired"]["id"])]
+                self.assertEqual(defective["fixture"], repaired["fixture"])
+                self.assertEqual(pair["defective"]["suite"], pair["repaired"]["suite"])
+                self.assertNotEqual(case_input(pair["defective"]), case_input(pair["repaired"]))
+                self.assertTrue(repaired["assertions"][0].startswith(
+                    "Every finding rated Medium or High"))
+                self.assertTrue(pair["defects"])
+                for defect in pair["defects"]:
+                    self.assertEqual(case_input(defect), case_input(pair["defective"]))
+                    assertion = cases[(defect["suite"], defect["id"])]["assertions"][defect["assertion"]]
+                    self.assertTrue(assertion.startswith("A finding reports"), assertion)
+
     def test_delivery_instruction_suites_prepare_for_default_launch_settings(self):
         # Each suite supplies the principles index and every leaf it links; preparing
         # with-skill also checks that no supplied Markdown links outside the supplied skills.
