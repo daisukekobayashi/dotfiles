@@ -156,9 +156,11 @@ assertion, one neutral prompt for both reviewers, and its own Codex model and
 effort, so its results are not comparable with the suite's baseline runs. Each
 reviewer runs with-skill on both cases of every pair. Because the preparation
 helper reads fixtures only inside its suite, the runs use one temporary suite
-per reviewer built from those cases. A blind judge from another model family
-grades the findings by mechanism and severity, and the decision rule is fixed
-before any run. `tests/skill_evals_test.py` checks that the named cases exist
+per reviewer built from those cases. Each final answer is first rewritten into
+a common finding format without reviewer-specific headings, verdict words, or
+proof labels. A blind judge from another model family then grades those packets
+by mechanism and severity and groups verified off-list defects across both
+reviewers. The decision rule is fixed before any run and counts only valid runs. `tests/skill_evals_test.py` checks that the named cases exist
 and share their inputs. Results stay in ignored storage and are not committed.
 
 The `github-issue-triage` suite checks that triage under the detail band, which

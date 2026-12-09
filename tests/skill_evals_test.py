@@ -663,8 +663,8 @@ class SkillEvaluationTests(unittest.TestCase):
         def case_input(ref):
             case = cases[(ref["suite"], ref["id"])]
             root = suites[ref["suite"]].parent
-            return (PREPARE.digest_tree(root / case["fixture"]),
-                    PREPARE.digest_tree(root / case["overlay"]))
+            return (PREPARE.digest_tree(PREPARE.fixture_path(root, case["fixture"])),
+                    PREPARE.digest_tree(PREPARE.fixture_path(root, case["overlay"])))
 
         self.assertEqual(len(comparison["pairs"]), 3)
         for pair in comparison["pairs"]:
