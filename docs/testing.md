@@ -142,16 +142,9 @@ scripts/check.sh
 ```
 
 `scripts/check.sh` is the one entry point for the routine gates on Linux and
-macOS. `scripts/check.sh --list` prints them in the order they run:
-
-| Gate | Runs |
-| --- | --- |
-| `skills-build` | `scripts/check-skills-build.sh` |
-| `shell` | `scripts/check-shell.sh` |
-| `node` | `npm --prefix setup test` |
-| `bats` | `bats tests` |
-
-Name gates to run only those, such as `scripts/check.sh shell node`. Every
+macOS. `scripts/check.sh --list` prints the gates in the order they run, and
+each gate calls an existing check, such as `scripts/check-shell.sh` for
+`shell`. Name gates to run only those, such as `scripts/check.sh shell node`. Every
 selected gate runs even after one fails, then the script prints one summary
 line per gate and exits non-zero when any gate failed. With one gate, the exit
 status is that gate's own. Arguments after `--` go to the bats gate alone, as

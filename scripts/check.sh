@@ -39,6 +39,7 @@ run_gate() {
 
 selected=()
 extra=()
+separator=0
 while (($# > 0)); do
   case "$1" in
     --list)
@@ -49,24 +50,27 @@ while (($# > 0)); do
     --)
       shift
       extra=("$@")
+      separator=1
       break
       ;;
     *)
-      case " ${gates[*]} " in
-        *" $1 "*) selected+=("$1") ;;
-        *) usage ;;
-      esac
+      known=0
+      for gate in "${gates[@]}"; do
+        [[ "$1" == "${gate}" ]] && known=1
+      done
+      ((known)) || usage
+      selected+=("$1")
       ;;
   esac
   shift
 done
 
+if ((separator)) && [[ ${#selected[@]} -ne 1 || "${selected[0]}" != bats ]]; then
+  printf 'check: -- needs the bats gate alone before it\n' >&2
+  usage
+fi
 if ((${#selected[@]} == 0)); then
   selected=("${gates[@]}")
-fi
-if ((${#extra[@]} > 0)) && [[ "${selected[*]}" != bats ]]; then
-  printf 'check: arguments after -- need the bats gate alone\n' >&2
-  usage
 fi
 
 case "$(uname -s 2>/dev/null || printf unknown)" in
