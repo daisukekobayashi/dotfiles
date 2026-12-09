@@ -138,12 +138,37 @@ lookup returns incomplete.
 
 ```bash
 npm --prefix setup ci
-scripts/check-skills-build.sh
-npm --prefix setup test
-bats tests
+scripts/check.sh
 ```
 
-`bats tests` runs the full suite on Linux and macOS, and CI runs it on both.
+`scripts/check.sh` is the one entry point for the routine gates on Linux and
+macOS. `scripts/check.sh --list` prints them in the order they run:
+
+| Gate | Runs |
+| --- | --- |
+| `skills-build` | `scripts/check-skills-build.sh` |
+| `shell` | `scripts/check-shell.sh` |
+| `node` | `npm --prefix setup test` |
+| `bats` | `bats tests` |
+
+Name gates to run only those, such as `scripts/check.sh shell node`. Every
+selected gate runs even after one fails, then the script prints one summary
+line per gate and exits non-zero when any gate failed. With one gate, the exit
+status is that gate's own. Arguments after `--` go to the bats gate alone, as
+CI passes its timing and report flags.
+
+A gate whose tool (`npm`, `shellcheck`, or `bats`) is missing fails and names
+the tool; no gate is skipped. `npm --prefix setup ci` stays a separate step
+because it downloads packages. `pwsh` is not a gate tool: `tests/powershell.bats`
+skips its cases when `pwsh` is absent. On Windows, run the native checks under
+[Windows](#windows) instead; `scripts/check.sh` stops there.
+
+Each step of CI's Linux and macOS job runs one gate through
+`scripts/check.sh <gate>`. Intentional differences: CI runs the `shell` gate
+on Linux only, the pre-commit hook checks only the setup runtime and staged
+changes, and the Windows job runs its native checks.
+
+The `bats` gate runs the full suite, and CI runs it on Linux and macOS.
 It needs Bash 4.1 or later: older Bash does not fail a test on a non-final
 `[[ ]]` assertion, so `tests/setup_suite.bash` stops the run early instead. On
 macOS, install Homebrew bash (`brew install bash`) and put it ahead of the
@@ -160,14 +185,7 @@ When `pwsh` is installed (mise installs `powershell` on Linux, WSL, and macOS),
 `tests/powershell.bats` parses every tracked `.ps1` file and runs
 `tests/setup_windows.ps1`, skipping the cases that need Windows APIs.
 
-Static checks:
-
-```bash
-scripts/check-shell.sh
-bash -n setup.sh lib/common.sh setup/*.sh tests/setup_suite.bash tests/helpers/*.bash
-```
-
-`scripts/check-shell.sh` is the ShellCheck command that CI's Linux job runs. It
+The `shell` gate runs `scripts/check-shell.sh`, which CI's Linux job runs. It
 runs `shellcheck -S warning` on every tracked file whose path ends in `.sh`,
 `.bash`, or `.bats`, or whose first line is a `sh` or `bash` shebang or a
 `# shellcheck shell=sh` or `shell=bash` directive. It skips eval fixtures under
