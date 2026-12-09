@@ -163,9 +163,19 @@ When `pwsh` is installed (mise installs `powershell` on Linux, WSL, and macOS),
 Static checks:
 
 ```bash
-shellcheck -S warning setup.sh lib/common.sh setup/*.sh scripts/delivery-context.sh skills/local/worktree-build-warmup/scripts/worktree-build-warmup.sh tests/setup_suite.bash tests/helpers/*.bash tests/*.bats
+scripts/check-shell.sh
 bash -n setup.sh lib/common.sh setup/*.sh tests/setup_suite.bash tests/helpers/*.bash
 ```
+
+`scripts/check-shell.sh` is the ShellCheck command that CI's Linux job runs. It
+runs `shellcheck -S warning` on every tracked file whose path ends in `.sh`,
+`.bash`, or `.bats`, or whose first line is a `sh` or `bash` shebang or a
+`# shellcheck shell=sh` or `shell=bash` directive. It skips eval fixtures under
+`skills/**/evals/files/`, which may be defective on purpose. A new shell file
+needs no list edit: once it is tracked (`git add`), the script checks it. Fix a
+warning, or silence a false positive with a `# shellcheck disable=SC<code>`
+directive that gives the reason. `setup/test/shell-check.test.mjs` pins which
+files the script selects and that it fails when ShellCheck does.
 
 ## Where to add setup tests
 

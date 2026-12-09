@@ -28,6 +28,7 @@ dap_e2e_suite_teardown() {
 dap_e2e_teardown() {
   if [ -n "${DAP_E2E_COMPOSE_DIR:-}" ]; then
     if [ -n "${DAP_E2E_PROJECT_DIR:-}" ]; then
+      # shellcheck disable=SC2097,SC2098 # The prefix exports the same value to Compose.
       COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-}" \
         DAP_E2E_IMAGE="${DAP_E2E_IMAGE:-}" \
         DAP_E2E_PROJECT_DIR="${DAP_E2E_PROJECT_DIR:-}" \
@@ -391,6 +392,7 @@ dap_e2e_start_compose() {
   case "${language}" in
     elixir)
       local attempt
+      # shellcheck disable=SC2034 # The loop only counts attempts.
       for attempt in $(seq 1 60); do
         if docker compose --project-directory "${DAP_E2E_COMPOSE_DIR}" exec -T app epmd -names 2>/dev/null | grep -Fq "name ${DAP_E2E_NODE}"; then
           return 0
