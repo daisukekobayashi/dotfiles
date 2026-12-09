@@ -1,0 +1,25 @@
+{
+  "status": 0,
+  "output": {
+    "column": "medium",
+    "owedFullReviews": [
+      "change-adversarial-review"
+    ],
+    "localRounds": {
+      "spent": 2,
+      "limit": 3,
+      "remaining": 1
+    },
+    "next": {
+      "kind": "focused",
+      "allowed": true,
+      "fullReviewers": [
+        "change-adversarial-review"
+      ],
+      "focusedReviewers": [
+        "change-review"
+      ],
+      "securityInFocus": "not included"
+    }
+  }
+}

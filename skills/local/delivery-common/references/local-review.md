@@ -360,10 +360,10 @@ require another round or a result with zero findings. Failed, unavailable,
 empty, or partial review output, or a report that fails
 [Check a handoff](report-handoff.md#check-a-handoff), is not a pass.
 
-Allow at most the local review rounds the Tier procedure sets per target
-across the delivery, including resumes. Count the initial full review, each
-focused follow-up on a fixed snapshot, and each required new full review as
-one round apiece. Lower user limits take precedence.
+Record the initial full review, each focused follow-up on a fixed snapshot,
+and each required new full review as one round apiece per target across the
+delivery, including resumes, and take the remaining rounds from Risk Tier's
+[Resolve the procedure](risk-tier.md#resolve-the-procedure).
 Advance as soon as the criteria above are met. At the limit with required work
 remaining, preserve progress, report the remaining-findings classification from
 Assess findings, and ask before extending the budget.

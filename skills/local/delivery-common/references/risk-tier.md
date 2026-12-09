@@ -81,11 +81,8 @@ touches a sensitive path; changed policy applies to later deliveries, never this
 
 ## Select the security review
 
-Run `change-security-review` as a third local reviewer when the tier is High or
-the task diff touches a sensitive path. Once selected, keep it on every later
-full review in this delivery, and include it in a focused follow-up when the
-heaviest tier recorded in this delivery is High, the delta touches a sensitive path, or the delta fixes a
-material security finding. Always run it with `--base <base-sha>` so its
+[Resolve the procedure](#resolve-the-procedure) selects `change-security-review`
+as a third local reviewer and says when a focused follow-up includes it. Always run it with `--base <base-sha>` so its
 `SECURITY.md` policy comes from the recorded base; in a focused follow-up, name
 the delta and the findings it fixes in its focus text.
 
@@ -110,19 +107,50 @@ not silence.
 | Merge and cleanup confirmation | One combined confirmation under [Delivery Completion](completion.md#merge-confirmation) | Separate | Separate |
 | Recommended human review | AI review only | One human reviewer | Multiple human reviewers |
 
-[Select the security review](#select-the-security-review) adds
-`change-security-review` to the local reviewers at any tier it selects. Hosted
-round counts apply only where the calling workflow runs a hosted AI review, and
-it decides whether a new request is needed and defines its material-delta test. Lower user limits
-take precedence over every count.
+Hosted round counts apply only where the calling workflow runs a hosted AI
+review, and it decides whether a new request is needed and defines its
+material-delta test. A rise after preflight keeps the completed preflight;
+return a newly exposed design decision to the coordinator as a question.
 
-The procedure never lightens; a rise applies on the current head within the
-round. Apply the column of the heaviest tier recorded in this delivery. When
-the tier rises, rounds already spent count toward the heavier column's limits.
-Each newly selected reviewer, including the security reviewer, runs a full
-review of the whole task diff on the current head, in the same round when it is
-selected during a round on that head. A rise after preflight keeps the completed preflight; return a
-newly exposed design decision to the coordinator as a question.
+### Resolve the procedure
+
+The tier ratings stay judgment. The mapping from the recorded ratings to this
+table, the security reviewer, and the round counts is
+[`resolve-tier-procedure.mjs`](../scripts/resolve-tier-procedure.mjs), resolved
+from this skill's directory; its output is authoritative. The procedure never
+lightens: the script applies the heaviest tier recorded in this delivery.
+
+The coordinator keeps the script's input, the state file its header defines, in
+the task's private records under the [Report path](report-handoff.md#report-path)
+rules, with the user's local and hosted round limits and approved extensions
+from the user's own messages. Count a material security finding as open until a
+verified fix or the user's own-message acceptance closes it under
+[Select the security review](#select-the-security-review), and an acceptance as
+open again after a resume or when the finding's code changes, until the user
+reconfirms it; the script's output
+never replaces those closure rules. Update the file each time a tier or a
+local review round is recorded and each time a hosted review round returns
+output. Run `node <script> -- <state.json>` after each update, on resume,
+before starting a local review round, before requesting a hosted review, and
+before advancing:
+
+- Run each reviewer in `owedFullReviews` as a full review of the whole task
+  diff on the current head, in the round in progress when there is one.
+- Start a round only when `next.allowed` is true; at the limit, apply
+  [Repeat and advance](local-review.md#repeat-and-advance). Request a hosted
+  review only while `hostedRounds.remaining` is above 0.
+- In a focused follow-up, include `change-security-review` only when
+  `next.securityInFocus` is `included`.
+- On resume of a round still in progress and after a rise during one,
+  describe that round as `current` and add, within it, the full reviews in
+  `current.fullReviewers` and `change-security-review` when
+  `current.securityInFocus` is `included`. A resumed round may finish at the
+  limit. Reviewers owed after a round completed run through `next`, as a new,
+  counted round.
+- On exit 3, resolve the inputs its `unknown` list names, such as the
+  sensitive path match, and run it again; never guess them. On exit 2 or any
+  other failure, stop and report it; never fall back to reading the mapping
+  from this text.
 
 ## Recommend human review
 

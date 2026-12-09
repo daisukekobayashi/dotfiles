@@ -124,6 +124,11 @@ test("provider delivery skills link the same delivery-common targets", async () 
     `only github-issue-delivery: ${github.filter((t) => !azure.includes(t)).join(", ") || "none"}`,
     `only azure-devops-work-item-delivery: ${azure.filter((t) => !github.includes(t)).join(", ") || "none"}`,
   ].join("\n"));
+  // Both providers reach the one tier procedure script through these shared references.
+  const riskTier = await readText(path.join(deliveryCommon, "references", "risk-tier.md"));
+  const localReview = await readText(path.join(deliveryCommon, "references", "local-review.md"));
+  assert.match(riskTier, /\]\(\.\.\/scripts\/resolve-tier-procedure\.mjs\)/);
+  assert.match(localReview, /\]\(risk-tier\.md#resolve-the-procedure\)/);
 });
 
 test("delivery-common owns local review repetition, advancement, and rounds", async () => {
@@ -140,8 +145,7 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
   const fullReview = localReview.match(/## Run the full review\n[\s\S]*?(?=\n## |$)/)?.[0];
   assert.ok(fullReview, "local-review.md: missing Run the full review");
   assert.match(fullReview, /A full review is one pass of every selected reviewer over the entire task diff,\s+not only the last fix commit/);
-  assert.match(repeat, /at most the local review rounds the Tier procedure sets per target\s+across the delivery, including resumes/);
-  assert.match(repeat, /Count the initial full review, each\s+focused follow-up on a\s+fixed snapshot, and each required new full review as\s+one round apiece/);
+  assert.match(repeat, /each required new full review as one round apiece per target across the\s+delivery, including resumes, and take the remaining rounds from Risk Tier's\s+\[Resolve the procedure\]\(risk-tier\.md#resolve-the-procedure\)/);
   assert.match(repeat, /full-review and\s+follow-up head SHAs, their coverage, and the local round count/);
   assert.doesNotMatch(common, /owns[^.]*review round\s+limits/);
   assert.match(common, /^description: .*repeat or advance/m);
@@ -287,7 +291,6 @@ test("change review skills are explicit-only and share target selection", async 
   for (const tier of ["Low", "Medium", "High"]) {
     assert.match(riskTier, new RegExp(`^- \\*\\*${tier}:\\*\\*`, "m"));
   }
-  assert.match(riskTier, /Run `change-security-review` as a third local reviewer/);
   assert.match(await readText(path.join(deliveryCommon, "references", "completion.md")), /keep it in the progress record, and keep it out of the PR body/);
   assert.doesNotMatch(riskTier, /it never removes a default/);
   assert.match(riskTier, /agent instruction files: skills[^\n]*\n\nThe base root `AGENTS\.md` may have a `## Delivery sensitive paths` section/);
@@ -362,7 +365,7 @@ test("change review skills are explicit-only and share target selection", async 
   assert.match(riskTier, /deletes `SECURITY\.md`, `REVIEW\.md`, or `CODEOWNERS`\s+touches a sensitive path/);
   assert.match(riskTier, /Always read policy at the delivery's recorded base/);
   assert.match(riskTier, /Always run it with `--base <base-sha>`/);
-  assert.match(riskTier, /focused follow-up when the\s+heaviest tier recorded in this delivery is High/);
+  assert.match(riskTier, /\[Resolve the procedure\]\(#resolve-the-procedure\) selects `change-security-review`\s+as a third local reviewer/);
   assert.doesNotMatch(riskTier, /current tier is High/);
   assert.match(riskTier, /closes only by a\s+verified fix or an explicit decision to accept it in the user.s own message/);
   assert.match(localReview, /\[Risk Tier\]\(risk-tier\.md\)/);
@@ -792,14 +795,22 @@ test("the risk tier table scales the delivery procedure", async () => {
   assert.match(procedure, /^\| Recommended human review \| AI review only \| One human reviewer \| Multiple human reviewers \|$/m);
   assert.equal((riskTier.match(/^\| --- /gm) ?? []).length, 1, "risk-tier.md: one table");
   const rules = flat(procedure);
-  assert.match(rules, /adds `change-security-review` to the local reviewers at any tier it selects/);
-  assert.match(rules, /The procedure never lightens; a rise applies on the current head within the round\. Apply the column of the heaviest tier recorded in this delivery\./);
-  assert.match(rules, /When the tier rises, rounds already spent count toward the heavier column's limits\. Each newly selected reviewer, including the security reviewer, runs a full review of the whole task diff on the current head, in the same round when it is selected during a round on that head\./);
+  assert.match(rules, /In a focused follow-up, include `change-security-review` only when `next\.securityInFocus` is `included`\./);
+  // The mapping itself is pinned by delivery-tier-procedure.test.mjs; the
+  // reference keeps the contract for when and how to run it.
+  assert.match(rules, /\[`resolve-tier-procedure\.mjs`\]\(\.\.\/scripts\/resolve-tier-procedure\.mjs\)/);
+  assert.ok(existsSync(path.join(deliveryCommon, "scripts", "resolve-tier-procedure.mjs")));
+  assert.match(rules, /The procedure never lightens: the script applies the heaviest tier recorded in this delivery\./);
+  assert.match(rules, /Update the file each time a tier or a local review round is recorded and each time a hosted review round returns output\. Run `node <script> -- <state\.json>` after each update, on resume, before starting a local review round, before requesting a hosted review, and before advancing/);
+  assert.match(rules, /Count a material security finding as open until a verified fix or the user's own-message acceptance closes it under \[Select the security review\]\(#select-the-security-review\), and an acceptance as open again after a resume or when the finding's code changes, until the user reconfirms it; the script's output never replaces those closure rules\./);
+  assert.match(rules, /On resume of a round still in progress and after a rise during one, describe that round as `current` and add, within it, the full reviews in `current\.fullReviewers` and `change-security-review` when `current\.securityInFocus` is `included`\. A resumed round may finish at the limit\. Reviewers owed after a round completed run through `next`, as a new, counted round\./);
+  assert.match(rules, /Run each reviewer in `owedFullReviews` as a full review of the whole task diff on the current head, in the round in progress when there is one\./);
+  assert.match(rules, /On exit 3, resolve the inputs its `unknown` list names, .* never guess them\. On exit 2 or any other failure, stop and report it; never fall back to reading the mapping from this text\./);
+  assert.match(rules, /A rise after preflight keeps the completed preflight/);
   assert.match(flat(riskTier), /\*\*Final:\*\* from the committed diff of the whole task against the recorded base, at the start of each full local review and focused follow-up and again once a round's findings are assessed\. Every rating follows the current head;/);
   for (const removed of [/never drop below/, /\*\*After findings:\*\*/, /\*\*Changed head:\*\*/]) {
     assert.doesNotMatch(riskTier, removed, `risk-tier.md keeps a per-dimension tier-rise rule: ${removed}`);
   }
-  assert.match(rules, /Lower user limits take precedence over every count\./);
   assert.match(flat(riskTier), /Every tier keeps explicit approval for push, merge, and the exact cleanup targets\./);
   assert.match(flat(riskTier), /\*\*Tentative:\*\* before the design preflight draft, from the shared understanding result, the paths the task will likely touch, and the checks it plans/);
 
@@ -1164,6 +1175,7 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
   // Resume re-reads the rules that make a resume require fresh confirmations.
   assert.match(row("Resume, including after context compaction"), /Delivery Completion: [^;]*Merge confirmation/);
   assert.match(row("Resume, including after context compaction"), /Risk Tier: [^;]*Select the security review/);
+  assert.match(row("Resume, including after context compaction"), /Risk Tier: [^;]*Tier procedure/);
   assert.match(row("Report and cleanup"), /Delivery Completion: [^;]*Merge confirmation/);
   // Hosted findings are assessed during publication, where the workflow runs a hosted review.
   assert.match(row("Publication"), /Local Review \(when assessing hosted findings\): [^;]*Triage classes[^;]*Assess findings/);

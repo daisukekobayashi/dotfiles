@@ -1,0 +1,17 @@
+{
+  "status": 0,
+  "output": {
+    "securityReviewer": "not selected",
+    "notes": [
+      "next: the delta matched a sensitive path, but change-security-review was never selected, so it stays out"
+    ],
+    "next": {
+      "fullReviewers": [],
+      "focusedReviewers": [
+        "change-review",
+        "change-adversarial-review"
+      ],
+      "securityInFocus": "not included"
+    }
+  }
+}

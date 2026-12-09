@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "head": null,
+  "tiers": [
+    {
+      "stage": "tentative",
+      "tier": "low",
+      "lowCheck": "not confirmed"
+    }
+  ],
+  "rounds": [],
+  "next": null,
+  "openMaterialSecurityFindings": 0,
+  "hostedRoundsSpent": 0,
+  "userLimits": {
+    "localReviewRounds": null,
+    "hostedReviewRounds": null,
+    "extraLocalReviewRounds": 0,
+    "extraHostedReviewRounds": 0
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "status": 0,
+  "output": {
+    "localRounds": {
+      "spent": 3,
+      "limit": 3,
+      "remaining": 0
+    },
+    "next": null,
+    "current": {
+      "kind": "focused",
+      "fullReviewers": [],
+      "focusedReviewers": [
+        "change-review",
+        "change-adversarial-review"
+      ],
+      "securityInFocus": "included"
+    }
+  }
+}

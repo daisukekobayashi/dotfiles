@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "head": "1111111111111111111111111111111111111111",
+  "tiers": [
+    {
+      "stage": "final",
+      "head": "1111111111111111111111111111111111111111",
+      "tier": "medium",
+      "taskDiffSensitive": "none"
+    },
+    {
+      "stage": "final",
+      "head": "1111111111111111111111111111111111111111",
+      "tier": "high",
+      "taskDiffSensitive": "none"
+    }
+  ],
+  "rounds": [
+    {
+      "kind": "full",
+      "head": "1111111111111111111111111111111111111111",
+      "fullReviews": [
+        "change-review",
+        "change-adversarial-review"
+      ]
+    }
+  ],
+  "next": null,
+  "openMaterialSecurityFindings": 0,
+  "hostedRoundsSpent": 0,
+  "userLimits": {
+    "localReviewRounds": null,
+    "hostedReviewRounds": null,
+    "extraLocalReviewRounds": 0,
+    "extraHostedReviewRounds": 0
+  }
+}

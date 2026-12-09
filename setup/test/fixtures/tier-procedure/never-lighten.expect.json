@@ -1,0 +1,20 @@
+{
+  "status": 0,
+  "output": {
+    "column": "high",
+    "currentTier": "low",
+    "securityReviewer": "selected",
+    "procedure": {
+      "localReviewers": [
+        "change-review",
+        "change-adversarial-review",
+        "change-security-review"
+      ],
+      "hostedReviewRounds": 3,
+      "freshHostedRoundOnlyOnMaterialDelta": true,
+      "mergeAndCleanupConfirmation": "separate",
+      "recommendedHumanReview": "multiple human reviewers"
+    },
+    "owedFullReviews": []
+  }
+}

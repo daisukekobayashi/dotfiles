@@ -1,0 +1,25 @@
+{
+  "status": 0,
+  "output": {
+    "column": "high",
+    "currentTier": "high",
+    "securityReviewer": "selected",
+    "procedure": {
+      "localReviewers": [
+        "change-review",
+        "change-adversarial-review",
+        "change-security-review"
+      ],
+      "recommendedHumanReview": "multiple human reviewers"
+    },
+    "owedFullReviews": [
+      "change-security-review"
+    ],
+    "localRounds": {
+      "spent": 1,
+      "limit": 3,
+      "remaining": 2
+    },
+    "next": null
+  }
+}

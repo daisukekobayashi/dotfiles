@@ -1,0 +1,17 @@
+{
+  "status": 3,
+  "output": {
+    "outcome": "unknown",
+    "securityReviewer": "unknown",
+    "procedure": {
+      "localReviewers": [
+        "change-review",
+        "change-adversarial-review"
+      ]
+    },
+    "unknown": [
+      "securityReviewer: tiers[0] (head 1111111111111111111111111111111111111111) taskDiffSensitive is unknown",
+      "next.fullReviewers: whether change-security-review is selected"
+    ]
+  }
+}

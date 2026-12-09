@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "head": "2222222222222222222222222222222222222222",
+  "tiers": [
+    {
+      "stage": "final",
+      "head": "1111111111111111111111111111111111111111",
+      "tier": "medium",
+      "taskDiffSensitive": "matched"
+    },
+    {
+      "stage": "final",
+      "head": "2222222222222222222222222222222222222222",
+      "tier": "medium",
+      "taskDiffSensitive": "none"
+    }
+  ],
+  "rounds": [
+    {
+      "kind": "full",
+      "head": "1111111111111111111111111111111111111111",
+      "fullReviews": [
+        "change-review",
+        "change-adversarial-review",
+        "change-security-review"
+      ]
+    }
+  ],
+  "next": {
+    "kind": "focused",
+    "deltaSensitive": "none",
+    "fixesMaterialSecurityFinding": true
+  },
+  "openMaterialSecurityFindings": 1,
+  "hostedRoundsSpent": 0,
+  "userLimits": {
+    "localReviewRounds": null,
+    "hostedReviewRounds": null,
+    "extraLocalReviewRounds": 0,
+    "extraHostedReviewRounds": 0
+  }
+}

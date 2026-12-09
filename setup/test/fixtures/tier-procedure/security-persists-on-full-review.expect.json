@@ -1,0 +1,18 @@
+{
+  "status": 0,
+  "output": {
+    "securityReviewer": "selected",
+    "owedFullReviews": [],
+    "next": {
+      "kind": "full",
+      "allowed": true,
+      "fullReviewers": [
+        "change-review",
+        "change-adversarial-review",
+        "change-security-review"
+      ],
+      "focusedReviewers": [],
+      "securityInFocus": null
+    }
+  }
+}

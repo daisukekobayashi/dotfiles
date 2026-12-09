@@ -83,7 +83,7 @@ heading directly before continuing.
 | Publication | Phase Delegation: all; Delivery Completion: Decision summary, Before publication, After publication; Local Review (when assessing hosted findings): Triage classes, Assess findings, Repeat and advance; Risk Tier: Select the security review, Tier procedure, Recommend human review |
 | Merge | Phase Delegation: Choose the agent, Brief the agent, Return to the coordinator, Report path; Delivery Completion: Decision summary, After publication, Merge confirmation; Risk Tier: Recommend human review |
 | Report and cleanup | Phase Delegation: all; Delivery Completion: Merge confirmation, Report and complete, Follow-up candidates; Optional Workflows: Run or report, Record and report |
-| Resume, including after context compaction | Delivery Completion: Progress record, Resume, Merge confirmation; Phase Delegation: Resume a delegated phase; Risk Tier: Select the security review; Optional Workflows: Record and report; then the sections of the phase the task's state file names |
+| Resume, including after context compaction | Delivery Completion: Progress record, Resume, Merge confirmation; Phase Delegation: Resume a delegated phase; Risk Tier: Select the security review, Tier procedure; Optional Workflows: Record and report; then the sections of the phase the task's state file names |
 
 ## Delegated Authorization
 

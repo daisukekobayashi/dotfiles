@@ -1,0 +1,18 @@
+{
+  "status": 0,
+  "output": {
+    "localRounds": {
+      "spent": 2,
+      "limit": 2,
+      "remaining": 0
+    },
+    "hostedRounds": {
+      "spent": 1,
+      "limit": 1,
+      "remaining": 0
+    },
+    "next": {
+      "allowed": false
+    }
+  }
+}
