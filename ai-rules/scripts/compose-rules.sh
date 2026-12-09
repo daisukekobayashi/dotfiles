@@ -65,6 +65,7 @@ override_for_agent() {
 
 expand_path() {
   local path="$1"
+  # shellcheck disable=SC2088 # The patterns match a literal tilde on purpose.
   case "${path}" in
     "~") echo "${HOME}" ;;
     "~/"*) echo "${HOME}/${path#~/}" ;;
