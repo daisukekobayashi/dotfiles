@@ -1287,6 +1287,8 @@ class SkillEvaluationTests(unittest.TestCase):
                     self.assertEqual((report["gate_score"], report["gate_max"]), (score, maximum))
 
         # A relative --output, as the docs show, must still reach the agent.
+        if shutil.which("timeout") is None:
+            self.skipTest("run.sh launches through GNU timeout, which is not installed")
         stubs = self.root / "bin"
         stubs.mkdir()
         stub = stubs / "claude"
