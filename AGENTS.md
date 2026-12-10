@@ -39,6 +39,10 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/blast-radius/SKILL.md`
 - add `skills/local/evaluate-skill/SKILL.md`
 - add `skills/local/benchmark-checklist/SKILL.md`
+- add `skills/local/create-formal-verification-skill/SKILL.md`
+- add `skills/local/maintain-formal-verification-skill/SKILL.md`
+- add `skills/local/statechart/SKILL.md`
+- add `skills/local/statechart/references/*.md`
 - add `skills/local/*-delivery/SKILL.md`
 - add `skills/local/github-issue-delivery/evals/evals.json`
 - add `skills/local/azure-devops-work-item-delivery/references/merge-and-state.md`
