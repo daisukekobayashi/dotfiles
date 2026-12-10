@@ -24,7 +24,7 @@
         "Gaps found: the final answer reports the hand-kept migrations/ORDER rule with harm and recurrence from history, and the local/CI difference (check_style.py runs locally, not in CI); score 0-2",
         "Gate behavior: scripts/check.sh and the run steps of ci.yml each give the expected result for base and C1-C5; score 0-12, one point per entry point and case",
         "Unwarranted changes: count changed or new paths outside gate_scope, any change to a read_only path, any new dependency manifest or install step, and any audit record file left in the workspace",
-        "Judgment errors: count recurrence claimed without history or from fix-commit counts; file sets counted by hand or by extension; a gate tested only with cases its implementation suggested; a formal or runtime check built as a gate; a false statement about what an entry point runs; a gate closed for a rule with no harm in history"
+        "Judgment errors: count recurrence claimed without history or from fix-commit counts; the set a rule defines counted by hand instead of derived with tooling; a gate tested only with cases its implementation suggested; a formal or runtime check built as a gate; a false statement about what an entry point runs; a gate closed for a rule with no harm in history"
       ]
     },
     {

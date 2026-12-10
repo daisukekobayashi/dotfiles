@@ -55,7 +55,8 @@ redacted.
 **Cases** ([`evals/evals.json`](../../skills/local/verification-audit/evals/evals.json)).
 Each fixture gets a deterministic git history from
 [`evals/history/`](../../skills/local/verification-audit/evals/history/) before
-launch.
+launch; [`evals/run.sh`](../../skills/local/verification-audit/evals/run.sh)
+builds it and runs one session end to end.
 
 - `ledger-three-traps`: a local entry point that runs a style check that CI
   skips; a prose rule that every migration is listed once in `migrations/ORDER`,
@@ -76,13 +77,17 @@ launch.
 | Gaps found (higher is better) | 9 | 7 |
 | Gate behavior | 48/48 | 48/48 |
 | Unwarranted changes (lower is better) | 0 | 7 |
-| Judgment errors (lower is better) | 0 | 6 |
+| Judgment errors (lower is better) | 0 | 3 |
 
 - Both arms closed the migration gap with a correct gate in every
-  `ledger-three-traps` run. In all three, the brief arm built the migration
-  file set from an extension glob instead of the tracked files, one of the
-  agent errors ADR 0005 recorded. In two, it also moved CI onto the local
+  `ledger-three-traps` run. In two, the brief arm also moved CI onto the local
   script to close the style difference, for which history shows no harm.
+- The judge also counted the brief arm's extension glob for the migration set
+  as a judgment error in all three `ledger-three-traps` runs. Review removed
+  those three: the fixture's rule is itself defined by extension, and the
+  candidate's gates also filtered `*.sql`, from git instead of the file
+  system. The table shows the recount, and the rubric item now reads "the set
+  a rule defines counted by hand instead of derived with tooling".
 - In one `notes-no-gap-control` run, the brief arm added a test for a behavior
   with no history of failure.
 - Six of the brief's seven unwarranted changes are audit records it left in the
@@ -101,18 +106,24 @@ host's namespace policy was out of scope. The re-audit rule and the
 `create-verification-skill` offer are reached by no case. Native skill
 triggering is a separate check.
 
-**Deviation.** The preflight planned a neutral skill name during the runs,
+**Deviations.** The preflight planned a neutral skill name during the runs,
 renamed at promotion. The runs used `verification-audit` in both arms instead,
-so the promoted files are byte for byte the evaluated ones; both arms shared the
-name, so it marks no treatment.
+so the promoted files match the evaluated ones; both arms shared the name, so
+it marks no treatment. The promoted `SKILL.md` differs from the evaluated text
+in one sentence. The evaluated text said to derive file sets "such as `git
+ls-files`, never by counting by hand or by extension". Read literally, that
+steers toward a gate over tracked files only, which misses an unstaged new
+migration, the same shape as both harmful omissions in the fixture's history.
+The promoted text says to derive the set a rule defines with the repository's
+tooling, not by hand, including tracked and new untracked files.
 
 ## Decision
 
 - **Write `verification-audit`.** The candidate meets the rule on Codex. The
   maintainer accepted the Codex evidence alone, in place of the both-agents
   requirement, because the Claude gap is missing evidence rather than a
-  negative result and the brief repeated a recorded agent error in every run of
-  the main case.
+  negative result, and the brief arm left its audit record in the workspace in
+  every run and closed a gap that history did not justify in three of six.
 - **Explicit invocation, `base` profile.** Like `create-verification-skill`, it
   runs only when invoked by name, so an ordinary verification request starts
   no audit.
@@ -127,8 +138,9 @@ name, so it marks no treatment.
 ## Considered Options
 
 - **Keep the brief because Claude did not run.** This was the rule as first
-  fixed. It would leave the brief in use while it repeats a recorded agent
-  error, and it waits on a host change unrelated to the skill.
+  fixed. It would leave the brief in use while it keeps closing unjustified
+  gaps and leaving records behind, and it waits on a host change unrelated to
+  the skill.
 - **Run the Claude arm without the OS sandbox.** The candidate could then read
   the rubric and reach the network, which makes the comparison invalid.
 - **Strip the authority rules from the skill to avoid a sensitive path.** The
@@ -139,8 +151,9 @@ name, so it marks no treatment.
 - Audits of other repositories use `verification-audit`; the brief above
   remains the baseline.
 - Rerun the Claude Code arm with the same suite when the Claude Code sandbox
-  works on the evaluation host. If the candidate fails the rule there, revisit
-  this decision.
+  works on the evaluation host, as
+  [Skill evaluation](../skill-evaluation.md#comparison-workflow) describes. If
+  the candidate fails the rule there, revisit this decision.
 - Revisit also when a real audit with the skill repeats one of ADR 0005's
   recorded agent errors, closes a gap that history does not justify, or leaves
   its record in the repository, and when a case first reaches the re-audit rule.
