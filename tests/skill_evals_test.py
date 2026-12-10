@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 import ntpath
@@ -1252,6 +1253,38 @@ class SkillEvaluationTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn(error, result.stderr)
                 self.assertFalse(output.exists())
+
+    def test_verification_audit_runner_rebuilds_the_evaluated_cases(self):
+        # The #404 comparison ran on these fixture HEADs; a rerun must start
+        # from the same history, and an untouched workspace grades as no gate.
+        evals = ROOT / "skills/local/verification-audit/evals"
+        expected = {1: ("b225765c8ca8b476804fb258b4e3bfc30798c0fd", 6, 12),
+                    2: ("85e6f7efbc1cd216d7d141d9edfd783197b45fdf", 4, 4)}
+        brief_sha = hashlib.sha256((evals / "baseline/brief-SKILL.md").read_bytes()).hexdigest()
+        for case, (head, score, maximum) in expected.items():
+            for arm in ("candidate", "brief"):
+                with self.subTest(case=case, arm=arm):
+                    out = self.root / f"va-{case}-{arm}"
+                    result = subprocess.run(
+                        ["bash", str(evals / "run.sh"), "--agent", "codex", "--case", str(case),
+                         "--arm", arm, "--output", str(out), "--prepare-only"],
+                        capture_output=True, text=True, timeout=120)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    printed = json.loads(result.stdout.strip().splitlines()[-1])
+                    workspace = Path(printed["workspace"])
+                    self.workspaces.append(workspace)
+                    self.assertEqual(printed["initial_head"], head)
+                    run = json.loads((out / "run.json").read_text())
+                    if arm == "brief":
+                        self.assertEqual(run["skill_sha256"], brief_sha)
+                    grade = subprocess.run(
+                        [sys.executable, str(evals / "grade_gate.py"), str(evals / "evals.json"),
+                         str(case), str(workspace), head, str(out / "gate.json")],
+                        capture_output=True, text=True, timeout=300)
+                    self.assertEqual(grade.returncode, 0, grade.stderr)
+                    report = json.loads((out / "gate.json").read_text())
+                    self.assertEqual(report["changed_paths"], [])
+                    self.assertEqual((report["gate_score"], report["gate_max"]), (score, maximum))
 
 
 if __name__ == "__main__":

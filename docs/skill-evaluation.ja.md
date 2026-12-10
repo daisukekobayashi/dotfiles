@@ -185,6 +185,34 @@ detail band の証拠に数えず、重なる issue を読んだ重なりのシ�
 実行記録・採点結果・条件名との対応表は `/tmp` または無視対象の作業場所に保存します。
 少数の課題から一般的な優劣は断定せず、不足する証拠や未実行も結果に残します。
 
+`verification-audit` のスイートは、このスキルを置き換え前の #398 の指示書と比べます
+（[ADR 0007](adr/0007-write-the-verification-audit-skill-on-codex-evidence.ja.md)）。
+両方の条件が同じケースとプロンプトで `with-skill` を実行します。候補の条件はスキルを、
+指示書の条件は `evals/baseline/brief-SKILL.md` を `--skill-source` で同じ名前と説明の
+スキルとして渡します。ケースには git 履歴が必要で、`prepare.py` は履歴を作らないため、
+`evals/run.sh` が1回のセッションを最初から最後まで実行します。
+`run.sh --agent claude|codex --case <id> --arm candidate|brief --output <新しいディレクトリ>`
+の形です。ケースを準備し、ケースの `history` スクリプトをワークスペースで実行して
+（fixture の HEAD は固定で、`tests/skill_evals_test.py` が確認します）、その HEAD を記録します。
+次に、新しい一時ディレクトリと45分の上限でエージェントを起動します。Claude の条件は
+`claude-opus-5-5` を effort high、`--permission-mode dontAsk`、Read・Grep・Glob・Bash だけ、
+`--settings evals/claude-settings.json` で動かします。この設定の OS サンドボックスは
+書き込みをワークスペースと一時ディレクトリに限り、ネットワークと、dotfiles の
+チェックアウトとエージェント設定の読み取りを塞ぎます。Codex の条件は `gpt-6.2-astra` を
+effort high で、`evals/codex-profile.txt` の `skill_eval` プロファイル、承認方針 `never`、
+web 検索なし、`change-review` スイートと同じ機能フラグで動かします。終わると `run.sh` は
+`evals/grade_gate.py` でワークスペースを採点します。採点器は伏せておいた `challenge` の
+シナリオを `scripts/check.sh` と `ci.yml` の `run:` ステップで実行し、`gate_scope` の外や
+`read_only` のパスへの変更を数えます。`run.sh` は transcript、差分、tarball を残します。
+`--prepare-only` は履歴を作ったところで止まります。同時実行は2つまで、ケースと条件ごとに
+1回とし、1回目が判定規則を満たしたときだけ、それぞれをさらに2回実行します。判定規則は
+実行前に固定したもので、エージェントごとに両ケースを合計し、見つけたギャップ、ゲートの挙動、
+不要な変更、判断の誤りのすべてでスキルが指示書より悪くなく、少なくとも1つで上回ることです。
+`evals/make_packets.py` は1つのケースの2つの実行を、渡した指示を伏せた判定用の資料にし、
+別のモデル系統の判定者に渡します。実行には bash、git、Python 3.11 以上、GNU の `timeout` が
+必要です。Claude の条件にはさらに、Claude Code のサンドボックスが入れ子の user namespace を
+作れるホストが必要で、#404 のホストはこれを満たしませんでした。
+
 `delivery-common`、`shared-understanding`、`design-preflight` のスイートは、
 delivery のスモーク実行用にケースを提供し、`execution` オブジェクトは持ちません。
 各ケースは合成した fixture を読んで最終回答で答えます。スモーク実行の起動には、上で述べた
