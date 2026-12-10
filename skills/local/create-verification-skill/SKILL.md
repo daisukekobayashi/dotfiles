@@ -56,10 +56,11 @@ complete SKILL.md with valid name/description frontmatter. Include exact command
 and real observable outcomes from this repository, not placeholders. Keep
 variable runtime paths explicit and shell-safe.
 
-Seed a small feature index and per-feature instructions for the important
-user-facing behaviors actually discovered. Include alternate entry points when
-they materially change coverage. Add helpers only when they make driving or
-checking the behavior reliable; document their invocation.
+Seed a small feature index and one feature file, with the contract's four
+headings, for each important user-facing behavior actually discovered. Include
+alternate entry points when they materially change coverage. Add helpers only
+when they make driving or checking the behavior reliable; document their
+invocation.
 
 ## Exercise what was generated
 
@@ -88,9 +89,11 @@ If access, tools, or approval are missing, report the remaining step.
 
 ## Source
 
-Adapted from Lauren Tan's [pstack create-verification-skill](https://github.com/cursor/plugins/blob/0b46ec399d55f2829e88822998f53b84944837d3/pstack/skills/create-verification-skill/SKILL.md).
+Adapted from Lauren Tan's [pstack create-verification-skill](https://github.com/cursor/plugins/blob/e8c120c934bfba4e95da2644a9fa573181c92bff/pstack/skills/create-verification-skill/SKILL.md).
 Local changes: explicit invocation on Codex and Claude, project-owned targets
 and links, existing wrappers, protected user files, and scoped evidence
-storage. The shared verification contract defines the output and records
-failed seed preconditions under each feature's limitations. The handoff marks
-unexercised coverage and leaves maintenance to a separate invocation. See [LICENSE](LICENSE).
+storage. The shared verification contract defines the output, including
+upstream's feature file shape and its four headings. The feature-map example
+keeps upstream's text, except that proof goes under an explicit
+`$EVIDENCE_DIR` that survives cleanup instead of a relative `artifacts/` path. The handoff marks unexercised coverage and leaves
+maintenance to a separate invocation. See [LICENSE](LICENSE).

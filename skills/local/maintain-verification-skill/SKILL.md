@@ -72,6 +72,9 @@ Separate three findings:
 
 - **Procedure drift:** the documented command, selector, prerequisite, or map is
   outdated. Correct it within the target skill and run the corrected path again.
+  A feature file outside the verification contract's feature file shape has
+  drifted too: move its content into that shape, keeping every command,
+  expectation, and feature.
 - **Helper gap:** the application behaves as intended but the skill's helper
   cannot drive it. Fix that helper within scope and rerun the affected path.
 - **Product regression or unclear contract:** implementation disagrees with the
@@ -102,5 +105,7 @@ authorization; this skill does not initiate them automatically.
 Adapted from Lauren Tan's [pstack maintain-verification-skill](https://github.com/cursor/plugins/blob/6714489fa233263f00e419f6cfc4759b07c81056/pstack/skills/maintain-verification-skill/SKILL.md).
 Local changes: explicit invocation and canonical project ownership on Codex
 and Claude, optional bounded readers, the generator's shared readiness
-contract, and explicit subset coverage. Automatic PR publication is replaced
-by a local outcome and the user's existing commit and publication approvals. See [LICENSE](LICENSE).
+contract, explicit subset coverage, and moving an older feature file into the
+generator's feature file shape, which upstream does not check. Automatic PR
+publication is replaced by a local outcome and the user's existing commit and
+publication approvals. See [LICENSE](LICENSE).

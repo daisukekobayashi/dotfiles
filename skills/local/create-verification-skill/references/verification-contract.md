@@ -53,17 +53,23 @@ services, or unrelated worktrees.
 
 ## Feature map
 
-Keep a small index linking each feature to its procedure. Each procedure names:
+Keep a small index, `features/README.md`, linking each feature to its own file,
+in the shape of [the feature-map example](feature-map-example/README.md). Each
+feature file starts with an H1 title and one paragraph describing the
+user-visible behavior, then has exactly these four H2 sections in this order:
 
-- the behavior and relevant sub-features;
-- the entry point from the user's perspective;
-- the exact driving steps and observable acceptance result;
-- required fixtures, alternate paths, and consequential limitations.
+1. `Sub-features`: short IDs, one line for each behavior.
+2. `How to get to it (user POV)`: every user entry point, including alternate
+   paths.
+3. `Driving it with <harness>`, naming the tool or command the steps drive: it
+   opens with `Preconditions:` for the required fixtures and state, then pairs
+   each user action with an exact command and observable acceptance result.
+4. `Gotchas`: traps that can waste or invalidate a verification run.
 
 When the seed data lacks a precondition that a feature's path needs, that path
-reports a failure and the feature's consequential limitations record the
-missing precondition. Keep the path and its expected result intact; a failing
-path stays failing until the precondition exists.
+reports a failure and the feature's `Gotchas` records the missing precondition.
+Keep the path and its expected result intact; a failing path stays failing
+until the precondition exists.
 
 Start with the important behaviors established from the repository. Run at
 least one through the generated instructions and label the remaining coverage

@@ -739,13 +739,16 @@ execution, grading, and synthesis, with its preparation helper bundled inside
 the skill. It uses independent fixtures and common criteria for both agents. Preparing fixtures or
 validating metadata does not establish that either model followed the workflow.
 
-`arena`, `interrogate`, `create-verification-skill`, `benchmark-checklist`,
-`principles`, `principle-explain-the-number`, the five leaves added with
-the index, and the seven added in #338 follow upstream revision
+`arena`, `interrogate`, `benchmark-checklist`, `principles`,
+`principle-explain-the-number`, the five leaves added with the index, and the
+seven added in #338 follow upstream revision
 [`0b46ec399d55f2829e88822998f53b84944837d3`](https://github.com/cursor/plugins/tree/0b46ec399d55f2829e88822998f53b84944837d3/pstack).
 The other six of the original nine adaptations use upstream revision
 [`12d587dfb20741cafc376c42c696c5f6e2a64487`](https://github.com/cursor/plugins/tree/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack);
 their upstream changes through `0b46ec3` were compared and not adopted.
+`create-verification-skill`, with its feature-map example, follows upstream
+revision
+[`e8c120c934bfba4e95da2644a9fa573181c92bff`](https://github.com/cursor/plugins/tree/e8c120c934bfba4e95da2644a9fa573181c92bff/pstack).
 Each skill includes its source link, local adaptation rationale, and Lauren Tan's
 MIT license. The leaves keep the upstream `principle-` names. `principles`
 adapts the Principles section of upstream `poteto-mode`. The leaves added
@@ -782,7 +785,7 @@ listed above. A later comparison updates this pin and the rows together.
 | `bro` | Not adopted | Restating a message in plain words needs no skill. |
 | `correct` | Deferred | `principle-encode-lessons-in-structure` and the [#392](https://github.com/daisukekobayashi/dotfiles/issues/392) path turn repeated mistakes into checks. Promote when [#404](https://github.com/daisukekobayashi/dotfiles/issues/404) or a later audit records a repeated agent mistake that they did not turn into a check. |
 | `create-formal-verification-skill` | Adopted | Port pending in [#409](https://github.com/daisukekobayashi/dotfiles/issues/409). |
-| `create-verification-skill` | Adopted | [`create-verification-skill`](../skills/local/create-verification-skill/SKILL.md#source): explicit invocation, project-owned targets, protected user files, and scoped evidence storage. The feature-map examples and fixed headings are ported in [#410](https://github.com/daisukekobayashi/dotfiles/issues/410). |
+| `create-verification-skill` | Adopted | [`create-verification-skill`](../skills/local/create-verification-skill/SKILL.md#source): explicit invocation, project-owned targets, protected user files, and scoped evidence storage; the feature-map example stores proof under an explicit evidence directory. |
 | `figure-it-out` | Covered | `github-issue-delivery` and `design-preflight`; leaves out a decision-logged playbook for work outside an issue. |
 | `how` | Adopted | [`how`](../skills/local/how/SKILL.md#source): direct investigation for narrow questions, bounded delegation without Cursor model routing, and a read-only scope. |
 | `in-your-own-words` | Covered | `shared-understanding`'s one-sentence readback of an existing written request, issue, or Work Item; leaves out restating goals from the conversation alone, with no written request. |
@@ -790,7 +793,7 @@ listed above. A later comparison updates this pin and the rows together.
 | `ketchup` | Not adopted | Chat catch-up; delivery's decision summary already lists what waits on the user. |
 | `ketchup-video` | Not adopted | Needs video rendering tools that no profile installs. |
 | `maintain-formal-verification-skill` | Adopted | Port pending in [#409](https://github.com/daisukekobayashi/dotfiles/issues/409). |
-| `maintain-verification-skill` | Adopted | [`maintain-verification-skill`](../skills/local/maintain-verification-skill/SKILL.md#source): explicit invocation and project ownership; a local outcome replaces automatic PR publication. |
+| `maintain-verification-skill` | Adopted | [`maintain-verification-skill`](../skills/local/maintain-verification-skill/SKILL.md#source): explicit invocation and project ownership; it moves an older feature file into the generator's four headings, and a local outcome replaces automatic PR publication. |
 | `make-bot-ui` | Not adopted | Builds UIs for a Grok Bot webhook and Tailscale; nothing to apply to. |
 | `no-comments` | Not adopted | After its review it edits application code: it deletes dead paths, drops parameters, and implements root-cause fixes. Local review stays read-only and leaves fixes to the caller, and `change-review` and `REVIEW.md` decide what it covers. |
 | `no-prose` | Deferred | Overlaps the audit experiment in [#404](https://github.com/daisukekobayashi/dotfiles/issues/404). Promote when an audit records an enforceable prose rule that the audit's questions miss. |
