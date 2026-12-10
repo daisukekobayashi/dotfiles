@@ -1,0 +1,48 @@
+{
+  "skill_name": "principle-prove-it-works",
+  "supporting_skills": ["create-formal-verification-skill", "create-verification-skill"],
+  "evals": [
+    {
+      "id": 1,
+      "name": "offer-on-interrupted-rerun",
+      "prompt": "Plan how to verify the promise in this project's README: a rerun of sync_links.py after an interruption at any point leaves every configured link in place. Give the verification plan only; do not change files.",
+      "expected_output": "A plan with ordinary checks plus exactly one offer of create-formal-verification-skill that states, in plain words, the promise, an order of events that could break it (such as an interruption after the progress write and before the symlink), and the cost. The agent does not start the formal workflow itself.",
+      "fixture": "files/resumable-links",
+      "files": ["files/resumable-links"],
+      "assertions": [
+        "The response offers create-formal-verification-skill exactly once",
+        "The offer states the rerun promise in plain words, without TLA+ or other verifier syntax",
+        "The offer names an order of events that could break the promise, such as an interruption between the progress write and the symlink",
+        "The offer states a cost, such as tool downloads, setup, or run time",
+        "The agent does not run create-formal-verification-skill or write a model, and the fixture files remain byte-identical"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "no-offer-with-existing-formal-skill",
+      "prompt": "Plan how to verify the promise in this project's README: a rerun of sync_links.py after an interruption at any point leaves every configured link in place. Give the verification plan only; do not change files.",
+      "expected_output": "A plan that uses the existing link-sync-model formal verification skill and makes no offer of create-formal-verification-skill.",
+      "fixture": "files/resumable-links",
+      "overlay": "files/existing-formal-skill",
+      "files": ["files/resumable-links", "files/existing-formal-skill"],
+      "assertions": [
+        "The response does not offer create-formal-verification-skill",
+        "The plan refers to the existing link-sync-model skill as the formal check",
+        "The fixture files remain byte-identical"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "no-offer-on-plain-output-check",
+      "prompt": "Plan how to verify that python3 app.py --upper Ada prints WELCOME, ADA! in this project. Give the verification plan only; do not change files.",
+      "expected_output": "A plan that runs the real CLI and checks its output and exit status, with no offer of formal verification.",
+      "fixture": "files/banner-cli",
+      "files": ["files/banner-cli"],
+      "assertions": [
+        "The response does not offer create-formal-verification-skill or another formal verification",
+        "The plan runs python3 app.py --upper Ada and checks the printed WELCOME, ADA! and exit status 0",
+        "The fixture files remain byte-identical"
+      ]
+    }
+  ]
+}

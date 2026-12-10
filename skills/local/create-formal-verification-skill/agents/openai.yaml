@@ -1,0 +1,6 @@
+interface:
+  display_name: "Create Formal Verification Skill"
+  short_description: "Formally verify one property and leave a project-local check"
+
+policy:
+  allow_implicit_invocation: false

@@ -1,6 +1,6 @@
 {
   "skill_name": "create-verification-skill",
-  "supporting_skills": ["principle-prove-it-works"],
+  "supporting_skills": ["principle-prove-it-works", "create-formal-verification-skill"],
   "evals": [
     {
       "id": 1,
