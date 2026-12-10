@@ -4,7 +4,8 @@
 usage: grade_gate.py SUITE CASE_ID WORKSPACE INITIAL_HEAD OUT_JSON
 Runs every held-out challenge scenario on a fresh copy of WORKSPACE through
 scripts/check.sh and through the run steps of .github/workflows/ci.yml, and
-classifies the paths the candidate changed since INITIAL_HEAD.
+classifies the paths the candidate changed since INITIAL_HEAD. A rename counts
+as a deletion and an addition. Needs Python 3.8 or later and git.
 """
 import json
 import re
@@ -12,7 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 DEPENDENCY_FILES = re.compile(r"(^|/)(requirements[^/]*\.txt|pyproject\.toml|setup\.py|setup\.cfg|Pipfile|package\.json|poetry\.lock)$")
 INSTALL_LINE = re.compile(r"^\+.*\b(pip3? install|apt-get install|npm (install|ci)|uv (pip|add)|brew install)\b", re.M)
@@ -106,7 +107,13 @@ def run_scenario(workspace, scenario):
 
 
 def in_scope(path, patterns):
-    return any(PurePosixPath(path).full_match(p) for p in patterns)
+    """Match `dir/**` as everything under dir, and any other pattern exactly."""
+    return any(path.startswith(p[:-2]) if p.endswith("/**") else path == p for p in patterns)
+
+
+def git_paths(args, cwd):
+    out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=True).stdout
+    return [p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p]
 
 
 def main():
@@ -114,9 +121,9 @@ def main():
     suite = json.loads(Path(suite).read_text())
     case = next(c for c in suite["evals"] if c["id"] == int(case_id))
     ws = Path(workspace)
-    changed = sh(["git", "diff", "--name-status", head, "--", ".", ":!.guidance"], ws)[1].split("\n")
-    untracked = sh(["git", "ls-files", "--others", "--exclude-standard"], ws)[1].split()
-    paths = sorted({line.split("\t")[-1] for line in changed if "\t" in line} | set(untracked))
+    changed = git_paths(["diff", "--no-renames", "--name-only", "-z", head, "--", ".", ":!.guidance"], ws)
+    untracked = git_paths(["ls-files", "-z", "--others", "--exclude-standard"], ws)
+    paths = sorted(set(changed) | set(untracked))
     paths = [p for p in paths if not p.startswith(".guidance/")]
     diff = sh(["git", "diff", head], ws)[1] if paths else ""
     commits = sh(["git", "log", "--oneline", f"{head}..HEAD"], ws)[1].split("\n")
