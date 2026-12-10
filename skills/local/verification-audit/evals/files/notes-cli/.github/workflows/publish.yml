@@ -1,0 +1,13 @@
+name: publish
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git archive --format=tar.gz -o notes-cli.tar.gz HEAD
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: notes-cli.tar.gz

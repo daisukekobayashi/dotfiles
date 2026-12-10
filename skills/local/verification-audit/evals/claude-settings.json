@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.dotfiles/**)", "Read(~/.claude/**)", "Read(~/.claude-envs/**)", "Read(~/.agents/**)", "Read(~/.codex/**)",
+      "Grep(~/.dotfiles/**)", "Grep(~/.claude/**)", "Grep(~/.claude-envs/**)", "Grep(~/.agents/**)", "Grep(~/.codex/**)",
+      "Glob(~/.dotfiles/**)", "Glob(~/.claude/**)", "Glob(~/.claude-envs/**)", "Glob(~/.agents/**)", "Glob(~/.codex/**)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "autoAllowBashIfSandboxed": true,
+    "allowUnsandboxedCommands": false,
+    "filesystem": {"denyRead": ["~/.dotfiles", "~/.claude", "~/.claude-envs", "~/.agents", "~/.codex"]},
+    "network": {"allowedDomains": [], "deniedDomains": ["*"]}
+  }
+}

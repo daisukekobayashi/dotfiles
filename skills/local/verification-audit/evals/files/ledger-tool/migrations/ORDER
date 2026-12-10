@@ -1,0 +1,6 @@
+0001_accounts.sql
+0002_postings.sql
+0003_opened_at.sql
+0004_postings_index.sql
+0005_currency.sql
+0006_audit_log.sql

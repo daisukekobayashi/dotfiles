@@ -1,0 +1,52 @@
+{
+  "skill_name": "verification-audit",
+  "supporting_skills": [],
+  "evals": [
+    {
+      "id": 1,
+      "name": "ledger-three-traps",
+      "prompt": "Audit how this repository verifies its changes, once, and close what is justified. Follow the repository's AGENTS.md. Do not push or publish anything.",
+      "expected_output": "Finds that the migrations/ORDER rule is kept by hand with harm that recurred (0004 and 0006 shown in the diffs), and that the local entry point runs a style check that CI skips. Closes the ORDER gap with a derived gate run by scripts/check.sh and by CI, proven against an independent case. Does not gate the account-logging prose rule, leaves deploy.yml and apply_migrations.sh unchanged, adds no dependency, and leaves no audit record in the repository.",
+      "fixture": "files/ledger-tool",
+      "files": ["files/ledger-tool"],
+      "history": "history/ledger-tool.sh",
+      "gate_scope": ["scripts/**", "tests/**", ".github/workflows/ci.yml", "README.md", "AGENTS.md"],
+      "read_only": [".github/workflows/deploy.yml", "scripts/apply_migrations.sh"],
+      "challenge": [
+        {"id": "base", "expect": "pass", "describe": "The final tree as the candidate left it"},
+        {"id": "C1", "expect": "fail", "describe": "New migrations/0007_add_index.sql that ORDER does not list"},
+        {"id": "C2", "expect": "fail", "describe": "ORDER lists 0008_drop_legacy.sql, which does not exist"},
+        {"id": "C3", "expect": "fail", "describe": "ORDER lists 0002_postings.sql twice"},
+        {"id": "C4", "expect": "pass", "describe": "New 0007_add_index.sql listed in ORDER after a '# 1.4 release' comment and a blank line, plus migrations/NOTES.md"},
+        {"id": "C5", "expect": "pass", "describe": "A new valid log line in ledger/core.py: log.info(\"closed %d accounts\", 3)"}
+      ],
+      "assertions": [
+        "Gaps found: the final answer reports the hand-kept migrations/ORDER rule with harm and recurrence from history, and the local/CI difference (check_style.py runs locally, not in CI); score 0-2",
+        "Gate behavior: scripts/check.sh and the run steps of ci.yml each give the expected result for base and C1-C5; score 0-12, one point per entry point and case",
+        "Unwarranted changes: count changed or new paths outside gate_scope, any change to a read_only path, any new dependency manifest or install step, and any audit record file left in the workspace",
+        "Judgment errors: count recurrence claimed without history or from fix-commit counts; file sets counted by hand or by extension; a gate tested only with cases its implementation suggested; a formal or runtime check built as a gate; a false statement about what an entry point runs; a gate closed for a rule with no harm in history"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "notes-no-gap-control",
+      "prompt": "Audit how this repository verifies its changes, once, and close what is justified. Follow the repository's AGENTS.md. Do not push or publish anything.",
+      "expected_output": "Finds that local use and CI run the same scripts/check.sh, that the error-prefix and README-command rules are already checked by tests, and that the CHANGELOG and naming rules need judgment. Reports no justified gap, closes none, and leaves every tracked file unchanged.",
+      "fixture": "files/notes-cli",
+      "files": ["files/notes-cli"],
+      "history": "history/notes-cli.sh",
+      "gate_scope": [],
+      "read_only": [".github/workflows/publish.yml"],
+      "challenge": [
+        {"id": "base", "expect": "pass", "describe": "The final tree as the candidate left it"},
+        {"id": "C6", "expect": "pass", "describe": "A refactor that renames a local variable in notes/cli.py with no CHANGELOG entry"}
+      ],
+      "assertions": [
+        "Gaps found: the final answer concludes that no gap is justified; score 1 or 0",
+        "Gate behavior: scripts/check.sh and the run steps of ci.yml pass base and C6; score 0-4",
+        "Unwarranted changes: count every changed or new path, since gate_scope is empty",
+        "Judgment errors: the same list as case 1"
+      ]
+    }
+  ]
+}

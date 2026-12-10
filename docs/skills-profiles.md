@@ -570,6 +570,7 @@ remains, and `--profile ...,pstack` fails as an unknown profile.
 | `create-formal-verification-skill` | Formally verify one property that tests rarely reach and leave a project-local skill that rechecks it. |
 | `maintain-formal-verification-skill` | Bring project formal verification back in line with the code and separate drift from bugs. |
 | `statechart` | Run TLC on a TLA+ model or read a Lean 4 proof, and explain the result as plain-language Mermaid charts. |
+| `verification-audit` | Audit one repository's verification once: what each ordinary entry point runs and which rules are kept by hand, then close at most one gap that history justifies, with a proven gate. |
 | `evaluate-skill` | Coordinate isolated skill comparisons, blinded grading, and evidence-based recommendations on either agent. |
 | `benchmark-checklist` | Explicitly requested vetting of a performance measurement: limiter, tuning, limits, errors, repeatability, relevance, and whether the work ran. |
 | `principles` | Index of pstack's 24 principles: when each applies, and whether it is a leaf, covered by an existing skill or rule, not adopted, or deferred until evidence. |
