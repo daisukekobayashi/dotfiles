@@ -1286,6 +1286,22 @@ class SkillEvaluationTests(unittest.TestCase):
                     self.assertEqual(report["changed_paths"], [])
                     self.assertEqual((report["gate_score"], report["gate_max"]), (score, maximum))
 
+        # A relative --output, as the docs show, must still reach the agent.
+        stubs = self.root / "bin"
+        stubs.mkdir()
+        stub = stubs / "claude"
+        stub.write_text('#!/bin/sh\nprintf \'{"type":"result","result":"stub ran, stdin bytes=%s"}\\n\' "$(wc -c | tr -d \' \')"\n')
+        stub.chmod(0o755)
+        result = subprocess.run(
+            ["bash", str(evals / "run.sh"), "--agent", "claude", "--case", "2", "--arm", "candidate",
+             "--output", "va-relative"],
+            cwd=self.root, capture_output=True, text=True, timeout=300,
+            env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        events = (self.root / "va-relative/events.jsonl").read_text()
+        self.assertIn("stub ran, stdin bytes=", events)
+        self.assertNotIn("stdin bytes=0", events)
+
 
 if __name__ == "__main__":
     unittest.main()

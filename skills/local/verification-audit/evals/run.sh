@@ -37,6 +37,8 @@ esac
 [[ "${case}" =~ ^[0-9]+$ ]] || { printf 'run.sh: --case must be a number\n' >&2; exit 2; }
 [[ "${arm}" == candidate || "${arm}" == brief ]] || { printf 'run.sh: --arm must be candidate or brief\n' >&2; exit 2; }
 [[ -n "${out}" ]] || { printf 'run.sh: --output is required\n' >&2; exit 2; }
+# The launch runs in the workspace, so a relative --output must not reach it.
+[[ "${out}" == /* ]] || out="${PWD}/${out}"
 
 scratch=$(mktemp -d)
 trap 'rm -rf "${scratch}"' EXIT
@@ -59,6 +61,9 @@ if ((prepare_only)); then
   printf '{"workspace": "%s", "initial_head": "%s"}\n' "${ws}" "${head0}"
   exit 0
 fi
+
+# A launch that cannot start is not a run; never grade it.
+[[ -d "${ws}" && -f "${out}/prompt.txt" ]] || { printf 'run.sh: launch inputs missing\n' >&2; exit 1; }
 
 # A short per-run temp root: Claude Code falls back to the shared temp root
 # when <dir>/claude-<uid> is longer than 44 bytes.
