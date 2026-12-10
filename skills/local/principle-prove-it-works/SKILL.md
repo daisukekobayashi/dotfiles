@@ -32,6 +32,19 @@ Verify the requested behavior on the actual artifact.
    probe or environment. Diagnose before retrying, and do not weaken the
    acceptance criterion to obtain a pass.
 
+When verification planning concerns a race, an invariant, or another case tests
+rarely reach, and the project has no formal verification skill (a project skill
+that runs a model checker, prover, or other verifier against named code), offer
+[create-formal-verification-skill](../create-formal-verification-skill/SKILL.md)
+once. Say in plain words the promise to check, the order of events that could
+break it, and the cost, such as tool downloads and run time. The user starts it
+with `$create-formal-verification-skill` in Codex or
+`/create-formal-verification-skill` in Claude Code. After a refusal, do not
+repeat the offer within the same conversation or task, and record nothing about
+the refusal. Make the offer only when you talk with the user directly; when you
+work for another agent, such as a delivery worker or reviewer, report the same
+promise, order, and cost in your result as a follow-up candidate instead.
+
 Respect read-only tasks and existing approval limits. Running code may write
 files, start services, or contact external systems; inspect those effects first.
 When execution is outside the authorized scope, state what source inspection
@@ -46,6 +59,9 @@ because they were used for verification.
 
 Adapted from Lauren Tan's [pstack Prove It Works](https://github.com/cursor/plugins/blob/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack/skills/principle-prove-it-works/SKILL.md).
 Local changes: scope-aware checks, minimal verification, test oracle selection, explicit
-revision and coverage, and no unconditional script or commit requirement. Like upstream,
-this leaf is reached through the `principles` index or by explicit
-invocation. See [LICENSE](LICENSE).
+revision and coverage, and no unconditional script or commit requirement. The formal
+verification offer adapts upstream `poteto-help` and `setup-pstack` at
+[`e8c120c`](https://github.com/cursor/plugins/tree/e8c120c934bfba4e95da2644a9fa573181c92bff/pstack/skills),
+moved here because neither skill is ported. Like upstream, this leaf is
+explicit-only: it, and so its offer, is reached only through the `principles`
+index, a workflow skill's link, or explicit invocation. See [LICENSE](LICENSE).

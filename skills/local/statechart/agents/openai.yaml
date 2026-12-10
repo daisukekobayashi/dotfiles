@@ -1,0 +1,6 @@
+interface:
+  display_name: "Statechart"
+  short_description: "Explain TLC results and Lean 4 proofs as plain-language charts"
+
+policy:
+  allow_implicit_invocation: false

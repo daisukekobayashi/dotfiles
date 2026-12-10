@@ -35,19 +35,8 @@ as part of generation without authorization.
 
 ## Choose project-local storage
 
-Use the project's established skill location. Otherwise use
-`.agents/skills/verify-<app>/` for Codex or
-`.claude/skills/verify-<app>/` for Claude Code. When both are needed, prefer one
-canonical project-owned directory and a relative link rather than two copies.
-
-Resolve existing symlinks before writing: a project skill directory may point
-to the user's global skill view. Never write through it into user scope.
-Inspect any existing verify skill and preserve unrelated content. If its name
-is owned by a profile or external package, choose a distinct project name.
-
-Classify the verification skill and reusable helpers as durable project
-operational documentation. Keep run logs and screenshots in an ignored
-task directory or /tmp; do not stage or commit them automatically.
+Name the skill `verify-<app>` and store it under
+[project skill storage](references/project-skill-storage.md).
 
 ## Write the procedure
 
@@ -96,4 +85,5 @@ storage. The shared verification contract defines the output, including
 upstream's feature file shape and its four headings. The feature-map example
 keeps upstream's text, except that proof goes under an explicit
 `$EVIDENCE_DIR` that survives cleanup instead of a relative `artifacts/` path. The handoff marks unexercised coverage and leaves
-maintenance to a separate invocation. See [LICENSE](LICENSE).
+maintenance to a separate invocation. The storage rules live in a shared
+reference that the formal verification skills also follow. See [LICENSE](LICENSE).

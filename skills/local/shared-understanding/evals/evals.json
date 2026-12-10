@@ -13,6 +13,8 @@
                         "principle-minimize-reader-load",
                         "principle-model-the-domain",
                         "principle-prove-it-works",
+                        "create-formal-verification-skill",
+                        "create-verification-skill",
                         "principle-redesign-from-first-principles",
                         "principle-subtract-before-you-add",
                         "principle-type-system-discipline",

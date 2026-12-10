@@ -688,7 +688,10 @@ class SkillEvaluationTests(unittest.TestCase):
         index = (ROOT / "skills/local/principles/SKILL.md").read_text()
         leaves = re.findall(r"\]\(\.\./(principle-[a-z0-9-]+)/SKILL\.md\)", index)
         self.assertTrue(leaves)
-        principles = ["principles", *leaves]
+        # principle-prove-it-works links the skill it offers, which links the
+        # storage reference of create-verification-skill.
+        principles = ["principles", *leaves,
+                      "create-formal-verification-skill", "create-verification-skill"]
         closure = {"delivery-common": ["benchmark-checklist", "worktree-runtime-cleanup"],
                    "shared-understanding": ["benchmark-checklist"],
                    "design-preflight": ["benchmark-checklist"]}

@@ -507,7 +507,7 @@ Profile は JSON にします。Bash で無理に parse せず、Node で処理�
 - worker の草稿とコーディネーターの質問の流れ、commit 済み snapshot のローカルレビュー手順、リスク tier、delivery の完了ポリシーを共有する `delivery-common`
 - design preflight の前に、before/after の具体例を含む概要で issue や Work Item の内容を読み上げ、決めていることと決めていない点をユーザーと合意する `shared-understanding`
 - 明示呼び出し専用（Codex は `$worktree-build-warmup`、Claude Code は `/worktree-build-warmup`）の `worktree-build-warmup`。プロジェクトごとに一度だけ設定し、新しい worktree が main worktree のビルド成果物をコピーするか、並行利用できるビルドキャッシュを共有するようにします。start 系 skill はプロジェクトに記載された worktree セットアップとして warmup を実行し、どのツールチェーンを計測済みかは recipe に記録されます
-- Lauren Tan の pstack を元にした26個の local skill（[Adapted from pstack](#adapted-from-pstack) を参照）
+- Lauren Tan の pstack を元にした29個の local skill（[Adapted from pstack](#adapted-from-pstack) を参照）
 - `git-commit`
 
 Matt Pocock の `misc`、`personal`、`in-progress`、`deprecated` skill は含めません。
@@ -517,7 +517,7 @@ Superpowers は `base` に含めません。`writing-great-skills` は上流で�
 
 #### Adapted from pstack
 
-`base` には、Lauren Tan の pstack をこの環境の作業範囲と承認ルールに合わせた26個の
+`base` には、Lauren Tan の pstack をこの環境の作業範囲と承認ルールに合わせた29個の
 local skill が含まれます。外部パッケージ、プラグインの hook、モデル設定、既定の
 自動ルーティングは追加しません。既存の `tdd`・`teach` は維持します。
 
@@ -538,6 +538,9 @@ local skill が含まれます。外部パッケージ、プラグインの hook
 | `blast-radius` | 明示起動または High tier の delivery で、安全性を支える前提を隔離した実験で確かめる。 |
 | `create-verification-skill` | プロジェクト固有の検証手順と feature map を作り、その手順を実行確認する。 |
 | `maintain-verification-skill` | 既存の検証手順をソースと実動作に照合して保守し、製品の契約を保つ。 |
+| `create-formal-verification-skill` | テストが届きにくい性質を1つ形式検証し、それを再確認するプロジェクト固有の skill を残す。 |
+| `maintain-formal-verification-skill` | プロジェクトの形式検証をコードに合わせ直し、検証のずれとコードのバグを区別する。 |
+| `statechart` | TLA+ モデルを TLC で検査するか Lean 4 の証明を読み、結果を平易な Mermaid 図で説明する。 |
 | `evaluate-skill` | 両エージェントで、スキルの候補実行・条件名を伏せた採点・結果の整理を進める。 |
 | `benchmark-checklist` | 明示起動で、性能測定値の律速要因・チューニング・限界・エラー・再現性・影響度・処理の実行有無を確かめる。 |
 | `principles` | pstack の24原則の索引。原則ごとに、いつ適用するかと、leaf・既存の skill やルールが担う・不採用・根拠待ちのどれかを示す。 |
@@ -706,9 +709,29 @@ draft とし、検証済み範囲は実際に通した経路に限定します�
 最初の9スキルのうち残り6つは
 [`12d587dfb20741cafc376c42c696c5f6e2a64487`](https://github.com/cursor/plugins/tree/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack) を参照し、
 `0b46ec3` までの上流の変更は照合したうえで取り込んでいません。
-`create-verification-skill` は feature map の実例を含めて上流リビジョン
+`create-verification-skill`（feature map の実例を含む）、`create-formal-verification-skill`、
+`maintain-formal-verification-skill`、`statechart` は上流リビジョン
 [`e8c120c934bfba4e95da2644a9fa573181c92bff`](https://github.com/cursor/plugins/tree/e8c120c934bfba4e95da2644a9fa573181c92bff/pstack) に追従しています。
 各 skill に出典リンク・ローカルでの調整理由・Lauren Tan の MIT license を含めます。
+
+`principle-prove-it-works` は、検証の計画が競合・不変条件・テストの届きにくいケースに
+関わり、プロジェクトに形式検証スキルがないとき、
+[ADR 0006](adr/0006-classify-upstream-pstack-workflow-skills.ja.md) のとおり
+`create-formal-verification-skill` を一度だけ提案します。提案するのはユーザーと直接話す
+エージェントだけです。delivery の worker やレビュアーのように別のエージェントのために
+働くエージェントは、提案を follow-up 候補として報告します。これにより delivery は既存の
+follow-up の扱いを保ち、delivery のルールはこの leaf を名指ししません。leaf は
+`create-formal-verification-skill` にリンクするので、leaf を含む export は提案先の
+skill も含みます。`create-formal-verification-skill` は `statechart` をリンクせずに名前で
+指します。`statechart` が未インストールでも指示は成り立ち、ダウンロードと実行を行う
+`statechart` のスクリプトは、選んだ export にだけ入ります。`statechart` は上流の実行用
+スクリプトを移植し、上流が所有する `scripts/test/` と fixture は移植しません。この
+リポジトリでは `statechart` のテストを実行しません。生成される検証スキルと形式検証
+スキルは、[project skill storage](../skills/local/create-verification-skill/references/project-skill-storage.md)
+の保存規則を共有します。生成される形式検証スキルはプロジェクトの言葉で対象領域を
+名前にし、`verify-` 接頭辞は使いません。この接頭辞は `maintain-verification-skill` が
+走査し、delivery の `verify-<app>` が選ぶ対象だからです。形式検証の skill と提案は、
+生成された skill を名前ではなく実行する内容で見分けます。
 保守・評価スキルは自身の本文に参照した上流リビジョンを記載します。
 `evaluate-skill` は上流の Eval playbook を独立したローカルスキルにしたもので、
 上流に同名の独立スキルがあるという意味ではありません。
@@ -742,7 +765,7 @@ not adopted、deferred（昇格させる根拠を併記）です。採用済み�
 | `blast-radius` | Adopted | [`blast-radius`](../skills/local/blast-radius/SKILL.md#source)。隔離した probe での明示起動。修正は呼び出し元に任せ、上流の自動の arena と編集の工程を省きます。 |
 | `bro` | Not adopted | メッセージを平易な言葉で言い直すのに skill は要りません。 |
 | `correct` | Deferred | `principle-encode-lessons-in-structure` と [#392](https://github.com/daisukekobayashi/dotfiles/issues/392) の経路が、繰り返す誤りをチェックに変えます。[#404](https://github.com/daisukekobayashi/dotfiles/issues/404) か後の監査が、それらでチェックにならなかった繰り返しの誤りを記録したら昇格します。 |
-| `create-formal-verification-skill` | Adopted | [#409](https://github.com/daisukekobayashi/dotfiles/issues/409) で移植予定。 |
+| `create-formal-verification-skill` | Adopted | [`create-formal-verification-skill`](../skills/local/create-formal-verification-skill/SKILL.md#source)。明示起動、`verify-` 接頭辞を使わない共有の保存規則、リンクせず名前で指す `statechart`、既存の承認の下でのツールのダウンロード、使い捨ての worktree かコピーでの一時的な破壊。提案は `principle-prove-it-works` が担います。 |
 | `create-verification-skill` | Adopted | [`create-verification-skill`](../skills/local/create-verification-skill/SKILL.md#source)。明示起動、プロジェクトが所有する出力先、ユーザーのファイルの保護、範囲を限った証拠の保存。feature map の実例は証拠を明示した保存先に置きます。 |
 | `figure-it-out` | Covered | `github-issue-delivery` と `design-preflight`。Issue の外の作業向けの、判断を記録する playbook は取りこぼします。 |
 | `how` | Adopted | [`how`](../skills/local/how/SKILL.md#source)。狭い質問は直接調べること、Cursor のモデル振り分けを使わない上限付きの委任、読み取り専用の範囲。 |
@@ -750,7 +773,7 @@ not adopted、deferred（昇格させる根拠を併記）です。採用済み�
 | `interrogate` | Adopted | [`interrogate`](../skills/local/interrogate/SKILL.md#source)。明示起動と読み取り専用のレビュー。実行による証明は delivery の `change-adversarial-review` が担います。 |
 | `ketchup` | Not adopted | 会話の要約。delivery の decision summary が、ユーザーの判断待ちの項目をすでに挙げます。 |
 | `ketchup-video` | Not adopted | どの profile もインストールしない動画の描画ツールが必要です。 |
-| `maintain-formal-verification-skill` | Adopted | [#409](https://github.com/daisukekobayashi/dotfiles/issues/409) で移植予定。 |
+| `maintain-formal-verification-skill` | Adopted | [`maintain-formal-verification-skill`](../skills/local/maintain-formal-verification-skill/SKILL.md#source)。明示起動、共有の保存規則、更新した検査がまだ失敗しうることを示す破壊は使い捨ての worktree かコピーで行い、ダウンロード・commit・公開は既存の承認に従います。 |
 | `maintain-verification-skill` | Adopted | [`maintain-verification-skill`](../skills/local/maintain-verification-skill/SKILL.md#source)。明示起動とプロジェクトによる所有。古い feature ファイルは生成側の4つの見出しへ移します。自動の PR 公開の代わりにローカルの結果を返します。 |
 | `make-bot-ui` | Not adopted | Grok Bot の webhook と Tailscale 向けの UI を作るもので、適用する対象がありません。 |
 | `no-comments` | Not adopted | レビューの後にアプリケーションのコードを編集します（不要な経路の削除、引数の削除、根本原因の修正の実装）。ローカルのレビューは読み取り専用で修正を呼び出し元に任せ、範囲は `change-review` と `REVIEW.md` が決めます。 |
@@ -763,7 +786,7 @@ not adopted、deferred（昇格させる根拠を併記）です。採用済み�
 | `setup-pstack` | Not adopted | Cursor のモデルの役割を設定するもの。ローカルの delivery はモデルをユーザーの依頼から受け取ります。形式検証の提案は #409 に移ります。 |
 | `sharpen` | Covered | `find-unknowns` と `grilling`。プロンプトの書き直しは取りこぼします。 |
 | `show-me-your-work` | Covered | delivery の進捗記録とレポート。delivery の外の自律作業の判断記録は取りこぼします。 |
-| `statechart` | Adopted | [#409](https://github.com/daisukekobayashi/dotfiles/issues/409) で移植予定。最初の TLA+ 実行では、既存の承認の段階のもとで mise を通じて TLC と Java をダウンロードします。 |
+| `statechart` | Adopted | [`statechart`](../skills/local/statechart/SKILL.md#source)。明示起動。最初の TLA+ 実行では mise を通じて TLC と Java をダウンロードし、Lean と Pele のインストールも含めて既存の承認の段階のもとで行います。上流の `scripts/test/` と fixture は移植しません。 |
 | `swarm` | Deferred | `arena` と `interrogate` は、それぞれの作業のために上限付きの並列 worker を動かします。それらに合わない汎用の fan-out（範囲の分割や競争など）が必要な作業が出たら昇格します。 |
 | `tdd` | Covered | `base` に入る `mattpocock/skills` の `tdd` がテスト先行の作業を扱います。TDD を省く場合の上流の規則と、失敗するテストを書けないときの代替手順は取りこぼします。 |
 | `teach` | Covered | `base` に入る `mattpocock/skills` の `teach` と、`how`・`why`・`learning-partner`。インストールされる `teach` は学習用の作業場を始めるもので、`how` と `why` をまとめた1つの説明は取りこぼします。 |

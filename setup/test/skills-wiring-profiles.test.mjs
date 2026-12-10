@@ -62,10 +62,12 @@ const baseLocalSkills = [
   "arena",
   "benchmark-checklist",
   "blast-radius",
+  "create-formal-verification-skill",
   "create-verification-skill",
   "evaluate-skill",
   "how",
   "interrogate",
+  "maintain-formal-verification-skill",
   "maintain-verification-skill",
   "principle-attack-the-premise",
   "principle-boundary-discipline",
@@ -83,6 +85,7 @@ const baseLocalSkills = [
   "principle-subtract-before-you-add",
   "principle-type-system-discipline",
   "principles",
+  "statechart",
   "why",
 ];
 const beadsLocalSkills = [

@@ -535,7 +535,7 @@ Include:
 - `delivery-common` for the shared worker dialogue, committed-snapshot local review procedure, risk tier, and delivery completion policy
 - `shared-understanding`, which before design preflight reads an issue or Work Item back to the user with a before/after example and settles with them what it decides and what it leaves undecided
 - `worktree-build-warmup`, explicit-only (`$worktree-build-warmup` on Codex, `/worktree-build-warmup` on Claude Code), which sets a project up once so new worktrees copy build outputs from the main worktree or share a concurrency-safe build cache; the start skills run the warmup through the project's documented worktree setup, and its recipes record which toolchains were measured
-- the twenty-six local skills adapted from Lauren Tan's pstack, described under [Adapted from pstack](#adapted-from-pstack)
+- the twenty-nine local skills adapted from Lauren Tan's pstack, described under [Adapted from pstack](#adapted-from-pstack)
 - `git-commit`
 
 Matt Pocock `misc`, `personal`, `in-progress`, and `deprecated` skills are not included.
@@ -545,7 +545,7 @@ Use `base,github` when you want the previous GitHub-enabled baseline.
 
 #### Adapted from pstack
 
-`base` includes twenty-six local adaptations of Lauren Tan's pstack. They add no
+`base` includes twenty-nine local adaptations of Lauren Tan's pstack. They add no
 external packages, plugin hooks, model settings, or default routing. Existing
 `tdd` and `teach` skills keep their names and owners.
 
@@ -567,6 +567,9 @@ remains, and `--profile ...,pstack` fails as an unknown profile.
 | `blast-radius` | Verifies impact with isolated probes, on explicit invocation or during High-tier delivery. |
 | `create-verification-skill` | Generate and exercise project-local verification procedures and a feature map. |
 | `maintain-verification-skill` | Reconcile an existing verification skill with source and live behavior, preserving product contracts. |
+| `create-formal-verification-skill` | Formally verify one property that tests rarely reach and leave a project-local skill that rechecks it. |
+| `maintain-formal-verification-skill` | Bring project formal verification back in line with the code and separate drift from bugs. |
+| `statechart` | Run TLC on a TLA+ model or read a Lean 4 proof, and explain the result as plain-language Mermaid charts. |
 | `evaluate-skill` | Coordinate isolated skill comparisons, blinded grading, and evidence-based recommendations on either agent. |
 | `benchmark-checklist` | Explicitly requested vetting of a performance measurement: limiter, tuning, limits, errors, repeatability, relevance, and whether the work ran. |
 | `principles` | Index of pstack's 24 principles: when each applies, and whether it is a leaf, covered by an existing skill or rule, not adopted, or deferred until evidence. |
@@ -700,7 +703,7 @@ another skill do not activate these workflows; `architect` compares alternatives
 directly unless the user explicitly invokes `arena`.
 
 `how`, `why`, `architect`, and `principles` remain discoverable by their task
-descriptions. Availability does not mean every task runs all twenty-six skills. Parallel
+descriptions. Availability does not mean every task runs all twenty-nine skills. Parallel
 candidates/reviewers are bounded and conditional; unavailable delegation is
 reported as a limitation, not simulated independence.
 
@@ -746,8 +749,9 @@ seven added in #338 follow upstream revision
 The other six of the original nine adaptations use upstream revision
 [`12d587dfb20741cafc376c42c696c5f6e2a64487`](https://github.com/cursor/plugins/tree/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack);
 their upstream changes through `0b46ec3` were compared and not adopted.
-`create-verification-skill`, with its feature-map example, follows upstream
-revision
+`create-verification-skill`, with its feature-map example,
+`create-formal-verification-skill`, `maintain-formal-verification-skill`, and
+`statechart` follow upstream revision
 [`e8c120c934bfba4e95da2644a9fa573181c92bff`](https://github.com/cursor/plugins/tree/e8c120c934bfba4e95da2644a9fa573181c92bff/pstack).
 Each skill includes its source link, local adaptation rationale, and Lauren Tan's
 MIT license. The leaves keep the upstream `principle-` names. `principles`
@@ -761,6 +765,27 @@ to a skill no local profile installs. `principle-explain-the-number` refers to
 The maintenance and evaluation skills record their source revisions in their
 entrypoints. `evaluate-skill` adapts the upstream Eval playbook as a standalone
 local skill; that name is not an upstream standalone skill.
+`principle-prove-it-works` offers `create-formal-verification-skill` once
+when verification planning concerns a race, an invariant, or another case
+tests rarely reach and the project has no formal verification skill, as
+[ADR 0006](adr/0006-classify-upstream-pstack-workflow-skills.md) decides.
+Only an agent that talks with the user directly makes the offer; an agent
+working for another agent, such as a delivery worker or reviewer, reports it
+as a follow-up candidate, so delivery keeps its own follow-up handling and no
+delivery rule names the leaf. The leaf links
+`create-formal-verification-skill`, so an export that carries the leaf carries
+the skill it offers. `create-formal-verification-skill` names `statechart`
+without linking it: its guidance holds when `statechart` is not installed, and
+an export carries `statechart`'s downloading and executing scripts only when
+it is selected. `statechart` ports upstream's runtime scripts without
+`scripts/test/` and its fixtures, which upstream owns; this repository runs no
+`statechart` tests. Generated verification and formal verification skills share
+the storage rules in
+[project skill storage](../skills/local/create-verification-skill/references/project-skill-storage.md).
+A generated formal verification skill names its area in the project's words,
+never with the `verify-` prefix, which `maintain-verification-skill` scans and
+delivery's `verify-<app>` workflow selects from; the formal skills and the
+offer recognize it by what it runs, not by its name.
 These are curated adaptations, not an automatically synchronized plugin fork.
 Compare relevant upstream changes against these local contracts before updating.
 
@@ -784,7 +809,7 @@ listed above. A later comparison updates this pin and the rows together.
 | `blast-radius` | Adopted | [`blast-radius`](../skills/local/blast-radius/SKILL.md#source): explicit invocation with isolated probes; it leaves repairs to the caller and omits upstream's automatic arena and editing passes. |
 | `bro` | Not adopted | Restating a message in plain words needs no skill. |
 | `correct` | Deferred | `principle-encode-lessons-in-structure` and the [#392](https://github.com/daisukekobayashi/dotfiles/issues/392) path turn repeated mistakes into checks. Promote when [#404](https://github.com/daisukekobayashi/dotfiles/issues/404) or a later audit records a repeated agent mistake that they did not turn into a check. |
-| `create-formal-verification-skill` | Adopted | Port pending in [#409](https://github.com/daisukekobayashi/dotfiles/issues/409). |
+| `create-formal-verification-skill` | Adopted | [`create-formal-verification-skill`](../skills/local/create-formal-verification-skill/SKILL.md#source): explicit invocation, shared project skill storage without the `verify-` prefix, `statechart` named without a link, tool downloads under existing approvals, and the scratch break in a disposable worktree or copy. `principle-prove-it-works` carries its offer. |
 | `create-verification-skill` | Adopted | [`create-verification-skill`](../skills/local/create-verification-skill/SKILL.md#source): explicit invocation, project-owned targets, protected user files, and scoped evidence storage; the feature-map example stores proof under an explicit evidence directory. |
 | `figure-it-out` | Covered | `github-issue-delivery` and `design-preflight`; leaves out a decision-logged playbook for work outside an issue. |
 | `how` | Adopted | [`how`](../skills/local/how/SKILL.md#source): direct investigation for narrow questions, bounded delegation without Cursor model routing, and a read-only scope. |
@@ -792,7 +817,7 @@ listed above. A later comparison updates this pin and the rows together.
 | `interrogate` | Adopted | [`interrogate`](../skills/local/interrogate/SKILL.md#source): explicit invocation and a read-only review; delivery's `change-adversarial-review` owns run-to-prove. |
 | `ketchup` | Not adopted | Chat catch-up; delivery's decision summary already lists what waits on the user. |
 | `ketchup-video` | Not adopted | Needs video rendering tools that no profile installs. |
-| `maintain-formal-verification-skill` | Adopted | Port pending in [#409](https://github.com/daisukekobayashi/dotfiles/issues/409). |
+| `maintain-formal-verification-skill` | Adopted | [`maintain-formal-verification-skill`](../skills/local/maintain-formal-verification-skill/SKILL.md#source): explicit invocation, shared project skill storage, the break that proves an updated check in a disposable worktree or copy, and downloads, commits, and publication under existing approvals. |
 | `maintain-verification-skill` | Adopted | [`maintain-verification-skill`](../skills/local/maintain-verification-skill/SKILL.md#source): explicit invocation and project ownership; it moves an older feature file into the generator's four headings, and a local outcome replaces automatic PR publication. |
 | `make-bot-ui` | Not adopted | Builds UIs for a Grok Bot webhook and Tailscale; nothing to apply to. |
 | `no-comments` | Not adopted | After its review it edits application code: it deletes dead paths, drops parameters, and implements root-cause fixes. Local review stays read-only and leaves fixes to the caller, and `change-review` and `REVIEW.md` decide what it covers. |
@@ -805,7 +830,7 @@ listed above. A later comparison updates this pin and the rows together.
 | `setup-pstack` | Not adopted | Configures Cursor model roles; local delivery takes models from the user's request. Its formal verification offer moves to #409. |
 | `sharpen` | Covered | `find-unknowns` and `grilling`; leaves out rewriting the prompt. |
 | `show-me-your-work` | Covered | Delivery's progress records and reports; leaves out a decision log for autonomous work outside delivery. |
-| `statechart` | Adopted | Port pending in [#409](https://github.com/daisukekobayashi/dotfiles/issues/409). Its first TLA+ run downloads TLC and Java through mise under the existing approval tiers. |
+| `statechart` | Adopted | [`statechart`](../skills/local/statechart/SKILL.md#source): explicit invocation; its first TLA+ run downloads TLC and Java through mise, and Lean and Pele installs follow, under the existing approval tiers. Upstream's `scripts/test/` and fixtures are not ported. |
 | `swarm` | Deferred | `arena` and `interrogate` run bounded parallel workers for their own tasks. Promote when a task needs generic fan-out, such as coverage slices or races, that they do not fit. |
 | `tdd` | Covered | The `tdd` skill from `mattpocock/skills` in `base` covers test-first work; leaves out upstream's rule for when to skip TDD and its fallback when a failing test is impractical. |
 | `teach` | Covered | The `teach` skill from `mattpocock/skills` in `base`, with `how`, `why`, and `learning-partner`; leaves out one explanation that combines `how` and `why`, since the installed `teach` starts a learning workspace instead. |
