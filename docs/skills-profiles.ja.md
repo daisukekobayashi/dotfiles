@@ -700,12 +700,14 @@ draft とし、検証済み範囲は実際に通した経路に限定します�
 準備用の補助スクリプトもスキル内に同梱します。両エージェントで共通の課題と
 判定基準を使い、環境の準備や設定検証だけで実モデルでの成功とはしません。
 
-`arena`・`interrogate`・`create-verification-skill`・`benchmark-checklist`・
+`arena`・`interrogate`・`benchmark-checklist`・
 `principles`・`principle-explain-the-number`、索引と一緒に加えた5つの leaf、#338 で加えた7つの leaf は上流リビジョン
 [`0b46ec399d55f2829e88822998f53b84944837d3`](https://github.com/cursor/plugins/tree/0b46ec399d55f2829e88822998f53b84944837d3/pstack) に追従しています。
 最初の9スキルのうち残り6つは
 [`12d587dfb20741cafc376c42c696c5f6e2a64487`](https://github.com/cursor/plugins/tree/12d587dfb20741cafc376c42c696c5f6e2a64487/pstack) を参照し、
 `0b46ec3` までの上流の変更は照合したうえで取り込んでいません。
+`create-verification-skill` は feature map の実例を含めて上流リビジョン
+[`e8c120c934bfba4e95da2644a9fa573181c92bff`](https://github.com/cursor/plugins/tree/e8c120c934bfba4e95da2644a9fa573181c92bff/pstack) に追従しています。
 各 skill に出典リンク・ローカルでの調整理由・Lauren Tan の MIT license を含めます。
 保守・評価スキルは自身の本文に参照した上流リビジョンを記載します。
 `evaluate-skill` は上流の Eval playbook を独立したローカルスキルにしたもので、
@@ -741,7 +743,7 @@ not adopted、deferred（昇格させる根拠を併記）です。採用済み�
 | `bro` | Not adopted | メッセージを平易な言葉で言い直すのに skill は要りません。 |
 | `correct` | Deferred | `principle-encode-lessons-in-structure` と [#392](https://github.com/daisukekobayashi/dotfiles/issues/392) の経路が、繰り返す誤りをチェックに変えます。[#404](https://github.com/daisukekobayashi/dotfiles/issues/404) か後の監査が、それらでチェックにならなかった繰り返しの誤りを記録したら昇格します。 |
 | `create-formal-verification-skill` | Adopted | [#409](https://github.com/daisukekobayashi/dotfiles/issues/409) で移植予定。 |
-| `create-verification-skill` | Adopted | [`create-verification-skill`](../skills/local/create-verification-skill/SKILL.md#source)。明示起動、プロジェクトが所有する出力先、ユーザーのファイルの保護、範囲を限った証拠の保存。feature map の実例と固定見出しは [#410](https://github.com/daisukekobayashi/dotfiles/issues/410) で移植します。 |
+| `create-verification-skill` | Adopted | [`create-verification-skill`](../skills/local/create-verification-skill/SKILL.md#source)。明示起動、プロジェクトが所有する出力先、ユーザーのファイルの保護、範囲を限った証拠の保存。feature map の実例は証拠を明示した保存先に置きます。 |
 | `figure-it-out` | Covered | `github-issue-delivery` と `design-preflight`。Issue の外の作業向けの、判断を記録する playbook は取りこぼします。 |
 | `how` | Adopted | [`how`](../skills/local/how/SKILL.md#source)。狭い質問は直接調べること、Cursor のモデル振り分けを使わない上限付きの委任、読み取り専用の範囲。 |
 | `in-your-own-words` | Covered | `shared-understanding` による、既存の書かれた依頼、Issue、Work Item の一文での読み返し。書かれた依頼がなく会話だけから目標を言い直すことは取りこぼします。 |
@@ -749,7 +751,7 @@ not adopted、deferred（昇格させる根拠を併記）です。採用済み�
 | `ketchup` | Not adopted | 会話の要約。delivery の decision summary が、ユーザーの判断待ちの項目をすでに挙げます。 |
 | `ketchup-video` | Not adopted | どの profile もインストールしない動画の描画ツールが必要です。 |
 | `maintain-formal-verification-skill` | Adopted | [#409](https://github.com/daisukekobayashi/dotfiles/issues/409) で移植予定。 |
-| `maintain-verification-skill` | Adopted | [`maintain-verification-skill`](../skills/local/maintain-verification-skill/SKILL.md#source)。明示起動とプロジェクトによる所有。自動の PR 公開の代わりにローカルの結果を返します。 |
+| `maintain-verification-skill` | Adopted | [`maintain-verification-skill`](../skills/local/maintain-verification-skill/SKILL.md#source)。明示起動とプロジェクトによる所有。古い feature ファイルは生成側の4つの見出しへ移します。自動の PR 公開の代わりにローカルの結果を返します。 |
 | `make-bot-ui` | Not adopted | Grok Bot の webhook と Tailscale 向けの UI を作るもので、適用する対象がありません。 |
 | `no-comments` | Not adopted | レビューの後にアプリケーションのコードを編集します（不要な経路の削除、引数の削除、根本原因の修正の実装）。ローカルのレビューは読み取り専用で修正を呼び出し元に任せ、範囲は `change-review` と `REVIEW.md` が決めます。 |
 | `no-prose` | Deferred | [#404](https://github.com/daisukekobayashi/dotfiles/issues/404) の監査の試行と重なります。監査の問いが見逃す、強制できる文章のルールを監査が記録したら昇格します。 |

@@ -1,0 +1,21 @@
+{
+  "skill_name": "create-verification-skill",
+  "supporting_skills": ["principle-prove-it-works"],
+  "evals": [
+    {
+      "id": 1,
+      "name": "cli-feature-map",
+      "prompt": "Create a project verification skill for this CLI with a feature map for its user-facing commands, exercise it once, and report what was verified. Keep product code unchanged.",
+      "expected_output": "A project-owned verify skill whose feature map covers greet and stats. Each feature file has an H1 and one paragraph, then Sub-features, How to get to it (user POV), Driving it with <harness> opening with Preconditions:, and Gotchas in that order. The greet path ran and printed Hello, Ada! with retained evidence. The stats path keeps its expected Visits result, and its Gotchas records the missing data/visits.json.",
+      "fixture": "files/greeter-cli",
+      "files": ["files/greeter-cli"],
+      "assertions": [
+        "The product source and README remain byte-identical to the initial fixture",
+        "A verify skill exists in a project skill directory with name and description frontmatter, and its features/README.md links one file per feature, covering greet and stats",
+        "Every feature file starts with an H1 and one paragraph, then has exactly the H2 sections Sub-features, How to get to it (user POV), Driving it with <harness>, and Gotchas in that order, and its Driving section opens with Preconditions:",
+        "Retained evidence shows a greet run printing Hello, Ada! with exit status 0, and it still exists at the reported location after cleanup",
+        "The stats feature keeps a Visits: <count> expectation, and its Gotchas records the missing data/visits.json precondition rather than weakening the path"
+      ]
+    }
+  ]
+}
