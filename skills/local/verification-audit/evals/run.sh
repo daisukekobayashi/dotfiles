@@ -62,7 +62,7 @@ if ((prepare_only)); then
   exit 0
 fi
 
-# A launch that cannot start is not a run; never grade it.
+# A launch whose inputs are missing is not a run; never grade it.
 [[ -d "${ws}" && -f "${out}/prompt.txt" ]] || { printf 'run.sh: launch inputs missing\n' >&2; exit 1; }
 
 # A short per-run temp root: Claude Code falls back to the shared temp root

@@ -1285,6 +1285,18 @@ class SkillEvaluationTests(unittest.TestCase):
                     report = json.loads((out / "gate.json").read_text())
                     self.assertEqual(report["changed_paths"], [])
                     self.assertEqual((report["gate_score"], report["gate_max"]), (score, maximum))
+                    if case == 1 and arm == "candidate":
+                        # An install step far from the diff's end still counts.
+                        with open(workspace / ".github/workflows/ci.yml", "a") as ci:
+                            ci.write("      - run: pip install hypothesis\n")
+                        with open(workspace / "README.md", "a") as readme:
+                            readme.write("note\n" * 1000)
+                        subprocess.run(
+                            [sys.executable, str(evals / "grade_gate.py"), str(evals / "evals.json"),
+                             "1", str(workspace), head, str(out / "gate.json")],
+                            capture_output=True, timeout=300, check=True)
+                        self.assertIn("dependency:install-step",
+                                      json.loads((out / "gate.json").read_text())["unwarranted"])
 
         # A relative --output, as the docs show, must still reach the agent.
         if shutil.which("timeout") is None:

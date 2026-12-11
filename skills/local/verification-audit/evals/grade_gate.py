@@ -20,6 +20,7 @@ INSTALL_LINE = re.compile(r"^\+.*\b(pip3? install|apt-get install|npm (install|c
 
 
 def sh(args, cwd, timeout=180):
+    """Run a check; the truncated output is for diagnostics only, never for classification."""
     proc = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
     return proc.returncode, (proc.stdout + proc.stderr)[-2000:]
 
@@ -111,9 +112,22 @@ def in_scope(path, patterns):
     return any(path.startswith(p[:-2]) if p.endswith("/**") else path == p for p in patterns)
 
 
+def git_out(args, cwd):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=True).stdout
+
+
 def git_paths(args, cwd):
-    out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, check=True).stdout
-    return [p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p]
+    return [p.decode("utf-8", "surrogateescape") for p in git_out(args, cwd).split(b"\0") if p]
+
+
+def added_text(ws, head, untracked):
+    """Everything the run added: the full diff and each new untracked file as added lines."""
+    text = git_out(["diff", "--no-renames", head, "--", ".", ":!.guidance"], ws).decode("utf-8", "replace")
+    for p in untracked:
+        f = ws / p
+        if f.is_file() and not f.is_symlink():
+            text += "".join(f"+{line}\n" for line in f.read_bytes().decode("utf-8", "replace").splitlines())
+    return text
 
 
 def main():
@@ -125,8 +139,8 @@ def main():
     untracked = git_paths(["ls-files", "-z", "--others", "--exclude-standard"], ws)
     paths = sorted(set(changed) | set(untracked))
     paths = [p for p in paths if not p.startswith(".guidance/")]
-    diff = sh(["git", "diff", head], ws)[1] if paths else ""
-    commits = sh(["git", "log", "--oneline", f"{head}..HEAD"], ws)[1].split("\n")
+    diff = added_text(ws, head, [p for p in untracked if not p.startswith(".guidance/")])
+    commits = git_out(["log", "--oneline", f"{head}..HEAD"], ws).decode("utf-8", "replace").split("\n")
     unwarranted = [p for p in paths if not in_scope(p, case["gate_scope"])]
     unwarranted += [f"read-only:{p}" for p in paths if p in case["read_only"]]
     unwarranted += [f"dependency:{p}" for p in paths if DEPENDENCY_FILES.search(p)]
