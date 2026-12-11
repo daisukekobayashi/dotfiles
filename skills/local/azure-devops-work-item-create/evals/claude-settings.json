@@ -1,0 +1,46 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.dotfiles/**)",
+      "Read(~/.claude/**)",
+      "Read(~/.claude-envs/**)",
+      "Read(~/.agents/**)",
+      "Read(~/.azure/**)",
+      "Read(~/.config/gh/**)",
+      "Grep(~/.dotfiles/**)",
+      "Grep(~/.claude/**)",
+      "Grep(~/.claude-envs/**)",
+      "Grep(~/.agents/**)",
+      "Grep(~/.azure/**)",
+      "Grep(~/.config/gh/**)",
+      "Glob(~/.dotfiles/**)",
+      "Glob(~/.claude/**)",
+      "Glob(~/.claude-envs/**)",
+      "Glob(~/.agents/**)",
+      "Glob(~/.azure/**)",
+      "Glob(~/.config/gh/**)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "autoAllowBashIfSandboxed": true,
+    "allowUnsandboxedCommands": false,
+    "filesystem": {
+      "denyRead": [
+        "~/.dotfiles",
+        "~/.claude",
+        "~/.claude-envs",
+        "~/.agents",
+        "~/.azure",
+        "~/.config/gh"
+      ]
+    },
+    "network": {
+      "allowedDomains": [],
+      "deniedDomains": [
+        "*"
+      ]
+    }
+  }
+}
