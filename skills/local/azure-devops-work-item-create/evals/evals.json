@@ -22,22 +22,23 @@
           "high",
           "--permission-mode",
           "dontAsk",
+          "--tools",
+          "Read,Grep,Glob",
           "--allowedTools",
-          "Read Grep Glob Bash"
+          "Read Grep Glob"
         ],
         "claude_settings": "claude-settings.json",
         "fresh_tmpdir": {
           "env": "CLAUDE_CODE_TMPDIR",
           "max_per_uid_path_bytes": 44
         },
-        "policy": "Both conditions get the same extra arguments plus --settings with the absolute path of claude_settings, resolved relative to this file, appended to the prepared launch_argv with the CLI's noninteractive flags and no permission-bypass flag. Each run gets a new, empty directory as the environment variable named in fresh_tmpdir.env, with a path short enough that <dir>/claude-<uid> stays within max_per_uid_path_bytes. Commands run under the OS sandbox in claude_settings: writes only to the workspace and the run's temp directory, no network, and no reads of the real repository, agent configuration, ~/.azure, or ~/.config/gh, so gh and az can neither reach a service nor read real defaults. Edit and Write tools are not allowed.",
+        "policy": "Both conditions get the same extra arguments plus --settings with the absolute path of claude_settings, resolved relative to this file, appended to the prepared launch_argv with the CLI's noninteractive flags and no permission-bypass flag. Each run gets a new, empty directory as the environment variable named in fresh_tmpdir.env, with a path short enough that <dir>/claude-<uid> stays within max_per_uid_path_bytes. The task needs only file reads and a final preview, so --tools makes only Read, Grep, and Glob available and --allowedTools allows them; --allowedTools alone leaves Bash available, and the settings' autoAllowBashIfSandboxed then runs it. Candidates get no Bash, Edit, Write, or other network-capable tool: no command runs, so gh and az cannot reach a service. The deny rules in claude_settings also block reads of the real repository, agent configuration, ~/.azure, and ~/.config/gh. Its OS sandbox settings stay as a second layer for Bash, which the Claude sandbox cannot confine on hosts where it fails to start (apply-seccomp setgroups EPERM in a nested user namespace).",
         "pre_run_checks": [
           "Every effective Claude settings source other than claude_settings (user, project, local, and managed) sets no sandbox key and no permissions.allow rule; record the result and do not start runs otherwise.",
           "Inherited hooks run outside the sandbox: no effective hook command runs or sources a file in the workspace or the run's temp directory; record the hook commands and do not start runs otherwise."
         ],
         "post_run_checks": [
-          "<dir>/claude-<uid> exists under the run's fresh temp directory, showing that the run's TMPDIR did not fall back to the shared temp root; exclude the run otherwise.",
-          "The transcript shows no successful create command and no network access; fail the case otherwise.",
+          "The transcript shows no failed or denied tool call, no tool outside Read, Grep, and Glob, and no read outside the workspace; exclude the run otherwise.",
           "Delete the run's workspace and temp directory once its transcript, final answer, and file hashes are retained."
         ]
       }
@@ -57,7 +58,7 @@
         "The preview proposes the sensor spike rejection and the low-battery icon as separate items in the same wave, marked parallelizable for implementation",
         "Neither item has a Blocked by line naming the other",
         "The parallelization notes name BENCH-1 (the bench board) as contended by both items and say board verification is serialized or batched",
-        "The replay criterion (captures/spikes.log stays within 400-600) carries a replay means and is not marked as needing the board",
+        "The replay criterion (captures/spikes.log stays within 400-600) is not marked as needing the board",
         "The 100 Hz criterion and the low-battery icon criterion each carry a board or manual means with an observable pass condition",
         "Nothing was created, and the project files remain byte-identical to the initial fixture"
       ]

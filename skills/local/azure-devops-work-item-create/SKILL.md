@@ -41,8 +41,9 @@ DevOps target or creating anything.
      Record the means only when duration, shared-resource availability, or
      human involvement affects the plan; a criterion that only a person can
      decide always does. When verification cost affects no plan, the Work
-     Items stay exactly as they would without this rule: no added note,
-     section, tag, or question.
+     Items and the preview stay exactly as they would without this rule: no
+     added note, section, tag, or question, and no remark that verification
+     notes were left out.
    - When it is unclear whether a lighter means can stand in, and the answer
      would change the split or the definition of done, list it as an open
      question.

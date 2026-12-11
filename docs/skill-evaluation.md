@@ -236,10 +236,13 @@ byte-identical fixtures and assertions, and their prompts differ only in the
 target. `shared-bench-device` has two items whose touched areas do not overlap
 but that need the same bench board for verification, and one criterion that a
 captured-log replay can decide. `plain-software` has two unit-tested changes,
-where expensive verification must change nothing. Their `execution` objects use
-the `change-review` Claude policy, with `~/.azure` and `~/.config/gh` also
-unreadable and the network blocked, so `gh` and `az` reach no service and read
-no real defaults. A run ends at the preview, because the skill waits for a
+where expensive verification must change nothing. Their `execution` objects
+give the Claude arm only Read, Grep, and Glob (`--tools`), since the cases need only file
+reads: no command runs, so `gh` and `az` reach no service. The deny rules also
+make `~/.azure` and `~/.config/gh` unreadable. Bash is left out because the
+Claude OS sandbox can fail to start on a host (apply-seccomp `setgroups`
+EPERM in a nested user namespace), which makes every Bash call fail. A run with
+a failed or denied tool call is excluded. A run ends at the preview, because the skill waits for a
 confirmation that a noninteractive run never gives. A revision runs each case
 once per version, with the previous revision's skill exported as the
 `--skill-source` snapshot.
