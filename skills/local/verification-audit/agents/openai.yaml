@@ -1,0 +1,6 @@
+interface:
+  display_name: "Verification Audit"
+  short_description: "Audit a repository's verification once and close one justified gap"
+
+policy:
+  allow_implicit_invocation: false

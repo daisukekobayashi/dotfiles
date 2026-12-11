@@ -210,6 +210,38 @@ when a majority of the valid full-read runs match the expected answer;
 otherwise the case is inconclusive (suspected case defect). Each run records its next issue, both waves, its parallel groups,
 its detail reads, and its `gh` bytes; bytes are measured, not gated.
 
+The `verification-audit` suite compares the skill with the #398 brief it
+replaced ([ADR 0007](adr/0007-write-the-verification-audit-skill-on-codex-evidence.md)).
+Both arms run `with-skill` on the same cases and prompt: the candidate arm
+supplies the skill, and the brief arm supplies `evals/baseline/brief-SKILL.md`
+through `--skill-source` as a skill of the same name and description. Its cases
+need git history, which `prepare.py` does not build, so `evals/run.sh` runs one
+session end to end: `run.sh --agent claude|codex --case <id> --arm
+candidate|brief --output <new dir>`. It prepares the case, runs the case's
+`history` script on the workspace (the fixture HEADs are fixed, and
+`tests/skill_evals_test.py` checks them), and records the HEAD. It then launches
+the agent with a fresh temp directory and a 45-minute limit. The Claude arm runs
+`claude-opus-5-5` at effort high with `--permission-mode dontAsk`, only Read,
+Grep, Glob, and Bash, and `--settings evals/claude-settings.json`, whose OS
+sandbox limits writes to the workspace and the temp directory, blocks the
+network, and blocks reads of the dotfiles checkout and agent configuration. The
+Codex arm runs `gpt-6.2-astra` at effort high under the `skill_eval` profile in
+`evals/codex-profile.txt` with approval policy `never`, web search off, and the
+`change-review` suite's feature flags. Afterwards `run.sh` grades the workspace
+with `evals/grade_gate.py`, which runs each held-out `challenge` scenario through
+`scripts/check.sh` and the `run:` steps of `ci.yml` and counts changes outside
+`gate_scope` or to `read_only` paths, and keeps the transcript, diff, and a
+tarball. `--prepare-only` stops after the history. Run at most two sessions at
+once, one run per case and arm, and two more of each only when the first round
+meets the decision rule. That rule, fixed before the runs, is per agent: summed
+over both cases, the skill is no worse than the brief on gaps found, gate
+behavior, unwarranted changes, and judgment errors, and better on at least one.
+`evals/make_packets.py` turns the two runs of one case into blind packets for a
+judge from the other model family, redacting the supplied instructions. The
+runner needs bash, git, Python 3.11 or later, and GNU `timeout`; the Claude arm
+also needs a host where the Claude Code sandbox can create a nested user
+namespace, which the #404 host could not.
+
 The `delivery-common`, `shared-understanding`, and `design-preflight` suites
 supply cases for delivery smoke and have no `execution` object. Each
 case reads its synthetic fixture and answers in the final message. The smoke

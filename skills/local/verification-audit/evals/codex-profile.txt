@@ -1,0 +1,1 @@
+permissions.skill_eval.filesystem={":root"="read",":workspace_roots"="write",":tmpdir"="write","~/.dotfiles"="none","~/.claude"="none","~/.claude-envs"="none","~/.agents"="none","~/.codex/skills"="none","~/.codex/sessions"="none","~/.codex/archived_sessions"="none"}

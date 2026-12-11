@@ -541,6 +541,7 @@ local skill が含まれます。外部パッケージ、プラグインの hook
 | `create-formal-verification-skill` | テストが届きにくい性質を1つ形式検証し、それを再確認するプロジェクト固有の skill を残す。 |
 | `maintain-formal-verification-skill` | プロジェクトの形式検証をコードに合わせ直し、検証のずれとコードのバグを区別する。 |
 | `statechart` | TLA+ モデルを TLC で検査するか Lean 4 の証明を読み、結果を平易な Mermaid 図で説明する。 |
+| `verification-audit` | リポジトリの検証を一度だけ監査する。普段の入口が何を実行するかと、手で保たれている規則を調べ、履歴が裏付けるギャップを最大1つ、実証したゲートで閉じる。 |
 | `evaluate-skill` | 両エージェントで、スキルの候補実行・条件名を伏せた採点・結果の整理を進める。 |
 | `benchmark-checklist` | 明示起動で、性能測定値の律速要因・チューニング・限界・エラー・再現性・影響度・処理の実行有無を確かめる。 |
 | `principles` | pstack の24原則の索引。原則ごとに、いつ適用するかと、leaf・既存の skill やルールが担う・不採用・根拠待ちのどれかを示す。 |

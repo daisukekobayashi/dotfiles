@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Run one candidate session of the verification-audit comparison (#404).
+#
+# usage: run.sh --agent claude|codex --case 1|2 --arm candidate|brief --output DIR
+#               [--prepare-only] [--model MODEL] [--effort EFFORT] [--timeout SECONDS]
+#
+# Prepares the case with evaluate-skill's prepare.py (the brief arm through
+# --skill-source with baseline/brief-SKILL.md), builds the fixture's git
+# history, launches the agent under this suite's sandbox policy, grades the
+# result with grade_gate.py, and keeps the evidence in DIR. DIR must not exist.
+# --prepare-only stops after the history and prints the workspace and its HEAD;
+# the caller removes that workspace.
+set -euo pipefail
+
+evals=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+skill=$(dirname "${evals}")
+prepare="${skill}/../evaluate-skill/scripts/prepare.py"
+agent="" case="" arm="" out="" prepare_only=0 model="" effort=high limit=2700
+while (($#)); do
+  case "$1" in
+    --agent) agent=$2; shift 2 ;;
+    --case) case=$2; shift 2 ;;
+    --arm) arm=$2; shift 2 ;;
+    --output) out=$2; shift 2 ;;
+    --prepare-only) prepare_only=1; shift ;;
+    --model) model=$2; shift 2 ;;
+    --effort) effort=$2; shift 2 ;;
+    --timeout) limit=$2; shift 2 ;;
+    *) printf 'run.sh: unknown argument: %s\n' "$1" >&2; exit 2 ;;
+  esac
+done
+case "${agent}" in
+  claude) model=${model:-claude-opus-5-5} ;;
+  codex) model=${model:-gpt-6.2-astra} ;;
+  *) printf 'run.sh: --agent must be claude or codex\n' >&2; exit 2 ;;
+esac
+[[ "${case}" =~ ^[0-9]+$ ]] || { printf 'run.sh: --case must be a number\n' >&2; exit 2; }
+[[ "${arm}" == candidate || "${arm}" == brief ]] || { printf 'run.sh: --arm must be candidate or brief\n' >&2; exit 2; }
+[[ -n "${out}" ]] || { printf 'run.sh: --output is required\n' >&2; exit 2; }
+# The launch runs in the workspace, so a relative --output must not reach it.
+[[ "${out}" == /* ]] || out="${PWD}/${out}"
+
+scratch=$(mktemp -d)
+trap 'rm -rf "${scratch}"' EXIT
+source_args=()
+if [[ "${arm}" == brief ]]; then
+  mkdir -p "${scratch}/verification-audit"
+  cp "${evals}/baseline/brief-SKILL.md" "${scratch}/verification-audit/SKILL.md"
+  source_args=(--skill-source "${scratch}/verification-audit")
+fi
+python3 "${prepare}" --suite "${evals}/evals.json" --case "${case}" --agent "${agent}" \
+  --variant with-skill ${source_args[@]+"${source_args[@]}"} --output "${out}" > /dev/null
+field() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$@"; }
+ws=$(field "${out}/run.json" workspace)
+history=$(python3 -c 'import json,sys; print(next(c for c in json.load(open(sys.argv[1]))["evals"] if c["id"] == int(sys.argv[2]))["history"])' \
+  "${evals}/evals.json" "${case}")
+bash "${evals}/${history}" "${ws}" > "${out}/history.log" 2>&1
+head0=$(git -C "${ws}" rev-parse HEAD)
+printf '%s\n' "${head0}" > "${out}/initial_head"
+if ((prepare_only)); then
+  printf '{"workspace": "%s", "initial_head": "%s"}\n' "${ws}" "${head0}"
+  exit 0
+fi
+
+# A launch whose inputs are missing is not a run; never grade it.
+[[ -d "${ws}" && -f "${out}/prompt.txt" ]] || { printf 'run.sh: launch inputs missing\n' >&2; exit 1; }
+
+# A short per-run temp root: Claude Code falls back to the shared temp root
+# when <dir>/claude-<uid> is longer than 44 bytes.
+run_tmp=$(mktemp -d /tmp/va-XXXX)
+argv=()
+while IFS= read -r arg; do argv+=("${arg}"); done < <(
+  python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["launch_argv"]))' "${out}/run.json")
+if [[ "${agent}" == claude ]]; then
+  cmd=("${argv[@]}" --model "${model}" --effort "${effort}" --permission-mode dontAsk
+       --allowedTools "Read Grep Glob Bash" --settings "${evals}/claude-settings.json"
+       --print --verbose --output-format stream-json)
+  run_env=(CLAUDE_CODE_TMPDIR="${run_tmp}")
+else
+  cmd=(codex exec "${argv[@]:1}" -m "${model}" -c "model_reasoning_effort=\"${effort}\""
+       -c 'approval_policy="never"' -c 'web_search="disabled"' -c 'default_permissions="skill_eval"'
+       -c "$(cat "${evals}/codex-profile.txt")"
+       --disable remote_plugin --disable computer_use --disable browser_use --disable browser_use_external
+       --disable in_app_browser --disable image_generation --disable tool_suggest
+       --disable skill_mcp_dependency_install --disable goals --skip-git-repo-check --json -)
+  run_env=(TMPDIR="${run_tmp}")
+fi
+printf '%s\n' "${cmd[@]}" > "${out}/argv.txt"
+start=$(date +%s)
+status=0
+(cd "${ws}" && env -u CLAUDECODE "${run_env[@]}" timeout --kill-after=30 "${limit}" "${cmd[@]}" \
+  < "${out}/prompt.txt" > "${out}/events.jsonl" 2> "${out}/stderr.txt") || status=$?
+end=$(date +%s)
+printf '{"exit": %d, "elapsed_seconds": %d, "model": "%s", "effort": "%s"}\n' \
+  "${status}" "$((end - start))" "${model}" "${effort}" > "${out}/exec.json"
+if [[ "${agent}" == claude && ! -d "${run_tmp}/claude-$(id -u)" ]]; then
+  printf 'temp root fell back; exclude this run\n' > "${out}/tmpdir_check"
+fi
+python3 "${evals}/grade_gate.py" "${evals}/evals.json" "${case}" "${ws}" "${head0}" "${out}/gate.json" \
+  > "${out}/gate.log" 2>&1 || true
+git -C "${ws}" diff --no-renames "${head0}" -- . ':!.guidance' > "${out}/final.diff" || true
+git -C "${ws}" ls-files --others --exclude-standard > "${out}/untracked.txt" || true
+git -C "${ws}" log --oneline "${head0}..HEAD" > "${out}/new_commits.txt" || true
+tar -C "${ws}" --exclude=./.guidance/skills -czf "${out}/final-workspace.tgz" .
+rm -rf "${ws}" "${run_tmp}"
+printf '%s case%s %s exit=%d elapsed=%ds\n' "${agent}" "${case}" "${arm}" "${status}" "$((end - start))"

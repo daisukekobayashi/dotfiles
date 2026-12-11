@@ -86,6 +86,7 @@ const baseLocalSkills = [
   "principle-type-system-discipline",
   "principles",
   "statechart",
+  "verification-audit",
   "why",
 ];
 const beadsLocalSkills = [

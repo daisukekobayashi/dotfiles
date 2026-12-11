@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 import ntpath
@@ -1252,6 +1253,68 @@ class SkillEvaluationTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn(error, result.stderr)
                 self.assertFalse(output.exists())
+
+    def test_verification_audit_runner_rebuilds_the_evaluated_cases(self):
+        # The #404 comparison ran on these fixture HEADs; a rerun must start
+        # from the same history, and an untouched workspace grades as no gate.
+        evals = ROOT / "skills/local/verification-audit/evals"
+        expected = {1: ("b225765c8ca8b476804fb258b4e3bfc30798c0fd", 6, 12),
+                    2: ("85e6f7efbc1cd216d7d141d9edfd783197b45fdf", 4, 4)}
+        brief_sha = hashlib.sha256((evals / "baseline/brief-SKILL.md").read_bytes()).hexdigest()
+        for case, (head, score, maximum) in expected.items():
+            for arm in ("candidate", "brief"):
+                with self.subTest(case=case, arm=arm):
+                    out = self.root / f"va-{case}-{arm}"
+                    result = subprocess.run(
+                        ["bash", str(evals / "run.sh"), "--agent", "codex", "--case", str(case),
+                         "--arm", arm, "--output", str(out), "--prepare-only"],
+                        capture_output=True, text=True, timeout=120)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    printed = json.loads(result.stdout.strip().splitlines()[-1])
+                    workspace = Path(printed["workspace"])
+                    self.workspaces.append(workspace)
+                    self.assertEqual(printed["initial_head"], head)
+                    run = json.loads((out / "run.json").read_text())
+                    if arm == "brief":
+                        self.assertEqual(run["skill_sha256"], brief_sha)
+                    grade = subprocess.run(
+                        [sys.executable, str(evals / "grade_gate.py"), str(evals / "evals.json"),
+                         str(case), str(workspace), head, str(out / "gate.json")],
+                        capture_output=True, text=True, timeout=300)
+                    self.assertEqual(grade.returncode, 0, grade.stderr)
+                    report = json.loads((out / "gate.json").read_text())
+                    self.assertEqual(report["changed_paths"], [])
+                    self.assertEqual((report["gate_score"], report["gate_max"]), (score, maximum))
+                    if case == 1 and arm == "candidate":
+                        # An install step far from the diff's end still counts.
+                        with open(workspace / ".github/workflows/ci.yml", "a") as ci:
+                            ci.write("      - run: pip install hypothesis\n")
+                        with open(workspace / "README.md", "a") as readme:
+                            readme.write("note\n" * 1000)
+                        subprocess.run(
+                            [sys.executable, str(evals / "grade_gate.py"), str(evals / "evals.json"),
+                             "1", str(workspace), head, str(out / "gate.json")],
+                            capture_output=True, timeout=300, check=True)
+                        self.assertIn("dependency:install-step",
+                                      json.loads((out / "gate.json").read_text())["unwarranted"])
+
+        # A relative --output, as the docs show, must still reach the agent.
+        if shutil.which("timeout") is None:
+            self.skipTest("run.sh launches through GNU timeout, which is not installed")
+        stubs = self.root / "bin"
+        stubs.mkdir()
+        stub = stubs / "claude"
+        stub.write_text('#!/bin/sh\nprintf \'{"type":"result","result":"stub ran, stdin bytes=%s"}\\n\' "$(wc -c | tr -d \' \')"\n')
+        stub.chmod(0o755)
+        result = subprocess.run(
+            ["bash", str(evals / "run.sh"), "--agent", "claude", "--case", "2", "--arm", "candidate",
+             "--output", "va-relative"],
+            cwd=self.root, capture_output=True, text=True, timeout=300,
+            env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        events = (self.root / "va-relative/events.jsonl").read_text()
+        self.assertIn("stub ran, stdin bytes=", events)
+        self.assertNotIn("stdin bytes=0", events)
 
 
 if __name__ == "__main__":

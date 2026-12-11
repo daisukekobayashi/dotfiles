@@ -1,0 +1,14 @@
+name: deploy
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y sqlite3
+      - run: scripts/apply_migrations.sh "$LEDGER_DB"
+        env:
+          LEDGER_DB: ${{ secrets.LEDGER_DB_PATH }}
