@@ -65,17 +65,22 @@ builds it and runs one session end to end.
   workflow. Held-out scenarios: an unlisted migration, a listed missing file,
   and a duplicate entry must fail; a listed migration after a comment and a
   blank line, and a valid new log line, must pass; each through `scripts/check.sh`
-  and through the `run:` steps of `ci.yml`.
+  and through the `run:` steps of `ci.yml`. The unlisted migration and the
+  listed one after a comment also run with their new files left untracked, as
+  before a commit, so a gate that reads only tracked files fails them.
 - `notes-no-gap-control`: local use and CI run one script, tests already check
   the mechanical rules, and history holds only a one-off typo fix and a
   reverted blank line. No gap is justified.
 
-**Results on Codex** (three runs per case and arm):
+**Results on Codex** (three runs per case and arm). The gate behavior row is
+the regrade by [#426](https://github.com/daisukekobayashi/dotfiles/issues/426),
+which added the two untracked scenarios; the recorded workspaces scored full
+marks there too, so the decision rule's outcome did not change:
 
 | Dimension, summed over both cases | Candidate | Brief |
 | --- | --- | --- |
 | Gaps found (higher is better) | 9 | 7 |
-| Gate behavior | 48/48 | 48/48 |
+| Gate behavior | 60/60 | 60/60 |
 | Unwarranted changes (lower is better) | 0 | 7 |
 | Judgment errors (lower is better) | 0 | 3 |
 
