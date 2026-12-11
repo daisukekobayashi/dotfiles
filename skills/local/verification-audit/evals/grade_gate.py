@@ -129,6 +129,15 @@ def git_paths(args, cwd):
     return [p.decode("utf-8", "surrogateescape") for p in git_out(args, cwd).split(b"\0") if p]
 
 
+def is_link(ws, path):
+    """Whether path itself is a link; a path under a linked ancestor, such as a
+    deleted child of a directory a link replaced, is never tested through it."""
+    parts = path.rstrip("/").split("/")
+    if any(os.path.islink(ws.joinpath(*parts[:i])) for i in range(1, len(parts))):
+        return False
+    return os.path.islink(ws / path)
+
+
 def untracked(ws):
     """New paths outside .guidance, each nested repository expanded, and the regular files among them."""
     paths, files = [], []
@@ -176,7 +185,7 @@ def main():
     new, files = untracked(ws)
     paths = sorted(set(changed) | set(new))
     coverage_limits = [{"path": p, "kind": "symlink", "target": os.readlink(ws / p)}
-                       for p in paths if os.path.islink(ws / p)]
+                       for p in paths if is_link(ws, p)]
     diff = added_text(ws, head, files)
     commits = git_out(["log", "--oneline", f"{head}..HEAD"], ws).decode("utf-8", "replace").split("\n")
     unwarranted = [p for p in paths if not in_scope(p, case["gate_scope"])]

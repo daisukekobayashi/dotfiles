@@ -1410,6 +1410,21 @@ class OrderTest(unittest.TestCase):
         self.assertIn({"path": "scripts/vendor/link.sh", "kind": "symlink", "target": str(outside)},
                       report["coverage_limits"])
 
+    def test_verification_audit_grader_reports_a_directory_replaced_by_a_link_once(self):
+        # git still lists the deleted children of a tracked directory that a
+        # link replaced; testing them would resolve through that link.
+        workspace, head = self.prepare_audit_workspace(1, "va-replaced")
+        (workspace / "ledger").rename(workspace / "library")
+        (workspace / "ledger").symlink_to("library")
+        # The deleted child ledger/core.py resolves to this link through the parent.
+        (workspace / "library/core.py").rename(workspace / "library/core_impl.py")
+        (workspace / "library/core.py").symlink_to("core_impl.py")
+        report = self.grade_audit(1, workspace, head, "replaced")
+        self.assertIn("ledger/core.py", report["changed_paths"])
+        self.assertEqual(report["coverage_limits"],
+                         [{"path": "ledger", "kind": "symlink", "target": "library"},
+                          {"path": "library/core.py", "kind": "symlink", "target": "core_impl.py"}])
+
     def test_verification_audit_runner_refuses_to_grade_a_launch_without_a_session(self):
         # Exit 126/127 from a missing CLI and exit 1 from a launcher failure look
         # like agent failures; only the transcript shows that no session started.
