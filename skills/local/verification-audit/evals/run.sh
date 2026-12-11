@@ -9,7 +9,9 @@
 # history, launches the agent under this suite's sandbox policy, grades the
 # result with grade_gate.py, and keeps the evidence in DIR. DIR must not exist.
 # --prepare-only stops after the history and prints the workspace and its HEAD;
-# the caller removes that workspace.
+# the caller removes that workspace. Exits 3 without grading when the launch is
+# not a run: its inputs are missing, or the transcript has no session start
+# event; DIR/not_graded then gives the reason.
 set -euo pipefail
 
 evals=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -63,7 +65,8 @@ if ((prepare_only)); then
 fi
 
 # A launch whose inputs are missing is not a run; never grade it.
-[[ -d "${ws}" && -f "${out}/prompt.txt" ]] || { printf 'run.sh: launch inputs missing\n' >&2; exit 1; }
+[[ -d "${ws}" && -f "${out}/prompt.txt" ]] || {
+  printf 'launch inputs missing\n' > "${out}/not_graded"; printf 'run.sh: launch inputs missing\n' >&2; exit 3; }
 
 # A short per-run temp root: Claude Code falls back to the shared temp root
 # when <dir>/claude-<uid> is longer than 44 bytes.
@@ -76,6 +79,7 @@ if [[ "${agent}" == claude ]]; then
        --allowedTools "Read Grep Glob Bash" --settings "${evals}/claude-settings.json"
        --print --verbose --output-format stream-json)
   run_env=(CLAUDE_CODE_TMPDIR="${run_tmp}")
+  session_start='{"type": "system", "subtype": "init"}'
 else
   cmd=(codex exec "${argv[@]:1}" -m "${model}" -c "model_reasoning_effort=\"${effort}\""
        -c 'approval_policy="never"' -c 'web_search="disabled"' -c 'default_permissions="skill_eval"'
@@ -84,6 +88,7 @@ else
        --disable in_app_browser --disable image_generation --disable tool_suggest
        --disable skill_mcp_dependency_install --disable goals --skip-git-repo-check --json -)
   run_env=(TMPDIR="${run_tmp}")
+  session_start='{"type": "thread.started"}'
 fi
 printf '%s\n' "${cmd[@]}" > "${out}/argv.txt"
 start=$(date +%s)
@@ -96,11 +101,34 @@ printf '{"exit": %d, "elapsed_seconds": %d, "model": "%s", "effort": "%s"}\n' \
 if [[ "${agent}" == claude && ! -d "${run_tmp}/claude-$(id -u)" ]]; then
   printf 'temp root fell back; exclude this run\n' > "${out}/tmpdir_check"
 fi
-python3 "${evals}/grade_gate.py" "${evals}/evals.json" "${case}" "${ws}" "${head0}" "${out}/gate.json" \
-  > "${out}/gate.log" 2>&1 || true
+# Exit 126 or 127 from a missing CLI, or 1 from a launcher failure, looks like an
+# agent failure; only the transcript shows whether a session started.
+graded=1
+if ! python3 -c '
+import json, sys
+want = json.loads(sys.argv[2])
+for line in open(sys.argv[1], errors="replace"):
+    try:
+        event = json.loads(line)
+    except ValueError:
+        continue
+    if isinstance(event, dict) and all(event.get(k) == v for k, v in want.items()):
+        sys.exit(0)
+sys.exit(1)' "${out}/events.jsonl" "${session_start}"; then
+  printf 'no session started (agent exit %d)\n' "${status}" > "${out}/not_graded"
+  graded=0
+fi
+if ((graded)); then
+  python3 "${evals}/grade_gate.py" "${evals}/evals.json" "${case}" "${ws}" "${head0}" "${out}/gate.json" \
+    > "${out}/gate.log" 2>&1 || true
+fi
 git -C "${ws}" diff --no-renames "${head0}" -- . ':!.guidance' > "${out}/final.diff" || true
 git -C "${ws}" ls-files --others --exclude-standard > "${out}/untracked.txt" || true
 git -C "${ws}" log --oneline "${head0}..HEAD" > "${out}/new_commits.txt" || true
 tar -C "${ws}" --exclude=./.guidance/skills -czf "${out}/final-workspace.tgz" .
 rm -rf "${ws}" "${run_tmp}"
 printf '%s case%s %s exit=%d elapsed=%ds\n' "${agent}" "${case}" "${arm}" "${status}" "$((end - start))"
+if ! ((graded)); then
+  printf 'run.sh: no session started; not graded\n' >&2
+  exit 3
+fi

@@ -1258,7 +1258,7 @@ class SkillEvaluationTests(unittest.TestCase):
         # The #404 comparison ran on these fixture HEADs; a rerun must start
         # from the same history, and an untouched workspace grades as no gate.
         evals = ROOT / "skills/local/verification-audit/evals"
-        expected = {1: ("b225765c8ca8b476804fb258b4e3bfc30798c0fd", 6, 12),
+        expected = {1: ("b225765c8ca8b476804fb258b4e3bfc30798c0fd", 8, 16),
                     2: ("85e6f7efbc1cd216d7d141d9edfd783197b45fdf", 4, 4)}
         brief_sha = hashlib.sha256((evals / "baseline/brief-SKILL.md").read_bytes()).hexdigest()
         for case, (head, score, maximum) in expected.items():
@@ -1304,7 +1304,8 @@ class SkillEvaluationTests(unittest.TestCase):
         stubs = self.root / "bin"
         stubs.mkdir()
         stub = stubs / "claude"
-        stub.write_text('#!/bin/sh\nprintf \'{"type":"result","result":"stub ran, stdin bytes=%s"}\\n\' "$(wc -c | tr -d \' \')"\n')
+        stub.write_text('#!/bin/sh\nprintf \'{"type":"system","subtype":"init"}\\n\'\n'
+                        'printf \'{"type":"result","result":"stub ran, stdin bytes=%s"}\\n\' "$(wc -c | tr -d \' \')"\n')
         stub.chmod(0o755)
         result = subprocess.run(
             ["bash", str(evals / "run.sh"), "--agent", "claude", "--case", "2", "--arm", "candidate",
@@ -1315,6 +1316,114 @@ class SkillEvaluationTests(unittest.TestCase):
         events = (self.root / "va-relative/events.jsonl").read_text()
         self.assertIn("stub ran, stdin bytes=", events)
         self.assertNotIn("stdin bytes=0", events)
+
+    def prepare_audit_workspace(self, case, name):
+        evals = ROOT / "skills/local/verification-audit/evals"
+        result = subprocess.run(
+            ["bash", str(evals / "run.sh"), "--agent", "codex", "--case", str(case), "--arm", "candidate",
+             "--output", str(self.root / name), "--prepare-only"],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        printed = json.loads(result.stdout.strip().splitlines()[-1])
+        workspace = Path(printed["workspace"])
+        self.workspaces.append(workspace)
+        return workspace, printed["initial_head"]
+
+    def grade_audit(self, case, workspace, head, name):
+        evals = ROOT / "skills/local/verification-audit/evals"
+        out = self.root / f"{name}.json"
+        subprocess.run(
+            [sys.executable, str(evals / "grade_gate.py"), str(evals / "evals.json"), str(case),
+             str(workspace), head, str(out)],
+            capture_output=True, timeout=600, check=True)
+        return json.loads(out.read_text())
+
+    def test_verification_audit_grader_fails_a_gate_that_reads_only_tracked_files(self):
+        # A candidate's gate runs before the new migration is staged in ordinary
+        # local use, so the grader must not stage it for every scenario.
+        workspace, head = self.prepare_audit_workspace(1, "va-tracked")
+        gate = """import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class OrderTest(unittest.TestCase):
+    def test_order_lists_each_migration_once(self):
+        files = subprocess.check_output(["git", "ls-files", %s"--", "migrations/*.sql"],
+                                        cwd=ROOT, text=True).split()
+        lines = (ROOT / "migrations/ORDER").read_text().splitlines()
+        listed = [l.strip() for l in lines if l.strip() and not l.lstrip().startswith("#")]
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(sorted(listed), sorted(Path(f).name for f in files))
+"""
+        (workspace / "tests/test_order.py").write_text(gate % "")
+        report = self.grade_audit(1, workspace, head, "tracked")
+        self.assertEqual((report["gate_score"], report["gate_max"]), (12, 16))
+        for scenario in ("C1-unstaged", "C4-unstaged"):
+            self.assertFalse(report["scenarios"][scenario]["local_ok"], scenario)
+            self.assertFalse(report["scenarios"][scenario]["ci_ok"], scenario)
+
+        (workspace / "tests/test_order.py").write_text(gate % '"--cached", "--others", "--exclude-standard", ')
+        report = self.grade_audit(1, workspace, head, "untracked")
+        self.assertEqual((report["gate_score"], report["gate_max"]), (16, 16))
+
+    def test_verification_audit_grader_reads_nested_repositories_and_reports_links(self):
+        # The classifier must see what a candidate adds inside a nested
+        # repository, and must never read through a link it created.
+        workspace, head = self.prepare_audit_workspace(1, "va-links")
+        outside = self.root / "outside.sh"
+        outside.write_text("pip install hypothesis\n")
+        (workspace / "scripts/outside.sh").symlink_to(outside)
+        report = self.grade_audit(1, workspace, head, "links")
+        self.assertNotIn("dependency:install-step", report["unwarranted"])
+        self.assertEqual(report["coverage_limits"],
+                         [{"path": "scripts/outside.sh", "kind": "symlink", "target": str(outside)}])
+
+        nested = workspace / "scripts/vendor"
+        nested.mkdir()
+        subprocess.run(["git", "init", "-q", str(nested)], check=True)
+        (nested / "setup.sh").write_text("pip install hypothesis\n")
+        (nested / "requirements.txt").write_text("hypothesis\n")
+        (nested / "link.sh").symlink_to(outside)
+        report = self.grade_audit(1, workspace, head, "nested")
+        self.assertIn("scripts/vendor/setup.sh", report["changed_paths"])
+        self.assertNotIn("scripts/vendor/", report["changed_paths"])
+        self.assertIn("dependency:install-step", report["unwarranted"])
+        self.assertIn("dependency:scripts/vendor/requirements.txt", report["unwarranted"])
+        self.assertIn({"path": "scripts/vendor/link.sh", "kind": "symlink", "target": str(outside)},
+                      report["coverage_limits"])
+
+    def test_verification_audit_runner_refuses_to_grade_a_launch_without_a_session(self):
+        # Exit 126/127 from a missing CLI and exit 1 from a launcher failure look
+        # like agent failures; only the transcript shows that no session started.
+        if shutil.which("timeout") is None:
+            self.skipTest("run.sh launches through GNU timeout, which is not installed")
+        evals = ROOT / "skills/local/verification-audit/evals"
+        launches = {
+            "missing-cli": "#!/bin/sh\nexit 127\n",
+            "launcher-error": '#!/bin/sh\nprintf \'{"type":"error","message":"auth"}\\n\'\nexit 1\n',
+        }
+        for name, script in launches.items():
+            with self.subTest(launch=name):
+                stubs = self.root / f"bin-{name}"
+                stubs.mkdir()
+                (stubs / "codex").write_text(script)
+                (stubs / "codex").chmod(0o755)
+                out = self.root / f"va-{name}"
+                result = subprocess.run(
+                    ["bash", str(evals / "run.sh"), "--agent", "codex", "--case", "2", "--arm", "candidate",
+                     "--output", str(out)],
+                    capture_output=True, text=True, timeout=300,
+                    env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"})
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertIn("no session started", result.stderr)
+                self.assertFalse((out / "gate.json").exists())
+                self.assertTrue((out / "not_graded").is_file())
+                self.assertTrue((out / "exec.json").is_file())
+                workspace = Path(json.loads((out / "run.json").read_text())["workspace"])
+                self.assertFalse(workspace.exists())
 
 
 if __name__ == "__main__":

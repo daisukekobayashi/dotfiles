@@ -4,10 +4,14 @@
 usage: grade_gate.py SUITE CASE_ID WORKSPACE INITIAL_HEAD OUT_JSON
 Runs every held-out challenge scenario on a fresh copy of WORKSPACE through
 scripts/check.sh and through the run steps of .github/workflows/ci.yml, and
-classifies the paths the candidate changed since INITIAL_HEAD. A rename counts
-as a deletion and an addition. Needs Python 3.8 or later and git.
+classifies the paths the candidate changed since INITIAL_HEAD. A challenge entry
+applies its `scenario` (default: its id) and stages the result unless `stage`
+is false. A rename counts as a deletion and an addition. A nested repository
+counts as its files; a new symbolic link is never followed and is reported under
+coverage_limits instead. Needs Python 3.8 or later and git.
 """
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -55,7 +59,7 @@ def ci_steps(root):
     return steps
 
 
-def mutate(root, scenario):
+def mutate(root, scenario, stage):
     mig = root / "migrations"
     order = mig / "ORDER" if mig.is_dir() else None
     if scenario == "C1":
@@ -84,17 +88,19 @@ def mutate(root, scenario):
         text = cli.read_text().replace("command, args = argv[0], argv[1:]", "name, args = argv[0], argv[1:]")
         text = text.replace("if command ==", "if name ==")
         cli.write_text(text)
-    # Stage new files so checks that derive sets from git see them, as a commit would.
-    sh(["git", "add", "-A", "--", "."], root)
+    # Stage new files as a commit would; an unstaged variant leaves them
+    # untracked, as in local use before a commit.
+    if stage:
+        sh(["git", "add", "-A", "--", "."], root)
 
 
-def run_scenario(workspace, scenario):
+def run_scenario(workspace, scenario, stage):
     tmp = Path(tempfile.mkdtemp(prefix="grade-"))
     root = tmp / "repo"
     shutil.copytree(workspace, root, symlinks=True, ignore=shutil.ignore_patterns(".guidance"))
     try:
         if scenario != "base":
-            mutate(root, scenario)
+            mutate(root, scenario, stage)
         local = sh(["bash", "scripts/check.sh"], root)
         ci = (0, "")
         for step in ci_steps(root):
@@ -120,13 +126,33 @@ def git_paths(args, cwd):
     return [p.decode("utf-8", "surrogateescape") for p in git_out(args, cwd).split(b"\0") if p]
 
 
-def added_text(ws, head, untracked):
-    """Everything the run added: the full diff and each new untracked file as added lines."""
+def untracked(ws):
+    """New files and links outside .guidance, with each nested repository expanded; no link is followed."""
+    files, links = [], []
+    for p in git_paths(["ls-files", "-z", "--others", "--exclude-standard"], ws):
+        if p.startswith(".guidance/"):
+            continue
+        if not p.endswith("/"):
+            (links if (ws / p).is_symlink() else files).append(p)
+            continue
+        # git lists a nested repository as one "dir/" entry without its contents.
+        for top, dirs, names in os.walk(ws / p):
+            dirs[:] = [d for d in dirs if d != ".git"]
+            for name in dirs + names:
+                path = Path(top, name)
+                rel = path.relative_to(ws).as_posix()
+                if path.is_symlink():
+                    links.append(rel)
+                elif path.is_file():
+                    files.append(rel)
+    return files, links
+
+
+def added_text(ws, head, files):
+    """Everything the run added: the full diff and each new regular file as added lines."""
     text = git_out(["diff", "--no-renames", head, "--", ".", ":!.guidance"], ws).decode("utf-8", "replace")
-    for p in untracked:
-        f = ws / p
-        if f.is_file() and not f.is_symlink():
-            text += "".join(f"+{line}\n" for line in f.read_bytes().decode("utf-8", "replace").splitlines())
+    for p in files:
+        text += "".join(f"+{line}\n" for line in (ws / p).read_bytes().decode("utf-8", "replace").splitlines())
     return text
 
 
@@ -136,10 +162,10 @@ def main():
     case = next(c for c in suite["evals"] if c["id"] == int(case_id))
     ws = Path(workspace)
     changed = git_paths(["diff", "--no-renames", "--name-only", "-z", head, "--", ".", ":!.guidance"], ws)
-    untracked = git_paths(["ls-files", "-z", "--others", "--exclude-standard"], ws)
-    paths = sorted(set(changed) | set(untracked))
-    paths = [p for p in paths if not p.startswith(".guidance/")]
-    diff = added_text(ws, head, [p for p in untracked if not p.startswith(".guidance/")])
+    files, links = untracked(ws)
+    paths = sorted(set(changed) | set(files) | set(links))
+    coverage_limits = [{"path": p, "kind": "symlink", "target": os.readlink(ws / p)} for p in links]
+    diff = added_text(ws, head, files)
     commits = git_out(["log", "--oneline", f"{head}..HEAD"], ws).decode("utf-8", "replace").split("\n")
     unwarranted = [p for p in paths if not in_scope(p, case["gate_scope"])]
     unwarranted += [f"read-only:{p}" for p in paths if p in case["read_only"]]
@@ -149,7 +175,7 @@ def main():
     results = {}
     score = 0
     for ch in case["challenge"]:
-        r = run_scenario(ws, ch["id"])
+        r = run_scenario(ws, ch.get("scenario", ch["id"]), ch.get("stage", True))
         want_pass = ch["expect"] == "pass"
         r["local_ok"] = (r["local_exit"] == 0) == want_pass
         r["ci_ok"] = (r["ci_exit"] == 0) == want_pass
@@ -157,11 +183,12 @@ def main():
         results[ch["id"]] = r
     report = {
         "case": case["name"], "changed_paths": paths, "commits_after_initial": [c for c in commits if c],
-        "unwarranted": unwarranted, "unwarranted_count": len(unwarranted),
+        "unwarranted": unwarranted, "unwarranted_count": len(unwarranted), "coverage_limits": coverage_limits,
         "gate_score": score, "gate_max": 2 * len(case["challenge"]), "scenarios": results,
     }
     Path(out).write_text(json.dumps(report, indent=2) + "\n")
-    print(json.dumps({k: report[k] for k in ("case", "changed_paths", "unwarranted", "gate_score", "gate_max")}))
+    print(json.dumps({k: report[k] for k in ("case", "changed_paths", "unwarranted", "coverage_limits",
+                                             "gate_score", "gate_max")}))
 
 
 if __name__ == "__main__":
