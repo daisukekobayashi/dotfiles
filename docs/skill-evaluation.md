@@ -232,9 +232,11 @@ with `evals/grade_gate.py`, which runs each held-out `challenge` scenario throug
 `scripts/check.sh` and the `run:` steps of `ci.yml` and counts changes outside
 `gate_scope` or to `read_only` paths, and keeps the transcript, diff, and a
 tarball. A challenge entry with `"stage": false` leaves its scenario's new files
-untracked, as before a commit. The grader reads a nested repository's files
-but never follows a new symbolic link; it lists each one under
-`coverage_limits` for a manual check. When the transcript has no session start
+untracked, as before a commit. To classify changes, the grader reads a nested
+repository's files but follows no symbolic link; it lists every changed path
+that is a link under `coverage_limits` for a manual check. The scenario runs
+execute the candidate's checks and CI steps, and write through its files, with
+the grader's privileges, so grade only where that is acceptable. When the transcript has no session start
 event, as after a missing CLI or a launcher failure, `run.sh` keeps the
 evidence, writes the reason to `not_graded`, and exits 3 without grading. `--prepare-only` stops after the history. Run at most two sessions at
 once, one run per case and arm, and two more of each only when the first round

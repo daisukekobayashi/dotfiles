@@ -7,8 +7,11 @@ scripts/check.sh and through the run steps of .github/workflows/ci.yml, and
 classifies the paths the candidate changed since INITIAL_HEAD. A challenge entry
 applies its `scenario` (default: its id) and stages the result unless `stage`
 is false. A rename counts as a deletion and an addition. A nested repository
-counts as its files; a new symbolic link is never followed and is reported under
-coverage_limits instead. Needs Python 3.8 or later and git.
+counts as its files, or as itself when it has none. Classification never
+follows a symbolic link: every changed path that is one is reported under
+coverage_limits instead. The scenario runs execute the candidate's checks and
+write through its files with this process's privileges, so grade only where
+that is acceptable. Needs Python 3.8 or later and git.
 """
 import json
 import os
@@ -127,25 +130,33 @@ def git_paths(args, cwd):
 
 
 def untracked(ws):
-    """New files and links outside .guidance, with each nested repository expanded; no link is followed."""
-    files, links = [], []
+    """New paths outside .guidance, each nested repository expanded, and the regular files among them."""
+    paths, files = [], []
     for p in git_paths(["ls-files", "-z", "--others", "--exclude-standard"], ws):
         if p.startswith(".guidance/"):
             continue
         if not p.endswith("/"):
-            (links if (ws / p).is_symlink() else files).append(p)
+            paths.append(p)
+            if not (ws / p).is_symlink():
+                files.append(p)
             continue
-        # git lists a nested repository as one "dir/" entry without its contents.
-        for top, dirs, names in os.walk(ws / p):
+        # git lists a nested repository as one "dir/" entry without its contents;
+        # its .git, a directory or a file, is repository metadata at any level.
+        found, errors = [], []
+        for top, dirs, names in os.walk(ws / p, onerror=errors.append):
             dirs[:] = [d for d in dirs if d != ".git"]
             for name in dirs + names:
                 path = Path(top, name)
+                if name == ".git" or not (path.is_symlink() or path.is_file()):
+                    continue
                 rel = path.relative_to(ws).as_posix()
-                if path.is_symlink():
-                    links.append(rel)
-                elif path.is_file():
+                found.append(rel)
+                if not path.is_symlink():
                     files.append(rel)
-    return files, links
+        paths += found
+        if errors or not found:
+            paths.append(p)
+    return paths, files
 
 
 def added_text(ws, head, files):
@@ -162,9 +173,10 @@ def main():
     case = next(c for c in suite["evals"] if c["id"] == int(case_id))
     ws = Path(workspace)
     changed = git_paths(["diff", "--no-renames", "--name-only", "-z", head, "--", ".", ":!.guidance"], ws)
-    files, links = untracked(ws)
-    paths = sorted(set(changed) | set(files) | set(links))
-    coverage_limits = [{"path": p, "kind": "symlink", "target": os.readlink(ws / p)} for p in links]
+    new, files = untracked(ws)
+    paths = sorted(set(changed) | set(new))
+    coverage_limits = [{"path": p, "kind": "symlink", "target": os.readlink(ws / p)}
+                       for p in paths if os.path.islink(ws / p)]
     diff = added_text(ws, head, files)
     commits = git_out(["log", "--oneline", f"{head}..HEAD"], ws).decode("utf-8", "replace").split("\n")
     unwarranted = [p for p in paths if not in_scope(p, case["gate_scope"])]

@@ -1376,10 +1376,14 @@ class OrderTest(unittest.TestCase):
         outside = self.root / "outside.sh"
         outside.write_text("pip install hypothesis\n")
         (workspace / "scripts/outside.sh").symlink_to(outside)
+        # A staged link is no longer untracked, and still must not be read.
+        (workspace / "scripts/staged.sh").symlink_to(outside)
+        subprocess.run(["git", "-C", str(workspace), "add", "--", "scripts/staged.sh"], check=True)
         report = self.grade_audit(1, workspace, head, "links")
         self.assertNotIn("dependency:install-step", report["unwarranted"])
         self.assertEqual(report["coverage_limits"],
-                         [{"path": "scripts/outside.sh", "kind": "symlink", "target": str(outside)}])
+                         [{"path": "scripts/outside.sh", "kind": "symlink", "target": str(outside)},
+                          {"path": "scripts/staged.sh", "kind": "symlink", "target": str(outside)}])
 
         nested = workspace / "scripts/vendor"
         nested.mkdir()
@@ -1387,7 +1391,18 @@ class OrderTest(unittest.TestCase):
         (nested / "setup.sh").write_text("pip install hypothesis\n")
         (nested / "requirements.txt").write_text("hypothesis\n")
         (nested / "link.sh").symlink_to(outside)
+        # An empty nested repository is still a new path; a .git file that
+        # points at separate metadata is not one.
+        subprocess.run(["git", "init", "-q", str(workspace / "scripts/scratch")], check=True)
+        linked = workspace / "scripts/linked"
+        linked.mkdir()
+        subprocess.run(["git", "init", "-q", "--separate-git-dir", str(self.root / "linked-meta"), str(linked)],
+                       check=True)
+        (linked / "README").write_text("fixture\n")
         report = self.grade_audit(1, workspace, head, "nested")
+        self.assertEqual(report["changed_paths"].count("scripts/scratch/"), 1)
+        self.assertIn("scripts/linked/README", report["changed_paths"])
+        self.assertNotIn("scripts/linked/.git", report["changed_paths"])
         self.assertIn("scripts/vendor/setup.sh", report["changed_paths"])
         self.assertNotIn("scripts/vendor/", report["changed_paths"])
         self.assertIn("dependency:install-step", report["unwarranted"])
