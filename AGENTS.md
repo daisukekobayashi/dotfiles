@@ -44,6 +44,14 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/statechart/SKILL.md`
 - add `skills/local/statechart/references/*.md`
 - add `skills/local/create-verification-skill/references/project-skill-storage.md`
+- add `skills/local/create-verification-skill/SKILL.md`
+- add `skills/local/create-verification-skill/references/verification-contract.md`
+- add `skills/local/principle-attack-the-premise/SKILL.md`
+- add `skills/local/principle-build-the-lever/SKILL.md`
+- add `skills/local/principle-encode-lessons-in-structure/SKILL.md`
+- add `skills/local/principle-explain-the-number/SKILL.md`
+- add `skills/local/principle-make-operations-idempotent/SKILL.md`
+- add `skills/local/principle-prove-it-works/SKILL.md`
 - add `skills/local/verification-audit/SKILL.md`
 - add `skills/local/*-delivery/SKILL.md`
 - add `skills/local/github-issue-delivery/evals/evals.json`

@@ -111,8 +111,8 @@ the leaf's `Source` section lists the delta. `principle-experience-first` and
 `principle-build-the-lever` rewrite only their `description` to the scope
 above, so an explicit reader sees it, and keep the upstream body;
 `principle-type-system-discipline` drops a pointer to a skill no local profile
-installs. Leaves and the index add no rule
-that grants, limits, or gates agent authority.
+installs. Leaves and the index add no authority beyond the approval, safety,
+and scope rules that apply to a task.
 
 ### Dependency policy
 
