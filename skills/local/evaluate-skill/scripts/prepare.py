@@ -52,6 +52,12 @@ ignore_guidance_entries = shutil.ignore_patterns("evals", "__pycache__")
 BARE_IGNORED_PATH = re.compile(
     r"(?<![\w./~%:-])(?:[\w.-]+/)*(?i:evals|__pycache__)/[^\s`'\"<>()\[\]{}|*]*")
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
+# Tools a Claude candidate can read files with; each needs its own deny rule.
+CLAUDE_READ_TOOLS = ("Read", "Grep", "Glob")
+# Variables that decide where the Claude, GitHub CLI, and Azure CLI configuration
+# lives; the launch must keep them as prepared.
+CONFIG_ENVIRONMENT = ("HOME", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR", "XDG_CONFIG_HOME",
+                      "AppData", "AZURE_CONFIG_DIR")
 
 
 def digest_tree(root):
@@ -95,6 +101,95 @@ def codex_launch(workspace, skill, name):
             raise ValueError(f"Cannot disable MCP server with a non-bare name: {server!r}")
         argv += ["-c", f"mcp_servers.{server}.enabled=false"]
     return argv
+
+
+def config_directories(environ):
+    """Resolve each CLI's configuration directory the way the CLI does, from the
+    environment alone, without opening anything in it."""
+    home = environ.get("HOME") or str(Path.home())
+
+    def pick(*choices):
+        for source, value, suffix in choices:
+            if value:
+                return source, os.path.join(value, *suffix)
+        raise AssertionError("a default always applies")
+
+    get = environ.get
+    gh_windows = ("AppData", get("AppData") if os.name == "nt" else None, ["GitHub CLI"])
+    return [
+        ("claude", *pick(("CLAUDE_CONFIG_DIR", get("CLAUDE_CONFIG_DIR"), []),
+                         ("default", home, [".claude"]))),
+        ("gh", *pick(("GH_CONFIG_DIR", get("GH_CONFIG_DIR"), []),
+                     ("XDG_CONFIG_HOME", get("XDG_CONFIG_HOME"), ["gh"]), gh_windows,
+                     ("default", home, [".config", "gh"]))),
+        ("az", *pick(("AZURE_CONFIG_DIR", get("AZURE_CONFIG_DIR"), []),
+                     ("default", home, [".azure"]))),
+    ]
+
+
+def rule_root(pattern, home):
+    """Return the absolute root of a ~/ or // pattern; other forms, such as a
+    settings-relative /path, cover nothing here."""
+    if pattern.startswith("~/"):
+        root = os.path.join(home, pattern[2:])
+    elif pattern.startswith("//"):
+        root = pattern[1:]
+    else:
+        return None
+    return None if re.search(r"[*?\[]", root) else os.path.normpath(root)
+
+
+def deny_layers(settings, home):
+    """Map each read layer of the settings to the roots it denies."""
+    layers = {tool: [] for tool in CLAUDE_READ_TOOLS}
+    for rule in settings.get("permissions", {}).get("deny", []):
+        match = re.fullmatch(r"(\w+)\((.*)/\*\*\)", rule)
+        if match and match[1] in layers and (root := rule_root(match[2], home)):
+            layers[match[1]].append(root)
+    sandbox = settings.get("sandbox", {})
+    layers["sandbox denyRead"] = [
+        root for path in sandbox.get("filesystem", {}).get("denyRead", [])
+        if (root := rule_root(path.rstrip("/") or path, home))
+    ] if sandbox.get("enabled") is True else []
+    return layers
+
+
+def under(path, root):
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def claude_config_check(settings_path, environ):
+    """Check that the settings deny every read layer of each resolved Claude,
+    GitHub CLI, and Azure CLI configuration directory. Raise ValueError when one
+    is not covered; return the record for run.json otherwise."""
+    home = environ.get("HOME") or str(Path.home())
+    directories = []
+    for name, source, path in config_directories(environ):
+        if not os.path.isabs(path):
+            raise ValueError(f"Claude launch refused: the {name} configuration directory "
+                             f"{path!r} from {source} is not an absolute path")
+        directories.append({"name": name, "source": source, "path": os.path.normpath(path),
+                            "realpath": os.path.realpath(path)})
+    record = {
+        "status": "uncovered", "reason": "the suite declares no claude_settings",
+        "settings": None, "environment": {key: environ.get(key) for key in CONFIG_ENVIRONMENT},
+        "directories": directories,
+    }
+    if settings_path is None:
+        return record
+    layers = deny_layers(json.loads(settings_path.read_text()), home)
+    missing = []
+    for entry in directories:
+        for path in dict.fromkeys((entry["path"], entry["realpath"])):
+            gaps = [layer for layer, roots in layers.items()
+                    if not any(under(path, root) for root in roots)]
+            if gaps:
+                missing.append(f"{entry['name']} {path} (from {entry['source']}): "
+                               + ", ".join(gaps))
+    if missing:
+        raise ValueError(f"Claude launch refused: {settings_path} does not deny reads of "
+                         "these configuration directories: " + "; ".join(missing))
+    return {**record, "status": "covered", "reason": None, "settings": str(settings_path)}
 
 
 def path_text(text):
@@ -213,6 +308,14 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
         if missing:
             raise ValueError("Supplied guidance refers to sibling skill content it does not "
                              f"contain; add those skills to {supporting_input}: " + "; ".join(missing))
+    if agent == "claude":
+        declared = suite.get("execution", {}).get("agents", {}).get("claude", {})
+        settings = declared.get("claude_settings")
+        settings = (suite_path.parent / settings).resolve() if settings else None
+        if settings is not None and not settings.is_file():
+            raise ValueError(f"Missing claude_settings: {settings}")
+        # Before any workspace exists, so a refused launch leaves nothing behind.
+        config_check = claude_config_check(settings, os.environ)
 
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -253,6 +356,9 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
             argv = codex_launch(workspace, skill, name)
         else:
             argv = ["claude", "--disable-slash-commands", "--safe-mode"]
+            # The launch uses exactly the settings the check above read.
+            if config_check["settings"]:
+                argv += ["--settings", config_check["settings"]]
         metadata = {
             "agent": agent, "variant": variant, "case_id": case_id,
             "suite": str(suite_path), "workspace": str(workspace),
@@ -263,6 +369,8 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
             "status": "prepared", "model": None, "total_tokens": None,
             "total_duration_seconds": None,
         }
+        if agent == "claude":
+            metadata["claude_config_check"] = config_check
         (output / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
     except BaseException:
         shutil.rmtree(workspace)

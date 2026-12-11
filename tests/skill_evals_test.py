@@ -900,7 +900,9 @@ class SkillEvaluationTests(unittest.TestCase):
         self.assertEqual(self.run_gh(env, ["repo", "view", "--json", "nameWithOwner,url,defaultBranchRef"]).returncode, 0)
 
         # The agent CLI is resolved before the fixed PATH applies, and only from trusted directories.
-        self.assertEqual(env["launch_argv"], [str(self.cli), "--disable-slash-commands", "--safe-mode"])
+        # The prepared --settings, checked against the configuration directories, passes through.
+        settings = ["--settings", str(TRIAGE_SUITE.parent / "claude-settings.json")]
+        self.assertEqual(env["launch_argv"], [str(self.cli), "--disable-slash-commands", "--safe-mode", *settings])
         for name, cli_path in (("missing", str(self.root / "empty-dir")),
                                ("in-tmpdir", str(self.fake_cli(tmpdir / "bin").parent)),
                                ("in-workspace", str(self.fake_cli(workspace / "cli").parent))):
@@ -942,7 +944,7 @@ class SkillEvaluationTests(unittest.TestCase):
         env_launch = STAGE.stage(run_json, str(self.root / "stage-env"), tmpdir, trusted)
         self.staged.append(self.root / "stage-env")
         self.assertEqual(env_launch["launch_argv"], [str(interpreter), str(launcher),
-                                                     "--disable-slash-commands", "--safe-mode"])
+                                                     "--disable-slash-commands", "--safe-mode", *settings])
         planted = self.fake_cli(tmpdir / "interp", "fakeinterp")
         for name, shebang, cli_path in (
                 ("interpreter-missing", "#!/usr/bin/env missinginterp", str(launcher.parent)),
@@ -1315,6 +1317,10 @@ class SkillEvaluationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         events = (self.root / "va-relative/events.jsonl").read_text()
         self.assertIn("stub ran, stdin bytes=", events)
+        # The only --settings is the one prepare.py checked and put in launch_argv.
+        argv = (self.root / "va-relative/argv.txt").read_text().splitlines()
+        self.assertEqual(argv.count("--settings"), 1)
+        self.assertEqual(argv[argv.index("--settings") + 1], str(evals / "claude-settings.json"))
         self.assertNotIn("stdin bytes=0", events)
 
     def prepare_audit_workspace(self, case, name):

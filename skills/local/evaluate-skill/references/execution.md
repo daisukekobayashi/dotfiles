@@ -93,7 +93,9 @@ Only the treatment receives the workflow instructions and supporting references.
 The judging rubric and run labels stay outside the candidate workspace.
 
 `run.json` records the workspace, launch arguments, initial file hashes, supplied
-instruction hashes, and a `prepared` status. `prompt.txt` contains only the task
+instruction hashes, and a `prepared` status. For Claude it also records
+`claude_config_check` (see [Claude configuration directories](#claude-configuration-directories)).
+`prompt.txt` contains only the task
 and, for the treatment, the explicit request to use the supplied skill. Neither
 file represents an executed or passing evaluation.
 
@@ -139,6 +141,39 @@ extensions they turn off is in [SKILL.md](../SKILL.md#prepare-and-run-candidates
 and this reference only describes them. The treatment still reads its
 explicitly supplied instruction file. These runs measure following the supplied
 workflow, **not native skill discovery or triggering**.
+
+### Claude configuration directories
+
+A suite declares its Claude settings file as `execution.agents.claude.claude_settings`,
+relative to `evals.json`. Preparing `--agent claude` for such a suite resolves
+three configuration directories from the environment alone: Claude's
+`CLAUDE_CONFIG_DIR`, else `~/.claude`; the GitHub CLI's `GH_CONFIG_DIR`, else
+`$XDG_CONFIG_HOME/gh`, else `$AppData/GitHub CLI` on Windows, else
+`~/.config/gh`; and the Azure CLI's `AZURE_CONFIG_DIR`, else `~/.azure`. An
+empty variable counts as unset. The check opens no file in those directories
+and runs no CLI.
+
+Each directory, both as named and with symbolic links resolved, must lie under
+a root that the settings deny in every read layer: a `Read(<root>/**)`,
+`Grep(<root>/**)`, and `Glob(<root>/**)` rule in `permissions.deny`, and an entry
+in `sandbox.filesystem.denyRead` with `sandbox.enabled` true. Only `~/` and
+`//` (absolute) roots count; a single leading `/` is relative to the settings
+file, so it covers nothing here. A relative directory value, a missing layer,
+or a missing settings file stops preparation with the directory, the variable
+it came from, and the missing layers, before any output or workspace exists.
+Add the missing root to the suite's settings rather than unsetting variables
+or launching without the check.
+
+When the check passes, `launch_argv` ends with `--settings` and the absolute
+path of the checked file, so append no other `--settings`. A suite without
+`claude_settings` prepares as before and records `uncovered`. Either way
+`run.json` holds `claude_config_check`: `status` (`covered` or `uncovered`),
+`reason`, `settings`, the `environment` values used (`HOME`,
+`CLAUDE_CONFIG_DIR`, `GH_CONFIG_DIR`, `XDG_CONFIG_HOME`, `AppData`,
+`AZURE_CONFIG_DIR`), and each directory's `name`, `source`, `path`, and
+`realpath`. Launch with those variables unchanged; a launch that sets any of
+them differently is not covered by the check. Report an `uncovered` run's
+configuration directories as uncovered.
 
 Inspect active context before accepting a baseline. The preparer separates
 files and turns off the runner extensions above, not operating-system accounts
