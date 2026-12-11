@@ -365,8 +365,9 @@ test("change review skills are explicit-only and share target selection", async 
   // so a new suite's copy must stay sensitive despite the evals/** exclusion.
   const launchNames = new Set(["claude-settings.json", "codex-profile.txt", "run.sh"]);
   const launchFiles = [];
-  for (const file of trackedMatches("skills/**/evals/*")) {
-    if (path.posix.basename(path.posix.dirname(file)) !== "evals") continue;
+  // Only a suite's own evals/ directory; fixtures nest copies of whole trees.
+  for (const file of trackedMatches("skills/*/*/evals/*")) {
+    if (file.split("/").length !== 5) continue;
     const name = path.posix.basename(file);
     if (launchNames.has(name)) {
       launchFiles.push(file);
