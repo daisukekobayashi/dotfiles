@@ -99,7 +99,7 @@ agent が自分で起動する原則の skill は索引だけで、その descri
 上の範囲が見えるよう `description` だけを書き換え、本文は上流のまま保ちます。
 `principle-type-system-discipline` は、どのローカル profile もインストールしない
 skill への案内を外します。
-索引と leaf は、agent の権限を与える・制限する・条件づける規則を追加しません。
+索引と leaf は、タスクに適用される承認・安全・範囲の規則を超える権限を追加しません。
 
 ### 依存の方針
 
