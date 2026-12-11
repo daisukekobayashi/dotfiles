@@ -33,6 +33,29 @@ DevOps target or creating anything.
    - Group Work Items into waves: each wave contains Work Items whose blockers
      are all in earlier waves. Mark Work Items in the same wave as
      parallelizable only when their touched areas do not overlap.
+   - For each acceptance criterion, find the lightest means that can decide
+     pass/fail: a software test, a simulator or replay, or an expensive means
+     such as a real device, HIL rig, manual QA, a single-seat license, or an
+     external test environment. Judge it from the discussion and repository
+     conventions, including any documented verification or promotion policy.
+     Record the means only when duration, shared-resource availability, or
+     human involvement affects the plan; a criterion that only a person can
+     decide always does. When verification cost affects no plan, the Work
+     Items and the preview stay exactly as they would without this rule: no
+     added note, section, tag, or question, and no remark that verification
+     notes were left out.
+   - When it is unclear whether a lighter means can stand in, and the answer
+     would change the split or the definition of done, list it as an open
+     question.
+   - Waves still come only from blockers and touched areas. When Work Items
+     compete for the same device, environment, or person to verify, record
+     that contention in the parallelization notes and serialize or batch that
+     verification, keeping each Work Item's pass/fail separately decidable.
+     Duration alone serializes nothing.
+   - Propose a split that reduces expensive verification, such as a seam or
+     HAL extraction or verification infrastructure as a precursor, only when
+     you can name the criteria it makes decidable by a lighter means or the
+     reruns it removes.
 3. Look for a repo-local template:
    - `docs/agents/azure-devops-work-item-template.md`
    - If absent, use a compact body with `Summary`, `Background`, `Acceptance
@@ -40,6 +63,9 @@ DevOps target or creating anything.
      `Parallelization`.
    - When the template has no equivalent fields, append `Touched Areas` and
      `Dependencies` sections after the template content.
+     When step 2 recorded verification contention and the template has no
+     parallelization field, also append a `Parallelization` section for it
+     after `Dependencies`.
 4. Determine Work Item type.
    - Do not hardcode `Issue`.
    - Prefer repository guidance when present.
@@ -51,9 +77,17 @@ DevOps target or creating anything.
      fields only when explicitly supported by repo docs or user input.
    - Write touched areas as a list of repository paths or module names,
      marking each entry as an estimate.
+   - Under each criterion whose means step 2 recorded, add one sub-line
+     `Verify by <means>; pass when <observable condition>`: an observable
+     pass/fail, not a procedure. Write each verification contention in the
+     parallelization notes as
+     `Verification contention: <resource>: <Work Items>; <serialize | batch>`.
    - Write dependencies as one `Blocked by #<id>` line per blocking Work Item.
      Use a placeholder such as `Blocked by <precursor title>` in the preview
      and replace it with the real ID at creation time.
+     Add one only when another Work Item's deliverable or verification result
+     is a prerequisite; verification contention alone belongs in the
+     parallelization notes.
    - Include only supported facts.
    - Put unknowns in open questions instead of inventing answers.
 6. Show a preview before creating anything:
