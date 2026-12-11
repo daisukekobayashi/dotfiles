@@ -104,6 +104,9 @@ Claude と Codex の両方で、ケースと条件ごとに3回(各30分まで)�
 両条件に同じコマンド権限を与えます。Claude 側は `claude-opus-5-5`(effort high)で実行し、
 Codex 側は後述の `change-review` の Codex 側と同じ方針で実行します。Claude 側では実行前に、`claude-settings.json` 以外の Claude 設定が
 `sandbox` のキーも許可ルール(`permissions.allow`)も設定していないことを確認して記録します。
+準備の時点で、解決した Claude・GitHub CLI・Azure CLI の設定ディレクトリの読み取りを設定が拒否していなければ、
+準備自体が止まります([Claude configuration directories](../skills/local/evaluate-skill/references/execution.md#claude-configuration-directories)、
+[ADR 0008](adr/0008-bind-claude-eval-settings-to-the-prepared-launch.ja.md))。
 継承した hooks はサンドボックスの外で動くため、ワークスペースや実行の一時ディレクトリの中のファイルを
 実行または読み込む hook コマンドがないことも確認し、hook コマンドを記録します。
 各実行には空の `CLAUDE_CODE_TMPDIR` を新しく与え、その `claude-<uid>` のパスを44バイト以内にします。
@@ -198,7 +201,8 @@ detail band の証拠に数えず、重なる issue を読んだ重なりのシ�
 `claude-opus-5-5` を effort high、`--permission-mode dontAsk`、Read・Grep・Glob・Bash だけ、
 `--settings evals/claude-settings.json` で動かします。この設定の OS サンドボックスは
 書き込みをワークスペースと一時ディレクトリに限り、ネットワークと、dotfiles の
-チェックアウトとエージェント設定の読み取りを塞ぎます。Codex の条件は `gpt-6.2-astra` を
+チェックアウトとエージェント設定の読み取りを塞ぎます。`prepare.py` がこの設定を確認して起動引数に入れます
+([ADR 0008](adr/0008-bind-claude-eval-settings-to-the-prepared-launch.ja.md))。Codex の条件は `gpt-6.2-astra` を
 effort high で、`evals/codex-profile.txt` の `skill_eval` プロファイル、承認方針 `never`、
 web 検索なし、`change-review` スイートと同じ機能フラグで動かします。終わると `run.sh` は
 `evals/grade_gate.py` でワークスペースを採点します。採点器は伏せておいた `challenge` の
