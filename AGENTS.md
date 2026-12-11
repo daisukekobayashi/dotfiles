@@ -38,6 +38,7 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/change-security-review/SKILL.md`
 - add `skills/local/blast-radius/SKILL.md`
 - add `skills/local/evaluate-skill/SKILL.md`
+- add `skills/local/evaluate-skill/references/execution.md`
 - add `skills/local/benchmark-checklist/SKILL.md`
 - add `skills/local/create-formal-verification-skill/SKILL.md`
 - add `skills/local/maintain-formal-verification-skill/SKILL.md`
@@ -73,6 +74,7 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/change-review/evals/evals.json`
 - add `skills/local/change-adversarial-review/evals/evals.json`
 - add `skills/local/github-issue-triage/evals/evals.json`
+- add `skills/local/verification-audit/evals/evals.json`
 - add `skills/local/verification-audit/evals/run.sh`
 - add `skills/local/verification-audit/evals/codex-profile.txt`
 - add `skills/local/github-issue-start/SKILL.md`
