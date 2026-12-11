@@ -30,22 +30,31 @@ and the file a launch used came from two places.
   environment the way each CLI does, and stops before any output or workspace
   exists when one is not covered. Every Claude preparation, including
   `run.sh`'s, goes through it. The check opens no file in those directories
-  and runs no CLI.
+  and runs no CLI. The declaration must be relative and, with links resolved,
+  stay inside the suite's `evals/` directory and outside every configuration
+  directory; that is checked before the file is read. A directory that cannot
+  be determined, such as the GitHub CLI's default without `HOME`, stops a
+  suite with settings.
 - **What covers a directory.** The directory as named and with symbolic links
   resolved must both lie under a root denied by a `Read`, `Grep`, and `Glob`
   rule and by `sandbox.filesystem.denyRead` with the sandbox on. Only `~/` and
   `//` roots count; Claude reads a single leading `/` relative to the settings
-  file.
-- **One source for the launch.** When the check passes, `prepare.py` ends
-  `launch_argv` with `--settings` and the checked file's absolute path, and
-  launchers append no other `--settings`. `verification-audit` declares its
+  file. A `sandbox.filesystem.allowRead` entry inside or above a directory
+  stops preparation, since it can reopen what the deny closed.
+- **One source for the launch.** When the check passes, `prepare.py` writes
+  the exact bytes it checked to a read-only `claude-settings.json` in the new,
+  private (0700) output directory, ends `launch_argv` with `--settings` and
+  that copy, and records its SHA-256; launchers append no other `--settings`.
+  Pointing at the suite's file instead would let an edit between preparation
+  and launch change the run while `run.json` still says `covered`. Because the
+  copy moves the settings file, paths that may be relative to it are refused. `verification-audit` declares its
   settings in `evals.json` like the other suites instead of passing them from
   `run.sh`.
 - **Record.** `run.json` holds `claude_config_check`: status, reason, settings,
   the environment values used, and each directory with its source, path, and
   real path. A suite without settings prepares as before and records
-  `uncovered`. Launches keep those variables unchanged; that is documented,
-  not enforced.
+  `uncovered`, with any directory it could not determine and why. Launches
+  keep those variables unchanged; that is documented, not enforced.
 
 ## Considered Options
 

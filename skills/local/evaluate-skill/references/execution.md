@@ -145,35 +145,51 @@ workflow, **not native skill discovery or triggering**.
 ### Claude configuration directories
 
 A suite declares its Claude settings file as `execution.agents.claude.claude_settings`,
-relative to `evals.json`. Preparing `--agent claude` for such a suite resolves
+a path relative to its `evals/` directory. Preparing `--agent claude` resolves
 three configuration directories from the environment alone: Claude's
 `CLAUDE_CONFIG_DIR`, else `~/.claude`; the GitHub CLI's `GH_CONFIG_DIR`, else
 `$XDG_CONFIG_HOME/gh`, else `$AppData/GitHub CLI` on Windows, else
 `~/.config/gh`; and the Azure CLI's `AZURE_CONFIG_DIR`, else `~/.azure`. An
-empty variable counts as unset. The check opens no file in those directories
+empty variable counts as unset. Without `HOME`, `~` is the account's home, but
+the GitHub CLI's default is then relative to the working directory, so that
+directory cannot be determined. The check opens no file in those directories
 and runs no CLI.
 
-Each directory, both as named and with symbolic links resolved, must lie under
-a root that the settings deny in every read layer: a `Read(<root>/**)`,
-`Grep(<root>/**)`, and `Glob(<root>/**)` rule in `permissions.deny`, and an entry
-in `sandbox.filesystem.denyRead` with `sandbox.enabled` true. Only `~/` and
-`//` (absolute) roots count; a single leading `/` is relative to the settings
-file, so it covers nothing here. A relative directory value, a missing layer,
-or a missing settings file stops preparation with the directory, the variable
-it came from, and the missing layers, before any output or workspace exists.
-Add the missing root to the suite's settings rather than unsetting variables
-or launching without the check.
+For a suite that declares settings, preparation stops before any output or
+workspace exists when:
 
-When the check passes, `launch_argv` ends with `--settings` and the absolute
-path of the checked file, so append no other `--settings`. A suite without
-`claude_settings` prepares as before and records `uncovered`. Either way
-`run.json` holds `claude_config_check`: `status` (`covered` or `uncovered`),
-`reason`, `settings`, the `environment` values used (`HOME`,
+- a directory cannot be determined or its variable holds a relative path;
+- the declaration is absolute, or the file it names, with links resolved,
+  lies outside the suite's `evals/` directory or inside a configuration
+  directory, all checked before the file is read;
+- the settings hold a permission rule path with a single leading `/`, or a
+  `sandbox.filesystem` path that starts with neither `~/` nor `//`, since
+  those may be relative to the settings file and the launch uses a copy;
+- a directory, as named or with links resolved, lies outside every root
+  denied by a `Read(<root>/**)`, `Grep(<root>/**)`, and `Glob(<root>/**)`
+  rule in `permissions.deny` and by `sandbox.filesystem.denyRead` with
+  `sandbox.enabled` true, where only `~/` and `//` (absolute) roots count; or
+- a `sandbox.filesystem.allowRead` entry lies inside or above a directory, or
+  has a form whose root cannot be read.
+
+The error names the directory, the variable it came from, and the missing
+layers. Add the missing root to the suite's settings rather than unsetting
+variables or launching without the check.
+
+When the check passes, preparation writes the exact bytes it checked to
+`claude-settings.json` in the new output directory, read-only, and
+`launch_argv` ends with `--settings` and that copy, so a later edit of the
+suite's file cannot change the run. Append no other `--settings`. The output
+directory is created private (mode 0700). A suite without `claude_settings`
+prepares as before and records `uncovered`, including any directory it could
+not determine. Either way `run.json` holds `claude_config_check`: `status`
+(`covered` or `uncovered`), `reason`, `settings` (the copy),
+`settings_source`, `settings_sha256`, the `environment` values used (`HOME`,
 `CLAUDE_CONFIG_DIR`, `GH_CONFIG_DIR`, `XDG_CONFIG_HOME`, `AppData`,
-`AZURE_CONFIG_DIR`), and each directory's `name`, `source`, `path`, and
-`realpath`. Launch with those variables unchanged; a launch that sets any of
-them differently is not covered by the check. Report an `uncovered` run's
-configuration directories as uncovered.
+`AZURE_CONFIG_DIR`), and each directory's `name`, `source`, `value`, `path`,
+`realpath`, and `problem`. Launch with those variables unchanged; a launch
+that sets any of them differently is not covered by the check. Report an
+`uncovered` run's configuration directories as uncovered.
 
 Inspect active context before accepting a baseline. The preparer separates
 files and turns off the runner extensions above, not operating-system accounts

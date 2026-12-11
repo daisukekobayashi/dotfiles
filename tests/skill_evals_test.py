@@ -36,6 +36,15 @@ class SkillEvaluationTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.workspaces = []
         self.staged = []
+        # Claude preparations check the configuration directories this environment
+        # names; pin them to a test home so the host's own profile layout cannot
+        # refuse a preparation these tests expect to succeed. Subprocesses inherit it.
+        home = Path(tempfile.mkdtemp(prefix="home-", dir=self.root)).resolve()
+        environ = mock.patch.dict(os.environ, {"HOME": str(home)})
+        environ.start()
+        self.addCleanup(environ.stop)
+        for name in ("CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "AZURE_CONFIG_DIR", "AppData"):
+            os.environ.pop(name, None)
 
     def tearDown(self):
         for dest in self.staged:
@@ -900,8 +909,8 @@ class SkillEvaluationTests(unittest.TestCase):
         self.assertEqual(self.run_gh(env, ["repo", "view", "--json", "nameWithOwner,url,defaultBranchRef"]).returncode, 0)
 
         # The agent CLI is resolved before the fixed PATH applies, and only from trusted directories.
-        # The prepared --settings, checked against the configuration directories, passes through.
-        settings = ["--settings", str(TRIAGE_SUITE.parent / "claude-settings.json")]
+        # The prepared --settings, a copy of the checked file in the run output, passes through.
+        settings = ["--settings", str(Path(run_json).parent / "claude-settings.json")]
         self.assertEqual(env["launch_argv"], [str(self.cli), "--disable-slash-commands", "--safe-mode", *settings])
         for name, cli_path in (("missing", str(self.root / "empty-dir")),
                                ("in-tmpdir", str(self.fake_cli(tmpdir / "bin").parent)),
@@ -1317,10 +1326,12 @@ class SkillEvaluationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         events = (self.root / "va-relative/events.jsonl").read_text()
         self.assertIn("stub ran, stdin bytes=", events)
-        # The only --settings is the one prepare.py checked and put in launch_argv.
+        # The only --settings is prepare.py's copy of the checked file.
         argv = (self.root / "va-relative/argv.txt").read_text().splitlines()
         self.assertEqual(argv.count("--settings"), 1)
-        self.assertEqual(argv[argv.index("--settings") + 1], str(evals / "claude-settings.json"))
+        copy = Path(argv[argv.index("--settings") + 1])
+        self.assertEqual(copy, (self.root / "va-relative/claude-settings.json").resolve())
+        self.assertEqual(copy.read_bytes(), (evals / "claude-settings.json").read_bytes())
         self.assertNotIn("stdin bytes=0", events)
 
     def prepare_audit_workspace(self, case, name):
