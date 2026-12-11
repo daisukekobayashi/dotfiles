@@ -361,6 +361,24 @@ test("change review skills are explicit-only and share target selection", async 
   ]) {
     assert.equal(excluded(file), false, `AGENTS.md: ${file} must not be excluded`);
   }
+  // Eval launch settings set the eval agents' permissions, tools, and sandbox,
+  // so a new suite's copy must stay sensitive despite the evals/** exclusion.
+  const launchNames = new Set(["claude-settings.json", "codex-profile.txt", "run.sh"]);
+  const launchFiles = [];
+  for (const file of trackedMatches("skills/**/evals/*")) {
+    if (path.posix.basename(path.posix.dirname(file)) !== "evals") continue;
+    const name = path.posix.basename(file);
+    if (launchNames.has(name)) {
+      launchFiles.push(file);
+    } else if (name === "evals.json") {
+      const agents = JSON.parse(await readText(path.join(repoRoot, file))).execution?.agents;
+      if (agents !== undefined) launchFiles.push(file);
+    }
+  }
+  assert.ok(launchFiles.length > 0, "no eval launch settings found");
+  for (const file of launchFiles) {
+    assert.ok(added(file), `AGENTS.md: eval launch settings ${file} need an add entry`);
+  }
   assert.match(riskTier, /^## Sensitive paths$/m);
   assert.match(riskTier, /deletes `SECURITY\.md`, `REVIEW\.md`, or `CODEOWNERS`\s+touches a sensitive path/);
   assert.match(riskTier, /Always read policy at the delivery's recorded base/);

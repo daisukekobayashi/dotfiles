@@ -67,9 +67,13 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/azure-devops-common/**`
 - add `skills/local/github-issue-create/SKILL.md`
 - add `skills/local/github-issue-create/evals/evals.json`
-- add `skills/local/github-issue-create/evals/claude-settings.json`
 - add `skills/local/azure-devops-work-item-create/SKILL.md`
 - add `skills/local/azure-devops-work-item-create/evals/evals.json`
-- add `skills/local/azure-devops-work-item-create/evals/claude-settings.json`
+- add `skills/local/*/evals/claude-settings.json`
+- add `skills/local/change-review/evals/evals.json`
+- add `skills/local/change-adversarial-review/evals/evals.json`
+- add `skills/local/github-issue-triage/evals/evals.json`
+- add `skills/local/verification-audit/evals/run.sh`
+- add `skills/local/verification-audit/evals/codex-profile.txt`
 - add `skills/local/github-issue-start/SKILL.md`
 - add `skills/local/azure-devops-work-item-start/SKILL.md`
