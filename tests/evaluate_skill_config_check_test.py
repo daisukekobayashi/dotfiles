@@ -149,23 +149,7 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
                          [("claude", "CLAUDE_CONFIG_DIR"), ("gh", "GH_CONFIG_DIR"), ("az", "AZURE_CONFIG_DIR")])
         self.assertEqual(added_roots(record), {f"/{work}", f"/{self.root / 'gh'}", f"/{self.root / 'az'}"})
 
-    def test_links_are_resolved_from_the_joined_path_and_both_forms_are_denied(self):
-        # normpath before realpath would drop link/.. and deny the wrong directory.
-        elsewhere = self.root / "elsewhere/inner"
-        elsewhere.mkdir(parents=True)
-        (self.home / "link").symlink_to(elsewhere)
-        # It must exist: a .. path that does not resolve strictly is undetermined.
-        (self.root / "elsewhere/profile").mkdir()
-        literal = f"{self.home}/link/../profile"
-        suite = self.suite(settings_for(DENIED))
-        result, _ = self.prepare(suite, CLAUDE_CONFIG_DIR=literal)
-        claude = result["claude_config_check"]["directories"][0]
-        self.assertEqual(claude["realpath"], os.path.realpath(literal))
-        self.assertEqual(claude["realpath"], str(self.root / "elsewhere/profile"))
-        self.assertEqual(claude["path"], str(self.home / "profile"))
-        self.assertLessEqual({f"/{self.home / 'profile'}", f"/{self.root / 'elsewhere/profile'}"},
-                             added_roots(result["claude_config_check"]))
-        # A linked default directory gets its target denied as well.
+    def test_both_the_named_and_the_resolved_directory_are_denied(self):
         outside = self.root / "outside-gh"
         outside.mkdir()
         (self.home / ".config").mkdir()
@@ -326,7 +310,7 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
         (closed / "inner").mkdir(parents=True)
         closed.chmod(0)
         cases = [("loop", loop), ("below a loop", loop / "az"), ("not a directory", plain / "az"),
-                 ("dangling link", dangling), ("dot-dot after a missing part", f"{self.root}/missing/../az")]
+                 ("dangling link", dangling)]
         if os.geteuid() != 0:
             cases.append(("no search permission", closed / "inner"))
         for index, (case, value) in enumerate(cases):
@@ -341,6 +325,30 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
         (self.root / "link").symlink_to(self.root / "target")
         az = PREPARE.config_directories({"HOME": "/h", "AZURE_CONFIG_DIR": str(self.root / "link/new/az")})[2]
         self.assertEqual((az["realpath"], az["problem"]), (str(self.root / "target/new/az"), None))
+
+    def test_a_path_with_a_dot_dot_component_is_undetermined(self):
+        # The system and a CLI that normalizes the text can open different directories.
+        (self.root / "elsewhere/inner").mkdir(parents=True)
+        (self.root / "elsewhere/profile").mkdir()
+        (self.home / "link").symlink_to(self.root / "elsewhere/inner")
+        for index, (variable, value) in enumerate([
+                ("CLAUDE_CONFIG_DIR", f"{self.home}/link/../profile"),
+                ("GH_CONFIG_DIR", f"{self.root}/elsewhere/inner/.."),
+                ("XDG_CONFIG_HOME", f"{self.root}/elsewhere/../new"),
+                ("AZURE_CONFIG_DIR", f"{self.root}/missing/../az"),
+                ("HOME", f"{self.home}/../home")]):
+            with self.subTest(variable):
+                env = {"HOME": str(self.home), variable: value}
+                found = [d for d in PREPARE.config_directories(env) if d["problem"]]
+                self.assertEqual(len(found), 3 if variable == "HOME" else 1)
+                for entry in found:
+                    self.assertEqual((entry["path"], entry["realpath"]), (None, None))
+                    self.assertIn("without ..", entry["problem"])
+                home = {"home": value} if variable == "HOME" else {variable: value}
+                self.refused(self.suite(settings_for(DENIED), name=f"dots-{index}"), "without ..", **home)
+        # Two dots inside a name are not a component.
+        az = PREPARE.config_directories({"HOME": "/h", "AZURE_CONFIG_DIR": f"{self.root}/a..b"})[2]
+        self.assertIsNone(az["problem"])
 
     def test_a_file_in_a_configuration_directory_is_found_by_identity(self):
         # Stands in for a case-insensitive volume, where two spellings of one directory
@@ -359,8 +367,55 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
                 mock.patch.object(PREPARE.tempfile, "tempdir", str(self.tmp)):
             return PREPARE.prepare(suite, 1, agent, "without-skill", output)
 
+    def reachable(self, uids=None):
+        """Report the temp root and its ancestors as mode 0755, so the output check
+        reaches the directories a test builds whatever the host's modes are, and
+        report the given owners."""
+        real_stat, uids = os.stat, uids or {}
+        key = lambda found: (found.st_dev, found.st_ino)
+        above = {key(real_stat(path)) for path in (self.root, *self.root.parents)}
+        owners = {key(real_stat(path)): uid for path, uid in uids.items()}
+
+        def patched(path, *args, **kwargs):
+            found = real_stat(path, *args, **kwargs)
+            mode = stat.S_IFDIR | 0o755 if key(found) in above else found.st_mode
+            uid = owners.get(key(found), found.st_uid)
+            if (mode, uid) == (found.st_mode, found.st_uid):
+                return found
+            return os.stat_result([mode, *found[1:4], uid, *found[5:10]])
+        return mock.patch.object(os, "stat", patched)
+
+    @unittest.skipUnless(hasattr(os, "getuid"), "needs POSIX ownership")
+    def test_the_output_check_stops_below_a_directory_closed_to_other_users(self):
+        suite = self.suite(settings_for(DENIED))
+        for case, above, below, accepted in [
+                ("0775 below 0700", 0o700, 0o775, True), ("0777 below 0700", 0o700, 0o777, True),
+                ("0775 below 0750", 0o750, 0o775, False), ("0775 below 0755", 0o755, 0o775, False),
+                ("0775 below 0701", 0o701, 0o775, False), ("0775 below 0710", 0o710, 0o775, False),
+                ("0700 below 0777", 0o777, 0o700, False)]:
+            with self.subTest(case), self.reachable():
+                parent = self.root / case.replace(" ", "-")
+                (parent / "inner").mkdir(parents=True)
+                (parent / "inner").chmod(below)
+                parent.chmod(above)
+                if accepted:
+                    self.prepare_at(suite, parent / "inner/run")
+                    continue
+                with self.assertRaises(ValueError) as caught:
+                    self.prepare_at(suite, parent / "inner/run")
+                blamed = parent if above & 0o022 else parent / "inner"
+                self.assertIn(f"through {blamed} ", str(caught.exception))
+                self.assertEqual(list((parent / "inner").iterdir()), [])
+        # Closed to others but owned by one of them: that owner can still replace it.
+        closed = self.root / "closed"
+        closed.mkdir(mode=0o700)
+        root_owner = os.stat("/").st_uid
+        with self.reachable({closed: max(os.getuid(), root_owner) + 1}), self.assertRaises(ValueError):
+            self.prepare_at(suite, closed / "run")
+
     @unittest.skipUnless(hasattr(os, "getuid"), "needs POSIX ownership")
     def test_an_output_location_another_user_could_replace_is_refused(self):
+        self.enterContext(self.reachable())
         suite = self.suite(settings_for(DENIED))
         shared = self.root / "shared"
         (shared / "mine").mkdir(parents=True)
@@ -388,27 +443,19 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
         suite = self.suite(settings_for(DENIED))
         foreign = self.root / "foreign"
         foreign.mkdir(mode=0o755)
-        identity, real_stat = os.stat(foreign), os.stat
-
-        def stat_as(uid):
-            def patched(path, *args, **kwargs):
-                result = real_stat(path, *args, **kwargs)
-                if (result.st_dev, result.st_ino) != (identity.st_dev, identity.st_ino):
-                    return result
-                return os.stat_result([*result[:4], uid, *result[5:10]])
-            return patched
-        other = max(os.getuid(), real_stat("/").st_uid) + 1
-        with mock.patch.object(os, "stat", stat_as(other)):
-            with self.assertRaises(ValueError) as caught:
-                self.prepare_at(suite, foreign / "run")
+        root_owner = os.stat("/").st_uid
+        with self.reachable({foreign: max(os.getuid(), root_owner) + 1}), \
+                self.assertRaises(ValueError) as caught:
+            self.prepare_at(suite, foreign / "run")
         self.assertIn(f"{foreign} ", str(caught.exception))
         self.assertEqual(list(foreign.iterdir()), [])
         # The owner of / is trusted: root, or its mapping in a user namespace.
-        with mock.patch.object(os, "stat", stat_as(real_stat("/").st_uid)):
+        with self.reachable({foreign: root_owner}):
             self.prepare_at(suite, foreign / "run")
 
     @unittest.skipUnless(hasattr(os, "getuid"), "needs POSIX ownership")
     def test_a_parent_created_by_another_user_after_the_check_is_refused(self):
+        self.enterContext(self.reachable())
         suite = self.suite(settings_for(DENIED))
         raced, check = self.root / "raced", PREPARE.refuse_replaceable_output
 

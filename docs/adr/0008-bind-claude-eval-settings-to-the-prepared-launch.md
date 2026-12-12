@@ -35,8 +35,10 @@ and the file a launch used came from two places.
   emulation diverged somewhere new; appending the resolved paths needs neither.
   The suites keep their own denies as a second layer.
 - **Resolve fail-closed.** The directories come from the environment alone,
-  the way each CLI resolves them, with links resolved from the joined path,
-  not a normalized one. A default that needs `HOME` while it is unset, or
+  the way each CLI resolves them. A path with a `..` component is
+  undeterminable, whether or not it exists: the system follows a link before
+  `..` while a CLI may drop the pair as text, and refusing it avoids keeping
+  two readings of one path. A default that needs `HOME` while it is unset, or
   empty for Claude and the GitHub CLI, is undeterminable rather than replaced
   by an account lookup; the Azure CLI's `expanduser` gives `/.azure` for an
   empty `HOME`, and that is what is denied. Links are resolved strictly: a
@@ -69,9 +71,11 @@ and the file a launch used came from two places.
   an unpredictable name protects them from a user who can rename a directory
   above them. For a suite with settings, every existing ancestor of the output
   must be owned by the current user or the owner of `/`, and not be group- or
-  world-writable unless it is sticky; parents that `prepare.py` creates meet the
-  same rule whatever the umask. Access control lists are not checked, and
-  Windows skips the check.
+  world-writable unless it is sticky. The walk goes from the root down and ends
+  at a directory that the current user owns and that group and others cannot
+  enter, since nobody else reaches anything below it. Parents that
+  `prepare.py` creates meet the same rule whatever the umask. Access control
+  lists are not checked, and Windows skips the check.
 - **Record.** `run.json` holds `claude_config_check`: status (`added` or
   `uncovered`), reason, the launch file and its source and SHA-256, the added
   entries, the environment values used, and each directory with its source,
@@ -106,7 +110,8 @@ and the file a launch used came from two places.
   settings use something refused above, or the output location is replaceable;
   the fix is in the environment, the suite's settings, or `--output`, not a new
   deny root. With umask 002, an output inside a group-writable checkout is
-  refused even when the group has one member.
+  refused even when the group has one member, while a plain `mkdir` below a
+  `mktemp -d` directory is accepted.
 - Suites that allow `Bash` also deny `~/.claude-envs`, `~/.azure`, and
   `~/.config/gh` in their own settings, as a second layer.
 - The launch covers configuration directories only. `~/.claude.json` when

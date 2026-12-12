@@ -154,9 +154,11 @@ Windows, else `$HOME/.config/gh`; and the Azure CLI's `AZURE_CONFIG_DIR`, else
 `GH_CONFIG_DIR`, `XDG_CONFIG_HOME`, or `AZURE_CONFIG_DIR` counts as unset. A
 default that needs `HOME` while it is unset, or empty for Claude and the
 GitHub CLI, cannot be determined; no account lookup stands in for it. Each
-directory is kept as named and with links resolved from that path. Links must
-resolve without error; only a directory that does not exist yet is accepted,
-and not when its path has a `..` component or ends in a dangling link.
+directory is kept as named and with links resolved. A path with a `..`
+component cannot be determined, whether or not it exists, since the system and
+a CLI can read it as different directories; set it without `..`. Links must
+resolve without error; a directory that does not exist yet is accepted, but not
+a dangling link.
 Preparation opens no file in those directories and runs no CLI.
 
 For a suite that declares settings, preparation stops before any output or
@@ -185,8 +187,10 @@ workspace exists when:
   does not use (`Bash(/usr/bin/false)` is accepted); or
 - another user could replace the output: an existing directory above it, with
   links resolved, is owned by neither the current user nor the owner of `/`, or
-  is group- or world-writable without the sticky bit. Use a new directory under
-  one made by `mktemp -d`. Access control lists are not checked, and Windows
+  is group- or world-writable without the sticky bit. The check goes from the
+  root down and ends at a directory that the current user owns and that group
+  and others cannot enter (no execute permission, such as mode 0700). Use a new
+  directory under one made by `mktemp -d`. Access control lists are not checked, and Windows
   skips this check.
 
 Otherwise preparation builds the launch settings: the suite's settings with

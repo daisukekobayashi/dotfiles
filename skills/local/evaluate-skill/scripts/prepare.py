@@ -126,8 +126,6 @@ def resolve_directory(joined):
         return os.path.realpath(joined, strict=True)
     except FileNotFoundError:
         path = Path(joined)
-        if ".." in path.parts:
-            raise ValueError("a path with a .. component does not exist") from None
         # A dangling link exists itself, so strict resolution raises for it here.
         existing = next(part for part in (path, *path.parents) if os.path.lexists(part))
         return os.path.join(os.path.realpath(existing, strict=True), path.relative_to(existing))
@@ -179,12 +177,14 @@ def config_directories(environ):
                  "path": None, "realpath": None, "problem": problem}
         if problem is None and not os.path.isabs(joined):
             entry["problem"] = f"{joined!r} from {source} is not an absolute path"
+        elif problem is None and ".." in Path(joined).parts:
+            # The system follows links before .. and a CLI may drop the pair as text,
+            # so such a path can name two directories.
+            entry["problem"] = f"{joined!r} from {source} has a .. component; set the path without .."
         elif problem is None and RULE_SPECIAL.search(joined):
             entry["problem"] = f"{joined!r} from {source} has a character that permission rules treat specially"
         elif problem is None:
             try:
-                # realpath of the joined path itself: normalizing first would drop
-                # a link/.. pair that the operating system resolves differently.
                 entry["path"], entry["realpath"] = os.path.normpath(joined), resolve_directory(joined)
             except (OSError, ValueError) as error:
                 entry["path"] = entry["realpath"] = None
@@ -286,22 +286,25 @@ def checked_settings_file(evals_dir, declared, directories):
 
 def refuse_replaceable_output(output):
     """Refuse an output location whose files another user could replace by changing
-    one of its existing ancestors. Access control lists are not checked."""
+    one of its existing ancestors, from the root down to the first directory that
+    other users cannot enter. Access control lists are not checked."""
     if not hasattr(os, "getuid"):
         return
     # The owner of / is root, or what root maps to in a user namespace.
     trusted = {os.getuid(), os.stat("/").st_uid}
-    for directory in output.parents:
+    for directory in reversed(output.parents):
         try:
             found = os.stat(directory)
         except FileNotFoundError:
-            continue
+            return
         writable = found.st_mode & 0o022 and not found.st_mode & stat.S_ISVTX
         if found.st_uid not in trusted or writable:
             raise ValueError(
                 f"Claude launch refused: another user could replace the output through {directory} "
                 "(it has another owner, or is group- or world-writable without the sticky bit); "
                 "use a new directory under one made by mktemp -d")
+        if found.st_uid == os.getuid() and not found.st_mode & 0o011:
+            return
 
 
 def claude_launch_settings(environ, evals_dir=None, declared=None):
