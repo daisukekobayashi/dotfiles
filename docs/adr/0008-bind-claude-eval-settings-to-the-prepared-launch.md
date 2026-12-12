@@ -39,29 +39,39 @@ and the file a launch used came from two places.
   not a normalized one. A default that needs `HOME` while it is unset, or
   empty for Claude and the GitHub CLI, is undeterminable rather than replaced
   by an account lookup; the Azure CLI's `expanduser` gives `/.azure` for an
-  empty `HOME`, and that is what is denied. Resolution never raises, so even a
-  suite without settings records what it found.
+  empty `HOME`, and that is what is denied. Links are resolved strictly: a
+  link loop, a directory that cannot be searched, or any other error makes the
+  directory undeterminable, and only a missing tail is tolerated. Errors are
+  recorded, not raised, so even a suite without settings records what it found.
 - **Refuse what would need modelling.** A suite with settings stops before any
   output or workspace exists when a directory is undeterminable; when the
   declaration is absolute, has a `..` component, or, with links resolved,
   leaves the suite's `evals/` directory or enters a configuration directory,
-  checked before the file is read; when the settings hold any key beyond a
+  checked before the file is read, by path and by file system identity, since
+  two spellings can name one directory; when the settings hold any key beyond a
   fixed set of `permissions` and `sandbox` keys, including
   `sandbox.filesystem.allowRead` and `allowWrite`, `excludedCommands`, and
   `env`, which could reopen or move what the added denies close; when the
-  sandbox is not enabled, fail-closed, and without unsandboxed commands; and
+  sandbox is not enabled, fail-closed, and without unsandboxed commands, or a
+  value has the wrong JSON type; and
   when a rule of a tool that takes a path, or a sandbox path, may be relative
   to the settings file, since the launch does not use that file. Rules of
   tools that take no path, such as `Bash(/usr/bin/false)`, are kept.
 - **One private file for the launch.** `prepare.py` writes the launch settings
-  read-only into a private directory with an unpredictable name made by
-  `tempfile.mkdtemp` inside the new private output directory, ends
+  read-only into a private directory inside the new private output directory, ends
   `launch_argv` with `--settings` and that file, and records its SHA-256;
   launchers append no other `--settings`. Pointing at the suite's file would
-  let an edit between preparation and launch change the run, and a fixed name
-  would let anything that can replace the output path swap the file.
+  let an edit between preparation and launch change the run.
   `verification-audit` declares its settings in `evals.json` like the other
   suites instead of passing them from `run.sh`.
+- **Refuse a replaceable output location.** Launchers reopen the launch
+  settings, `run.json`, and `prompt.txt` by path, so neither a file's mode nor
+  an unpredictable name protects them from a user who can rename a directory
+  above them. For a suite with settings, every existing ancestor of the output
+  must be owned by the current user or the owner of `/`, and not be group- or
+  world-writable unless it is sticky; parents that `prepare.py` creates meet the
+  same rule whatever the umask. Access control lists are not checked, and
+  Windows skips the check.
 - **Record.** `run.json` holds `claude_config_check`: status (`added` or
   `uncovered`), reason, the launch file and its source and SHA-256, the added
   entries, the environment values used, and each directory with its source,
@@ -81,6 +91,9 @@ and the file a launch used came from two places.
   CLI's resolution, and two review rounds found new divergences in each.
 - **Only record `uncovered` and let the coordinator decide.** It does not stop
   a launch that exposes a configuration directory.
+- **Move only the launch settings to a safe place, or pass them inline in the
+  arguments.** `run.json`, which names the launch, would stay replaceable, and
+  inline settings show the configuration paths in the process list.
 - **A new `prepare.py --claude-settings` flag for `run.sh`.** It adds a second
   way to name the settings and a precedence rule between the two.
 - **Have `prepare.py` emit the launch environment for launchers to apply.** No
@@ -89,9 +102,11 @@ and the file a launch used came from two places.
 
 ## Consequences
 
-- Preparing a Claude run fails only when a directory is undeterminable or the
-  settings use something refused above; the fix is in the environment or the
-  suite's settings, not a new deny root.
+- Preparing a Claude run fails only when a directory is undeterminable, the
+  settings use something refused above, or the output location is replaceable;
+  the fix is in the environment, the suite's settings, or `--output`, not a new
+  deny root. With umask 002, an output inside a group-writable checkout is
+  refused even when the group has one member.
 - Suites that allow `Bash` also deny `~/.claude-envs`, `~/.azure`, and
   `~/.config/gh` in their own settings, as a second layer.
 - The launch covers configuration directories only. `~/.claude.json` when

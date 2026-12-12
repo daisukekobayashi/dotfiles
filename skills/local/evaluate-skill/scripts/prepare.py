@@ -8,6 +8,7 @@ import os
 from pathlib import Path, PureWindowsPath
 import re
 import shutil
+import stat
 import tempfile
 import tomllib
 from urllib.parse import unquote
@@ -118,6 +119,20 @@ def codex_launch(workspace, skill, name):
     return argv
 
 
+def resolve_directory(joined):
+    """Resolve links strictly and tolerate only a missing tail, joined to the part
+    that exists. Raise OSError or ValueError for anything else."""
+    try:
+        return os.path.realpath(joined, strict=True)
+    except FileNotFoundError:
+        path = Path(joined)
+        if ".." in path.parts:
+            raise ValueError("a path with a .. component does not exist") from None
+        # A dangling link exists itself, so strict resolution raises for it here.
+        existing = next(part for part in (path, *path.parents) if os.path.lexists(part))
+        return os.path.join(os.path.realpath(existing, strict=True), path.relative_to(existing))
+
+
 def config_directories(environ):
     """Resolve each CLI's configuration directory from the environment alone, the
     way the CLI does, without opening anything in it and without raising. A
@@ -170,8 +185,9 @@ def config_directories(environ):
             try:
                 # realpath of the joined path itself: normalizing first would drop
                 # a link/.. pair that the operating system resolves differently.
-                entry["path"], entry["realpath"] = os.path.normpath(joined), os.path.realpath(joined)
+                entry["path"], entry["realpath"] = os.path.normpath(joined), resolve_directory(joined)
             except (OSError, ValueError) as error:
+                entry["path"] = entry["realpath"] = None
                 entry["problem"] = f"{joined!r} from {source} cannot be resolved: {error}"
             else:
                 if RULE_SPECIAL.search(entry["realpath"]):
@@ -195,9 +211,16 @@ def unmodelled_constructs(settings):
                                 ("sandbox.", settings["sandbox"], SANDBOX_KEYS)):
         found += [f"{prefix}{key} is not supported" for key in value if key not in keys]
     sandbox = settings["sandbox"]
-    if (sandbox.get("enabled"), sandbox.get("failIfUnavailable"),
-            sandbox.get("allowUnsandboxedCommands")) != (True, True, False):
+    # Compared by identity: JSON 1 and 0 equal True and False in Python.
+    if sandbox.get("enabled") is not True or sandbox.get("failIfUnavailable") is not True \
+            or sandbox.get("allowUnsandboxedCommands") is not False:
         found.append("the sandbox must be enabled, fail if unavailable, and allow no unsandboxed commands")
+    if not isinstance(sandbox.get("autoAllowBashIfSandboxed", False), bool):
+        found.append("sandbox.autoAllowBashIfSandboxed must be true or false")
+    if not isinstance(sandbox.get("network", {}), dict):
+        found.append("sandbox.network must be an object")
+    if not isinstance(settings.get("permissions", {}).get("defaultMode", ""), str):
+        found.append("permissions.defaultMode must be a string")
     filesystem = sandbox.get("filesystem", {})
     for key, paths in (filesystem.items() if isinstance(filesystem, dict) else [("filesystem", None)]):
         if key not in SANDBOX_RESTRICTING_KEYS or not isinstance(paths, list):
@@ -211,7 +234,10 @@ def unmodelled_constructs(settings):
             found.append(f"permissions.{kind} must be a list")
             continue
         for rule in rules:
-            match = re.fullmatch(r"(\w+)\((.*)\)", rule) if isinstance(rule, str) else None
+            if not isinstance(rule, str):
+                found.append(f"permissions.{kind} {rule!r} must be a string")
+                continue
+            match = re.fullmatch(r"(\w+)\((.*)\)", rule)
             if match and match[1] in PATH_RULE_TOOLS and match[2].startswith("/") \
                     and not match[2].startswith("//"):
                 found.append(f"permissions.{kind} {rule} may be relative to the settings file")
@@ -244,7 +270,38 @@ def checked_settings_file(evals_dir, declared, directories):
                 refuse(f"lies inside the {entry['name']} configuration directory {root}")
     if not os.path.isfile(real):
         refuse(f"is not a file: {real}")
+    # Two spellings can name one directory, as on a case-insensitive volume, so
+    # compare what the file system says is the same, still without opening it.
+    lineage = [os.stat(path) for path in (real, *Path(real).parents)]
+    for entry in directories:
+        for root in dict.fromkeys((entry["path"], entry["realpath"])):
+            try:
+                config = os.stat(root)
+            except FileNotFoundError:
+                continue
+            if any(os.path.samestat(config, part) for part in lineage):
+                refuse(f"lies inside the {entry['name']} configuration directory {root}")
     return Path(real)
+
+
+def refuse_replaceable_output(output):
+    """Refuse an output location whose files another user could replace by changing
+    one of its existing ancestors. Access control lists are not checked."""
+    if not hasattr(os, "getuid"):
+        return
+    # The owner of / is root, or what root maps to in a user namespace.
+    trusted = {os.getuid(), os.stat("/").st_uid}
+    for directory in output.parents:
+        try:
+            found = os.stat(directory)
+        except FileNotFoundError:
+            continue
+        writable = found.st_mode & 0o022 and not found.st_mode & stat.S_ISVTX
+        if found.st_uid not in trusted or writable:
+            raise ValueError(
+                f"Claude launch refused: another user could replace the output through {directory} "
+                "(it has another owner, or is group- or world-writable without the sticky bit); "
+                "use a new directory under one made by mktemp -d")
 
 
 def claude_launch_settings(environ, evals_dir=None, declared=None):
@@ -412,8 +469,16 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
             os.environ, suite_path.parent, declared.get("claude_settings"))
 
     output = output.resolve()
+    if launch_settings is not None:
+        refuse_replaceable_output(output)
+    # No group or other write whatever the umask, so a later run accepts them too.
+    for parent in reversed(output.parents):
+        parent.mkdir(mode=0o755, exist_ok=True)
+    if launch_settings is not None:
+        # Again, in case another user created one of the missing parents first.
+        refuse_replaceable_output(output)
     # Private: run.json names the configuration directories.
-    output.mkdir(mode=0o700, parents=True, exist_ok=False)
+    output.mkdir(mode=0o700, exist_ok=False)
     # Candidate paths carry neither treatment labels nor the judging rubric.
     workspace = Path(tempfile.mkdtemp(prefix="workspace-"))
     try:
@@ -451,9 +516,10 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
             argv = codex_launch(workspace, skill, name)
         else:
             argv = ["claude", "--disable-slash-commands", "--safe-mode"]
-            # The launch reads the settings built above from a read-only file in a
-            # private directory with an unpredictable name, so neither a later edit
-            # of the suite's file nor a replaced output path can change them.
+            # The launch reads the settings built above from a read-only file, so a
+            # later edit of the suite's file cannot change them. The checked output
+            # location, not the file's name or mode, keeps other users from
+            # replacing it, run.json, or prompt.txt.
             if launch_settings is not None:
                 copy = Path(tempfile.mkdtemp(prefix="claude-launch-", dir=output)) / "claude-settings.json"
                 descriptor = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)

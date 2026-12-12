@@ -154,8 +154,10 @@ Windows, else `$HOME/.config/gh`; and the Azure CLI's `AZURE_CONFIG_DIR`, else
 `GH_CONFIG_DIR`, `XDG_CONFIG_HOME`, or `AZURE_CONFIG_DIR` counts as unset. A
 default that needs `HOME` while it is unset, or empty for Claude and the
 GitHub CLI, cannot be determined; no account lookup stands in for it. Each
-directory is kept as named and with links resolved from that path. Preparation
-opens no file in those directories and runs no CLI.
+directory is kept as named and with links resolved from that path. Links must
+resolve without error; only a directory that does not exist yet is accepted,
+and not when its path has a `..` component or ends in a dangling link.
+Preparation opens no file in those directories and runs no CLI.
 
 For a suite that declares settings, preparation stops before any output or
 workspace exists when:
@@ -165,7 +167,8 @@ workspace exists when:
   specially, such as `*`;
 - the declaration is absolute or has a `..` component, or the file it names,
   with links resolved, lies outside the suite's `evals/` directory or inside a
-  configuration directory, all checked before the file is read;
+  configuration directory, compared by path and by file system identity, all
+  checked before the file is read;
 - the settings hold a key other than `permissions` (`allow`, `deny`, `ask`,
   `defaultMode`) and `sandbox` (`enabled`, `failIfUnavailable`,
   `allowUnsandboxedCommands`, `autoAllowBashIfSandboxed`, `filesystem`,
@@ -173,12 +176,18 @@ workspace exists when:
   `denyWrite`, so `allowRead`, `allowWrite`, `excludedCommands`, and `env`
   are refused;
 - the sandbox is not enabled with `failIfUnavailable` true and
-  `allowUnsandboxedCommands` false; or
+  `allowUnsandboxedCommands` false, as JSON booleans, or another accepted value
+  has the wrong type, such as a permission rule that is not a string;
 - a rule for a tool that takes a path (`Read`, `Edit`, `Write`, `MultiEdit`,
   `NotebookEdit`, `NotebookRead`, `Grep`, `Glob`, `LS`) has a path with a
   single leading `/`, or a `sandbox.filesystem` path starts with neither `~/`
   nor `//`, since those may be relative to the settings file, which the launch
-  does not use. `Bash(/usr/bin/false)` is accepted.
+  does not use (`Bash(/usr/bin/false)` is accepted); or
+- another user could replace the output: an existing directory above it, with
+  links resolved, is owned by neither the current user nor the owner of `/`, or
+  is group- or world-writable without the sticky bit. Use a new directory under
+  one made by `mktemp -d`. Access control lists are not checked, and Windows
+  skips this check.
 
 Otherwise preparation builds the launch settings: the suite's settings with
 `Read`, `Grep`, and `Glob` denies for each directory and everything under it,
@@ -188,7 +197,10 @@ read-only to `claude-settings.json` in a private directory with an
 unpredictable name (`claude-launch-*`, mode 0700) inside the new private
 (0700) output directory, and `launch_argv` ends with `--settings` and that
 file, so a later edit of the suite's file cannot change the run. Append no
-other `--settings`. The suite's own denies are not checked against the
+other `--settings`. The file's name and mode do not protect it, `run.json`, or
+`prompt.txt` from a user who can replace a directory above them; the output
+location check does. Parent directories that preparation creates are never
+group- or world-writable. The suite's own denies are not checked against the
 directories; keep them as a second layer.
 
 A suite without `claude_settings` prepares as before and records `uncovered`,

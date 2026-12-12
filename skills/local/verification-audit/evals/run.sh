@@ -39,8 +39,11 @@ esac
 [[ "${case}" =~ ^[0-9]+$ ]] || { printf 'run.sh: --case must be a number\n' >&2; exit 2; }
 [[ "${arm}" == candidate || "${arm}" == brief ]] || { printf 'run.sh: --arm must be candidate or brief\n' >&2; exit 2; }
 [[ -n "${out}" ]] || { printf 'run.sh: --output is required\n' >&2; exit 2; }
-# The launch runs in the workspace, so a relative --output must not reach it.
-[[ "${out}" == /* ]] || out="${PWD}/${out}"
+# The launch runs in the workspace, so a relative --output must not reach it, and
+# prepare.py checks the resolved path, so use no link after that. The x keeps a
+# trailing newline through the command substitution.
+out=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]), end="x")' "${out}")
+out=${out%x}
 
 scratch=$(mktemp -d)
 trap 'rm -rf "${scratch}"' EXIT
@@ -72,8 +75,8 @@ fi
 # when <dir>/claude-<uid> is longer than 44 bytes.
 run_tmp=$(mktemp -d /tmp/va-XXXX)
 argv=()
-while IFS= read -r arg; do argv+=("${arg}"); done < <(
-  python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["launch_argv"]))' "${out}/run.json")
+while IFS= read -r -d '' arg; do argv+=("${arg}"); done < <(
+  python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["launch_argv"], sep="\0", end="\0")' "${out}/run.json")
 if [[ "${agent}" == claude ]]; then
   # launch_argv already ends with --settings and prepare.py's read-only launch
   # settings: claude-settings.json plus the configuration directory denies.

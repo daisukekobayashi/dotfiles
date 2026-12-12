@@ -154,6 +154,8 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
         elsewhere = self.root / "elsewhere/inner"
         elsewhere.mkdir(parents=True)
         (self.home / "link").symlink_to(elsewhere)
+        # It must exist: a .. path that does not resolve strictly is undetermined.
+        (self.root / "elsewhere/profile").mkdir()
         literal = f"{self.home}/link/../profile"
         suite = self.suite(settings_for(DENIED))
         result, _ = self.prepare(suite, CLAUDE_CONFIG_DIR=literal)
@@ -289,6 +291,16 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
             ("excluded commands", {"sandbox": {"excludedCommands": ["gh"]}}, "sandbox.excludedCommands"),
             ("additional directories", {"permissions": {"additionalDirectories": ["~/x"]}},
              "permissions.additionalDirectories"),
+            ("sandbox flag 1", {"sandbox": {"enabled": 1}}, "the sandbox must be enabled"),
+            ("fail flag 1", {"sandbox": {"failIfUnavailable": 1}}, "the sandbox must be enabled"),
+            ("unsandboxed flag 0", {"sandbox": {"allowUnsandboxedCommands": 0}}, "the sandbox must be enabled"),
+            ("auto allow 1", {"sandbox": {"autoAllowBashIfSandboxed": 1}},
+             "sandbox.autoAllowBashIfSandboxed must be true or false"),
+            ("network list", {"sandbox": {"network": []}}, "sandbox.network must be an object"),
+            ("mode not a string", {"permissions": {"defaultMode": 1}}, "permissions.defaultMode must be a string"),
+            ("allow rule not a string", {"permissions": {"allow": [1]}}, "permissions.allow 1 must be a string"),
+            ("deny rule not a string", {"permissions": {"deny": [None]}}, "permissions.deny None must be a string"),
+            ("ask rule not a string", {"permissions": {"ask": [["Read"]]}}, "must be a string"),
             ("rules not a list", {"permissions": {"deny": None}}, "permissions.deny must be a list"),
             ("sandbox off", {"sandbox": {"enabled": False}}, "sandbox"),
             ("sandbox may fall back", {"sandbox": {"failIfUnavailable": False}}, "sandbox"),
@@ -303,6 +315,127 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
                 for key, value in change.items():
                     settings[key] = {**settings.get(key, {}), **value}
                 self.refused(self.suite(settings, name=case.replace(" ", "-")), text)
+
+    def test_a_directory_that_does_not_resolve_strictly_is_undetermined(self):
+        plain = self.root / "file"
+        plain.write_text("")
+        loop, dangling = self.root / "loop", self.root / "dangling"
+        loop.symlink_to("loop")
+        dangling.symlink_to("missing/../profile")
+        closed = self.root / "closed"
+        (closed / "inner").mkdir(parents=True)
+        closed.chmod(0)
+        cases = [("loop", loop), ("below a loop", loop / "az"), ("not a directory", plain / "az"),
+                 ("dangling link", dangling), ("dot-dot after a missing part", f"{self.root}/missing/../az")]
+        if os.geteuid() != 0:
+            cases.append(("no search permission", closed / "inner"))
+        for index, (case, value) in enumerate(cases):
+            with self.subTest(case):
+                az = PREPARE.config_directories({"HOME": str(self.home), "AZURE_CONFIG_DIR": str(value)})[2]
+                self.assertEqual((az["path"], az["realpath"]), (None, None))
+                self.assertIn("cannot be resolved", az["problem"])
+                self.refused(self.suite(settings_for(DENIED), name=f"strict-{index}"),
+                             "az", "cannot be resolved", AZURE_CONFIG_DIR=str(value))
+        # Only a missing tail is tolerated, resolved from the part that exists.
+        (self.root / "target").mkdir()
+        (self.root / "link").symlink_to(self.root / "target")
+        az = PREPARE.config_directories({"HOME": "/h", "AZURE_CONFIG_DIR": str(self.root / "link/new/az")})[2]
+        self.assertEqual((az["realpath"], az["problem"]), (str(self.root / "target/new/az"), None))
+
+    def test_a_file_in_a_configuration_directory_is_found_by_identity(self):
+        # Stands in for a case-insensitive volume, where two spellings of one directory
+        # compare unequal: the string comparison misses every configuration directory.
+        suite = self.suite(settings_for(DENIED))
+        (suite.parent / "claude-settings.json").chmod(0)
+        evals, under = os.path.realpath(suite.parent), PREPARE.under
+        with mock.patch.object(PREPARE, "under", lambda path, root: root == evals and under(path, root)):
+            for config in (suite.parents[1], suite.parents[2]):
+                with self.subTest(config=config.name):
+                    self.refused(suite, "lies inside the claude configuration directory",
+                                 CLAUDE_CONFIG_DIR=str(config))
+
+    def prepare_at(self, suite, output, agent="claude"):
+        with mock.patch.dict(os.environ, self.environ(), clear=True), \
+                mock.patch.object(PREPARE.tempfile, "tempdir", str(self.tmp)):
+            return PREPARE.prepare(suite, 1, agent, "without-skill", output)
+
+    @unittest.skipUnless(hasattr(os, "getuid"), "needs POSIX ownership")
+    def test_an_output_location_another_user_could_replace_is_refused(self):
+        suite = self.suite(settings_for(DENIED))
+        shared = self.root / "shared"
+        (shared / "mine").mkdir(parents=True)
+        (shared / "mine").chmod(0o755)
+        (self.root / "link").symlink_to(shared / "mine")
+        for mode in (0o777, 0o775, 0o757):
+            shared.chmod(mode)
+            for output in (shared / "run", shared / "mine/new/run", self.root / "link/run"):
+                with self.subTest(mode=oct(mode), output=output), self.assertRaises(ValueError) as caught:
+                    self.prepare_at(suite, output)
+                for text in ("Claude launch refused", f"{shared} ", "mktemp -d"):
+                    self.assertIn(text, str(caught.exception))
+                self.assertEqual(list((shared / "mine").iterdir()), [])
+                self.assertEqual(list(self.tmp.iterdir()), [])
+        # A sticky directory lets no one else rename this user's entries.
+        shared.chmod(0o1777)
+        self.prepare_at(suite, shared / "run")
+        # Suites without settings, and Codex, are not refused.
+        shared.chmod(0o777)
+        self.prepare_at(self.suite(None, name="undeclared"), shared / "undeclared")
+        self.prepare_at(suite, shared / "codex", agent="codex")
+
+    @unittest.skipUnless(hasattr(os, "getuid"), "needs POSIX ownership")
+    def test_an_output_below_another_users_directory_is_refused(self):
+        suite = self.suite(settings_for(DENIED))
+        foreign = self.root / "foreign"
+        foreign.mkdir(mode=0o755)
+        identity, real_stat = os.stat(foreign), os.stat
+
+        def stat_as(uid):
+            def patched(path, *args, **kwargs):
+                result = real_stat(path, *args, **kwargs)
+                if (result.st_dev, result.st_ino) != (identity.st_dev, identity.st_ino):
+                    return result
+                return os.stat_result([*result[:4], uid, *result[5:10]])
+            return patched
+        other = max(os.getuid(), real_stat("/").st_uid) + 1
+        with mock.patch.object(os, "stat", stat_as(other)):
+            with self.assertRaises(ValueError) as caught:
+                self.prepare_at(suite, foreign / "run")
+        self.assertIn(f"{foreign} ", str(caught.exception))
+        self.assertEqual(list(foreign.iterdir()), [])
+        # The owner of / is trusted: root, or its mapping in a user namespace.
+        with mock.patch.object(os, "stat", stat_as(real_stat("/").st_uid)):
+            self.prepare_at(suite, foreign / "run")
+
+    @unittest.skipUnless(hasattr(os, "getuid"), "needs POSIX ownership")
+    def test_a_parent_created_by_another_user_after_the_check_is_refused(self):
+        suite = self.suite(settings_for(DENIED))
+        raced, check = self.root / "raced", PREPARE.refuse_replaceable_output
+
+        def check_then_race(output):
+            check(output)
+            if not raced.exists():
+                raced.mkdir()
+                raced.chmod(0o777)
+        with mock.patch.object(PREPARE, "refuse_replaceable_output", check_then_race), \
+                self.assertRaises(ValueError) as caught:
+            self.prepare_at(suite, raced / "run")
+        self.assertIn(f"{raced} ", str(caught.exception))
+        self.assertFalse((raced / "run").exists())
+
+    def test_created_output_parents_are_not_writable_by_others(self):
+        suite = self.suite(settings_for(DENIED))
+        for umask in (0, 0o002, 0o077):
+            base = self.root / f"umask-{umask:o}"
+            previous = os.umask(umask)
+            try:
+                # A Codex run first: the parents it leaves must suit a later Claude run.
+                self.prepare_at(suite, base / "eval-1/codex", agent="codex")
+                self.prepare_at(suite, base / "eval-1/claude")
+            finally:
+                os.umask(previous)
+            for directory in (base, base / "eval-1"):
+                self.assertEqual(stat.S_IMODE(directory.stat().st_mode) & 0o022, 0, directory)
 
     def test_rules_of_tools_that_take_no_path_are_accepted(self):
         settings = settings_for(DENIED)

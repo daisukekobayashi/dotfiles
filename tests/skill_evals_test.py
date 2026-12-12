@@ -1319,14 +1319,16 @@ class SkillEvaluationTests(unittest.TestCase):
         stubs = self.root / "bin"
         stubs.mkdir()
         stub = stubs / "claude"
-        stub.write_text('#!/bin/sh\nprintf \'{"type":"system","subtype":"init"}\\n\'\n'
+        stub.write_text('#!/bin/sh\nprintf "%s\\0" "$@" > "$STUB_ARGS"\n'
+                        'printf \'{"type":"system","subtype":"init"}\\n\'\n'
                         'printf \'{"type":"result","result":"stub ran, stdin bytes=%s"}\\n\' "$(wc -c | tr -d \' \')"\n')
         stub.chmod(0o755)
         result = subprocess.run(
             ["bash", str(evals / "run.sh"), "--agent", "claude", "--case", "2", "--arm", "candidate",
              "--output", "va-relative"],
             cwd=self.root, capture_output=True, text=True, timeout=300,
-            env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"})
+            env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
+                 "STUB_ARGS": str(self.root / "stub-args")})
         self.assertEqual(result.returncode, 0, result.stderr)
         events = (self.root / "va-relative/events.jsonl").read_text()
         self.assertIn("stub ran, stdin bytes=", events)
@@ -1341,6 +1343,23 @@ class SkillEvaluationTests(unittest.TestCase):
         self.assertEqual(launched[:len(suite_deny)], suite_deny)
         self.assertIn(f"Read(/{os.environ['HOME']}/.claude/**)", launched)
         self.assertNotIn("stdin bytes=0", events)
+
+        # A newline in the output path, reached through a link, keeps one argument per
+        # value, and the launch uses the resolved path that prepare.py checked.
+        real = self.root / "real\nparent"
+        real.mkdir(mode=0o755)
+        (self.root / "linked").symlink_to(real)
+        result = subprocess.run(
+            ["bash", str(evals / "run.sh"), "--agent", "claude", "--case", "2", "--arm", "candidate",
+             "--output", "linked/run\n"],
+            cwd=self.root, capture_output=True, text=True, timeout=300,
+            env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
+                 "STUB_ARGS": str(self.root / "stub-args")})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = real.resolve() / "run\n"
+        prepared = json.loads((output / "run.json").read_text())["launch_argv"]
+        args = (self.root / "stub-args").read_text().split("\0")
+        self.assertEqual(args[:len(prepared) - 1], prepared[1:])
 
     def prepare_audit_workspace(self, case, name):
         evals = ROOT / "skills/local/verification-audit/evals"
