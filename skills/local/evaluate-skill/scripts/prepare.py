@@ -504,8 +504,13 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
     if launch_settings is not None:
         refuse_replaceable_output(output)
     output = output.resolve()
+    # New parents get no group or other write whatever the umask: the output check
+    # above covers neither Codex nor suites without settings, and through a writable
+    # parent another user could replace the run.
+    for parent in reversed(output.parents):
+        parent.mkdir(mode=0o755, exist_ok=True)
     # Private: run.json names the configuration directories.
-    output.mkdir(mode=0o700, parents=True, exist_ok=False)
+    output.mkdir(mode=0o700, exist_ok=False)
     # Candidate paths carry neither treatment labels nor the judging rubric.
     workspace = Path(tempfile.mkdtemp(prefix="workspace-"))
     try:

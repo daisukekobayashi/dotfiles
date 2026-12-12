@@ -472,6 +472,22 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
             self.prepare_at(suite, foreign / "closed/run")
             self.prepare_at(suite, sticky / "link/by-root")
 
+    def test_created_output_parents_are_not_writable_by_others(self):
+        # The output check covers neither of these runs.
+        declared, undeclared = self.suite(settings_for(DENIED)), self.suite(None, name="undeclared")
+        for umask in (0, 0o002):
+            for suite, agent in ((declared, "codex"), (undeclared, "claude")):
+                with self.subTest(umask=oct(umask), agent=agent):
+                    existing = self.directory(f"existing-{umask:o}-{agent}", 0o775)
+                    previous = os.umask(umask)
+                    try:
+                        self.prepare_at(suite, existing / "new/parent/run", agent=agent)
+                    finally:
+                        os.umask(previous)
+                    for created in (existing / "new", existing / "new/parent"):
+                        self.assertEqual(stat.S_IMODE(created.stat().st_mode), 0o755, created)
+                    self.assertEqual(stat.S_IMODE(existing.stat().st_mode), 0o775)
+
     def test_a_relative_output_is_checked_from_the_working_directory(self):
         suite = self.suite(settings_for(DENIED))
         shared, closed = self.directory("shared", 0o755), self.directory("closed", 0o700)

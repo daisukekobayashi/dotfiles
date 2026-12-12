@@ -1358,6 +1358,59 @@ class SkillEvaluationTests(unittest.TestCase):
         args = (self.root / "stub-args").read_bytes().split(b"\0")
         self.assertEqual(args[:len(prepared) - 1], [os.fsencode(arg) for arg in prepared[1:]])
 
+    def test_verification_audit_runner_resolves_the_output_once(self):
+        runner = ROOT / "skills/local/verification-audit/evals/run.sh"
+        temp = self.root / "workspaces"
+        temp.mkdir()
+
+        def run(output, *options, path="", **env):
+            return subprocess.run(
+                ["bash", str(runner), "--agent", "codex", "--case", "2", "--arm", "candidate",
+                 "--output", str(output), *options],
+                cwd=self.root, capture_output=True, text=True, timeout=300,
+                env={**os.environ, "TMPDIR": str(temp), "PATH": f"{path}{os.environ['PATH']}", **env})
+
+        # A missing/.. pair, and bytes that text output would change or drop.
+        for output, real in (("missing/../run", "run"), ("\u8a55\u4fa1\n", "\u8a55\u4fa1\n")):
+            with self.subTest(output=output):
+                result = run(output, "--prepare-only", PYTHONIOENCODING="ascii:backslashreplace")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue((self.root / real / "run.json").is_file())
+                self.assertEqual((self.root / real / "initial_head").read_text().strip(),
+                                 json.loads(result.stdout)["initial_head"])
+
+        if shutil.which("timeout") is None:
+            self.skipTest("run.sh launches through GNU timeout, which is not installed")
+        # A link in --output that changes right after preparation must not change the run.
+        real, other, decoy = self.root / "real", self.root / "other", self.root / "decoy"
+        for directory in (real, other / "run", decoy):
+            directory.mkdir(parents=True)
+        (other / "run/prompt.txt").write_text("other prompt\n")
+        (other / "run/run.json").write_text(json.dumps(
+            {"workspace": str(decoy), "launch_argv": ["codex", "other-argument"]}))
+        link = self.root / "link"
+        link.symlink_to(real)
+        stubs = self.root / "switching-bin"
+        stubs.mkdir()
+        (stubs / "python3").write_text(
+            '#!/bin/sh\n"$REAL_PYTHON" "$@"\nstatus=$?\n'
+            'case "$1" in *prepare.py) ln -sfn "$SWITCH_TO" "$SWITCH_LINK" ;; esac\nexit $status\n')
+        (stubs / "codex").write_text('#!/bin/sh\nprintf "%s\\0" "$@" > "$STUB_ARGS"\n'
+                                     'printf \'{"type":"thread.started"}\\n\'\n')
+        for stub in stubs.iterdir():
+            stub.chmod(0o755)
+        before = PREPARE.digest_tree(other)
+        result = run("link/run", path=f"{stubs}{os.pathsep}", REAL_PYTHON=sys.executable,
+                     SWITCH_TO=str(other), SWITCH_LINK=str(link), STUB_ARGS=str(self.root / "codex-args"))
+        self.assertEqual(os.readlink(link), str(other))
+        self.assertTrue(decoy.is_dir())
+        self.assertEqual(PREPARE.digest_tree(other), before)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prepared = json.loads((real / "run/run.json").read_text())["launch_argv"]
+        args = (self.root / "codex-args").read_text().split("\0")
+        self.assertEqual(args[:len(prepared)], ["exec", *prepared[1:]])
+        self.assertTrue((real / "run/final.diff").is_file())
+
     def prepare_audit_workspace(self, case, name):
         evals = ROOT / "skills/local/verification-audit/evals"
         result = subprocess.run(

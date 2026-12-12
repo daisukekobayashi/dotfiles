@@ -197,8 +197,9 @@ workspace exists when:
   owned by the current user or the owner of `/` and not be group- or
   world-writable without the sticky bit, and every link must have one of those
   owners. Use a new directory under one made by `mktemp -d`; an output directly
-  under `/tmp` is refused. Access control lists are not checked, and Windows
-  skips this check.
+  under `/tmp` is refused, and a path with a `..` component can be refused even
+  when it stays inside a closed directory. Access control lists are not
+  checked, and Windows skips this check.
 
 Otherwise preparation builds the launch settings: the suite's settings with
 `Read`, `Grep`, and `Glob` denies for each directory and everything under it,
