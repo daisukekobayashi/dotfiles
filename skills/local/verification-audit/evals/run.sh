@@ -9,9 +9,11 @@
 # history, launches the agent under this suite's sandbox policy, grades the
 # result with grade_gate.py, and keeps the evidence in DIR. DIR must not exist.
 # --prepare-only stops after the history and prints the workspace and its HEAD;
-# the caller removes that workspace. Exits 3 without grading when the launch is
-# not a run: its inputs are missing, or the transcript has no session start
-# event; DIR/not_graded then gives the reason.
+# the caller removes that workspace. For Claude, prepare.py accepts a DIR only
+# below a directory closed to other users, such as one made by mktemp -d.
+# Exits 3 without grading when the launch is not a run: its inputs are missing,
+# or the transcript has no session start event; DIR/not_graded then gives the
+# reason.
 set -euo pipefail
 
 evals=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -39,11 +41,8 @@ esac
 [[ "${case}" =~ ^[0-9]+$ ]] || { printf 'run.sh: --case must be a number\n' >&2; exit 2; }
 [[ "${arm}" == candidate || "${arm}" == brief ]] || { printf 'run.sh: --arm must be candidate or brief\n' >&2; exit 2; }
 [[ -n "${out}" ]] || { printf 'run.sh: --output is required\n' >&2; exit 2; }
-# The launch runs in the workspace, so a relative --output must not reach it, and
-# prepare.py checks the resolved path, so use no link after that. The x keeps a
-# trailing newline through the command substitution.
-out=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]), end="x")' "${out}")
-out=${out%x}
+# The launch runs in the workspace, so a relative --output must not reach it.
+[[ "${out}" == /* ]] || out="${PWD}/${out}"
 
 scratch=$(mktemp -d)
 trap 'rm -rf "${scratch}"' EXIT
@@ -55,7 +54,8 @@ if [[ "${arm}" == brief ]]; then
 fi
 python3 "${prepare}" --suite "${evals}/evals.json" --case "${case}" --agent "${agent}" \
   --variant with-skill ${source_args[@]+"${source_args[@]}"} --output "${out}" > /dev/null
-field() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$@"; }
+# Paths leave Python as raw bytes; text output would re-encode them.
+field() { python3 -c 'import json,os,sys; sys.stdout.buffer.write(os.fsencode(json.load(open(sys.argv[1]))[sys.argv[2]]))' "$@"; }
 ws=$(field "${out}/run.json" workspace)
 history=$(python3 -c 'import json,sys; print(next(c for c in json.load(open(sys.argv[1]))["evals"] if c["id"] == int(sys.argv[2]))["history"])' \
   "${evals}/evals.json" "${case}")
@@ -76,7 +76,7 @@ fi
 run_tmp=$(mktemp -d /tmp/va-XXXX)
 argv=()
 while IFS= read -r -d '' arg; do argv+=("${arg}"); done < <(
-  python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["launch_argv"], sep="\0", end="\0")' "${out}/run.json")
+  python3 -c 'import json,os,sys; sys.stdout.buffer.write(b"".join(os.fsencode(a) + b"\0" for a in json.load(open(sys.argv[1]))["launch_argv"]))' "${out}/run.json")
 if [[ "${agent}" == claude ]]; then
   # launch_argv already ends with --settings and prepare.py's read-only launch
   # settings: claude-settings.json plus the configuration directory denies.

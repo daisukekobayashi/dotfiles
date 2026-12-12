@@ -1344,22 +1344,19 @@ class SkillEvaluationTests(unittest.TestCase):
         self.assertIn(f"Read(/{os.environ['HOME']}/.claude/**)", launched)
         self.assertNotIn("stdin bytes=0", events)
 
-        # A newline in the output path, reached through a link, keeps one argument per
-        # value, and the launch uses the resolved path that prepare.py checked.
-        real = self.root / "real\nparent"
-        real.mkdir(mode=0o755)
-        (self.root / "linked").symlink_to(real)
+        # The output path keeps its bytes and each launch argument stays one argument,
+        # whatever the path holds and however Python encodes text output.
         result = subprocess.run(
             ["bash", str(evals / "run.sh"), "--agent", "claude", "--case", "2", "--arm", "candidate",
-             "--output", "linked/run\n"],
+             "--output", "new\nline/\u8a55\u4fa1\n"],
             cwd=self.root, capture_output=True, text=True, timeout=300,
             env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
-                 "STUB_ARGS": str(self.root / "stub-args")})
+                 "STUB_ARGS": str(self.root / "stub-args"), "PYTHONIOENCODING": "ascii:backslashreplace"})
         self.assertEqual(result.returncode, 0, result.stderr)
-        output = real.resolve() / "run\n"
+        output = self.root / "new\nline/\u8a55\u4fa1\n"
         prepared = json.loads((output / "run.json").read_text())["launch_argv"]
-        args = (self.root / "stub-args").read_text().split("\0")
-        self.assertEqual(args[:len(prepared) - 1], prepared[1:])
+        args = (self.root / "stub-args").read_bytes().split(b"\0")
+        self.assertEqual(args[:len(prepared) - 1], [os.fsencode(arg) for arg in prepared[1:]])
 
     def prepare_audit_workspace(self, case, name):
         evals = ROOT / "skills/local/verification-audit/evals"

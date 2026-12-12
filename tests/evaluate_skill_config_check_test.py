@@ -280,7 +280,11 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
             ("unsandboxed flag 0", {"sandbox": {"allowUnsandboxedCommands": 0}}, "the sandbox must be enabled"),
             ("auto allow 1", {"sandbox": {"autoAllowBashIfSandboxed": 1}},
              "sandbox.autoAllowBashIfSandboxed must be true or false"),
-            ("network list", {"sandbox": {"network": []}}, "sandbox.network must be an object"),
+            ("network list", {"sandbox": {"network": []}}, "sandbox.network accepts only"),
+            ("network key", {"sandbox": {"network": {"allowUnixSockets": ["~/x"]}}}, "sandbox.network accepts only"),
+            ("domains not a list", {"sandbox": {"network": {"allowedDomains": 1}}}, "sandbox.network accepts only"),
+            ("domain not a string", {"sandbox": {"network": {"deniedDomains": ["*", 1]}}},
+             "sandbox.network accepts only"),
             ("mode not a string", {"permissions": {"defaultMode": 1}}, "permissions.defaultMode must be a string"),
             ("allow rule not a string", {"permissions": {"allow": [1]}}, "permissions.allow 1 must be a string"),
             ("deny rule not a string", {"permissions": {"deny": [None]}}, "permissions.deny None must be a string"),
@@ -309,8 +313,11 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
         closed = self.root / "closed"
         (closed / "inner").mkdir(parents=True)
         closed.chmod(0)
+        (self.root / "file-link").symlink_to(plain)
+        # A trailing slash on a file is refused by some realpath versions only.
         cases = [("loop", loop), ("below a loop", loop / "az"), ("not a directory", plain / "az"),
-                 ("dangling link", dangling)]
+                 ("dangling link", dangling), ("a file", plain), ("a file with a slash", f"{plain}/"),
+                 ("a link to a file", self.root / "file-link")]
         if os.geteuid() != 0:
             cases.append(("no search permission", closed / "inner"))
         for index, (case, value) in enumerate(cases):
@@ -365,124 +372,123 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
     def prepare_at(self, suite, output, agent="claude"):
         with mock.patch.dict(os.environ, self.environ(), clear=True), \
                 mock.patch.object(PREPARE.tempfile, "tempdir", str(self.tmp)):
-            return PREPARE.prepare(suite, 1, agent, "without-skill", output)
+            return PREPARE.prepare(suite, 1, agent, "without-skill", Path(output))
 
-    def reachable(self, uids=None):
+    def reachable(self, owners=None):
         """Report the temp root and its ancestors as mode 0755, so the output check
-        reaches the directories a test builds whatever the host's modes are, and
-        report the given owners."""
-        real_stat, uids = os.stat, uids or {}
+        depends only on the directories a test builds, and report the given owners."""
+        real_lstat = os.lstat
         key = lambda found: (found.st_dev, found.st_ino)
-        above = {key(real_stat(path)) for path in (self.root, *self.root.parents)}
-        owners = {key(real_stat(path)): uid for path, uid in uids.items()}
+        above = {key(real_lstat(path)) for path in (self.root, *self.root.parents)}
+        uids = {key(real_lstat(path)): uid for path, uid in (owners or {}).items()}
 
         def patched(path, *args, **kwargs):
-            found = real_stat(path, *args, **kwargs)
+            found = real_lstat(path, *args, **kwargs)
             mode = stat.S_IFDIR | 0o755 if key(found) in above else found.st_mode
-            uid = owners.get(key(found), found.st_uid)
+            uid = uids.get(key(found), found.st_uid)
             if (mode, uid) == (found.st_mode, found.st_uid):
                 return found
             return os.stat_result([mode, *found[1:4], uid, *found[5:10]])
-        return mock.patch.object(os, "stat", patched)
+        return mock.patch.object(os, "lstat", patched)
+
+    def directory(self, name, mode):
+        path = self.root / name
+        path.mkdir()
+        path.chmod(mode)
+        return path
+
+    def refused_at(self, suite, output, blamed):
+        before = sorted(str(path) for path in self.root.rglob("*"))
+        with self.assertRaises(ValueError) as caught:
+            self.prepare_at(suite, output)
+        for text in ("Claude launch refused", f"{blamed} ", "mktemp -d"):
+            self.assertIn(text, str(caught.exception))
+        self.assertEqual(sorted(str(path) for path in self.root.rglob("*")), before)
 
     @unittest.skipUnless(hasattr(os, "getuid"), "needs POSIX ownership")
-    def test_the_output_check_stops_below_a_directory_closed_to_other_users(self):
-        suite = self.suite(settings_for(DENIED))
-        for case, above, below, accepted in [
-                ("0775 below 0700", 0o700, 0o775, True), ("0777 below 0700", 0o700, 0o777, True),
-                ("0775 below 0750", 0o750, 0o775, False), ("0775 below 0755", 0o755, 0o775, False),
-                ("0775 below 0701", 0o701, 0o775, False), ("0775 below 0710", 0o710, 0o775, False),
-                ("0700 below 0777", 0o777, 0o700, False)]:
-            with self.subTest(case), self.reachable():
-                parent = self.root / case.replace(" ", "-")
-                (parent / "inner").mkdir(parents=True)
-                (parent / "inner").chmod(below)
-                parent.chmod(above)
-                if accepted:
-                    self.prepare_at(suite, parent / "inner/run")
-                    continue
-                with self.assertRaises(ValueError) as caught:
-                    self.prepare_at(suite, parent / "inner/run")
-                blamed = parent if above & 0o022 else parent / "inner"
-                self.assertIn(f"through {blamed} ", str(caught.exception))
-                self.assertEqual(list((parent / "inner").iterdir()), [])
-        # Closed to others but owned by one of them: that owner can still replace it.
-        closed = self.root / "closed"
-        closed.mkdir(mode=0o700)
-        root_owner = os.stat("/").st_uid
-        with self.reachable({closed: max(os.getuid(), root_owner) + 1}), self.assertRaises(ValueError):
-            self.prepare_at(suite, closed / "run")
-
-    @unittest.skipUnless(hasattr(os, "getuid"), "needs POSIX ownership")
-    def test_an_output_location_another_user_could_replace_is_refused(self):
+    def test_the_output_must_lie_below_a_directory_closed_to_other_users(self):
         self.enterContext(self.reachable())
         suite = self.suite(settings_for(DENIED))
-        shared = self.root / "shared"
-        (shared / "mine").mkdir(parents=True)
-        (shared / "mine").chmod(0o755)
-        (self.root / "link").symlink_to(shared / "mine")
-        for mode in (0o777, 0o775, 0o757):
-            shared.chmod(mode)
-            for output in (shared / "run", shared / "mine/new/run", self.root / "link/run"):
-                with self.subTest(mode=oct(mode), output=output), self.assertRaises(ValueError) as caught:
-                    self.prepare_at(suite, output)
-                for text in ("Claude launch refused", f"{shared} ", "mktemp -d"):
-                    self.assertIn(text, str(caught.exception))
-                self.assertEqual(list((shared / "mine").iterdir()), [])
-                self.assertEqual(list(self.tmp.iterdir()), [])
-        # A sticky directory lets no one else rename this user's entries.
-        shared.chmod(0o1777)
-        self.prepare_at(suite, shared / "run")
+        for mode, below in [(0o700, 0o775), (0o700, 0o777), (0o700, 0o755), (0o600 | 0o100, 0o1777)]:
+            with self.subTest(closed=oct(mode), below=oct(below)):
+                closed = self.directory(f"closed-{below:o}", mode)
+                (closed / "inner").mkdir()
+                (closed / "inner").chmod(below)
+                self.prepare_at(suite, closed / "inner/run")
+                self.prepare_at(suite, closed / "new/parent/run")
+        for mode in (0o750, 0o755, 0o710, 0o701, 0o1777, 0o777, 0o775, 0o757):
+            with self.subTest(open=oct(mode)):
+                shared = self.directory(f"open-{mode:o}", mode)
+                # Directly below it, and below a parent that does not exist yet.
+                for output in (shared / "run", shared / "new/run"):
+                    self.refused_at(suite, output, shared)
+        # What lies above the closed directory still counts.
+        shared = self.directory("shared", 0o777)
+        (shared / "closed").mkdir(mode=0o700)
+        self.refused_at(suite, shared / "closed/run", shared)
         # Suites without settings, and Codex, are not refused.
-        shared.chmod(0o777)
-        self.prepare_at(self.suite(None, name="undeclared"), shared / "undeclared")
-        self.prepare_at(suite, shared / "codex", agent="codex")
+        self.prepare_at(self.suite(None, name="undeclared"), shared / "new/undeclared")
+        self.prepare_at(suite, shared / "new/codex", agent="codex")
 
     @unittest.skipUnless(hasattr(os, "getuid"), "needs POSIX ownership")
-    def test_an_output_below_another_users_directory_is_refused(self):
+    def test_directories_and_links_of_other_users_on_the_output_path_are_refused(self):
         suite = self.suite(settings_for(DENIED))
-        foreign = self.root / "foreign"
-        foreign.mkdir(mode=0o755)
-        root_owner = os.stat("/").st_uid
-        with self.reachable({foreign: max(os.getuid(), root_owner) + 1}), \
-                self.assertRaises(ValueError) as caught:
-            self.prepare_at(suite, foreign / "run")
-        self.assertIn(f"{foreign} ", str(caught.exception))
-        self.assertEqual(list(foreign.iterdir()), [])
+        root_owner = os.lstat("/").st_uid
+        other = max(os.getuid(), root_owner) + 1
+        closed, foreign = self.directory("closed", 0o700), self.directory("foreign", 0o755)
+        (foreign / "closed").mkdir(mode=0o700)
+        taken = self.directory("taken", 0o700)
+        sticky, writable = self.directory("sticky", 0o1777), self.directory("writable", 0o777)
+        (sticky / "link").symlink_to(closed)
+        (writable / "link").symlink_to(closed)
+        (self.root / "chain").symlink_to(sticky / "link")
+        (closed / "out").symlink_to("../sticky")
+        with self.reachable({foreign: other, taken: other, sticky / "link": other}):
+            self.refused_at(suite, foreign / "closed/run", foreign)
+            # Closed to others, but its owner is one of them.
+            self.refused_at(suite, taken / "run", taken)
+            # As another user could place it at a missing parent: the target is safe, the link is not.
+            self.refused_at(suite, sticky / "link/run", sticky / "link")
+            # Reached through this user's own link.
+            self.refused_at(suite, self.root / "chain/run", sticky / "link")
+        with self.reachable():
+            # This user's link, in a directory where others can replace it.
+            self.refused_at(suite, writable / "link/run", writable)
+            # A link, or .., that leaves the closed directory, existing or not.
+            self.refused_at(suite, closed / "out/run", sticky)
+            self.refused_at(suite, f"{closed}/../sticky/run", sticky)
+            self.refused_at(suite, f"{closed}/missing/../../sticky/run", closed / "missing")
+            # This user's link in a sticky directory, and one that leads to a new directory.
+            self.prepare_at(suite, sticky / "link/run")
+            (self.root / "dangling").symlink_to(closed / "later")
+            self.prepare_at(suite, self.root / "dangling/run")
+            self.assertTrue((closed / "later/run/run.json").is_file())
+        if os.getuid() != root_owner:
+            # The owner of / may lie on the way, but the closed directory must be this user's.
+            with self.reachable({taken: root_owner}):
+                self.refused_at(suite, taken / "run", taken)
         # The owner of / is trusted: root, or its mapping in a user namespace.
-        with self.reachable({foreign: root_owner}):
-            self.prepare_at(suite, foreign / "run")
+        with self.reachable({foreign: root_owner, sticky / "link": root_owner}):
+            self.prepare_at(suite, foreign / "closed/run")
+            self.prepare_at(suite, sticky / "link/by-root")
 
-    @unittest.skipUnless(hasattr(os, "getuid"), "needs POSIX ownership")
-    def test_a_parent_created_by_another_user_after_the_check_is_refused(self):
-        self.enterContext(self.reachable())
+    def test_a_relative_output_is_checked_from_the_working_directory(self):
         suite = self.suite(settings_for(DENIED))
-        raced, check = self.root / "raced", PREPARE.refuse_replaceable_output
+        shared, closed = self.directory("shared", 0o755), self.directory("closed", 0o700)
+        previous = os.getcwd()
+        self.addCleanup(os.chdir, previous)
+        with self.reachable():
+            os.chdir(shared)
+            self.refused_at(suite, Path("run"), shared)
+            os.chdir(closed)
+            self.prepare_at(suite, Path("run"))
+        self.assertTrue((closed / "run/run.json").is_file())
 
-        def check_then_race(output):
-            check(output)
-            if not raced.exists():
-                raced.mkdir()
-                raced.chmod(0o777)
-        with mock.patch.object(PREPARE, "refuse_replaceable_output", check_then_race), \
-                self.assertRaises(ValueError) as caught:
-            self.prepare_at(suite, raced / "run")
-        self.assertIn(f"{raced} ", str(caught.exception))
-        self.assertFalse((raced / "run").exists())
-
-    def test_created_output_parents_are_not_writable_by_others(self):
+    def test_an_output_behind_a_link_loop_is_refused(self):
         suite = self.suite(settings_for(DENIED))
-        for umask in (0, 0o002, 0o077):
-            base = self.root / f"umask-{umask:o}"
-            previous = os.umask(umask)
-            try:
-                # A Codex run first: the parents it leaves must suit a later Claude run.
-                self.prepare_at(suite, base / "eval-1/codex", agent="codex")
-                self.prepare_at(suite, base / "eval-1/claude")
-            finally:
-                os.umask(previous)
-            for directory in (base, base / "eval-1"):
-                self.assertEqual(stat.S_IMODE(directory.stat().st_mode) & 0o022, 0, directory)
+        (self.root / "loop").symlink_to("loop")
+        with self.assertRaises(OSError):
+            self.prepare_at(suite, self.root / "loop/run")
 
     def test_rules_of_tools_that_take_no_path_are_accepted(self):
         settings = settings_for(DENIED)

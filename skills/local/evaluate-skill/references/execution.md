@@ -78,16 +78,18 @@ Resolve this skill's directory and the target suite to absolute paths. With
 Python 3.11 or later, run the bundled helper from any working directory:
 
 ```sh
+runs=$(mktemp -d)
 python3 /path/to/evaluate-skill/scripts/prepare.py \
   --suite /path/to/target-skill/evals/evals.json \
   --agent codex --case 1 --variant with-skill \
-  --output /tmp/skill-comparison/codex/eval-1/with_skill/run-1
+  --output "$runs/codex/eval-1/with_skill/run-1"
 ```
 
 Use `--agent claude` for Claude, and `--variant without-skill` for a baseline.
 Prepare only the selected agents, cases, and conditions. Use a new output
 directory for every run; existing directories are
-refused. Both variants receive independent fixture copies under neutral
+refused, and so is a Claude run's output that another user could replace (see
+[Claude configuration directories](#claude-configuration-directories)). Both variants receive independent fixture copies under neutral
 `/tmp/workspace-*` paths, with the same project skill exposed to Codex and Claude.
 Only the treatment receives the workflow instructions and supporting references.
 The judging rubric and run labels stay outside the candidate workspace.
@@ -157,9 +159,8 @@ GitHub CLI, cannot be determined; no account lookup stands in for it. Each
 directory is kept as named and with links resolved. A path with a `..`
 component cannot be determined, whether or not it exists, since the system and
 a CLI can read it as different directories; set it without `..`. Links must
-resolve without error; a directory that does not exist yet is accepted, but not
-a dangling link.
-Preparation opens no file in those directories and runs no CLI.
+resolve without error to a directory; a directory that does not exist yet is
+accepted, but not a dangling link. Preparation opens no file in those directories and runs no CLI.
 
 For a suite that declares settings, preparation stops before any output or
 workspace exists when:
@@ -178,19 +179,25 @@ workspace exists when:
   `denyWrite`, so `allowRead`, `allowWrite`, `excludedCommands`, and `env`
   are refused;
 - the sandbox is not enabled with `failIfUnavailable` true and
-  `allowUnsandboxedCommands` false, as JSON booleans, or another accepted value
-  has the wrong type, such as a permission rule that is not a string;
+  `allowUnsandboxedCommands` false, as JSON booleans;
+- one of these values has another type: `allow`, `deny`, and `ask` are lists of
+  strings, `defaultMode` a string, `autoAllowBashIfSandboxed` a boolean,
+  `denyRead` and `denyWrite` lists of strings, and `network` an object with
+  only `allowedDomains` and `deniedDomains`, each a list of strings. The
+  content of these values is checked only where this list says so;
 - a rule for a tool that takes a path (`Read`, `Edit`, `Write`, `MultiEdit`,
   `NotebookEdit`, `NotebookRead`, `Grep`, `Glob`, `LS`) has a path with a
   single leading `/`, or a `sandbox.filesystem` path starts with neither `~/`
   nor `//`, since those may be relative to the settings file, which the launch
   does not use (`Bash(/usr/bin/false)` is accepted); or
-- another user could replace the output: an existing directory above it, with
-  links resolved, is owned by neither the current user nor the owner of `/`, or
-  is group- or world-writable without the sticky bit. The check goes from the
-  root down and ends at a directory that the current user owns and that group
-  and others cannot enter (no execute permission, such as mode 0700). Use a new
-  directory under one made by `mktemp -d`. Access control lists are not checked, and Windows
+- another user could replace the output. The path as given, followed from the
+  root down and through its links, must reach an existing directory that the
+  current user owns and that group and others cannot enter (no execute
+  permission, such as mode 0700). Every directory on the way there must be
+  owned by the current user or the owner of `/` and not be group- or
+  world-writable without the sticky bit, and every link must have one of those
+  owners. Use a new directory under one made by `mktemp -d`; an output directly
+  under `/tmp` is refused. Access control lists are not checked, and Windows
   skips this check.
 
 Otherwise preparation builds the launch settings: the suite's settings with
@@ -203,9 +210,9 @@ unpredictable name (`claude-launch-*`, mode 0700) inside the new private
 file, so a later edit of the suite's file cannot change the run. Append no
 other `--settings`. The file's name and mode do not protect it, `run.json`, or
 `prompt.txt` from a user who can replace a directory above them; the output
-location check does. Parent directories that preparation creates are never
-group- or world-writable. The suite's own denies are not checked against the
-directories; keep them as a second layer.
+location check does, and it also makes the path as given safe to reopen. The
+suite's own denies are not checked against the directories; keep them as a
+second layer.
 
 A suite without `claude_settings` prepares as before and records `uncovered`,
 including any directory it could not determine. Either way `run.json` holds

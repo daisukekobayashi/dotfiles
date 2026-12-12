@@ -68,6 +68,7 @@ SANDBOX_KEYS = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands",
                 "autoAllowBashIfSandboxed", "filesystem", "network")
 # sandbox.filesystem keys that only take access away.
 SANDBOX_RESTRICTING_KEYS = ("denyRead", "denyWrite")
+NETWORK_KEYS = ("allowedDomains", "deniedDomains")
 # Characters with a meaning in permission rule patterns.
 RULE_SPECIAL = re.compile(r"[*?\[\]{}()\\\n]")
 # Variables that decide where the Claude, GitHub CLI, and Azure CLI configuration
@@ -120,15 +121,18 @@ def codex_launch(workspace, skill, name):
 
 
 def resolve_directory(joined):
-    """Resolve links strictly and tolerate only a missing tail, joined to the part
-    that exists. Raise OSError or ValueError for anything else."""
+    """Resolve links in a path without .. components and tolerate only a missing
+    tail. Raise OSError or ValueError for anything else."""
+    path = existing = Path(joined)
     try:
-        return os.path.realpath(joined, strict=True)
+        os.stat(path)
     except FileNotFoundError:
-        path = Path(joined)
-        # A dangling link exists itself, so strict resolution raises for it here.
+        # A dangling link exists itself, so strict resolution raises for it below.
         existing = next(part for part in (path, *path.parents) if os.path.lexists(part))
-        return os.path.join(os.path.realpath(existing, strict=True), path.relative_to(existing))
+    real = os.path.realpath(existing, strict=True)
+    if not os.path.isdir(real):
+        raise ValueError(f"{real} is not a directory")
+    return os.path.normpath(os.path.join(real, path.relative_to(existing)))
 
 
 def config_directories(environ):
@@ -217,8 +221,11 @@ def unmodelled_constructs(settings):
         found.append("the sandbox must be enabled, fail if unavailable, and allow no unsandboxed commands")
     if not isinstance(sandbox.get("autoAllowBashIfSandboxed", False), bool):
         found.append("sandbox.autoAllowBashIfSandboxed must be true or false")
-    if not isinstance(sandbox.get("network", {}), dict):
-        found.append("sandbox.network must be an object")
+    network = sandbox.get("network", {})
+    if not isinstance(network, dict) or not all(
+            key in NETWORK_KEYS and isinstance(domains, list) and all(isinstance(name, str) for name in domains)
+            for key, domains in network.items()):
+        found.append("sandbox.network accepts only " + " and ".join(NETWORK_KEYS) + ", each a list of strings")
     if not isinstance(settings.get("permissions", {}).get("defaultMode", ""), str):
         found.append("permissions.defaultMode must be a string")
     filesystem = sandbox.get("filesystem", {})
@@ -285,26 +292,49 @@ def checked_settings_file(evals_dir, declared, directories):
 
 
 def refuse_replaceable_output(output):
-    """Refuse an output location whose files another user could replace by changing
-    one of its existing ancestors, from the root down to the first directory that
-    other users cannot enter. Access control lists are not checked."""
+    """Refuse an output path unless it leads, from the root down and through its
+    links, to an existing directory that this user owns and that group and others
+    cannot enter, and no other user can change the way there. What is missing is
+    then created where no other user can act, and the path stays safe to reopen.
+    Access control lists are not checked."""
     if not hasattr(os, "getuid"):
         return
     # The owner of / is root, or what root maps to in a user namespace.
-    trusted = {os.getuid(), os.stat("/").st_uid}
-    for directory in reversed(output.parents):
-        try:
-            found = os.stat(directory)
-        except FileNotFoundError:
-            return
-        writable = found.st_mode & 0o022 and not found.st_mode & stat.S_ISVTX
-        if found.st_uid not in trusted or writable:
-            raise ValueError(
-                f"Claude launch refused: another user could replace the output through {directory} "
-                "(it has another owner, or is group- or world-writable without the sticky bit); "
-                "use a new directory under one made by mktemp -d")
-        if found.st_uid == os.getuid() and not found.st_mode & 0o011:
-            return
+    trusted = {os.getuid(), os.lstat("/").st_uid}
+
+    def refuse(at, why):
+        raise ValueError(f"Claude launch refused: another user could replace the output through {at} "
+                         f"({why}); use a new directory under one made by mktemp -d")
+
+    def ends_in_closed(path):
+        closed = False
+        for part in (*reversed(path.parents), path):
+            if part.name == "..":
+                closed = False
+            try:
+                found = os.lstat(part)
+            except FileNotFoundError:
+                if ".." in path.parts[len(part.parts):]:
+                    refuse(part, "it does not exist and a .. component follows it")
+                break
+            link = stat.S_ISLNK(found.st_mode)
+            if found.st_uid not in trusted and (link or not closed):
+                refuse(part, "another user owns it")
+            if link:
+                try:
+                    os.stat(part)  # Raises for a link loop.
+                except FileNotFoundError:
+                    pass
+                closed = ends_in_closed(part.parent / os.readlink(part))
+            elif not closed:
+                if found.st_mode & 0o022 and not found.st_mode & stat.S_ISVTX:
+                    refuse(part, "group or others can write to it and it is not sticky")
+                closed = found.st_uid == os.getuid() and not found.st_mode & 0o011
+        return closed
+
+    if not ends_in_closed(output.absolute()):
+        existing = next(part for part in output.resolve().parents if part.exists())
+        refuse(existing, "no directory down to it is owned by this user and closed to group and others")
 
 
 def claude_launch_settings(environ, evals_dir=None, declared=None):
@@ -471,17 +501,11 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
         config_check, launch_settings = claude_launch_settings(
             os.environ, suite_path.parent, declared.get("claude_settings"))
 
+    if launch_settings is not None:
+        refuse_replaceable_output(output)
     output = output.resolve()
-    if launch_settings is not None:
-        refuse_replaceable_output(output)
-    # No group or other write whatever the umask, so a later run accepts them too.
-    for parent in reversed(output.parents):
-        parent.mkdir(mode=0o755, exist_ok=True)
-    if launch_settings is not None:
-        # Again, in case another user created one of the missing parents first.
-        refuse_replaceable_output(output)
     # Private: run.json names the configuration directories.
-    output.mkdir(mode=0o700, exist_ok=False)
+    output.mkdir(mode=0o700, parents=True, exist_ok=False)
     # Candidate paths carry neither treatment labels nor the judging rubric.
     workspace = Path(tempfile.mkdtemp(prefix="workspace-"))
     try:

@@ -42,8 +42,9 @@ and the file a launch used came from two places.
   empty for Claude and the GitHub CLI, is undeterminable rather than replaced
   by an account lookup; the Azure CLI's `expanduser` gives `/.azure` for an
   empty `HOME`, and that is what is denied. Links are resolved strictly: a
-  link loop, a directory that cannot be searched, or any other error makes the
-  directory undeterminable, and only a missing tail is tolerated. Errors are
+  link loop, a directory that cannot be searched, a file in place of a
+  directory, or any other error makes the directory undeterminable, and only a
+  missing tail is tolerated. Errors are
   recorded, not raised, so even a suite without settings records what it found.
 - **Refuse what would need modelling.** A suite with settings stops before any
   output or workspace exists when a directory is undeterminable; when the
@@ -54,8 +55,9 @@ and the file a launch used came from two places.
   fixed set of `permissions` and `sandbox` keys, including
   `sandbox.filesystem.allowRead` and `allowWrite`, `excludedCommands`, and
   `env`, which could reopen or move what the added denies close; when the
-  sandbox is not enabled, fail-closed, and without unsandboxed commands, or a
-  value has the wrong JSON type; and
+  sandbox is not enabled, fail-closed, and without unsandboxed commands; when
+  an accepted key's value has another JSON type than `execution.md` lists, or
+  `sandbox.network` holds anything but `allowedDomains` and `deniedDomains`; and
   when a rule of a tool that takes a path, or a sandbox path, may be relative
   to the settings file, since the launch does not use that file. Rules of
   tools that take no path, such as `Bash(/usr/bin/false)`, are kept.
@@ -69,13 +71,14 @@ and the file a launch used came from two places.
 - **Refuse a replaceable output location.** Launchers reopen the launch
   settings, `run.json`, and `prompt.txt` by path, so neither a file's mode nor
   an unpredictable name protects them from a user who can rename a directory
-  above them. For a suite with settings, every existing ancestor of the output
-  must be owned by the current user or the owner of `/`, and not be group- or
-  world-writable unless it is sticky. The walk goes from the root down and ends
-  at a directory that the current user owns and that group and others cannot
-  enter, since nobody else reaches anything below it. Parents that
-  `prepare.py` creates meet the same rule whatever the umask. Access control
-  lists are not checked, and Windows skips the check.
+  above them. For a suite with settings, the output path as given must lead,
+  from the root down and through its links, to an existing directory that the
+  current user owns and that group and others cannot enter. Every directory on
+  the way there must be owned by the current user or the owner of `/` and not
+  be group- or world-writable unless it is sticky, and every link must have one
+  of those owners. Whatever is missing is then created where no other user can
+  act, so there is nothing to race, and a launcher can reopen the path it
+  passed. Access control lists are not checked, and Windows skips the check.
 - **Record.** `run.json` holds `claude_config_check`: status (`added` or
   `uncovered`), reason, the launch file and its source and SHA-256, the added
   entries, the environment values used, and each directory with its source,
@@ -95,6 +98,10 @@ and the file a launch used came from two places.
   CLI's resolution, and two review rounds found new divergences in each.
 - **Only record `uncovered` and let the coordinator decide.** It does not stop
   a launch that exposes a configuration directory.
+- **Check the output's ancestors, create the missing ones, and check again.**
+  An earlier design. In a directory that others can write to, another user can
+  place a link at a missing parent, and a check that follows it sees only a
+  safe target.
 - **Move only the launch settings to a safe place, or pass them inline in the
   arguments.** `run.json`, which names the launch, would stay replaceable, and
   inline settings show the configuration paths in the process list.
@@ -109,9 +116,9 @@ and the file a launch used came from two places.
 - Preparing a Claude run fails only when a directory is undeterminable, the
   settings use something refused above, or the output location is replaceable;
   the fix is in the environment, the suite's settings, or `--output`, not a new
-  deny root. With umask 002, an output inside a group-writable checkout is
-  refused even when the group has one member, while a plain `mkdir` below a
-  `mktemp -d` directory is accepted.
+  deny root. An output directly under `/tmp`, or inside a checkout that other
+  users can enter, is refused; one below a `mktemp -d` directory is accepted
+  whatever the umask.
 - Suites that allow `Bash` also deny `~/.claude-envs`, `~/.azure`, and
   `~/.config/gh` in their own settings, as a second layer.
 - The launch covers configuration directories only. `~/.claude.json` when
