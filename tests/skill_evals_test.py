@@ -909,8 +909,12 @@ class SkillEvaluationTests(unittest.TestCase):
         self.assertEqual(self.run_gh(env, ["repo", "view", "--json", "nameWithOwner,url,defaultBranchRef"]).returncode, 0)
 
         # The agent CLI is resolved before the fixed PATH applies, and only from trusted directories.
-        # The prepared --settings, a copy of the checked file in the run output, passes through.
-        settings = ["--settings", str(Path(run_json).parent / "claude-settings.json")]
+        # The prepared --settings, the launch settings in a private directory of the run
+        # output, passes through. Resolved, so a linked TMPDIR names the same path.
+        launch = json.loads(Path(run_json).read_text())["claude_config_check"]["settings"]
+        self.assertEqual(Path(launch).parent.parent, Path(run_json).resolve().parent)
+        self.assertTrue(Path(launch).parent.name.startswith("claude-launch-"))
+        settings = ["--settings", launch]
         self.assertEqual(env["launch_argv"], [str(self.cli), "--disable-slash-commands", "--safe-mode", *settings])
         for name, cli_path in (("missing", str(self.root / "empty-dir")),
                                ("in-tmpdir", str(self.fake_cli(tmpdir / "bin").parent)),
@@ -1326,12 +1330,16 @@ class SkillEvaluationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         events = (self.root / "va-relative/events.jsonl").read_text()
         self.assertIn("stub ran, stdin bytes=", events)
-        # The only --settings is prepare.py's copy of the checked file.
+        # The only --settings is prepare.py's launch settings: the suite's file plus
+        # the added configuration directory denies.
         argv = (self.root / "va-relative/argv.txt").read_text().splitlines()
         self.assertEqual(argv.count("--settings"), 1)
-        copy = Path(argv[argv.index("--settings") + 1])
-        self.assertEqual(copy, (self.root / "va-relative/claude-settings.json").resolve())
-        self.assertEqual(copy.read_bytes(), (evals / "claude-settings.json").read_bytes())
+        launch = Path(argv[argv.index("--settings") + 1])
+        self.assertEqual(launch.parent.parent, (self.root / "va-relative").resolve())
+        suite_deny = json.loads((evals / "claude-settings.json").read_text())["permissions"]["deny"]
+        launched = json.loads(launch.read_text())["permissions"]["deny"]
+        self.assertEqual(launched[:len(suite_deny)], suite_deny)
+        self.assertIn(f"Read(/{os.environ['HOME']}/.claude/**)", launched)
         self.assertNotIn("stdin bytes=0", events)
 
     def prepare_audit_workspace(self, case, name):

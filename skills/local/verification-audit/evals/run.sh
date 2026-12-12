@@ -75,8 +75,8 @@ argv=()
 while IFS= read -r arg; do argv+=("${arg}"); done < <(
   python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["launch_argv"]))' "${out}/run.json")
 if [[ "${agent}" == claude ]]; then
-  # launch_argv already ends with --settings and prepare.py's read-only copy of
-  # the claude-settings.json it checked against the configuration directories.
+  # launch_argv already ends with --settings and prepare.py's read-only launch
+  # settings: claude-settings.json plus the configuration directory denies.
   cmd=("${argv[@]}" --model "${model}" --effort "${effort}" --permission-mode dontAsk
        --allowedTools "Read Grep Glob Bash"
        --print --verbose --output-format stream-json)

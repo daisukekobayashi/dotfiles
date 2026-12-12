@@ -7,7 +7,7 @@ load 'helpers/test_helper.bash'
   [ "$status" -eq 0 ]
 }
 
-@test "evaluate-skill refuses a Claude launch whose settings leave a configuration directory readable" {
+@test "evaluate-skill launches Claude with settings that deny the configuration directories" {
   run python3 -m unittest discover -s "$(repo_root)/tests" -p evaluate_skill_config_check_test.py
   [ "$status" -eq 0 ]
 }

@@ -18,22 +18,29 @@ PREPARE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PREPARE)
 
 DENIED = ["~/.claude", "~/.config/gh", "~/.azure"]
+UNSET = object()
 
 
-def settings_for(roots, tools=("Read", "Grep", "Glob"), sandbox=True, enabled=True):
+def settings_for(roots, tools=("Read", "Grep", "Glob"), sandbox=None):
     data = {"permissions": {"deny": [f"{tool}({root}/**)" for root in roots for tool in tools]}}
-    data["sandbox"] = {"enabled": enabled,
-                       "filesystem": {"denyRead": list(roots) if sandbox else []}}
+    data["sandbox"] = {"enabled": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False,
+                       "filesystem": {"denyRead": list(roots)}, **(sandbox or {})}
     return data
 
 
-class ClaudeConfigCheckTests(unittest.TestCase):
-    """Preparing a Claude run checks, before any workspace exists, that the suite's
-    settings deny every read layer of the resolved configuration directories."""
+def added_roots(record):
+    """The directories whose reads the launch settings gained a deny for."""
+    return set(record["added"]["sandbox.filesystem.denyRead"])
+
+
+class ClaudeLaunchSettingsTests(unittest.TestCase):
+    """Preparing a Claude run for a suite that declares settings writes launch
+    settings that add read denies for every resolved configuration directory,
+    and refuses, before any workspace exists, what it cannot construct safely."""
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="config-check-")
-        # Resolved, so only the link cases below put a link on any checked path.
+        # Resolved, so only the link cases below put a link on any path.
         self.root = Path(self.temp.name).resolve()
         self.home = self.root / "home"
         self.home.mkdir()
@@ -62,21 +69,22 @@ class ClaudeConfigCheckTests(unittest.TestCase):
         path.write_text(json.dumps(suite))
         return path
 
-    def environ(self, **extra):
-        env = {"HOME": str(self.home), "TMPDIR": str(self.tmp), "PATH": os.environ["PATH"], **extra}
-        return {key: value for key, value in env.items() if value != "" or key != "HOME"}
+    def environ(self, home=None, **extra):
+        env = {"HOME": str(self.home) if home is None else home, "TMPDIR": str(self.tmp),
+               "PATH": os.environ["PATH"], **extra}
+        return {key: value for key, value in env.items() if value is not UNSET}
 
-    def prepare(self, suite, agent="claude", **env):
+    def prepare(self, suite, agent="claude", home=None, **env):
         self.runs += 1
         output = self.root / f"run-{self.runs}"
-        with mock.patch.dict(os.environ, self.environ(**env), clear=True), \
+        with mock.patch.dict(os.environ, self.environ(home, **env), clear=True), \
                 mock.patch.object(PREPARE.tempfile, "tempdir", str(self.tmp)):
             return PREPARE.prepare(suite, 1, agent, "without-skill", output), output
 
-    def refused(self, suite, *expected, **env):
+    def refused(self, suite, *expected, home=None, **env):
         output = self.root / f"run-{self.runs + 1}"
         with self.assertRaises(ValueError) as caught:
-            self.prepare(suite, **env)
+            self.prepare(suite, home=home, **env)
         message = str(caught.exception)
         self.assertIn("Claude launch refused", message)
         for text in expected:
@@ -85,186 +93,234 @@ class ClaudeConfigCheckTests(unittest.TestCase):
         self.assertEqual(list(self.tmp.iterdir()), [])
         return message
 
-    def test_covered_directories_bind_the_checked_settings_into_the_launch(self):
-        suite = self.suite(settings_for(DENIED))
-        result, output = self.prepare(suite)
-        source = suite.parent / "claude-settings.json"
-        settings = str(output / "claude-settings.json")
-        self.assertEqual(Path(result["workspace"]).parent, self.tmp)
-        self.assertEqual(result["launch_argv"],
-                         ["claude", "--disable-slash-commands", "--safe-mode", "--settings", settings])
-        check = json.loads((output / "run.json").read_text())["claude_config_check"]
-        self.assertEqual((check["status"], check["reason"], check["settings"], check["settings_source"]),
-                         ("covered", None, settings, str(source)))
-        self.assertEqual(check["environment"]["HOME"], str(self.home))
-        self.assertIsNone(check["environment"]["CLAUDE_CONFIG_DIR"])
-        self.assertEqual(
-            [(d["name"], d["source"], d["path"]) for d in check["directories"]],
-            [("claude", "default", str(self.home / ".claude")),
-             ("gh", "default", str(self.home / ".config/gh")),
-             ("az", "default", str(self.home / ".azure"))])
+    def launch_settings(self, result):
+        argv = result["launch_argv"]
+        return Path(argv[argv.index("--settings") + 1])
 
-    def test_relocated_directories_outside_the_deny_roots_are_refused(self):
-        suite = self.suite(settings_for(DENIED))
-        self.refused(suite, "claude", "from CLAUDE_CONFIG_DIR", "Read, Grep, Glob, sandbox denyRead",
-                     CLAUDE_CONFIG_DIR=str(self.home / ".claude-envs/work"))
-        self.refused(suite, "gh", "from GH_CONFIG_DIR", GH_CONFIG_DIR=str(self.root / "gh"))
-        self.refused(suite, "gh", "from XDG_CONFIG_HOME", XDG_CONFIG_HOME=str(self.root / "xdg"))
-        self.refused(suite, "az", "from AZURE_CONFIG_DIR", AZURE_CONFIG_DIR=str(self.root / "az"))
-        # A relative value would resolve against the candidate's workspace.
-        self.refused(suite, "not an absolute path", CLAUDE_CONFIG_DIR="profiles/work")
-        # Adding the relocated root covers it again; an empty value means unset.
-        wider = self.suite(settings_for([*DENIED, "~/.claude-envs"]), name="wider")
-        result, _ = self.prepare(wider, CLAUDE_CONFIG_DIR=str(self.home / ".claude-envs/work"),
-                                 GH_CONFIG_DIR="", AZURE_CONFIG_DIR="")
-        self.assertEqual(result["claude_config_check"]["status"], "covered")
-        self.assertEqual([d["source"] for d in result["claude_config_check"]["directories"]],
-                         ["CLAUDE_CONFIG_DIR", "default", "default"])
-
-    def test_gh_directory_precedence_follows_the_cli(self):
-        env = {"GH_CONFIG_DIR": "/a/gh-config", "XDG_CONFIG_HOME": "/b/xdg", "HOME": "/c"}
-        gh = lambda: PREPARE.config_directories(env)[1]
-        self.assertEqual((gh()["source"], gh()["path"]), ("GH_CONFIG_DIR", "/a/gh-config"))
-        del env["GH_CONFIG_DIR"]
-        self.assertEqual((gh()["source"], gh()["path"]), ("XDG_CONFIG_HOME", "/b/xdg/gh"))
-        del env["XDG_CONFIG_HOME"]
-        self.assertEqual((gh()["source"], gh()["path"]), ("default", "/c/.config/gh"))
-
-    def test_every_read_layer_must_deny_each_directory(self):
-        for case, settings, layer in [
-            ("no Grep rule", settings_for(DENIED, tools=("Read", "Glob")), "Grep"),
-            ("no sandbox root", settings_for(DENIED, sandbox=False), "sandbox denyRead"),
-            ("sandbox off", settings_for(DENIED, enabled=False), "sandbox denyRead"),
-        ]:
-            with self.subTest(case):
-                suite = self.suite(settings, name=case.replace(" ", "-"))
-                self.refused(suite, f"claude {self.home / '.claude'} (from default)", layer)
-
-    def test_absolute_rule_form_counts(self):
-        roots = [f"/{self.home}/{rel}" for rel in (".claude", ".config/gh", ".azure")]
-        suite = self.suite(settings_for(roots))
-        result, _ = self.prepare(suite)
-        self.assertEqual(result["claude_config_check"]["status"], "covered")
-
-    def test_symlinked_directories_must_be_covered_on_both_sides(self):
-        outside = self.root / "outside"
-        outside.mkdir()
-        (self.home / ".config").mkdir()
-        (self.home / ".config/gh").symlink_to(outside)
-        suite = self.suite(settings_for(DENIED))
-        self.refused(suite, f"gh {outside} (from default)", "Read, Grep, Glob, sandbox denyRead")
-        # A path outside the roots that resolves inside them is refused as well.
-        (self.home / ".claude").mkdir()
-        link = self.root / "claude-link"
-        link.symlink_to(self.home / ".claude")
-        (self.home / ".config/gh").unlink()
-        self.refused(suite, f"claude {link} (from CLAUDE_CONFIG_DIR)", CLAUDE_CONFIG_DIR=str(link))
-
-    @unittest.skipIf(os.geteuid() == 0, "root reads unreadable files")
-    def test_the_check_reads_nothing_inside_the_configuration_directories(self):
-        for rel in (".claude", ".config/gh", ".azure"):
-            directory = self.home / rel
-            directory.mkdir(parents=True)
-            (directory / "credentials").write_text("sentinel\n")
-            directory.chmod(0)
-        suite = self.suite(settings_for(DENIED))
-        result, _ = self.prepare(suite)
-        self.assertEqual(result["claude_config_check"]["status"], "covered")
-
-    def test_launch_uses_a_private_copy_of_the_checked_bytes(self):
-        # A later edit of the suite's settings must not change what the run launches.
+    def test_launch_settings_add_denies_for_every_directory_in_a_private_directory(self):
         suite = self.suite(settings_for(DENIED))
         source = suite.parent / "claude-settings.json"
-        checked = source.read_bytes()
         previous = os.umask(0o022)
         try:
             result, output = self.prepare(suite)
         finally:
             os.umask(previous)
-        source.write_text(json.dumps(settings_for([])))
-        argv = result["launch_argv"]
-        copy = Path(argv[argv.index("--settings") + 1])
-        self.assertEqual(copy.parent, output)
-        self.assertEqual(copy.read_bytes(), checked)
-        self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o400)
-        self.assertEqual(result["claude_config_check"]["settings_sha256"],
-                         hashlib.sha256(checked).hexdigest())
-        # A new output directory is private: run.json names the configuration directories.
+        launch = self.launch_settings(result)
+        self.assertEqual(result["launch_argv"],
+                         ["claude", "--disable-slash-commands", "--safe-mode", "--settings", str(launch)])
+        self.assertEqual(Path(result["workspace"]).parent, self.tmp)
+        # A private directory with an unpredictable name inside the private output.
+        self.assertEqual(launch.parent.parent, output)
+        self.assertTrue(launch.parent.name.startswith("claude-launch-"))
         self.assertEqual(stat.S_IMODE(output.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(launch.parent.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(launch.stat().st_mode), 0o400)
 
-    def test_settings_relative_paths_are_refused_since_the_copy_moves_their_base(self):
-        for case, settings in [
-            ("permission rule", {**settings_for(DENIED), "permissions": {
-                "deny": settings_for(DENIED)["permissions"]["deny"] + ["Edit(/notes/**)"]}}),
-            ("sandbox path", {**settings_for(DENIED), "sandbox": {
-                "enabled": True, "filesystem": {"denyRead": DENIED, "allowWrite": ["build"]}}}),
-            # In Claude settings a single leading / is relative to the settings file,
-            # so these roots never count as the home directories they spell.
-            ("single-slash roots",
-             settings_for([f"{self.home}/{rel}" for rel in (".claude", ".config/gh", ".azure")])),
-        ]:
-            with self.subTest(case):
-                suite = self.suite(settings, name=case.replace(" ", "-"))
-                self.refused(suite, "relative to the settings file")
+        record = json.loads((output / "run.json").read_text())["claude_config_check"]
+        self.assertEqual((record["status"], record["reason"], record["settings"], record["settings_source"]),
+                         ("added", None, str(launch), str(source)))
+        self.assertEqual(record["settings_sha256"], hashlib.sha256(launch.read_bytes()).hexdigest())
+        dirs = [str(self.home / rel) for rel in (".claude", ".config/gh", ".azure")]
+        self.assertEqual(added_roots(record), {f"/{path}" for path in dirs})
+        launched = json.loads(launch.read_text())
+        suite_settings = json.loads(source.read_text())
+        # The suite's own entries stay, and the added ones follow them.
+        deny = launched["permissions"]["deny"]
+        self.assertEqual(deny[:len(suite_settings["permissions"]["deny"])], suite_settings["permissions"]["deny"])
+        for path in dirs:
+            for tool in ("Read", "Grep", "Glob"):
+                self.assertIn(f"{tool}(/{path}/**)", deny)
+                self.assertIn(f"{tool}(/{path})", deny)
+            self.assertIn(f"/{path}", launched["sandbox"]["filesystem"]["denyRead"])
+        self.assertEqual(record["added"]["permissions.deny"], deny[len(suite_settings["permissions"]["deny"]):])
+        # A later edit of the suite's settings does not change what the run launches.
+        before = launch.read_bytes()
+        source.write_text(json.dumps(settings_for([])))
+        self.assertEqual(launch.read_bytes(), before)
+
+    def test_relocated_directories_get_denies_without_any_suite_entry(self):
+        # The suite's own denies no longer decide coverage; the added entries do.
+        suite = self.suite(settings_for([]))
+        work = self.home / ".claude-envs/work"
+        result, _ = self.prepare(suite, CLAUDE_CONFIG_DIR=str(work), GH_CONFIG_DIR=str(self.root / "gh"),
+                                 XDG_CONFIG_HOME=str(self.root / "xdg"), AZURE_CONFIG_DIR=str(self.root / "az"))
+        record = result["claude_config_check"]
+        self.assertEqual([(d["name"], d["source"]) for d in record["directories"]],
+                         [("claude", "CLAUDE_CONFIG_DIR"), ("gh", "GH_CONFIG_DIR"), ("az", "AZURE_CONFIG_DIR")])
+        self.assertEqual(added_roots(record), {f"/{work}", f"/{self.root / 'gh'}", f"/{self.root / 'az'}"})
+
+    def test_links_are_resolved_from_the_joined_path_and_both_forms_are_denied(self):
+        # normpath before realpath would drop link/.. and deny the wrong directory.
+        elsewhere = self.root / "elsewhere/inner"
+        elsewhere.mkdir(parents=True)
+        (self.home / "link").symlink_to(elsewhere)
+        literal = f"{self.home}/link/../profile"
+        suite = self.suite(settings_for(DENIED))
+        result, _ = self.prepare(suite, CLAUDE_CONFIG_DIR=literal)
+        claude = result["claude_config_check"]["directories"][0]
+        self.assertEqual(claude["realpath"], os.path.realpath(literal))
+        self.assertEqual(claude["realpath"], str(self.root / "elsewhere/profile"))
+        self.assertEqual(claude["path"], str(self.home / "profile"))
+        self.assertLessEqual({f"/{self.home / 'profile'}", f"/{self.root / 'elsewhere/profile'}"},
+                             added_roots(result["claude_config_check"]))
+        # A linked default directory gets its target denied as well.
+        outside = self.root / "outside-gh"
+        outside.mkdir()
+        (self.home / ".config").mkdir()
+        (self.home / ".config/gh").symlink_to(outside)
+        result, _ = self.prepare(self.suite(settings_for(DENIED), name="linked-default"))
+        self.assertLessEqual({f"/{self.home / '.config/gh'}", f"/{outside}"},
+                             added_roots(result["claude_config_check"]))
+
+    def test_gh_directory_precedence_follows_the_cli(self):
+        env = {"GH_CONFIG_DIR": "/a/gh-config", "XDG_CONFIG_HOME": "/b/xdg", "HOME": "/c"}
+        gh = lambda: PREPARE.config_directories(env)[1]
+        self.assertEqual((gh()["source"], gh()["path"]), ("GH_CONFIG_DIR", "/a/gh-config"))
+        env["GH_CONFIG_DIR"] = ""
+        self.assertEqual((gh()["source"], gh()["path"]), ("XDG_CONFIG_HOME", "/b/xdg/gh"))
+        del env["XDG_CONFIG_HOME"]
+        self.assertEqual((gh()["source"], gh()["path"]), ("default", "/c/.config/gh"))
+
+    def test_home_dependent_defaults_follow_each_cli_without_account_lookup(self):
+        explicit = {"CLAUDE_CONFIG_DIR": str(self.root / "c"), "GH_CONFIG_DIR": str(self.root / "g")}
+        # An empty HOME: Python's expanduser in the Azure CLI gives /.azure.
+        az = PREPARE.config_directories({"HOME": "", **explicit})[2]
+        self.assertEqual((az["path"], az["problem"]), ("/.azure", None))
+        # gh and Claude have no usable default with an empty or unset HOME.
+        for env in ({"HOME": ""}, {}):
+            with self.subTest(env=env):
+                dirs = {d["name"]: d for d in PREPARE.config_directories(env)}
+                for name in ("claude", "gh"):
+                    self.assertIsNone(dirs[name]["path"])
+                    self.assertIn("HOME", dirs[name]["problem"])
+        # An unset HOME leaves the Azure CLI to an account lookup, which is not modelled.
+        az = PREPARE.config_directories(explicit)[2]
+        self.assertIsNone(az["path"])
+        self.assertIn("HOME is not set", az["problem"])
+        # An empty CLAUDE_CONFIG_DIR is not a directory either.
+        claude = PREPARE.config_directories({"HOME": "/h", "CLAUDE_CONFIG_DIR": ""})[0]
+        self.assertIsNone(claude["path"])
+
+    def test_empty_home_refuses_a_declared_suite_and_records_an_undeclared_one(self):
+        suite = self.suite(settings_for(DENIED))
+        self.refused(suite, "claude", "HOME is empty", home="")
+        result, _ = self.prepare(self.suite(None, name="undeclared"), home="")
+        record = result["claude_config_check"]
+        self.assertEqual(record["status"], "uncovered")
+        self.assertEqual({d["name"]: d["path"] for d in record["directories"]}["az"], "/.azure")
+
+    def test_no_account_entry_still_records_an_undeclared_suite(self):
+        # A container user without a passwd entry: no account lookup may stop preparation.
+        def missing(*_):
+            raise KeyError("no passwd entry")
+        with mock.patch("pwd.getpwuid", side_effect=missing), \
+                mock.patch.object(Path, "home", side_effect=RuntimeError("no home")):
+            self.refused(self.suite(settings_for(DENIED), name="declared"), "az", "HOME is not set",
+                         home=UNSET, CLAUDE_CONFIG_DIR=str(self.root / "c"), GH_CONFIG_DIR=str(self.root / "g"))
+            result, _ = self.prepare(self.suite(None), home=UNSET,
+                                     CLAUDE_CONFIG_DIR=str(self.root / "c"),
+                                     GH_CONFIG_DIR=str(self.root / "g"))
+        record = result["claude_config_check"]
+        self.assertEqual(record["status"], "uncovered")
+        az = record["directories"][2]
+        self.assertIsNone(az["path"])
+        self.assertIn("HOME is not set", az["problem"])
+
+    def test_relative_or_pattern_values_refuse_a_declared_suite(self):
+        suite = self.suite(settings_for(DENIED))
+        self.refused(suite, "gh", "not an absolute path", GH_CONFIG_DIR="profiles/gh")
+        # A deny rule would read * as a pattern, so such a path cannot be denied exactly.
+        self.refused(suite, "az", "treat specially", AZURE_CONFIG_DIR=str(self.root / "a*z"))
+        (self.root / "b*z").mkdir()
+        (self.home / "linked-az").symlink_to(self.root / "b*z")
+        self.refused(suite, "az", "resolves to", AZURE_CONFIG_DIR=str(self.home / "linked-az"))
+
+    def test_undeclared_suites_record_unresolved_directories_and_continue(self):
+        result, _ = self.prepare(self.suite(None), GH_CONFIG_DIR="profiles/gh")
+        record = result["claude_config_check"]
+        self.assertEqual((record["status"], record["settings"], record["settings_sha256"], record["added"]),
+                         ("uncovered", None, None, None))
+        self.assertIn("no claude_settings", record["reason"])
+        gh = record["directories"][1]
+        self.assertEqual((gh["source"], gh["value"], gh["path"]), ("GH_CONFIG_DIR", "profiles/gh", None))
+        self.assertIn("not an absolute path", gh["problem"])
+        self.assertEqual(result["launch_argv"], ["claude", "--disable-slash-commands", "--safe-mode"])
 
     def test_declared_settings_must_stay_inside_the_suite_and_are_checked_before_reading(self):
         # Each target is unreadable: reading it would raise PermissionError, not refuse.
         secret = self.root / "secret.json"
         secret.write_text("{}")
         secret.chmod(0)
-        for case, declared in [("absolute", str(secret)), ("parent", "../../../secret.json")]:
+        dots = "must not contain a .. component"
+        for case, declared, reason in [
+                ("absolute", str(secret), "must be a path relative"),
+                ("parent", "../../../secret.json", dots),
+                ("dot-dot inside", "files/../claude-settings.json", dots)]:
             with self.subTest(case):
-                suite = self.suite(None, name=f"outside-{case}", declared=declared)
-                self.refused(suite, "claude_settings")
+                suite = self.suite(None, name=f"outside-{case.replace(' ', '-')}", declared=declared)
+                self.refused(suite, "claude_settings", reason)
         linked = self.suite(None, name="outside-link", declared="linked.json")
         (linked.parent / "linked.json").symlink_to(secret)
         self.refused(linked, "claude_settings")
-        # Inside the suite but inside a checked configuration directory.
+        # Inside the suite but inside a configuration directory.
         inside = self.suite(settings_for(DENIED), name="inside-config")
         (inside.parent / "claude-settings.json").chmod(0)
         self.refused(inside, "claude_settings", CLAUDE_CONFIG_DIR=str(inside.parent))
 
-    def test_a_sandbox_read_exception_inside_a_directory_is_refused(self):
-        for case, allowed, covered in [("inside gh", "~/.config/gh/hosts", False),
-                                       ("above az", "~/", False),
-                                       ("unknown form", "/somewhere", False),
-                                       ("unrelated", "~/projects", True)]:
+    def test_a_dot_dot_declaration_through_a_link_is_refused(self):
+        # link/../x would name a different file than the one the OS opens.
+        suite = self.suite(settings_for(DENIED), name="via-link")
+        target = self.root / "other/deep"
+        target.mkdir(parents=True)
+        (self.root / "other/claude-settings.json").write_text(json.dumps(settings_for([])))
+        (suite.parent / "link").symlink_to(target)
+        data = json.loads(suite.read_text())
+        data["execution"]["agents"]["claude"]["claude_settings"] = "link/../claude-settings.json"
+        suite.write_text(json.dumps(data))
+        self.refused(suite, "must not contain a .. component")
+
+    def test_constructs_that_could_reopen_or_move_paths_are_refused(self):
+        for case, change, text in [
+            ("allowRead", {"sandbox": {"filesystem": {"denyRead": DENIED, "allowRead": ["~/projects"]}}},
+             "allowRead"),
+            ("allowWrite", {"sandbox": {"filesystem": {"denyRead": DENIED, "allowWrite": ["//tmp/x"]}}},
+             "allowWrite"),
+            ("env", {"env": {"GH_CONFIG_DIR": "/elsewhere"}}, "env is not supported"),
+            ("excluded commands", {"sandbox": {"excludedCommands": ["gh"]}}, "sandbox.excludedCommands"),
+            ("additional directories", {"permissions": {"additionalDirectories": ["~/x"]}},
+             "permissions.additionalDirectories"),
+            ("rules not a list", {"permissions": {"deny": None}}, "permissions.deny must be a list"),
+            ("sandbox off", {"sandbox": {"enabled": False}}, "sandbox"),
+            ("sandbox may fall back", {"sandbox": {"failIfUnavailable": False}}, "sandbox"),
+            ("unsandboxed commands", {"sandbox": {"allowUnsandboxedCommands": True}}, "sandbox"),
+            ("relative sandbox path", {"sandbox": {"filesystem": {"denyRead": ["build"]}}},
+             "relative to the settings file"),
+            ("settings-relative rule", {"permissions": {"deny": ["Edit(/notes/**)"]}},
+             "relative to the settings file"),
+        ]:
             with self.subTest(case):
                 settings = settings_for(DENIED)
-                settings["sandbox"]["filesystem"]["allowRead"] = [allowed]
-                suite = self.suite(settings, name=case.replace(" ", "-"))
-                if covered:
-                    self.assertEqual(self.prepare(suite)[0]["claude_config_check"]["status"], "covered")
-                else:
-                    self.refused(suite, "allowRead")
+                for key, value in change.items():
+                    settings[key] = {**settings.get(key, {}), **value}
+                self.refused(self.suite(settings, name=case.replace(" ", "-")), text)
 
-    def test_an_unset_home_leaves_the_gh_directory_undetermined(self):
-        # gh then joins .config/gh to an empty home, relative to the working directory.
-        suite = self.suite(settings_for(DENIED))
-        with mock.patch.object(PREPARE, "passwd_home", return_value=str(self.home)):
-            self.refused(suite, "gh", "HOME is not set", HOME="")
-            result, _ = self.prepare(self.suite(None, name="undeclared"), HOME="")
-        check = result["claude_config_check"]
-        self.assertEqual(check["status"], "uncovered")
-        gh = next(d for d in check["directories"] if d["name"] == "gh")
-        self.assertIsNone(gh["path"])
-        self.assertIn("HOME is not set", gh["problem"])
+    def test_rules_of_tools_that_take_no_path_are_accepted(self):
+        settings = settings_for(DENIED)
+        settings["permissions"]["deny"].append("Bash(/usr/bin/false)")
+        result, _ = self.prepare(self.suite(settings))
+        self.assertEqual(result["claude_config_check"]["status"], "added")
+        self.assertIn("Bash(/usr/bin/false)",
+                      json.loads(self.launch_settings(result).read_text())["permissions"]["deny"])
 
-    def test_undeclared_suites_record_unresolved_directories_and_continue(self):
-        result, _ = self.prepare(self.suite(None), GH_CONFIG_DIR="profiles/gh")
-        check = result["claude_config_check"]
-        self.assertEqual(check["status"], "uncovered")
-        gh = next(d for d in check["directories"] if d["name"] == "gh")
-        self.assertEqual((gh["source"], gh["value"], gh["path"]), ("GH_CONFIG_DIR", "profiles/gh", None))
-        self.assertIn("not an absolute path", gh["problem"])
-
-    def test_suite_without_claude_settings_is_prepared_as_uncovered(self):
-        result, _ = self.prepare(self.suite(None))
-        self.assertEqual(result["launch_argv"], ["claude", "--disable-slash-commands", "--safe-mode"])
-        check = result["claude_config_check"]
-        self.assertEqual((check["status"], check["settings"], check["settings_sha256"]),
-                         ("uncovered", None, None))
-        self.assertIn("no claude_settings", check["reason"])
+    @unittest.skipIf(os.geteuid() == 0, "root reads unreadable files")
+    def test_nothing_inside_the_configuration_directories_is_read(self):
+        for rel in (".claude", ".config/gh", ".azure"):
+            directory = self.home / rel
+            directory.mkdir(parents=True)
+            (directory / "credentials").write_text("sentinel\n")
+            directory.chmod(0)
+        result, _ = self.prepare(self.suite(settings_for(DENIED)))
+        self.assertEqual(result["claude_config_check"]["status"], "added")
 
     def test_codex_preparation_is_unchanged(self):
         result, _ = self.prepare(self.suite(settings_for([])), agent="codex")
@@ -276,19 +332,20 @@ class ClaudeConfigCheckTests(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--suite", str(suite), "--case", "1", "--agent", "claude",
              "--variant", "without-skill", "--output", str(output)],
-            env=self.environ(CLAUDE_CONFIG_DIR=str(self.root / "elsewhere")),
+            env=self.environ(CLAUDE_CONFIG_DIR="relative/profile"),
             capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 2)
         self.assertIn("Claude launch refused", result.stderr)
         self.assertFalse(output.exists())
         self.assertEqual(list(self.tmp.iterdir()), [])
 
-    def test_create_skill_suites_cover_the_default_directories(self):
-        for name in ("github-issue-create", "azure-devops-work-item-create"):
-            with self.subTest(name):
-                settings = ROOT / f"skills/local/{name}/evals/claude-settings.json"
-                check, _ = PREPARE.claude_config_check({"HOME": str(self.home)}, settings.parent, settings.name)
-                self.assertEqual(check["status"], "covered")
+    def test_every_declared_suite_settings_file_is_accepted(self):
+        for settings in sorted(ROOT.glob("skills/local/*/evals/claude-settings.json")):
+            with self.subTest(settings.parent.parent.name):
+                record, data = PREPARE.claude_launch_settings(
+                    {"HOME": str(self.home)}, settings.parent, settings.name)
+                self.assertEqual(record["status"], "added")
+                self.assertEqual(record["settings_sha256"], hashlib.sha256(data).hexdigest())
 
 
 if __name__ == "__main__":

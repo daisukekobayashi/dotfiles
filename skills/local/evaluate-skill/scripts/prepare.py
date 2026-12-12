@@ -54,6 +54,21 @@ BARE_IGNORED_PATH = re.compile(
 BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 # Tools a Claude candidate can read files with; each needs its own deny rule.
 CLAUDE_READ_TOOLS = ("Read", "Grep", "Glob")
+# Tools whose rule argument is a path; there a single leading / is relative to
+# the settings file. Other tools, such as Bash, take no path argument.
+PATH_RULE_TOOLS = ("Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "NotebookRead",
+                   "Grep", "Glob", "LS")
+# The settings keys the launch settings accept. Any other key, such as env,
+# hooks, sandbox.excludedCommands, or sandbox.filesystem.allowRead, could move a
+# directory or reopen what the added denies close, and is refused, not modelled.
+SETTINGS_KEYS = ("permissions", "sandbox")
+PERMISSIONS_KEYS = ("allow", "deny", "ask", "defaultMode")
+SANDBOX_KEYS = ("enabled", "failIfUnavailable", "allowUnsandboxedCommands",
+                "autoAllowBashIfSandboxed", "filesystem", "network")
+# sandbox.filesystem keys that only take access away.
+SANDBOX_RESTRICTING_KEYS = ("denyRead", "denyWrite")
+# Characters with a meaning in permission rule patterns.
+RULE_SPECIAL = re.compile(r"[*?\[\]{}()\\\n]")
 # Variables that decide where the Claude, GitHub CLI, and Azure CLI configuration
 # lives; the launch must keep them as prepared.
 CONFIG_ENVIRONMENT = ("HOME", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR", "XDG_CONFIG_HOME",
@@ -103,90 +118,103 @@ def codex_launch(workspace, skill, name):
     return argv
 
 
-def passwd_home():
-    """The account's home, which Node and Python use when HOME is unset."""
-    try:
-        import pwd
-        return pwd.getpwuid(os.getuid()).pw_dir
-    except (ImportError, KeyError):
-        return str(Path.home())
-
-
 def config_directories(environ):
-    """Resolve each CLI's configuration directory the way the CLI does, from the
-    environment alone, without opening anything in it. A directory that cannot
-    be determined has no path and names the problem."""
+    """Resolve each CLI's configuration directory from the environment alone, the
+    way the CLI does, without opening anything in it and without raising. A
+    directory that cannot be determined has no path and names the problem."""
     get = environ.get
-    home = get("HOME") or passwd_home()
-    # gh joins .config/gh to the home its os.UserHomeDir() call returns, which is
-    # empty without HOME, so its default is then relative to the working directory.
-    gh_home = get("HOME") or None
-    gh_windows = ("AppData", get("AppData") if os.name == "nt" else None, ["GitHub CLI"])
-    choices = {
-        "claude": [("CLAUDE_CONFIG_DIR", get("CLAUDE_CONFIG_DIR"), []), ("default", home, [".claude"])],
-        "gh": [("GH_CONFIG_DIR", get("GH_CONFIG_DIR"), []),
-               ("XDG_CONFIG_HOME", get("XDG_CONFIG_HOME"), ["gh"]), gh_windows,
-               ("default", gh_home, [".config", "gh"])],
-        "az": [("AZURE_CONFIG_DIR", get("AZURE_CONFIG_DIR"), []), ("default", home, [".azure"])],
-    }
+    home = get("HOME")
+
+    def from_home(*suffix):
+        # Claude (Node's homedir) and gh (Go's UserHomeDir) have no usable default
+        # without a non-empty HOME; the account lookup that may follow is not modelled.
+        if home is None:
+            return None, "HOME is not set"
+        if not home:
+            return None, "HOME is empty"
+        return os.path.join(home, *suffix), None
+
+    def azure_default():
+        # The Azure CLI uses expanduser("~/.azure"): an empty HOME gives /.azure,
+        # and an unset one falls back to an account lookup, which is not modelled.
+        if home is None:
+            return None, "HOME is not set"
+        return os.path.join(home, ".azure") if home else "/.azure", None
+
+    choices = {"claude": [], "gh": [], "az": []}
+    claude = get("CLAUDE_CONFIG_DIR")
+    if claude is not None:
+        choices["claude"].append(("CLAUDE_CONFIG_DIR", claude, *(
+            (claude, None) if claude else (None, "CLAUDE_CONFIG_DIR is empty"))))
+    choices["claude"].append(("default", None, *from_home(".claude")))
+    for variable, suffix in (("GH_CONFIG_DIR", []), ("XDG_CONFIG_HOME", ["gh"])):
+        if get(variable):
+            choices["gh"].append((variable, get(variable), os.path.join(get(variable), *suffix), None))
+    if os.name == "nt" and get("AppData"):
+        choices["gh"].append(("AppData", get("AppData"), os.path.join(get("AppData"), "GitHub CLI"), None))
+    choices["gh"].append(("default", None, *from_home(".config", "gh")))
+    if get("AZURE_CONFIG_DIR"):
+        choices["az"].append(("AZURE_CONFIG_DIR", get("AZURE_CONFIG_DIR"), get("AZURE_CONFIG_DIR"), None))
+    choices["az"].append(("default", None, *azure_default()))
+
     directories = []
     for name, options in choices.items():
-        source, value, suffix = next(
-            (option for option in options if option[1]), ("default", None, []))
-        entry = {"name": name, "source": source, "value": value if source != "default" else None,
-                 "path": None, "realpath": None, "problem": None}
-        if value is None:
-            entry["problem"] = (f"HOME is not set, so {name} uses .config/gh relative to "
-                                "the working directory")
-        elif not os.path.isabs(value):
-            entry["problem"] = f"{value!r} from {source} is not an absolute path"
-        else:
-            path = os.path.normpath(os.path.join(value, *suffix))
-            entry["path"], entry["realpath"] = path, os.path.realpath(path)
+        source, value, joined, problem = options[0]
+        entry = {"name": name, "source": source, "value": value,
+                 "path": None, "realpath": None, "problem": problem}
+        if problem is None and not os.path.isabs(joined):
+            entry["problem"] = f"{joined!r} from {source} is not an absolute path"
+        elif problem is None and RULE_SPECIAL.search(joined):
+            entry["problem"] = f"{joined!r} from {source} has a character that permission rules treat specially"
+        elif problem is None:
+            try:
+                # realpath of the joined path itself: normalizing first would drop
+                # a link/.. pair that the operating system resolves differently.
+                entry["path"], entry["realpath"] = os.path.normpath(joined), os.path.realpath(joined)
+            except (OSError, ValueError) as error:
+                entry["problem"] = f"{joined!r} from {source} cannot be resolved: {error}"
+            else:
+                if RULE_SPECIAL.search(entry["realpath"]):
+                    entry["problem"] = (f"{joined!r} from {source} resolves to {entry['realpath']!r}, which "
+                                        "has a character that permission rules treat specially")
+                    entry["path"] = entry["realpath"] = None
         directories.append(entry)
     return directories
 
 
-def rule_root(pattern, home):
-    """Return the absolute root of a ~/ or // pattern; other forms, such as a
-    settings-relative /path, cover nothing here."""
-    if pattern == "~" or pattern.startswith("~/"):
-        root = os.path.join(home, pattern[2:])
-    elif pattern.startswith("//"):
-        root = pattern[1:]
-    else:
-        return None
-    return None if re.search(r"[*?\[]", root) else os.path.normpath(root)
-
-
-def deny_layers(settings, home):
-    """Map each read layer of the settings to the roots it denies."""
-    layers = {tool: [] for tool in CLAUDE_READ_TOOLS}
-    for rule in settings.get("permissions", {}).get("deny", []):
-        match = re.fullmatch(r"(\w+)\((.*)/\*\*\)", rule)
-        if match and match[1] in layers and (root := rule_root(match[2], home)):
-            layers[match[1]].append(root)
-    sandbox = settings.get("sandbox", {})
-    layers["sandbox denyRead"] = [
-        root for path in sandbox.get("filesystem", {}).get("denyRead", [])
-        if (root := rule_root(path.rstrip("/") or path, home))
-    ] if sandbox.get("enabled") is True else []
-    return layers
-
-
-def settings_relative_paths(settings):
-    """Paths whose base is the settings file's directory, or unknown, which a
-    copy of the file would move."""
+def unmodelled_constructs(settings):
+    """Settings the launch copy cannot keep safe without modelling Claude's
+    semantics: read or write exceptions, a sandbox that can step aside, and paths
+    whose base is the settings file, which the copy moves."""
     found = []
+    if not isinstance(settings, dict) or not isinstance(settings.get("permissions", {}), dict) \
+            or not isinstance(settings.get("sandbox"), dict):
+        return ["settings must be an object with a sandbox object"]
+    for prefix, value, keys in (("", settings, SETTINGS_KEYS),
+                                ("permissions.", settings.get("permissions", {}), PERMISSIONS_KEYS),
+                                ("sandbox.", settings["sandbox"], SANDBOX_KEYS)):
+        found += [f"{prefix}{key} is not supported" for key in value if key not in keys]
+    sandbox = settings["sandbox"]
+    if (sandbox.get("enabled"), sandbox.get("failIfUnavailable"),
+            sandbox.get("allowUnsandboxedCommands")) != (True, True, False):
+        found.append("the sandbox must be enabled, fail if unavailable, and allow no unsandboxed commands")
+    filesystem = sandbox.get("filesystem", {})
+    for key, paths in (filesystem.items() if isinstance(filesystem, dict) else [("filesystem", None)]):
+        if key not in SANDBOX_RESTRICTING_KEYS or not isinstance(paths, list):
+            found.append(f"sandbox.filesystem.{key} is not supported")
+            continue
+        found += [f"sandbox.filesystem.{key} {path} may be relative to the settings file"
+                  for path in paths if not (isinstance(path, str) and (path == "~" or path.startswith(("~/", "//"))))]
     for kind in ("allow", "deny", "ask"):
-        for rule in settings.get("permissions", {}).get(kind, []):
-            match = re.fullmatch(r"\w+\((.*)\)", rule)
-            if match and match[1].startswith("/") and not match[1].startswith("//"):
-                found.append(f"permissions.{kind} {rule}")
-    for key, paths in settings.get("sandbox", {}).get("filesystem", {}).items():
-        for path in paths if isinstance(paths, list) else []:
-            if not (path == "~" or path.startswith(("~/", "//"))):
-                found.append(f"sandbox.filesystem.{key} {path}")
+        rules = settings.get("permissions", {}).get(kind, [])
+        if not isinstance(rules, list):
+            found.append(f"permissions.{kind} must be a list")
+            continue
+        for rule in rules:
+            match = re.fullmatch(r"(\w+)\((.*)\)", rule) if isinstance(rule, str) else None
+            if match and match[1] in PATH_RULE_TOOLS and match[2].startswith("/") \
+                    and not match[2].startswith("//"):
+                found.append(f"permissions.{kind} {rule} may be relative to the settings file")
     return found
 
 
@@ -203,30 +231,32 @@ def checked_settings_file(evals_dir, declared, directories):
     if not isinstance(declared, str) or not declared or os.path.isabs(declared) \
             or PureWindowsPath(declared).anchor:
         refuse("must be a path relative to the suite's evals directory")
+    if ".." in re.split(r"[\\/]", declared):
+        refuse("must not contain a .. component")
     evals_real = os.path.realpath(evals_dir)
-    named = os.path.normpath(os.path.join(evals_dir, declared))
-    real = os.path.realpath(named)
+    joined = os.path.join(evals_dir, declared)
+    real = os.path.realpath(joined)
     if real == evals_real or not under(real, evals_real):
         refuse(f"resolves to {real}, outside the suite's evals directory {evals_real}")
     for entry in directories:
         for root in dict.fromkeys((entry["path"], entry["realpath"])):
-            if any(under(path, root) for path in (named, real)):
+            if any(under(path, root) for path in (os.path.normpath(joined), real)):
                 refuse(f"lies inside the {entry['name']} configuration directory {root}")
     if not os.path.isfile(real):
         refuse(f"is not a file: {real}")
     return Path(real)
 
 
-def claude_config_check(environ, evals_dir=None, declared=None):
-    """Check that the declared settings deny every read layer of each resolved
-    Claude, GitHub CLI, and Azure CLI configuration directory. Raise ValueError
-    when one is not covered. Return the record for run.json and the exact bytes
-    checked, or None when the suite declares no settings."""
-    home = environ.get("HOME") or passwd_home()
+def claude_launch_settings(environ, evals_dir=None, declared=None):
+    """Build the settings a Claude candidate launches with: the suite's declared
+    settings plus read denies for every resolved Claude, GitHub CLI, and Azure
+    CLI configuration directory, as named and with links resolved. Raise
+    ValueError when they cannot be built safely. Return the record for run.json
+    and the bytes to launch with, or None when the suite declares no settings."""
     directories = config_directories(environ)
     record = {
         "status": "uncovered", "reason": "the suite declares no claude_settings",
-        "settings": None, "settings_source": None, "settings_sha256": None,
+        "settings": None, "settings_source": None, "settings_sha256": None, "added": None,
         "environment": {key: environ.get(key) for key in CONFIG_ENVIRONMENT},
         "directories": directories,
     }
@@ -237,31 +267,25 @@ def claude_config_check(environ, evals_dir=None, declared=None):
         raise ValueError("Claude launch refused: cannot determine these configuration "
                          "directories: " + "; ".join(unresolved))
     source = checked_settings_file(evals_dir, declared, directories)
-    data = source.read_bytes()
-    settings = json.loads(data)
-    relative = settings_relative_paths(settings)
-    if relative:
-        raise ValueError(f"Claude launch refused: {source} has paths that may be relative to "
-                         "the settings file, which the launch copies: " + "; ".join(relative))
-    layers = deny_layers(settings, home)
-    allowed = settings.get("sandbox", {}).get("filesystem", {}).get("allowRead", [])
-    missing = []
-    for entry in directories:
-        for path in dict.fromkeys((entry["path"], entry["realpath"])):
-            gaps = [layer for layer, roots in layers.items()
-                    if not any(under(path, root) for root in roots)]
-            # A sandbox read exception overlapping the directory may reopen it.
-            gaps += [f"sandbox allowRead {pattern}" for pattern in allowed
-                     if (root := rule_root(pattern.rstrip("/") or pattern, home)) is None
-                     or under(path, root) or under(root, path)]
-            if gaps:
-                missing.append(f"{entry['name']} {path} (from {entry['source']}): "
-                               + ", ".join(gaps))
-    if missing:
-        raise ValueError(f"Claude launch refused: {source} does not deny reads of "
-                         "these configuration directories: " + "; ".join(missing))
-    return {**record, "status": "covered", "reason": None, "settings_source": str(source),
-            "settings_sha256": hashlib.sha256(data).hexdigest()}, data
+    settings = json.loads(source.read_bytes())
+    unsupported = unmodelled_constructs(settings)
+    if unsupported:
+        raise ValueError(f"Claude launch refused: {source} has settings the launch cannot "
+                         "keep safe: " + "; ".join(unsupported))
+    roots = list(dict.fromkeys(path for entry in directories
+                               for path in (entry["path"], entry["realpath"])))
+    # A leading // is absolute in permission rules and in sandbox paths alike.
+    denies = [f"{tool}(/{root}{tail})" for root in roots
+              for tool in CLAUDE_READ_TOOLS for tail in ("", "/**")]
+    deny_read = [f"/{root}" for root in roots]
+    permissions = settings.setdefault("permissions", {})
+    permissions["deny"] = [*permissions.get("deny", []), *denies]
+    filesystem = settings["sandbox"].setdefault("filesystem", {})
+    filesystem["denyRead"] = [*filesystem.get("denyRead", []), *deny_read]
+    data = (json.dumps(settings, indent=2) + "\n").encode()
+    return {**record, "status": "added", "reason": None, "settings_source": str(source),
+            "settings_sha256": hashlib.sha256(data).hexdigest(),
+            "added": {"permissions.deny": denies, "sandbox.filesystem.denyRead": deny_read}}, data
 
 
 def path_text(text):
@@ -380,11 +404,11 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
         if missing:
             raise ValueError("Supplied guidance refers to sibling skill content it does not "
                              f"contain; add those skills to {supporting_input}: " + "; ".join(missing))
-    checked_settings = None
+    launch_settings = None
     if agent == "claude":
         declared = suite.get("execution", {}).get("agents", {}).get("claude", {})
         # Before any workspace exists, so a refused launch leaves nothing behind.
-        config_check, checked_settings = claude_config_check(
+        config_check, launch_settings = claude_launch_settings(
             os.environ, suite_path.parent, declared.get("claude_settings"))
 
     output = output.resolve()
@@ -427,13 +451,14 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
             argv = codex_launch(workspace, skill, name)
         else:
             argv = ["claude", "--disable-slash-commands", "--safe-mode"]
-            # The launch reads a read-only copy of exactly the bytes checked above,
-            # so a later edit of the suite's file cannot change it.
-            if checked_settings is not None:
-                copy = output / "claude-settings.json"
+            # The launch reads the settings built above from a read-only file in a
+            # private directory with an unpredictable name, so neither a later edit
+            # of the suite's file nor a replaced output path can change them.
+            if launch_settings is not None:
+                copy = Path(tempfile.mkdtemp(prefix="claude-launch-", dir=output)) / "claude-settings.json"
                 descriptor = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
                 with os.fdopen(descriptor, "wb") as handle:
-                    handle.write(checked_settings)
+                    handle.write(launch_settings)
                 config_check["settings"] = str(copy)
                 argv += ["--settings", str(copy)]
         metadata = {
