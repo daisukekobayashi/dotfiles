@@ -176,7 +176,7 @@ mtime() {
   printf 'x\n' >"${main}/target/secret/file"
   chmod 000 "${main}/target/secret"
 
-  warmup "${wt}"
+  warmup "${wt}" LC_ALL=C
   chmod 755 "${main}/target/secret"
 
   [ "$status" -eq 0 ]
