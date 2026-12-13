@@ -87,7 +87,7 @@ stale_reason() {
     return
   }
   if ! git -C "${top}" worktree list --porcelain 2>/dev/null |
-    grep -Fxq "worktree ${top}"; then
+    grep -Fx "worktree ${top}" >/dev/null; then
     echo "worktree not registered"
     return
   fi

@@ -17,7 +17,7 @@ if [ -z "${adapter_elixir_opts}" ]; then
   exit 1
 fi
 
-if ! docker compose --project-directory "${project_dir}" ps --status running --services 2>/dev/null | grep -Fqx -- "${service_name}"; then
+if ! docker compose --project-directory "${project_dir}" ps --status running --services 2>/dev/null | grep -Fx -- "${service_name}" >/dev/null; then
   echo "Compose service '${service_name}' is not running. Start it with the DAP compose override first." >&2
   exit 1
 fi
