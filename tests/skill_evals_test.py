@@ -45,6 +45,8 @@ class SkillEvaluationTests(unittest.TestCase):
         self.addCleanup(environ.stop)
         for name in ("CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "AZURE_CONFIG_DIR", "AppData"):
             os.environ.pop(name, None)
+        for name in PREPARE.claude_provider_overrides(os.environ):
+            del os.environ[name]
 
     def tearDown(self):
         for dest in self.staged:
@@ -555,6 +557,7 @@ class SkillEvaluationTests(unittest.TestCase):
                          '[[skills.config]]\npath = "/skills/unrelated/SKILL.md"\nenabled = false\n')
 
     def check_claude_policy(self, suite, claude):
+        self.assertIn("claude_launch_environment", claude["policy"])
         settings = json.loads((suite.parent / claude["claude_settings"]).read_text())
         self.assertTrue(settings["sandbox"]["enabled"])
         self.assertFalse(settings["sandbox"]["allowUnsandboxedCommands"])
@@ -922,7 +925,15 @@ class SkillEvaluationTests(unittest.TestCase):
         # The agent CLI is resolved before the fixed PATH applies, and only from trusted directories.
         # The prepared --settings, the launch settings in a private directory of the run
         # output, passes through. Resolved, so a linked TMPDIR names the same path.
-        launch = json.loads(Path(run_json).read_text())["claude_config_check"]["settings"]
+        run = json.loads(Path(run_json).read_text())
+        with mock.patch.dict(os.environ, {"GH_TOKEN": "dummy", "UNLISTED": "dummy"}):
+            child = PREPARE.claude_launch_environment(run, tmpdir, env)
+        self.assertEqual(child["PATH"], env["PATH"])
+        self.assertEqual(child["GH_SNAPSHOT_LOG"], env["GH_SNAPSHOT_LOG"])
+        self.assertEqual(child["CLAUDE_CODE_TMPDIR"], str(tmpdir))
+        self.assertNotIn("GH_TOKEN", child)
+        self.assertNotIn("UNLISTED", child)
+        launch = run["claude_config_check"]["settings"]
         self.assertEqual(Path(launch).parent.parent, Path(run_json).resolve().parent)
         self.assertTrue(Path(launch).parent.name.startswith("claude-launch-"))
         settings = ["--settings", launch]
@@ -1330,7 +1341,10 @@ class SkillEvaluationTests(unittest.TestCase):
         stubs = self.root / "bin"
         stubs.mkdir()
         stub = stubs / "claude"
-        stub.write_text('#!/bin/sh\nprintf "%s\\0" "$@" > "$STUB_ARGS"\n'
+        stub.write_text('#!/bin/sh\n'
+                        'test -n "$CLAUDE_CODE_TMPDIR" && test -n "$HOME" || exit 2\n'
+                        'test -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}${AZURE_DEVOPS_EXT_PAT+x}${UNLISTED+x}" || exit 2\n'
+                        'printf "%s\\0" "$@" > "$HOME/stub-args"\n'
                         'printf \'{"type":"system","subtype":"init"}\\n\'\n'
                         'printf \'{"type":"result","result":"stub ran, stdin bytes=%s"}\\n\' "$(wc -c | tr -d \' \')"\n')
         stub.chmod(0o755)
@@ -1339,7 +1353,7 @@ class SkillEvaluationTests(unittest.TestCase):
              "--output", "va-relative"],
             cwd=self.root, capture_output=True, text=True, timeout=300,
             env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
-                 "STUB_ARGS": str(self.root / "stub-args")})
+                 "GH_TOKEN": "dummy", "GITHUB_TOKEN": "dummy", "AZURE_DEVOPS_EXT_PAT": "dummy", "UNLISTED": "x"})
         self.assertEqual(result.returncode, 0, result.stderr)
         events = (self.root / "va-relative/events.jsonl").read_text()
         self.assertIn("stub ran, stdin bytes=", events)
@@ -1362,11 +1376,11 @@ class SkillEvaluationTests(unittest.TestCase):
              "--output", "new\nline/\u8a55\u4fa1\n"],
             cwd=self.root, capture_output=True, text=True, timeout=300,
             env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
-                 "STUB_ARGS": str(self.root / "stub-args"), "PYTHONIOENCODING": "ascii:backslashreplace"})
+                 "PYTHONIOENCODING": "ascii:backslashreplace"})
         self.assertEqual(result.returncode, 0, result.stderr)
         output = self.root / "new\nline/\u8a55\u4fa1\n"
         prepared = json.loads((output / "run.json").read_text())["launch_argv"]
-        args = (self.root / "stub-args").read_bytes().split(b"\0")
+        args = (Path(os.environ["HOME"]) / "stub-args").read_bytes().split(b"\0")
         self.assertEqual(args[:len(prepared) - 1], [os.fsencode(arg) for arg in prepared[1:]])
 
     def test_audit_runner_refuses_invalid_output_before_creating_anything(self):

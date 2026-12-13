@@ -121,7 +121,7 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
                          ("added", None, str(launch), str(source)))
         self.assertEqual(record["settings_sha256"], hashlib.sha256(launch.read_bytes()).hexdigest())
         dirs = [str(self.home / rel) for rel in (".claude", ".config/gh", ".azure")]
-        self.assertEqual(added_roots(record), {f"/{path}" for path in dirs})
+        self.assertEqual(added_roots(record), {f"/{path}" for path in dirs + [self.home / ".claude.json"]})
         launched = json.loads(launch.read_text())
         suite_settings = json.loads(source.read_text())
         # The suite's own entries stay, and the added ones follow them.
@@ -147,7 +147,71 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
         record = result["claude_config_check"]
         self.assertEqual([(d["name"], d["source"]) for d in record["directories"]],
                          [("claude", "CLAUDE_CONFIG_DIR"), ("gh", "GH_CONFIG_DIR"), ("az", "AZURE_CONFIG_DIR")])
-        self.assertEqual(added_roots(record), {f"/{work}", f"/{self.root / 'gh'}", f"/{self.root / 'az'}"})
+        self.assertEqual(added_roots(record), {f"/{work}", f"/{work}/.claude.json",
+                                              f"/{self.root / 'gh'}", f"/{self.root / 'az'}"})
+
+    def test_claude_json_denies_include_the_file_and_its_link_target_without_reading(self):
+        suite = self.suite(settings_for([]))
+        target = self.root / "private"
+        target.touch(mode=0)
+        for profile in (None, self.home / "work"):
+            if profile:
+                profile.mkdir()
+            config = (profile or self.home) / ".claude.json"
+            config.symlink_to(target)
+            result, _ = self.prepare(suite, CLAUDE_CONFIG_DIR=str(profile) if profile else UNSET)
+            record = result["claude_config_check"]
+            for path in (config, target):
+                self.assertIn(f"/{path}", added_roots(record))
+                for tool in ("Read", "Grep", "Glob"):
+                    self.assertIn(f"{tool}(/{path})", record["added"]["permissions.deny"])
+
+    def test_claude_json_must_resolve_and_cannot_be_the_suite_settings(self):
+        suite = self.suite(settings_for([]))
+        config = self.home / ".claude.json"
+        config.symlink_to(self.home / "missing")
+        self.refused(suite, ".claude.json")
+        config.unlink()
+        config.hardlink_to(suite.parent / "claude-settings.json")
+        self.refused(suite, "claude_settings")
+
+    def test_provider_overrides_stop_before_preparation_and_at_launch_without_values(self):
+        suite = self.suite(settings_for([]))
+        keys = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+                "ANTHROPIC_VERTEX_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_OAUTH_TOKEN",
+                "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR")
+        for key in keys:
+            with self.subTest(key=key):
+                self.refused(suite, key, **{key: "dummy-value"})
+        run, _ = self.prepare(suite)
+        for key in keys:
+            with self.subTest(key=key):
+                with mock.patch.dict(os.environ, self.environ(**{key: "dummy-value"}), clear=True), \
+                        self.assertRaisesRegex(ValueError, key) as error:
+                    PREPARE.claude_launch_environment(run)
+                self.assertNotIn("dummy-value", str(error.exception))
+
+    def test_only_macos_inherits_user_and_run_json_omits_it(self):
+        run, output = self.prepare(self.suite(settings_for([])), USER="synthetic-account")
+        self.assertNotIn("synthetic-account", (output / "run.json").read_text())
+        with mock.patch.dict(os.environ, self.environ(USER="synthetic-account"), clear=True):
+            for platform in ("darwin", "linux", "win32"):
+                with self.subTest(platform=platform), mock.patch.object(sys, "platform", platform):
+                    env = PREPARE.claude_launch_environment(run)
+                    self.assertEqual(env.get("USER"), "synthetic-account" if platform == "darwin" else None)
+
+    def test_unrelated_overrides_are_dropped_without_refusing_launch(self):
+        extras = {"CLAUDE_CODE_MAX_CONTEXT_TOKENS": "1000", "CLAUDE_MCP_CONFIG": "ignored",
+                  "ANTHROPIC_MODEL": "unused", "GH_SNAPSHOT_LOG": "unused", "CLAUDE_CODE_TMPDIR": "unused"}
+        run, _ = self.prepare(self.suite(settings_for([])), **extras)
+        with mock.patch.dict(os.environ, self.environ(**extras), clear=True):
+            self.assertTrue(set(extras).isdisjoint(PREPARE.claude_launch_environment(run)))
+
+    def test_launch_rejects_a_change_of_configuration_since_preparation(self):
+        run, _ = self.prepare(self.suite(settings_for([])))
+        with mock.patch.dict(os.environ, self.environ(CLAUDE_CONFIG_DIR="/elsewhere"), clear=True), \
+                self.assertRaisesRegex(ValueError, "environment"):
+            PREPARE.claude_launch_environment(run)
 
     def test_both_the_named_and_the_resolved_directory_are_denied(self):
         outside = self.root / "outside-gh"
@@ -480,6 +544,7 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
                 record, data = PREPARE.claude_launch_settings(
                     {"HOME": str(self.home)}, settings.parent, settings.name)
                 self.assertEqual(record["status"], "added")
+                self.assertIn(f"/{self.home}/.claude.json", added_roots(record))
                 self.assertEqual(record["settings_sha256"], hashlib.sha256(data).hexdigest())
 
 

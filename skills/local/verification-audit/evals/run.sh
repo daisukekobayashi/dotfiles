@@ -97,7 +97,16 @@ if [[ "${agent}" == claude ]]; then
   cmd=("${argv[@]}" --model "${model}" --effort "${effort}" --permission-mode dontAsk
        --allowedTools "Read Grep Glob Bash"
        --print --verbose --output-format stream-json)
-  run_env=(CLAUDE_CODE_TMPDIR="${run_tmp}")
+  # Replace the environment before timeout starts the candidate. Keep
+  # credentials and the run metadata out of both the CLI and argv.txt.
+  launcher=(python3 -I -c '
+import json, os, runpy, sys
+launch = runpy.run_path(sys.argv[1])["claude_launch_environment"]
+try:
+    child = launch(json.load(open(sys.argv[2])), sys.argv[3])
+except ValueError as error:
+    sys.exit(str(error))
+os.execvpe(sys.argv[4], sys.argv[4:], child)' "${prepare}" "${out}/run.json" "${run_tmp}")
   session_start='{"type": "system", "subtype": "init"}'
 else
   cmd=(codex exec "${argv[@]:1}" -m "${model}" -c "model_reasoning_effort=\"${effort}\""
@@ -106,13 +115,13 @@ else
        --disable remote_plugin --disable computer_use --disable browser_use --disable browser_use_external
        --disable in_app_browser --disable image_generation --disable tool_suggest
        --disable skill_mcp_dependency_install --disable goals --skip-git-repo-check --json -)
-  run_env=(TMPDIR="${run_tmp}")
+  launcher=(env -u CLAUDECODE TMPDIR="${run_tmp}")
   session_start='{"type": "thread.started"}'
 fi
 printf '%s\n' "${cmd[@]}" > "${out}/argv.txt"
 start=$(date +%s)
 status=0
-(cd "${ws}" && env -u CLAUDECODE "${run_env[@]}" timeout --kill-after=30 "${limit}" "${cmd[@]}" \
+(cd "${ws}" && "${launcher[@]}" timeout --kill-after=30 "${limit}" "${cmd[@]}" \
   < "${out}/prompt.txt" > "${out}/events.jsonl" 2> "${out}/stderr.txt") || status=$?
 end=$(date +%s)
 printf '{"exit": %d, "elapsed_seconds": %d, "model": "%s", "effort": "%s"}\n' \
