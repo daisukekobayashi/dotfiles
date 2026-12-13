@@ -91,7 +91,9 @@ cases:
   installed.
 - `statechart` downloads TLC and Java through mise, needs network access on
   its first TLA+ run, and pins a Lean toolchain. Those steps stay under the
-  existing global approval tiers. This decision adds no authority rule.
+  existing global approval tiers. Because the skill and its rendering
+  instructions restate those approval requirements, both are listed under
+  `Delivery sensitive paths` in `AGENTS.md`.
 
 ### Feature map
 
