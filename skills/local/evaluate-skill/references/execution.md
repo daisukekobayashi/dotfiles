@@ -118,8 +118,9 @@ instruction hashes, and a `prepared` status. For Claude it also records
 and, for the treatment, the explicit request to use the supplied skill. Neither
 file represents an executed or passing evaluation.
 
-Launch a fresh candidate with the agent's process tools. Read `run.json`, keep
-its `launch_argv` overrides, set the working directory to `workspace`, and send
+Launch a fresh candidate with the agent's process tools. For every Claude
+launch, including pre-run checks, use the [Claude environment](#claude-environment) below.
+Read `run.json`, keep its `launch_argv` overrides, set the working directory to `workspace`, and send
 the contents of `prompt.txt` through stdin. Do not pass the metadata file or its
 path to the candidate. Check installed CLI help before using these modes:
 
@@ -160,6 +161,39 @@ extensions they turn off is in [SKILL.md](../SKILL.md#prepare-and-run-candidates
 and this reference only describes them. The treatment still reads its
 explicitly supplied instruction file. These runs measure following the supplied
 workflow, **not native skill discovery or triggering**.
+
+### Claude environment
+
+Use the intended signed-in Claude profile. Preparation and launch stop on
+known provider, authentication or endpoint overrides (see
+`claude_provider_overrides` in `prepare.py`), even when empty. Clear those
+overrides deliberately and confirm the profile before retrying. Silently
+dropping them could change the account or service billed for the run.
+
+Load the trusted preparer in the coordinator. Use the following as the
+**entire** child environment for Claude. Keep the prepared argument array,
+including the staged executable where required. Never merge the caller's
+environment back in or print the environment.
+
+```python
+launch_env = runpy.run_path(prepare_path)["claude_launch_environment"]
+child_env = launch_env(run, tmpdir, staged)
+# Pass env=child_env to subprocess.run along with the normal run arguments.
+```
+
+- `run` is the parsed `run.json`. The six configuration variables below must
+  still match preparation. The only other inherited names are `PATH`, `LANG`,
+  `LC_ALL`, `LC_CTYPE`, `TERM`, `SystemRoot` and, on macOS only, `USER` for
+  Keychain login. The candidate can see that account name. Do not print or
+  record its value. Other variables, including
+  `GH_TOKEN`, `GITHUB_TOKEN` and `AZURE_DEVOPS_EXT_PAT`, are absent.
+- Pass the suite's fresh temp directory as `tmpdir` to set `CLAUDE_CODE_TMPDIR`,
+  or `None` without one. Only for GitHub triage, pass the parsed output of
+  `stage_gh.py stage` as `staged` to replace `PATH` and set `GH_SNAPSHOT_LOG`.
+  Otherwise use `None`. The audit runner applies the same helper automatically.
+- This covers process inheritance. Check effective settings and hooks for
+  additional environment sources. Keep secrets out of both. Codex launches
+  and the grader retain their existing environments.
 
 ### Claude configuration directories
 
@@ -208,7 +242,15 @@ workspace exists when:
   nor `//`, since those may be relative to the settings file, which the launch
   does not use (`Bash(/usr/bin/false)` is accepted).
 
-Otherwise preparation builds the launch settings: the suite's settings with
+Preparation also resolves `$HOME/.claude.json` (or
+`$CLAUDE_CONFIG_DIR/.claude.json` with a custom profile) without opening it.
+The declared settings must be a different file, including by identity.
+An unresolved link, a non-file or a permission pattern in the resolved path
+stops preparation. A missing file is allowed. For the file as named and with
+links resolved, preparation adds exact `Read`, `Grep`, `Glob` and
+`sandbox.filesystem.denyRead` rules and records them under `added`.
+
+Preparation builds the launch settings: the suite's settings with
 `Read`, `Grep`, and `Glob` denies for each directory and everything under it,
 and a `sandbox.filesystem.denyRead` entry for it, appended for every directory
 as named and with links resolved, as `//` absolute paths. It writes them
@@ -236,7 +278,7 @@ differently reads directories the added denies do not name. Report an
 Inspect active context before accepting a baseline. The preparer separates
 files and turns off the runner extensions above, not operating-system accounts
 or permissions: global rules, built-in plugins, admin settings, additional skill
-copies, and inherited environment may still affect a session. Do not use the parent chat's history for a baseline.
+copies, and settings-defined variables may still affect a session. Do not use the parent chat's history for a baseline.
 Record any extra configuration and apply it equally to both runs. If the target
 leaks into the baseline or equivalent conditions cannot be established, mark
 the comparison inconclusive. Do not disable safety controls or copy credentials

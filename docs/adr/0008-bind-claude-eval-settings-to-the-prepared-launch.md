@@ -80,8 +80,21 @@ and the file a launch used came from two places.
   `uncovered`), reason, the launch file and its source and SHA-256, the added
   entries, the environment values used, and each directory with its source,
   value, path, real path, and problem. A suite without settings prepares as
-  before and records `uncovered`. Launches keep those variables unchanged;
-  that is documented, not enforced.
+  before and records `uncovered`.
+- **Protect the profile file (#439).** The default `~/.claude.json` sits
+  outside `~/.claude`. A custom profile's `$CLAUDE_CONFIG_DIR/.claude.json`
+  may link outside the directory. Add exact read denies for the file as
+  named and with links resolved, recording both in the existing added
+  entries. Check file identity before reading the suite settings so an
+  alias cannot cause preparation to open the profile.
+- **Build the child environment at launch (#439).** All Claude evaluation
+  launches use the same [allowlist](../../skills/local/evaluate-skill/references/execution.md#claude-environment).
+  Keep the configuration variables unchanged and accept run-specific values
+  only from the coordinator. Stop on known provider or authentication
+  overrides so filtering cannot silently redirect a run to another account.
+  Use a signed-in profile. On macOS, pass `USER` for Keychain lookup.
+  The candidate can see the account name, so keep it out of logs and
+  run metadata. Keep Codex and grading unchanged.
 
 ## Considered Options
 
@@ -105,15 +118,14 @@ and the file a launch used came from two places.
   inline settings show the configuration paths in the process list.
 - **A new `prepare.py --claude-settings` flag for `run.sh`.** It adds a second
   way to name the settings and a precedence rule between the two.
-- **Have `prepare.py` emit the launch environment for launchers to apply.** No
-  current launcher changes these variables, so this adds a contract to
-  `run.sh` and `stage_gh.py` without a case it would catch.
+- **Remove only known tokens.** This would pass new and custom token
+  variables to candidates. Building the environment in memory at launch
+  also avoids writing a copy of the caller's environment into `run.json`.
 
 ## Consequences
 
-- The new checks stop a Claude run only when a directory is undeterminable or
-  the settings use something refused above; the fix is in the environment or the
-  suite's settings, not a new deny root.
+- Prepare again if configuration variables change. Operators relying on
+  environment-only authentication must first configure the intended profile.
 - If another user can change a directory or link on the output path, they can
   replace `run.json` or the launch settings, which can lift the read deny or
   run another command as the operator. `run.json` was replaceable before this
@@ -123,6 +135,5 @@ and the file a launch used came from two places.
   the last reader finishes.
 - Suites that allow `Bash` also deny `~/.claude-envs`, `~/.azure`, and
   `~/.config/gh` in their own settings, as a second layer.
-- The launch covers configuration directories only. `~/.claude.json` when
-  `CLAUDE_CONFIG_DIR` is unset, and tokens passed in environment variables,
-  stay follow-ups.
+- The allowlist controls what the process inherits. Settings or hooks
+  can supply additional values after startup. Inspect them separately.

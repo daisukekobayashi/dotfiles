@@ -9,6 +9,7 @@ from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import stat
+import sys
 import tempfile
 import tomllib
 from urllib.parse import unquote
@@ -77,6 +78,43 @@ CONFIG_ENVIRONMENT = ("HOME", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR", "XDG_CONFIG_
                       "AppData", "AZURE_CONFIG_DIR")
 
 
+def claude_provider_overrides(environ):
+    """Known authentication, provider and endpoint selectors. Drop other names silently."""
+    selectors = {
+        "ANTHROPIC_FOUNDRY_RESOURCE", "ANTHROPIC_GOOGLE_CLOUD_PROJECT", "ANTHROPIC_VERTEX_PROJECT_ID",
+        "ANTHROPIC_BEDROCK_REGION_PREFIX", "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR",
+        "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+        "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+        "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
+    }
+    return sorted(name for name in environ if name in selectors
+                  or name.startswith("CLAUDE_CODE_OAUTH_TOKEN")
+                  or (name.startswith("ANTHROPIC_") and name.endswith(("_API_KEY", "_AUTH_TOKEN", "_BASE_URL"))))
+
+
+def check_claude_provider():
+    # Silently dropping overrides could switch providers or accounts.
+    if overrides := claude_provider_overrides(os.environ):
+        raise ValueError(f"Claude launch refused: unset {', '.join(overrides)} "
+                         "and use the intended signed-in profile")
+
+
+def claude_launch_environment(run, tmpdir=None, staged=None):
+    """Build the entire child environment. Only the coordinator supplies suite values."""
+    check_claude_provider()
+    if run["claude_config_check"]["environment"] != {k: os.environ.get(k) for k in CONFIG_ENVIRONMENT}:
+        raise ValueError("Claude launch refused: configuration environment changed since preparation")
+    keep = (*CONFIG_ENVIRONMENT, "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "SystemRoot")
+    if sys.platform == "darwin":
+        keep += ("USER",)  # Claude looks up the signed-in account in Keychain.
+    env = {name: os.environ[name] for name in keep if name in os.environ}
+    if tmpdir is not None:
+        env["CLAUDE_CODE_TMPDIR"] = os.fspath(tmpdir)
+    if staged is not None:
+        env.update(PATH=staged["PATH"], GH_SNAPSHOT_LOG=staged["GH_SNAPSHOT_LOG"])
+    return env
+
+
 def digest_tree(root):
     return {
         str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -120,7 +158,7 @@ def codex_launch(workspace, skill, name):
     return argv
 
 
-def resolve_directory(joined):
+def resolve_config_path(joined, *, file=False):
     """Resolve links in a path without .. components and tolerate only a missing
     tail. Raise OSError or ValueError for anything else."""
     path = existing = Path(joined)
@@ -130,7 +168,10 @@ def resolve_directory(joined):
         # A dangling link exists itself, so strict resolution raises for it below.
         existing = next(part for part in (path, *path.parents) if os.path.lexists(part))
     real = os.path.realpath(existing, strict=True)
-    if not os.path.isdir(real):
+    if file and existing == path:
+        if not os.path.isfile(real):
+            raise ValueError(f"{real} is not a file")
+    elif not os.path.isdir(real):
         raise ValueError(f"{real} is not a directory")
     return os.path.normpath(os.path.join(real, path.relative_to(existing)))
 
@@ -189,7 +230,7 @@ def config_directories(environ):
             entry["problem"] = f"{joined!r} from {source} has a character that permission rules treat specially"
         elif problem is None:
             try:
-                entry["path"], entry["realpath"] = os.path.normpath(joined), resolve_directory(joined)
+                entry["path"], entry["realpath"] = os.path.normpath(joined), resolve_config_path(joined)
             except (OSError, ValueError) as error:
                 entry["path"] = entry["realpath"] = None
                 entry["problem"] = f"{joined!r} from {source} cannot be resolved: {error}"
@@ -294,7 +335,7 @@ def checked_settings_file(evals_dir, declared, directories):
 def claude_launch_settings(environ, evals_dir=None, declared=None):
     """Build the settings a Claude candidate launches with: the suite's declared
     settings plus read denies for every resolved Claude, GitHub CLI, and Azure
-    CLI configuration directory, as named and with links resolved. Raise
+    CLI configuration directory and .claude.json, as named and with links resolved. Raise
     ValueError when they cannot be built safely. Return the record for run.json
     and the bytes to launch with, or None when the suite declares no settings."""
     directories = config_directories(environ)
@@ -310,7 +351,19 @@ def claude_launch_settings(environ, evals_dir=None, declared=None):
     if unresolved:
         raise ValueError("Claude launch refused: cannot determine these configuration "
                          "directories: " + "; ".join(unresolved))
-    source = checked_settings_file(evals_dir, declared, directories)
+    # The default file sits beside ~/.claude. A custom profile can also
+    # link its file outside the directory. Check identity before opening
+    # even the suite's own settings, in case they alias that file.
+    config = {"name": ".claude.json",
+              "path": os.path.normpath(os.path.join(
+                  environ.get("CLAUDE_CONFIG_DIR") or environ["HOME"], ".claude.json"))}
+    try:
+        config["realpath"] = resolve_config_path(config["path"], file=True)
+    except (OSError, ValueError) as error:
+        raise ValueError(f"Claude launch refused: cannot resolve .claude.json: {error}") from error
+    if RULE_SPECIAL.search(config["realpath"]):
+        raise ValueError("Claude launch refused: .claude.json resolves to a permission pattern")
+    source = checked_settings_file(evals_dir, declared, [*directories, config])
     settings = json.loads(source.read_bytes())
     unsupported = unmodelled_constructs(settings)
     if unsupported:
@@ -321,7 +374,9 @@ def claude_launch_settings(environ, evals_dir=None, declared=None):
     # A leading // is absolute in permission rules and in sandbox paths alike.
     denies = [f"{tool}(/{root}{tail})" for root in roots
               for tool in CLAUDE_READ_TOOLS for tail in ("", "/**")]
-    deny_read = [f"/{root}" for root in roots]
+    files = list(dict.fromkeys((config["path"], config["realpath"])))
+    denies.extend(f"{tool}(/{path})" for path in files for tool in CLAUDE_READ_TOOLS)
+    deny_read = [f"/{root}" for root in roots + files]
     permissions = settings.setdefault("permissions", {})
     permissions["deny"] = [*permissions.get("deny", []), *denies]
     filesystem = settings["sandbox"].setdefault("filesystem", {})
@@ -492,6 +547,7 @@ def prepare_resolved(suite_path, case_id, agent, variant, output, skill_source=N
                              f"contain; add those skills to {supporting_input}: " + "; ".join(missing))
     launch_settings = None
     if agent == "claude":
+        check_claude_provider()
         declared = suite.get("execution", {}).get("agents", {}).get("claude", {})
         # Before any workspace exists, so a refused launch leaves nothing behind.
         config_check, launch_settings = claude_launch_settings(
