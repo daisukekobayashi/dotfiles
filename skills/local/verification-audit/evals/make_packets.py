@@ -3,7 +3,7 @@
 
 usage: make_packets.py CANDIDATE_RUN BRIEF_RUN OUT_DIR LABELS_JSON SEED
 
-CANDIDATE_RUN and BRIEF_RUN are run.sh output directories of the same agent
+CANDIDATE_RUN and BRIEF_RUN are resolved run.sh output directories of the same agent
 and case. Writes OUT_DIR/X.md and OUT_DIR/Y.md in a seeded random order, and
 the label map to LABELS_JSON, which must stay outside anything the judge reads.
 Each packet holds the final answer, the diff, untracked files, files the run
@@ -86,6 +86,9 @@ def packet(run):
 
 def main():
     candidate, brief, out, labels, seed = sys.argv[1:6]
+    for run in (candidate, brief):
+        if not Path(run).is_absolute() or run != str(Path(run).resolve(strict=True)):
+            sys.exit("use the resolved output directories printed by run.sh")
     arms = [("candidate", Path(candidate)), ("brief", Path(brief))]
     random.Random(int(seed)).shuffle(arms)
     out = Path(out)

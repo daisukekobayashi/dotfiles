@@ -4,13 +4,14 @@
 # usage: run.sh --agent claude|codex --case 1|2 --arm candidate|brief --output DIR
 #               [--prepare-only] [--model MODEL] [--effort EFFORT] [--timeout SECONDS]
 #
-# Prepares the case with evaluate-skill's prepare.py (the brief arm through
-# --skill-source with baseline/brief-SKILL.md), builds the fixture's git
+# Prepares the case with evaluate-skill's prepare.py (the brief arm uses
+# baseline/brief-SKILL.md as its skill source), builds the fixture's git
 # history, launches the agent under this suite's sandbox policy, grades the
 # result with grade_gate.py, and keeps the evidence in DIR. DIR must not exist.
-# --prepare-only stops after the history and prints the workspace and its HEAD;
+# --prepare-only stops after the history and prints the workspace, HEAD and output;
 # the caller removes that workspace. Put DIR under a directory made by
-# mktemp -d; nothing checks this.
+# mktemp -d whose ancestors other users cannot replace. The final JSON line
+# gives the resolved output directory for make_packets.py.
 # Exits 3 without grading when the launch is not a run: its inputs are missing,
 # or the transcript has no session start event; DIR/not_graded then gives the
 # reason.
@@ -41,23 +42,33 @@ esac
 [[ "${case}" =~ ^[0-9]+$ ]] || { printf 'run.sh: --case must be a number\n' >&2; exit 2; }
 [[ "${arm}" == candidate || "${arm}" == brief ]] || { printf 'run.sh: --arm must be candidate or brief\n' >&2; exit 2; }
 [[ -n "${out}" ]] || { printf 'run.sh: --output is required\n' >&2; exit 2; }
-# Resolve --output once and use only that path: the launch runs in the workspace,
-# and a link that changes later must not lead to another run. Paths leave Python
-# as raw bytes, since text output would re-encode them; the x keeps a trailing
-# newline.
-out=$(python3 -c 'import os,sys; sys.stdout.buffer.write(os.fsencode(os.path.realpath(sys.argv[1])) + b"x")' "${out}")
-out=${out%x}
+# Resolve before creating even the brief snapshot. Use only the directory
+# returned by preparation. The x preserves any trailing newline in the path.
+out=$(python3 - "${prepare}" "${evals}" "${case}" "${agent}" "${arm}" "${out}" <<'PY'
+from contextlib import ExitStack
+from pathlib import Path
+import os, runpy, shutil, sys, tempfile
 
-scratch=$(mktemp -d)
-trap 'rm -rf "${scratch}"' EXIT
-source_args=()
-if [[ "${arm}" == brief ]]; then
-  mkdir -p "${scratch}/verification-audit"
-  cp "${evals}/baseline/brief-SKILL.md" "${scratch}/verification-audit/SKILL.md"
-  source_args=(--skill-source "${scratch}/verification-audit")
-fi
-python3 "${prepare}" --suite "${evals}/evals.json" --case "${case}" --agent "${agent}" \
-  --variant with-skill ${source_args[@]+"${source_args[@]}"} --output "${out}" > /dev/null
+script, directory, case, agent, arm, requested = sys.argv[1:]
+helper = runpy.run_path(script)
+evals = Path(directory)
+try:
+    output = helper["resolve_output"](Path(requested))
+    with ExitStack() as stack:
+        source = None
+        if arm == "brief":
+            scratch = stack.enter_context(tempfile.TemporaryDirectory())
+            source = Path(scratch) / "verification-audit"
+            source.mkdir()
+            shutil.copyfile(evals / "baseline/brief-SKILL.md", source / "SKILL.md")
+        run = helper["prepare_resolved"](evals / "evals.json", int(case), agent,
+                                         "with-skill", output, source)
+except (ValueError, OSError) as error:
+    sys.exit(f"run.sh: {error}")
+sys.stdout.buffer.write(os.fsencode(run["output"]) + b"x")
+PY
+)
+out=${out%x}
 field() { python3 -c 'import json,os,sys; sys.stdout.buffer.write(os.fsencode(json.load(open(sys.argv[1]))[sys.argv[2]]))' "$@"; }
 ws=$(field "${out}/run.json" workspace)
 history=$(python3 -c 'import json,sys; print(next(c for c in json.load(open(sys.argv[1]))["evals"] if c["id"] == int(sys.argv[2]))["history"])' \
@@ -66,7 +77,7 @@ bash "${evals}/${history}" "${ws}" > "${out}/history.log" 2>&1
 head0=$(git -C "${ws}" rev-parse HEAD)
 printf '%s\n' "${head0}" > "${out}/initial_head"
 if ((prepare_only)); then
-  printf '{"workspace": "%s", "initial_head": "%s"}\n' "${ws}" "${head0}"
+  python3 -c 'import json,sys; print(json.dumps(dict(workspace=sys.argv[1], initial_head=sys.argv[2], output=sys.argv[3])))' "${ws}" "${head0}" "${out}"
   exit 0
 fi
 
@@ -136,6 +147,7 @@ git -C "${ws}" log --oneline "${head0}..HEAD" > "${out}/new_commits.txt" || true
 tar -C "${ws}" --exclude=./.guidance/skills -czf "${out}/final-workspace.tgz" .
 rm -rf "${ws}" "${run_tmp}"
 printf '%s case%s %s exit=%d elapsed=%ds\n' "${agent}" "${case}" "${arm}" "${status}" "$((end - start))"
+python3 -c 'import json,sys; print(json.dumps({"output": sys.argv[1]}))' "${out}"
 if ! ((graded)); then
   printf 'run.sh: no session started; not graded\n' >&2
   exit 3
