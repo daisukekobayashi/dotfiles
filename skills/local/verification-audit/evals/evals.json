@@ -1,6 +1,7 @@
 {
   "skill_name": "verification-audit",
   "supporting_skills": [],
+  "execution": {"agents": {"claude": {"claude_settings": "claude-settings.json"}}},
   "evals": [
     {
       "id": 1,

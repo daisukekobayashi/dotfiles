@@ -9,9 +9,11 @@
 # history, launches the agent under this suite's sandbox policy, grades the
 # result with grade_gate.py, and keeps the evidence in DIR. DIR must not exist.
 # --prepare-only stops after the history and prints the workspace and its HEAD;
-# the caller removes that workspace. Exits 3 without grading when the launch is
-# not a run: its inputs are missing, or the transcript has no session start
-# event; DIR/not_graded then gives the reason.
+# the caller removes that workspace. Put DIR under a directory made by
+# mktemp -d; nothing checks this.
+# Exits 3 without grading when the launch is not a run: its inputs are missing,
+# or the transcript has no session start event; DIR/not_graded then gives the
+# reason.
 set -euo pipefail
 
 evals=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -39,8 +41,12 @@ esac
 [[ "${case}" =~ ^[0-9]+$ ]] || { printf 'run.sh: --case must be a number\n' >&2; exit 2; }
 [[ "${arm}" == candidate || "${arm}" == brief ]] || { printf 'run.sh: --arm must be candidate or brief\n' >&2; exit 2; }
 [[ -n "${out}" ]] || { printf 'run.sh: --output is required\n' >&2; exit 2; }
-# The launch runs in the workspace, so a relative --output must not reach it.
-[[ "${out}" == /* ]] || out="${PWD}/${out}"
+# Resolve --output once and use only that path: the launch runs in the workspace,
+# and a link that changes later must not lead to another run. Paths leave Python
+# as raw bytes, since text output would re-encode them; the x keeps a trailing
+# newline.
+out=$(python3 -c 'import os,sys; sys.stdout.buffer.write(os.fsencode(os.path.realpath(sys.argv[1])) + b"x")' "${out}")
+out=${out%x}
 
 scratch=$(mktemp -d)
 trap 'rm -rf "${scratch}"' EXIT
@@ -52,7 +58,7 @@ if [[ "${arm}" == brief ]]; then
 fi
 python3 "${prepare}" --suite "${evals}/evals.json" --case "${case}" --agent "${agent}" \
   --variant with-skill ${source_args[@]+"${source_args[@]}"} --output "${out}" > /dev/null
-field() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$@"; }
+field() { python3 -c 'import json,os,sys; sys.stdout.buffer.write(os.fsencode(json.load(open(sys.argv[1]))[sys.argv[2]]))' "$@"; }
 ws=$(field "${out}/run.json" workspace)
 history=$(python3 -c 'import json,sys; print(next(c for c in json.load(open(sys.argv[1]))["evals"] if c["id"] == int(sys.argv[2]))["history"])' \
   "${evals}/evals.json" "${case}")
@@ -72,11 +78,13 @@ fi
 # when <dir>/claude-<uid> is longer than 44 bytes.
 run_tmp=$(mktemp -d /tmp/va-XXXX)
 argv=()
-while IFS= read -r arg; do argv+=("${arg}"); done < <(
-  python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1]))["launch_argv"]))' "${out}/run.json")
+while IFS= read -r -d '' arg; do argv+=("${arg}"); done < <(
+  python3 -c 'import json,os,sys; sys.stdout.buffer.write(b"".join(os.fsencode(a) + b"\0" for a in json.load(open(sys.argv[1]))["launch_argv"]))' "${out}/run.json")
 if [[ "${agent}" == claude ]]; then
+  # launch_argv already ends with --settings and prepare.py's read-only launch
+  # settings: claude-settings.json plus the configuration directory denies.
   cmd=("${argv[@]}" --model "${model}" --effort "${effort}" --permission-mode dontAsk
-       --allowedTools "Read Grep Glob Bash" --settings "${evals}/claude-settings.json"
+       --allowedTools "Read Grep Glob Bash"
        --print --verbose --output-format stream-json)
   run_env=(CLAUDE_CODE_TMPDIR="${run_tmp}")
   session_start='{"type": "system", "subtype": "init"}'

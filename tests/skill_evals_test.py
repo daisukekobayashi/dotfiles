@@ -36,6 +36,15 @@ class SkillEvaluationTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.workspaces = []
         self.staged = []
+        # Claude preparations check the configuration directories this environment
+        # names; pin them to a test home so the host's own profile layout cannot
+        # refuse a preparation these tests expect to succeed. Subprocesses inherit it.
+        home = Path(tempfile.mkdtemp(prefix="home-", dir=self.root)).resolve()
+        environ = mock.patch.dict(os.environ, {"HOME": str(home)})
+        environ.start()
+        self.addCleanup(environ.stop)
+        for name in ("CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "AZURE_CONFIG_DIR", "AppData"):
+            os.environ.pop(name, None)
 
     def tearDown(self):
         for dest in self.staged:
@@ -900,7 +909,13 @@ class SkillEvaluationTests(unittest.TestCase):
         self.assertEqual(self.run_gh(env, ["repo", "view", "--json", "nameWithOwner,url,defaultBranchRef"]).returncode, 0)
 
         # The agent CLI is resolved before the fixed PATH applies, and only from trusted directories.
-        self.assertEqual(env["launch_argv"], [str(self.cli), "--disable-slash-commands", "--safe-mode"])
+        # The prepared --settings, the launch settings in a private directory of the run
+        # output, passes through. Resolved, so a linked TMPDIR names the same path.
+        launch = json.loads(Path(run_json).read_text())["claude_config_check"]["settings"]
+        self.assertEqual(Path(launch).parent.parent, Path(run_json).resolve().parent)
+        self.assertTrue(Path(launch).parent.name.startswith("claude-launch-"))
+        settings = ["--settings", launch]
+        self.assertEqual(env["launch_argv"], [str(self.cli), "--disable-slash-commands", "--safe-mode", *settings])
         for name, cli_path in (("missing", str(self.root / "empty-dir")),
                                ("in-tmpdir", str(self.fake_cli(tmpdir / "bin").parent)),
                                ("in-workspace", str(self.fake_cli(workspace / "cli").parent))):
@@ -942,7 +957,7 @@ class SkillEvaluationTests(unittest.TestCase):
         env_launch = STAGE.stage(run_json, str(self.root / "stage-env"), tmpdir, trusted)
         self.staged.append(self.root / "stage-env")
         self.assertEqual(env_launch["launch_argv"], [str(interpreter), str(launcher),
-                                                     "--disable-slash-commands", "--safe-mode"])
+                                                     "--disable-slash-commands", "--safe-mode", *settings])
         planted = self.fake_cli(tmpdir / "interp", "fakeinterp")
         for name, shebang, cli_path in (
                 ("interpreter-missing", "#!/usr/bin/env missinginterp", str(launcher.parent)),
@@ -1304,18 +1319,97 @@ class SkillEvaluationTests(unittest.TestCase):
         stubs = self.root / "bin"
         stubs.mkdir()
         stub = stubs / "claude"
-        stub.write_text('#!/bin/sh\nprintf \'{"type":"system","subtype":"init"}\\n\'\n'
+        stub.write_text('#!/bin/sh\nprintf "%s\\0" "$@" > "$STUB_ARGS"\n'
+                        'printf \'{"type":"system","subtype":"init"}\\n\'\n'
                         'printf \'{"type":"result","result":"stub ran, stdin bytes=%s"}\\n\' "$(wc -c | tr -d \' \')"\n')
         stub.chmod(0o755)
         result = subprocess.run(
             ["bash", str(evals / "run.sh"), "--agent", "claude", "--case", "2", "--arm", "candidate",
              "--output", "va-relative"],
             cwd=self.root, capture_output=True, text=True, timeout=300,
-            env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"})
+            env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
+                 "STUB_ARGS": str(self.root / "stub-args")})
         self.assertEqual(result.returncode, 0, result.stderr)
         events = (self.root / "va-relative/events.jsonl").read_text()
         self.assertIn("stub ran, stdin bytes=", events)
+        # The only --settings is prepare.py's launch settings: the suite's file plus
+        # the added configuration directory denies.
+        argv = (self.root / "va-relative/argv.txt").read_text().splitlines()
+        self.assertEqual(argv.count("--settings"), 1)
+        launch = Path(argv[argv.index("--settings") + 1])
+        self.assertEqual(launch.parent.parent, (self.root / "va-relative").resolve())
+        suite_deny = json.loads((evals / "claude-settings.json").read_text())["permissions"]["deny"]
+        launched = json.loads(launch.read_text())["permissions"]["deny"]
+        self.assertEqual(launched[:len(suite_deny)], suite_deny)
+        self.assertIn(f"Read(/{os.environ['HOME']}/.claude/**)", launched)
         self.assertNotIn("stdin bytes=0", events)
+
+        # The output path keeps its bytes and each launch argument stays one argument,
+        # whatever the path holds and however Python encodes text output.
+        result = subprocess.run(
+            ["bash", str(evals / "run.sh"), "--agent", "claude", "--case", "2", "--arm", "candidate",
+             "--output", "new\nline/\u8a55\u4fa1\n"],
+            cwd=self.root, capture_output=True, text=True, timeout=300,
+            env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
+                 "STUB_ARGS": str(self.root / "stub-args"), "PYTHONIOENCODING": "ascii:backslashreplace"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = self.root / "new\nline/\u8a55\u4fa1\n"
+        prepared = json.loads((output / "run.json").read_text())["launch_argv"]
+        args = (self.root / "stub-args").read_bytes().split(b"\0")
+        self.assertEqual(args[:len(prepared) - 1], [os.fsencode(arg) for arg in prepared[1:]])
+
+    def test_verification_audit_runner_resolves_the_output_once(self):
+        runner = ROOT / "skills/local/verification-audit/evals/run.sh"
+        temp = self.root / "workspaces"
+        temp.mkdir()
+
+        def run(output, *options, path="", **env):
+            return subprocess.run(
+                ["bash", str(runner), "--agent", "codex", "--case", "2", "--arm", "candidate",
+                 "--output", str(output), *options],
+                cwd=self.root, capture_output=True, text=True, timeout=300,
+                env={**os.environ, "TMPDIR": str(temp), "PATH": f"{path}{os.environ['PATH']}", **env})
+
+        # A missing/.. pair, and bytes that text output would change or drop.
+        for output, real in (("missing/../run", "run"), ("\u8a55\u4fa1\n", "\u8a55\u4fa1\n")):
+            with self.subTest(output=output):
+                result = run(output, "--prepare-only", PYTHONIOENCODING="ascii:backslashreplace")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue((self.root / real / "run.json").is_file())
+                self.assertEqual((self.root / real / "initial_head").read_text().strip(),
+                                 json.loads(result.stdout)["initial_head"])
+
+        if shutil.which("timeout") is None:
+            self.skipTest("run.sh launches through GNU timeout, which is not installed")
+        # A link in --output that changes right after preparation must not change the run.
+        real, other, decoy = self.root / "real", self.root / "other", self.root / "decoy"
+        for directory in (real, other / "run", decoy):
+            directory.mkdir(parents=True)
+        (other / "run/prompt.txt").write_text("other prompt\n")
+        (other / "run/run.json").write_text(json.dumps(
+            {"workspace": str(decoy), "launch_argv": ["codex", "other-argument"]}))
+        link = self.root / "link"
+        link.symlink_to(real)
+        stubs = self.root / "switching-bin"
+        stubs.mkdir()
+        (stubs / "python3").write_text(
+            '#!/bin/sh\n"$REAL_PYTHON" "$@"\nstatus=$?\n'
+            'case "$1" in *prepare.py) ln -sfn "$SWITCH_TO" "$SWITCH_LINK" ;; esac\nexit $status\n')
+        (stubs / "codex").write_text('#!/bin/sh\nprintf "%s\\0" "$@" > "$STUB_ARGS"\n'
+                                     'printf \'{"type":"thread.started"}\\n\'\n')
+        for stub in stubs.iterdir():
+            stub.chmod(0o755)
+        before = PREPARE.digest_tree(other)
+        result = run("link/run", path=f"{stubs}{os.pathsep}", REAL_PYTHON=sys.executable,
+                     SWITCH_TO=str(other), SWITCH_LINK=str(link), STUB_ARGS=str(self.root / "codex-args"))
+        self.assertEqual(os.readlink(link), str(other))
+        self.assertTrue(decoy.is_dir())
+        self.assertEqual(PREPARE.digest_tree(other), before)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prepared = json.loads((real / "run/run.json").read_text())["launch_argv"]
+        args = (self.root / "codex-args").read_text().split("\0")
+        self.assertEqual(args[:len(prepared)], ["exec", *prepared[1:]])
+        self.assertTrue((real / "run/final.diff").is_file())
 
     def prepare_audit_workspace(self, case, name):
         evals = ROOT / "skills/local/verification-audit/evals"

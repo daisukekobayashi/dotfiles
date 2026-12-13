@@ -111,7 +111,11 @@ for both conditions. The Claude arm uses `claude-opus-5-5` at effort high, and
 the Codex arm uses the policy of the `change-review` suite's Codex arm,
 described below. For the Claude arm, before the runs, check that no Claude
 settings source other than `claude-settings.json` sets any `sandbox` key or
-permission allow rule, and record the result. Inherited hooks run outside the
+permission allow rule, and record the result. Preparation itself adds read
+denies for the resolved Claude, GitHub CLI, and Azure CLI configuration
+directories to the launch settings (see [Claude configuration directories](../skills/local/evaluate-skill/references/execution.md#claude-configuration-directories)
+and [ADR 0008](adr/0008-bind-claude-eval-settings-to-the-prepared-launch.md)).
+Inherited hooks run outside the
 sandbox, so also check that no hook command runs or sources a file in the
 workspace or the run's temp directory, and record the hook commands. Each run gets a new, empty
 `CLAUDE_CODE_TMPDIR` whose `claude-<uid>` subpath stays within 44 bytes, since a
@@ -217,14 +221,18 @@ supplies the skill, and the brief arm supplies `evals/baseline/brief-SKILL.md`
 through `--skill-source` as a skill of the same name and description. Its cases
 need git history, which `prepare.py` does not build, so `evals/run.sh` runs one
 session end to end: `run.sh --agent claude|codex --case <id> --arm
-candidate|brief --output <new dir>`. It prepares the case, runs the case's
+candidate|brief --output <new dir>`. Put `<new dir>` under a directory made by
+`mktemp -d`; nothing checks this. It prepares the case, runs the case's
 `history` script on the workspace (the fixture HEADs are fixed, and
 `tests/skill_evals_test.py` checks them), and records the HEAD. It then launches
 the agent with a fresh temp directory and a 45-minute limit. The Claude arm runs
 `claude-opus-5-5` at effort high with `--permission-mode dontAsk`, only Read,
 Grep, Glob, and Bash, and `--settings evals/claude-settings.json`, whose OS
 sandbox limits writes to the workspace and the temp directory, blocks the
-network, and blocks reads of the dotfiles checkout and agent configuration. The
+network, and blocks reads of the dotfiles checkout and agent configuration;
+`prepare.py` adds the configuration directory denies to that file and puts the
+result in the launch arguments, as in
+[ADR 0008](adr/0008-bind-claude-eval-settings-to-the-prepared-launch.md). The
 Codex arm runs `gpt-6.2-astra` at effort high under the `skill_eval` profile in
 `evals/codex-profile.txt` with approval policy `never`, web search off, and the
 `change-review` suite's feature flags. Afterwards `run.sh` grades the workspace

@@ -78,22 +78,28 @@ Resolve this skill's directory and the target suite to absolute paths. With
 Python 3.11 or later, run the bundled helper from any working directory:
 
 ```sh
+runs=$(mktemp -d)
 python3 /path/to/evaluate-skill/scripts/prepare.py \
   --suite /path/to/target-skill/evals/evals.json \
   --agent codex --case 1 --variant with-skill \
-  --output /tmp/skill-comparison/codex/eval-1/with_skill/run-1
+  --output "$runs/codex/eval-1/with_skill/run-1"
 ```
 
 Use `--agent claude` for Claude, and `--variant without-skill` for a baseline.
 Prepare only the selected agents, cases, and conditions. Use a new output
-directory for every run; existing directories are
-refused. Both variants receive independent fixture copies under neutral
-`/tmp/workspace-*` paths, with the same project skill exposed to Codex and Claude.
+directory for every run, under one made by `mktemp -d` as above; existing
+directories are refused. The helper does not check where the output lies. If
+another user can change a directory or link on the output path, they can replace
+`run.json` or the launch settings, which can lift the read denies below or run
+another command as you. Both variants receive independent fixture copies under
+neutral `/tmp/workspace-*` paths, with the same project skill exposed to Codex and Claude.
 Only the treatment receives the workflow instructions and supporting references.
 The judging rubric and run labels stay outside the candidate workspace.
 
 `run.json` records the workspace, launch arguments, initial file hashes, supplied
-instruction hashes, and a `prepared` status. `prompt.txt` contains only the task
+instruction hashes, and a `prepared` status. For Claude it also records
+`claude_config_check` (see [Claude configuration directories](#claude-configuration-directories)).
+`prompt.txt` contains only the task
 and, for the treatment, the explicit request to use the supplied skill. Neither
 file represents an executed or passing evaluation.
 
@@ -139,6 +145,79 @@ extensions they turn off is in [SKILL.md](../SKILL.md#prepare-and-run-candidates
 and this reference only describes them. The treatment still reads its
 explicitly supplied instruction file. These runs measure following the supplied
 workflow, **not native skill discovery or triggering**.
+
+### Claude configuration directories
+
+A suite declares its Claude settings file as `execution.agents.claude.claude_settings`,
+a path relative to its `evals/` directory. Preparing `--agent claude` resolves
+three configuration directories from the environment alone, the way each CLI
+does: Claude's `CLAUDE_CONFIG_DIR`, else `$HOME/.claude`; the GitHub CLI's
+`GH_CONFIG_DIR`, else `$XDG_CONFIG_HOME/gh`, else `$AppData/GitHub CLI` on
+Windows, else `$HOME/.config/gh`; and the Azure CLI's `AZURE_CONFIG_DIR`, else
+`$HOME/.azure`, which is `/.azure` when `HOME` is empty. An empty
+`GH_CONFIG_DIR`, `XDG_CONFIG_HOME`, or `AZURE_CONFIG_DIR` counts as unset. A
+default that needs `HOME` while it is unset, or empty for Claude and the
+GitHub CLI, cannot be determined; no account lookup stands in for it. Each
+directory is kept as named and with links resolved. A path with a `..`
+component cannot be determined, whether or not it exists, since the system and
+a CLI can read it as different directories; set it without `..`. Links must
+resolve without error to a directory; a directory that does not exist yet is
+accepted, but not a dangling link. Preparation opens no file in those directories and runs no CLI.
+
+For a suite that declares settings, preparation stops before any output or
+workspace exists when:
+
+- a directory cannot be determined, its value is relative, or its path, as
+  named or with links resolved, has a character that permission rules treat
+  specially, such as `*`;
+- the declaration is absolute or has a `..` component, or the file it names,
+  with links resolved, lies outside the suite's `evals/` directory or inside a
+  configuration directory, compared by path and by file system identity, all
+  checked before the file is read;
+- the settings hold a key other than `permissions` (`allow`, `deny`, `ask`,
+  `defaultMode`) and `sandbox` (`enabled`, `failIfUnavailable`,
+  `allowUnsandboxedCommands`, `autoAllowBashIfSandboxed`, `filesystem`,
+  `network`), or a `sandbox.filesystem` key other than `denyRead` and
+  `denyWrite`, so `allowRead`, `allowWrite`, `excludedCommands`, and `env`
+  are refused;
+- the sandbox is not enabled with `failIfUnavailable` true and
+  `allowUnsandboxedCommands` false, as JSON booleans;
+- one of these values has another type: `allow`, `deny`, and `ask` are lists of
+  strings, `defaultMode` a string, `autoAllowBashIfSandboxed` a boolean,
+  `denyRead` and `denyWrite` lists of strings, and `network` an object with
+  only `allowedDomains` and `deniedDomains`, each a list of strings. The
+  content of these values is checked only where this list says so; or
+- a rule for a tool that takes a path (`Read`, `Edit`, `Write`, `MultiEdit`,
+  `NotebookEdit`, `NotebookRead`, `Grep`, `Glob`, `LS`) has a path with a
+  single leading `/`, or a `sandbox.filesystem` path starts with neither `~/`
+  nor `//`, since those may be relative to the settings file, which the launch
+  does not use (`Bash(/usr/bin/false)` is accepted).
+
+Otherwise preparation builds the launch settings: the suite's settings with
+`Read`, `Grep`, and `Glob` denies for each directory and everything under it,
+and a `sandbox.filesystem.denyRead` entry for it, appended for every directory
+as named and with links resolved, as `//` absolute paths. It writes them
+read-only to `claude-settings.json` in a private directory with an
+unpredictable name (`claude-launch-*`, mode 0700) inside the new private
+(0700) output directory, and `launch_argv` ends with `--settings` and that
+file, so a later edit of the suite's file cannot change the run. Append no
+other `--settings`. The file's name and mode do not protect it from a user who
+can replace a directory above it, so put the output under a `mktemp -d`
+directory.
+The suite's own denies are not checked against the directories; keep them as a
+second layer.
+
+A suite without `claude_settings` prepares as before and records `uncovered`,
+including any directory it could not determine. Either way `run.json` holds
+`claude_config_check`: `status` (`added` or `uncovered`), `reason`, `settings`
+(the launch file), `settings_source`, `settings_sha256` (of the launch file),
+`added` (the appended `permissions.deny` and `sandbox.filesystem.denyRead`
+entries), the `environment` values used (`HOME`, `CLAUDE_CONFIG_DIR`,
+`GH_CONFIG_DIR`, `XDG_CONFIG_HOME`, `AppData`, `AZURE_CONFIG_DIR`), and each
+directory's `name`, `source`, `value`, `path`, `realpath`, and `problem`.
+Launch with those variables unchanged; a launch that sets any of them
+differently reads directories the added denies do not name. Report an
+`uncovered` run's configuration directories as uncovered.
 
 Inspect active context before accepting a baseline. The preparer separates
 files and turns off the runner extensions above, not operating-system accounts
