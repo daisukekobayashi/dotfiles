@@ -9,8 +9,8 @@
 # history, launches the agent under this suite's sandbox policy, grades the
 # result with grade_gate.py, and keeps the evidence in DIR. DIR must not exist.
 # --prepare-only stops after the history and prints the workspace and its HEAD;
-# the caller removes that workspace. For Claude, prepare.py accepts a DIR only
-# below a directory closed to other users, such as one made by mktemp -d.
+# the caller removes that workspace. Put DIR under a directory made by
+# mktemp -d; nothing checks this.
 # Exits 3 without grading when the launch is not a run: its inputs are missing,
 # or the transcript has no session start event; DIR/not_graded then gives the
 # reason.
@@ -42,9 +42,9 @@ esac
 [[ "${arm}" == candidate || "${arm}" == brief ]] || { printf 'run.sh: --arm must be candidate or brief\n' >&2; exit 2; }
 [[ -n "${out}" ]] || { printf 'run.sh: --output is required\n' >&2; exit 2; }
 # Resolve --output once and use only that path: the launch runs in the workspace,
-# and prepare.py's output check does not cover Codex, so a link that changes later
-# must not lead to another run. Paths leave Python as raw bytes, since text output
-# would re-encode them; the x keeps a trailing newline.
+# and a link that changes later must not lead to another run. Paths leave Python
+# as raw bytes, since text output would re-encode them; the x keeps a trailing
+# newline.
 out=$(python3 -c 'import os,sys; sys.stdout.buffer.write(os.fsencode(os.path.realpath(sys.argv[1])) + b"x")' "${out}")
 out=${out%x}
 

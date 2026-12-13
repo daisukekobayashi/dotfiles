@@ -195,7 +195,7 @@ detail band の証拠に数えず、重なる issue を読んだ重なりのシ�
 スキルとして渡します。ケースには git 履歴が必要で、`prepare.py` は履歴を作らないため、
 `evals/run.sh` が1回のセッションを最初から最後まで実行します。
 `run.sh --agent claude|codex --case <id> --arm candidate|brief --output <新しいディレクトリ>`
-の形です。Claude の場合は、`mktemp -d` で作ったディレクトリの下を指定します。ケースを準備し、ケースの `history` スクリプトをワークスペースで実行して
+の形です。出力先には `mktemp -d` で作ったディレクトリの下を指定します(確認はしません)。ケースを準備し、ケースの `history` スクリプトをワークスペースで実行して
 （fixture の HEAD は固定で、`tests/skill_evals_test.py` が確認します）、その HEAD を記録します。
 次に、新しい一時ディレクトリと45分の上限でエージェントを起動します。Claude の条件は
 `claude-opus-5-5` を effort high、`--permission-mode dontAsk`、Read・Grep・Glob・Bash だけ、

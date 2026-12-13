@@ -221,8 +221,8 @@ supplies the skill, and the brief arm supplies `evals/baseline/brief-SKILL.md`
 through `--skill-source` as a skill of the same name and description. Its cases
 need git history, which `prepare.py` does not build, so `evals/run.sh` runs one
 session end to end: `run.sh --agent claude|codex --case <id> --arm
-candidate|brief --output <new dir>`; for Claude, put `<new dir>` below a
-directory made by `mktemp -d`. It prepares the case, runs the case's
+candidate|brief --output <new dir>`. Put `<new dir>` under a directory made by
+`mktemp -d`; nothing checks this. It prepares the case, runs the case's
 `history` script on the workspace (the fixture HEADs are fixed, and
 `tests/skill_evals_test.py` checks them), and records the HEAD. It then launches
 the agent with a fresh temp directory and a 45-minute limit. The Claude arm runs

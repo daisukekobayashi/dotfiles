@@ -87,10 +87,12 @@ python3 /path/to/evaluate-skill/scripts/prepare.py \
 
 Use `--agent claude` for Claude, and `--variant without-skill` for a baseline.
 Prepare only the selected agents, cases, and conditions. Use a new output
-directory for every run; existing directories are
-refused, and so is a Claude run's output that another user could replace (see
-[Claude configuration directories](#claude-configuration-directories)). Both variants receive independent fixture copies under neutral
-`/tmp/workspace-*` paths, with the same project skill exposed to Codex and Claude.
+directory for every run, under one made by `mktemp -d` as above; existing
+directories are refused. The helper does not check where the output lies. If
+another user can change a directory or link on the output path, they can replace
+`run.json` or the launch settings, which can lift the read denies below or run
+another command as you. Both variants receive independent fixture copies under
+neutral `/tmp/workspace-*` paths, with the same project skill exposed to Codex and Claude.
 Only the treatment receives the workflow instructions and supporting references.
 The judging rubric and run labels stay outside the candidate workspace.
 
@@ -184,22 +186,12 @@ workspace exists when:
   strings, `defaultMode` a string, `autoAllowBashIfSandboxed` a boolean,
   `denyRead` and `denyWrite` lists of strings, and `network` an object with
   only `allowedDomains` and `deniedDomains`, each a list of strings. The
-  content of these values is checked only where this list says so;
+  content of these values is checked only where this list says so; or
 - a rule for a tool that takes a path (`Read`, `Edit`, `Write`, `MultiEdit`,
   `NotebookEdit`, `NotebookRead`, `Grep`, `Glob`, `LS`) has a path with a
   single leading `/`, or a `sandbox.filesystem` path starts with neither `~/`
   nor `//`, since those may be relative to the settings file, which the launch
-  does not use (`Bash(/usr/bin/false)` is accepted); or
-- another user could replace the output. The path as given, followed from the
-  root down and through its links, must reach an existing directory that the
-  current user owns and that group and others cannot enter (no execute
-  permission, such as mode 0700). Every directory on the way there must be
-  owned by the current user or the owner of `/` and not be group- or
-  world-writable without the sticky bit, and every link must have one of those
-  owners. Use a new directory under one made by `mktemp -d`; an output directly
-  under `/tmp` is refused, and a path with a `..` component can be refused even
-  when it stays inside a closed directory. Access control lists are not
-  checked, and Windows skips this check.
+  does not use (`Bash(/usr/bin/false)` is accepted).
 
 Otherwise preparation builds the launch settings: the suite's settings with
 `Read`, `Grep`, and `Glob` denies for each directory and everything under it,
@@ -209,10 +201,10 @@ read-only to `claude-settings.json` in a private directory with an
 unpredictable name (`claude-launch-*`, mode 0700) inside the new private
 (0700) output directory, and `launch_argv` ends with `--settings` and that
 file, so a later edit of the suite's file cannot change the run. Append no
-other `--settings`. The file's name and mode do not protect it, `run.json`, or
-`prompt.txt` from a user who can replace a directory above them; the output
-location check does, and it also makes the path as given safe to reopen. The
-suite's own denies are not checked against the directories; keep them as a
+other `--settings`. The file's name and mode do not protect it from a user who
+can replace a directory above it, so put the output under a `mktemp -d`
+directory.
+The suite's own denies are not checked against the directories; keep them as a
 second layer.
 
 A suite without `claude_settings` prepares as before and records `uncovered`,

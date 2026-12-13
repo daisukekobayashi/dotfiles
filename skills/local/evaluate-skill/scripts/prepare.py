@@ -8,7 +8,6 @@ import os
 from pathlib import Path, PureWindowsPath
 import re
 import shutil
-import stat
 import tempfile
 import tomllib
 from urllib.parse import unquote
@@ -291,52 +290,6 @@ def checked_settings_file(evals_dir, declared, directories):
     return Path(real)
 
 
-def refuse_replaceable_output(output):
-    """Refuse an output path unless it leads, from the root down and through its
-    links, to an existing directory that this user owns and that group and others
-    cannot enter, and no other user can change the way there. What is missing is
-    then created where no other user can act, and the path stays safe to reopen.
-    Access control lists are not checked."""
-    if not hasattr(os, "getuid"):
-        return
-    # The owner of / is root, or what root maps to in a user namespace.
-    trusted = {os.getuid(), os.lstat("/").st_uid}
-
-    def refuse(at, why):
-        raise ValueError(f"Claude launch refused: another user could replace the output through {at} "
-                         f"({why}); use a new directory under one made by mktemp -d")
-
-    def ends_in_closed(path):
-        closed = False
-        for part in (*reversed(path.parents), path):
-            if part.name == "..":
-                closed = False
-            try:
-                found = os.lstat(part)
-            except FileNotFoundError:
-                if ".." in path.parts[len(part.parts):]:
-                    refuse(part, "it does not exist and a .. component follows it")
-                break
-            link = stat.S_ISLNK(found.st_mode)
-            if found.st_uid not in trusted and (link or not closed):
-                refuse(part, "another user owns it")
-            if link:
-                try:
-                    os.stat(part)  # Raises for a link loop.
-                except FileNotFoundError:
-                    pass
-                closed = ends_in_closed(part.parent / os.readlink(part))
-            elif not closed:
-                if found.st_mode & 0o022 and not found.st_mode & stat.S_ISVTX:
-                    refuse(part, "group or others can write to it and it is not sticky")
-                closed = found.st_uid == os.getuid() and not found.st_mode & 0o011
-        return closed
-
-    if not ends_in_closed(output.absolute()):
-        existing = next(part for part in output.resolve().parents if part.exists())
-        refuse(existing, "no directory down to it is owned by this user and closed to group and others")
-
-
 def claude_launch_settings(environ, evals_dir=None, declared=None):
     """Build the settings a Claude candidate launches with: the suite's declared
     settings plus read denies for every resolved Claude, GitHub CLI, and Azure
@@ -501,11 +454,8 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
         config_check, launch_settings = claude_launch_settings(
             os.environ, suite_path.parent, declared.get("claude_settings"))
 
-    if launch_settings is not None:
-        refuse_replaceable_output(output)
     output = output.resolve()
-    # New parents get no group or other write whatever the umask: the output check
-    # above covers neither Codex nor suites without settings, and through a writable
+    # New parents get no group or other write whatever the umask: through a writable
     # parent another user could replace the run.
     for parent in reversed(output.parents):
         parent.mkdir(mode=0o755, exist_ok=True)
@@ -549,9 +499,7 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
         else:
             argv = ["claude", "--disable-slash-commands", "--safe-mode"]
             # The launch reads the settings built above from a read-only file, so a
-            # later edit of the suite's file cannot change them. The checked output
-            # location, not the file's name or mode, keeps other users from
-            # replacing it, run.json, or prompt.txt.
+            # later edit of the suite's file cannot change them.
             if launch_settings is not None:
                 copy = Path(tempfile.mkdtemp(prefix="claude-launch-", dir=output)) / "claude-settings.json"
                 descriptor = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)

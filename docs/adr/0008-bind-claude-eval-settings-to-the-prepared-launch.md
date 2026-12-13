@@ -68,17 +68,10 @@ and the file a launch used came from two places.
   let an edit between preparation and launch change the run.
   `verification-audit` declares its settings in `evals.json` like the other
   suites instead of passing them from `run.sh`.
-- **Refuse a replaceable output location.** Launchers reopen the launch
-  settings, `run.json`, and `prompt.txt` by path, so neither a file's mode nor
-  an unpredictable name protects them from a user who can rename a directory
-  above them. For a suite with settings, the output path as given must lead,
-  from the root down and through its links, to an existing directory that the
-  current user owns and that group and others cannot enter. Every directory on
-  the way there must be owned by the current user or the owner of `/` and not
-  be group- or world-writable unless it is sticky, and every link must have one
-  of those owners. Whatever is missing is then created where no other user can
-  act, so there is nothing to race, and a launcher can reopen the path it
-  passed. Access control lists are not checked, and Windows skips the check.
+- **Document where the output belongs; do not check it.** `execution.md` tells
+  the operator to put the output under a directory made by `mktemp -d`, and
+  `prepare.py` accepts any new directory. It creates missing parents with mode
+  0755 and the output with mode 0700.
 - **Record.** `run.json` holds `claude_config_check`: status (`added` or
   `uncovered`), reason, the launch file and its source and SHA-256, the added
   entries, the environment values used, and each directory with its source,
@@ -98,10 +91,11 @@ and the file a launch used came from two places.
   CLI's resolution, and two review rounds found new divergences in each.
 - **Only record `uncovered` and let the coordinator decide.** It does not stop
   a launch that exposes a configuration directory.
-- **Check the output's ancestors, create the missing ones, and check again.**
-  An earlier design. In a directory that others can write to, another user can
-  place a link at a missing parent, and a check that follows it sees only a
-  safe target.
+- **Refuse an output location that another user could replace.** An earlier
+  design checked ownership and modes along the output path in `prepare.py`.
+  `prepare.py`, `run.sh`, and later readers such as `make_packets.py` each open
+  the path themselves, so one check in `prepare.py` cannot cover them. A single
+  resolution that every reader uses is separate work.
 - **Move only the launch settings to a safe place, or pass them inline in the
   arguments.** `run.json`, which names the launch, would stay replaceable, and
   inline settings show the configuration paths in the process list.
@@ -113,12 +107,13 @@ and the file a launch used came from two places.
 
 ## Consequences
 
-- Preparing a Claude run fails only when a directory is undeterminable, the
-  settings use something refused above, or the output location is replaceable;
-  the fix is in the environment, the suite's settings, or `--output`, not a new
-  deny root. An output directly under `/tmp`, or inside a checkout that other
-  users can enter, is refused; one below a `mktemp -d` directory is accepted
-  whatever the umask.
+- The new checks stop a Claude run only when a directory is undeterminable or
+  the settings use something refused above; the fix is in the environment or the
+  suite's settings, not a new deny root.
+- If another user can change a directory or link on the output path, they can
+  replace `run.json` or the launch settings, which can lift the read deny or
+  run another command as the operator. `run.json` was replaceable before this
+  change too. Putting the output under a `mktemp -d` directory avoids this.
 - Suites that allow `Bash` also deny `~/.claude-envs`, `~/.azure`, and
   `~/.config/gh` in their own settings, as a second layer.
 - The launch covers configuration directories only. `~/.claude.json` when
