@@ -160,6 +160,8 @@ issue 本文をオフラインで固定したスナップショットです。�
 式は自分で評価します。それ以外はすべて終了コード1、標準出力なし、決まった1行の
 標準エラーで拒否します。issue の本文とコメントを返すのは記載どおりの `gh issue view` だけなので、
 呼び出し記録には引数、標準出力のバイト数と、その呼び出しが詳しく読んだ issue を残します。
+`stage` と `collect` の `--run` には、`prepare.py` が `output` で返す絶対パスの下の
+`run.json` を渡します。相対パスやリンクを通るパスは使えません。
 実行前に `evals/stage_gh.py stage` が、この代替を候補が書き込めるどの場所からも外れた
 読み取り専用のディレクトリへコピーし、引き継がない固定の `PATH` を出力します。
 コピー先、`/usr/bin`、`/bin`、`/usr/sbin`、`/sbin` の順です。エージェントの CLI は
@@ -191,11 +193,13 @@ detail band の証拠に数えず、重なる issue を読んだ重なりのシ�
 `verification-audit` のスイートは、このスキルを置き換え前の #398 の指示書と比べます
 （[ADR 0007](adr/0007-write-the-verification-audit-skill-on-codex-evidence.ja.md)）。
 両方の条件が同じケースとプロンプトで `with-skill` を実行します。候補の条件はスキルを、
-指示書の条件は `evals/baseline/brief-SKILL.md` を `--skill-source` で同じ名前と説明の
+指示書の条件は `evals/baseline/brief-SKILL.md` を同じ名前と説明の
 スキルとして渡します。ケースには git 履歴が必要で、`prepare.py` は履歴を作らないため、
 `evals/run.sh` が1回のセッションを最初から最後まで実行します。
 `run.sh --agent claude|codex --case <id> --arm candidate|brief --output <新しいディレクトリ>`
-の形です。出力先には `mktemp -d` で作ったディレクトリの下を指定します(確認はしません)。ケースを準備し、ケースの `history` スクリプトをワークスペースで実行して
+の形です。出力先には `mktemp -d` で作ったディレクトリの下を指定します。実行者は最後の
+読み取りまで、そのディレクトリと祖先を他のユーザーが差し替えられないようにします。
+ケースを準備し、ケースの `history` スクリプトをワークスペースで実行して
 （fixture の HEAD は固定で、`tests/skill_evals_test.py` が確認します）、その HEAD を記録します。
 次に、新しい一時ディレクトリと45分の上限でエージェントを起動します。Claude の条件は
 `claude-opus-5-5` を effort high、`--permission-mode dontAsk`、Read・Grep・Glob・Bash だけ、
@@ -220,6 +224,10 @@ web 検索なし、`change-review` スイートと同じ機能フラグで動か
 1回とし、1回目が判定規則を満たしたときだけ、それぞれをさらに2回実行します。判定規則は
 実行前に固定したもので、エージェントごとに両ケースを合計し、見つけたギャップ、ゲートの挙動、
 不要な変更、判断の誤りのすべてでスキルが指示書より悪くなく、少なくとも1つで上回ることです。
+`run.sh` が要約の後に出力する最後の JSON 行（`--prepare-only` では唯一のオブジェクト）から、
+`prepare.py` が一度だけ解決した `output` の値を保存します。`evals/make_packets.py` には
+候補、指示書の順にこの絶対パスを渡します。相対パスやリンクを通るパスは使えません。
+過去の実行には、元の保存場所が分かっている場合に解決済みのパスを使います。
 `evals/make_packets.py` は1つのケースの2つの実行を、渡した指示を伏せた判定用の資料にし、
 別のモデル系統の判定者に渡します。実行には bash、git、Python 3.11 以上、GNU の `timeout` が
 必要です。Claude の条件にはさらに、Claude Code のサンドボックスが入れ子の user namespace を

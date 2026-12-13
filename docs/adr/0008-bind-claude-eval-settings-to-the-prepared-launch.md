@@ -68,10 +68,14 @@ and the file a launch used came from two places.
   let an edit between preparation and launch change the run.
   `verification-audit` declares its settings in `evals.json` like the other
   suites instead of passing them from `run.sh`.
-- **Document where the output belongs; do not check it.** `execution.md` tells
-  the operator to put the output under a directory made by `mktemp -d`, and
-  `prepare.py` accepts any new directory. It creates missing parents with mode
-  0755 and the output with mode 0700.
+- **Resolve the output once (#438).** For every agent and suite, `prepare.py`
+  returns the absolute directory as `output` and records it in `run.json`.
+  The launcher and independent readers use this value even if a link on the
+  original path later changes. `run.sh` passes it to the operator in JSON.
+  `make_packets.py` and `stage_gh.py` reject relative and linked run paths.
+- **Leave parent protection to the operator.** `prepare.py` creates missing
+  parents with mode 0755 and the output with mode 0700. It does not check
+  permissions on existing parents.
 - **Record.** `run.json` holds `claude_config_check`: status (`added` or
   `uncovered`), reason, the launch file and its source and SHA-256, the added
   entries, the environment values used, and each directory with its source,
@@ -94,8 +98,8 @@ and the file a launch used came from two places.
 - **Refuse an output location that another user could replace.** An earlier
   design checked ownership and modes along the output path in `prepare.py`.
   `prepare.py`, `run.sh`, and later readers such as `make_packets.py` each open
-  the path themselves, so one check in `prepare.py` cannot cover them. A single
-  resolution that every reader uses is separate work.
+  the path themselves, so one check in `prepare.py` cannot cover them.
+  Sharing a resolved path still cannot prevent replacement at that path.
 - **Move only the launch settings to a safe place, or pass them inline in the
   arguments.** `run.json`, which names the launch, would stay replaceable, and
   inline settings show the configuration paths in the process list.
@@ -113,7 +117,10 @@ and the file a launch used came from two places.
 - If another user can change a directory or link on the output path, they can
   replace `run.json` or the launch settings, which can lift the read deny or
   run another command as the operator. `run.json` was replaceable before this
-  change too. Putting the output under a `mktemp -d` directory avoids this.
+  change too. Use `mktemp -d` where other users cannot rename or replace the
+  temporary directory or any ancestor, as in a trusted sticky `/tmp`.
+  Protect the input path through preparation and the resolved path until
+  the last reader finishes.
 - Suites that allow `Bash` also deny `~/.claude-envs`, `~/.azure`, and
   `~/.config/gh` in their own settings, as a second layer.
 - The launch covers configuration directories only. `~/.claude.json` when

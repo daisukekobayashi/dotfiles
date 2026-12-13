@@ -397,12 +397,47 @@ class ClaudeLaunchSettingsTests(unittest.TestCase):
                         self.assertEqual(stat.S_IMODE(created.stat().st_mode), 0o755, created)
                     self.assertEqual(stat.S_IMODE(existing.stat().st_mode), 0o775)
 
+    def test_output_is_resolved_before_creation_for_every_launch(self):
+        declared = self.suite(settings_for(DENIED))
+        undeclared = self.suite(None, name="undeclared")
+        file = self.root / "file"
+        file.touch()
+        alias = self.root / "alias"
+        real = self.directory("real", 0o755)
+        alias.symlink_to(real)
+        for name, suite, agent in (("declared", declared, "claude"),
+                                   ("undeclared", undeclared, "claude"),
+                                   ("codex", declared, "codex")):
+            with self.subTest(run=name):
+                before = set(self.tmp.iterdir())
+                with self.assertRaises(NotADirectoryError):
+                    self.prepare_at(suite, file / ".." / name / "output", agent)
+                self.assertFalse((self.root / name).exists())
+                self.assertEqual(set(self.tmp.iterdir()), before)
+                result = self.prepare_at(suite, alias / name, agent)
+                self.assertEqual(result["output"], str(real / name))
+                self.assertEqual(json.loads((real / name / "run.json").read_text()), result)
+
     def test_a_relative_output_is_prepared_from_the_working_directory(self):
         previous = os.getcwd()
         self.addCleanup(os.chdir, previous)
         os.chdir(self.directory("work", 0o755))
         self.prepare_at(self.suite(settings_for(DENIED)), "run")
         self.assertTrue((self.root / "work/run/run.json").is_file())
+
+    def test_output_follows_relative_links_before_dot_dot_and_rejects_cycles(self):
+        suite = self.suite(None)
+        (self.root / "target").mkdir()
+        alias = self.root / "alias"
+        alias.symlink_to("target/missing")
+        result = self.prepare_at(suite, alias / "../run")
+        self.assertEqual(result["output"], str(self.root / "target/run"))
+        self.assertFalse((self.root / "target/missing").exists())
+        loop = self.root / "loop"
+        loop.symlink_to("loop")
+        with self.assertRaisesRegex(ValueError, "Too many symbolic links"):
+            self.prepare_at(suite, loop / "../another")
+        self.assertFalse((self.root / "another").exists())
 
     def test_rules_of_tools_that_take_no_path_are_accepted(self):
         settings = settings_for(DENIED)

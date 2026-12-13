@@ -745,7 +745,7 @@ class SkillEvaluationTests(unittest.TestCase):
         result = PREPARE.prepare(TRIAGE_SUITE, case_id, agent, "with-skill", output)
         workspace = Path(result["workspace"])
         self.workspaces.append(workspace)
-        return result, workspace, output / "run.json"
+        return result, workspace, Path(result["output"]) / "run.json"
 
     def fake_cli(self, directory, name="claude", shebang="#!/bin/sh"):
         directory.mkdir(parents=True, exist_ok=True)
@@ -894,6 +894,17 @@ class SkillEvaluationTests(unittest.TestCase):
                                      ["github-issue-triage", "triage-common"])
                     self.assertFalse((guidance / "github-issue-triage/evals").exists())
         self.assertEqual(PREPARE.digest_tree(TRIAGE_SUITE.parent), source_before)
+
+    def test_triage_readers_require_the_prepared_run_path(self):
+        _, _, run_json = self.prepare_triage(1)
+        link = self.root / "alias"
+        link.symlink_to(run_json.parent)
+        for path in (link / "run.json", os.path.relpath(run_json)):
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(ValueError, "resolved"):
+                    STAGE.stage(path, str(self.root / "stage"), self.root / "tmp")
+                with self.assertRaisesRegex(ValueError, "resolved"):
+                    STAGE.collect(path, self.root / "evidence")
 
     def test_triage_stage_launches_with_a_fixed_path_outside_writable_roots(self):
         workspace, run_json, dest, env = self.stage_triage(1)
@@ -1358,9 +1369,26 @@ class SkillEvaluationTests(unittest.TestCase):
         args = (self.root / "stub-args").read_bytes().split(b"\0")
         self.assertEqual(args[:len(prepared) - 1], [os.fsencode(arg) for arg in prepared[1:]])
 
+    def test_audit_runner_refuses_invalid_output_before_creating_anything(self):
+        runner = ROOT / "skills/local/verification-audit/evals/run.sh"
+        temp = self.root / "scratch"
+        temp.mkdir()
+        file = self.root / "file"
+        file.touch()
+        for arm in ("candidate", "brief"):
+            with self.subTest(arm=arm):
+                result = subprocess.run(
+                    ["bash", str(runner), "--agent", "codex", "--case", "2", "--arm", arm,
+                     "--output", str(file / ".." / arm / "run"), "--prepare-only"],
+                    capture_output=True, text=True, timeout=60, env={**os.environ, "TMPDIR": str(temp)})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Not a directory", result.stderr)
+                self.assertFalse((self.root / arm).exists())
+                self.assertEqual(list(temp.iterdir()), [])
+
     def test_verification_audit_runner_resolves_the_output_once(self):
         runner = ROOT / "skills/local/verification-audit/evals/run.sh"
-        temp = self.root / "workspaces"
+        temp = self.root / 'work"spaces\\with\nnewline'
         temp.mkdir()
 
         def run(output, *options, path="", **env):
@@ -1375,9 +1403,13 @@ class SkillEvaluationTests(unittest.TestCase):
             with self.subTest(output=output):
                 result = run(output, "--prepare-only", PYTHONIOENCODING="ascii:backslashreplace")
                 self.assertEqual(result.returncode, 0, result.stderr)
+                printed = json.loads(result.stdout)
+                self.workspaces.append(Path(printed["workspace"]))
+                self.assertEqual(self.workspaces[-1].parent.resolve(), temp.resolve())
+                self.assertEqual(Path(printed["output"]), (self.root / real).resolve())
                 self.assertTrue((self.root / real / "run.json").is_file())
                 self.assertEqual((self.root / real / "initial_head").read_text().strip(),
-                                 json.loads(result.stdout)["initial_head"])
+                                 printed["initial_head"])
 
         if shutil.which("timeout") is None:
             self.skipTest("run.sh launches through GNU timeout, which is not installed")
@@ -1394,7 +1426,7 @@ class SkillEvaluationTests(unittest.TestCase):
         stubs.mkdir()
         (stubs / "python3").write_text(
             '#!/bin/sh\n"$REAL_PYTHON" "$@"\nstatus=$?\n'
-            'case "$1" in *prepare.py) ln -sfn "$SWITCH_TO" "$SWITCH_LINK" ;; esac\nexit $status\n')
+            'case "$2" in *prepare.py) ln -sfn "$SWITCH_TO" "$SWITCH_LINK" ;; esac\nexit $status\n')
         (stubs / "codex").write_text('#!/bin/sh\nprintf "%s\\0" "$@" > "$STUB_ARGS"\n'
                                      'printf \'{"type":"thread.started"}\\n\'\n')
         for stub in stubs.iterdir():
@@ -1410,6 +1442,21 @@ class SkillEvaluationTests(unittest.TestCase):
         args = (self.root / "codex-args").read_text().split("\0")
         self.assertEqual(args[:len(prepared)], ["exec", *prepared[1:]])
         self.assertTrue((real / "run/final.diff").is_file())
+        output = json.loads(result.stdout.splitlines()[-1])["output"]
+        self.assertEqual(Path(output), (real / "run").resolve())
+        packets = runner.parent / "make_packets.py"
+        for run in (str(link / "run"), os.path.relpath(output, self.root), output):
+            with self.subTest(run=run):
+                result = subprocess.run(
+                    [sys.executable, str(packets), output, run, "packets", "labels.json", "1"],
+                    cwd=self.root, capture_output=True, text=True, timeout=30)
+                if run == output:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue((self.root / "packets/X.md").is_file())
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("resolved", result.stderr)
+                    self.assertFalse((self.root / "packets").exists())
 
     def prepare_audit_workspace(self, case, name):
         evals = ROOT / "skills/local/verification-audit/evals"

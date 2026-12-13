@@ -159,8 +159,15 @@ def trusted_executable(name, caller_path, untrusted):
     return [resolve_outside(words[1], caller_path, untrusted), launcher]
 
 
+def read_run(run_json):
+    path = Path(run_json)
+    if not path.is_absolute() or os.fspath(run_json) != os.path.realpath(path, strict=True):
+        raise ValueError("use the resolved output from prepare.py followed by /run.json")
+    return json.loads(path.read_text())
+
+
 def stage(run_json, dest, tmpdir, caller_path=None):
-    run = json.loads(Path(run_json).read_text())
+    run = read_run(run_json)
     caller_path = os.environ.get("PATH", "") if caller_path is None else caller_path
     workspace = os.path.realpath(run["workspace"])
     if not os.path.isabs(dest):
@@ -273,7 +280,7 @@ def case_snapshot(run):
 
 
 def collect(run_json, out, max_bytes=MAX_BYTES, seconds=DEADLINE_SECONDS):
-    run = json.loads(Path(run_json).read_text())
+    run = read_run(run_json)
     out = Path(os.path.realpath(out))
     if inside(out, run["workspace"]):
         raise ValueError("the evidence directory must be outside the workspace")

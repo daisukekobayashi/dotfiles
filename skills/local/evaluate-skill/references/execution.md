@@ -88,15 +88,30 @@ python3 /path/to/evaluate-skill/scripts/prepare.py \
 Use `--agent claude` for Claude, and `--variant without-skill` for a baseline.
 Prepare only the selected agents, cases, and conditions. Use a new output
 directory for every run, under one made by `mktemp -d` as above; existing
-directories are refused. The helper does not check where the output lies. If
-another user can change a directory or link on the output path, they can replace
+directories are refused. Choose a parent where other users cannot rename or
+replace the temporary directory or any ancestor, such as a trusted sticky
+`/tmp`. Protect the original path through preparation and the resolved path
+until the last read. The helper does not check these permissions. If another
+user can change a directory or link on the output path, they can replace
 `run.json` or the launch settings, which can lift the read denies below or run
 another command as you. Both variants receive independent fixture copies under
 neutral `/tmp/workspace-*` paths, with the same project skill exposed to Codex and Claude.
 Only the treatment receives the workflow instructions and supporting references.
 The judging rubric and run labels stay outside the candidate workspace.
 
-`run.json` records the workspace, launch arguments, initial file hashes, supplied
+For Claude, Codex and suites without settings, `prepare.py` resolves `--output`
+once, before creating directories. A missing component followed by `..` is
+allowed, but a file followed by `..` is refused. Save the `output` field from
+the JSON on stdout. Use this absolute path for every later step, even if the
+original link still points there. Read `run.json` and `prompt.txt` under it.
+For the triage suite, pass its `run.json` to both `stage_gh.py stage` and
+`stage_gh.py collect`.
+The audit suite's `run.sh` uses the same result and prints `output` in its
+last JSON line for `make_packets.py`. These readers reject relative paths
+and paths through links. For older runs use the known absolute, resolved
+location. A link that has moved cannot recover the original location.
+
+`run.json` records `output`, the workspace, launch arguments, initial file hashes, supplied
 instruction hashes, and a `prepared` status. For Claude it also records
 `claude_config_check` (see [Claude configuration directories](#claude-configuration-directories)).
 `prompt.txt` contains only the task
@@ -202,8 +217,7 @@ unpredictable name (`claude-launch-*`, mode 0700) inside the new private
 (0700) output directory, and `launch_argv` ends with `--settings` and that
 file, so a later edit of the suite's file cannot change the run. Append no
 other `--settings`. The file's name and mode do not protect it from a user who
-can replace a directory above it, so put the output under a `mktemp -d`
-directory.
+can replace a directory above it. Follow the parent requirements above.
 The suite's own denies are not checked against the directories; keep them as a
 second layer.
 

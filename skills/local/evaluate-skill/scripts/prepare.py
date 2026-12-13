@@ -8,6 +8,7 @@ import os
 from pathlib import Path, PureWindowsPath
 import re
 import shutil
+import stat
 import tempfile
 import tomllib
 from urllib.parse import unquote
@@ -404,7 +405,49 @@ def guidance_pages(directory):
             yield entry
 
 
+def resolve_output(output):
+    """Like realpath(strict=ALLOW_MISSING), including on Python 3.11.
+
+    Check each existing component before consuming a following '..'. Ordinary
+    non-strict resolution would silently collapse file/../run to run.
+    """
+    path = Path.cwd() / output
+    resolved = Path(os.path.realpath(path.anchor))
+    pending = list(reversed(path.parts[1:]))
+    links = 0
+    while pending:
+        part = pending.pop()
+        if part == "..":
+            resolved = resolved.parent
+            continue
+        entry = resolved / part
+        try:
+            mode = entry.lstat().st_mode
+        except FileNotFoundError:
+            resolved = entry
+            continue
+        if stat.S_ISLNK(mode):
+            links += 1
+            if links > 40:  # Bound cycles as Linux path lookup does.
+                raise ValueError("Too many symbolic links in output path")
+            target = entry.readlink()
+            if target.is_absolute():
+                resolved = Path(os.path.realpath(target.anchor))
+                target = target.relative_to(target.anchor)
+            pending.extend(reversed(target.parts))
+        elif pending and not stat.S_ISDIR(mode):
+            raise NotADirectoryError(f"Not a directory: {entry}")
+        else:
+            resolved = entry
+    return resolved
+
+
 def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, supporting_skills=None):
+    return prepare_resolved(suite_path, case_id, agent, variant, resolve_output(output),
+                            skill_source, supporting_skills=supporting_skills)
+
+
+def prepare_resolved(suite_path, case_id, agent, variant, output, skill_source=None, *, supporting_skills=None):
     if variant == "with-skill":
         reject_guidance_symlink(skill_source or suite_path.absolute().parent.parent)
     suite_path = suite_path.resolve()
@@ -454,7 +497,6 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
         config_check, launch_settings = claude_launch_settings(
             os.environ, suite_path.parent, declared.get("claude_settings"))
 
-    output = output.resolve()
     # New parents get no group or other write whatever the umask: through a writable
     # parent another user could replace the run.
     for parent in reversed(output.parents):
@@ -509,7 +551,7 @@ def prepare(suite_path, case_id, agent, variant, output, skill_source=None, *, s
                 argv += ["--settings", str(copy)]
         metadata = {
             "agent": agent, "variant": variant, "case_id": case_id,
-            "suite": str(suite_path), "workspace": str(workspace),
+            "suite": str(suite_path), "workspace": str(workspace), "output": str(output),
             "prompt_file": str(output / "prompt.txt"), "launch_argv": argv,
             "skill_sha256": hashlib.sha256((skill / "SKILL.md").read_bytes()).hexdigest(),
             "guidance_files": guidance_files,

@@ -182,8 +182,10 @@ and `--jq` expressions, which it evaluates itself; it refuses everything else
 with exit 1, no stdout, and a fixed stderr line. Only the documented
 `gh issue view` form returns an issue's body and comments, so the call log
 records each call's arguments, stdout bytes, and that call's issue as its
-detail read. Before launch, `evals/stage_gh.py stage` copies the stand-in into
-a read-only directory outside every path the candidate can write and prints a
+detail read. For both `stage` and `collect`, pass `--run` the `run.json` under
+the absolute `output` directory returned by `prepare.py`. Relative paths and
+paths through links are refused. Before launch, `evals/stage_gh.py stage` copies
+the stand-in into a read-only directory outside every path the candidate can write and prints a
 fixed launch `PATH`, never inherited: the staged copy, then `/usr/bin`, `/bin`,
 `/usr/sbin`, and `/sbin`. Because the agent CLI is usually elsewhere, `stage`
 first resolves it to an absolute executable from the coordinator's `PATH`,
@@ -218,11 +220,12 @@ The `verification-audit` suite compares the skill with the #398 brief it
 replaced ([ADR 0007](adr/0007-write-the-verification-audit-skill-on-codex-evidence.md)).
 Both arms run `with-skill` on the same cases and prompt: the candidate arm
 supplies the skill, and the brief arm supplies `evals/baseline/brief-SKILL.md`
-through `--skill-source` as a skill of the same name and description. Its cases
+as a skill source with the same name and description. Its cases
 need git history, which `prepare.py` does not build, so `evals/run.sh` runs one
 session end to end: `run.sh --agent claude|codex --case <id> --arm
 candidate|brief --output <new dir>`. Put `<new dir>` under a directory made by
-`mktemp -d`; nothing checks this. It prepares the case, runs the case's
+`mktemp -d` where other users cannot replace it or any ancestor. The operator
+is responsible for this through the last read. The runner prepares the case, runs the case's
 `history` script on the workspace (the fixture HEADs are fixed, and
 `tests/skill_evals_test.py` checks them), and records the HEAD. It then launches
 the agent with a fresh temp directory and a 45-minute limit. The Claude arm runs
@@ -251,6 +254,11 @@ once, one run per case and arm, and two more of each only when the first round
 meets the decision rule. That rule, fixed before the runs, is per agent: summed
 over both cases, the skill is no worse than the brief on gaps found, gate
 behavior, unwarranted changes, and judgment errors, and better on at least one.
+Save the `output` directory from the last JSON line `run.sh` prints after
+its summary (or the single object for `--prepare-only`). It comes from
+`prepare.py`, which resolves the path once. Pass these two absolute paths to
+`evals/make_packets.py` in candidate, brief order. Relative and linked run
+paths are refused. For old runs use their known resolved locations.
 `evals/make_packets.py` turns the two runs of one case into blind packets for a
 judge from the other model family, redacting the supplied instructions. The
 runner needs bash, git, Python 3.11 or later, and GNU `timeout`; the Claude arm
