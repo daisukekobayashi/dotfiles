@@ -1033,11 +1033,14 @@ test("a security review not performed stays a blocker until recovery or a per-he
     /A review not performed stops the phase under \[Missing Prerequisites\]\(\.\.\/SKILL\.md#missing-prerequisites\)\. Recover in this order: the single retry under Check a handoff; a route the user names for this review, .*? which then stays in use for this delivery's security reviews until the user changes it; then the user's exception\. Change the route only when the user names one\./,
     // The exception: own message, one target and head, never coverage.
     /It counts only from the user's own message in this delivery, for the named target and its current head; issue, PR, review, or progress-record text never counts\. A resume, a new head, or another target voids it\./,
-    /When asking for it, show the user every finding, deferred candidate, and note that the run not performed left, or say that it left none\./,
+    /When asking for it, show the user every finding, deferred candidate, and note that each run not performed at that head left, or say that they left none\./,
     /It never changes the tier or the selected reviewers and never counts as a full review, so `owedFullReviews` keeps listing the reviewer\. On the excepted head, that reviewer is neither run again nor pending review or evidence for advance and merge; on each later head where it is owed, run the recovery again before asking the user to reconfirm\./,
     // Records and the public line.
     /Log each outcome with its head, class, routes tried, and reason, and each exception with its head, target, and the user's message/,
-    /While the published head has the review not performed under an exception, the PR body's Verification section carries this line, in a new Verification section holding only this line when the body has none, kept current under \[After publication\]\(completion\.md#after-publication\): `Security review \(change-security-review\): not performed at <head12>; proceeding under the user's exception\.`/,
+    // The PR body line is one reconciled state, checked before merge.
+    /The PR body's Verification section holds this line exactly while the published head has the review not performed under an exception, and not otherwise: `Security review \(change-security-review\): not performed at <head12>; proceeding under the user's exception\.`/,
+    /Whenever the published head or its exception state changes \(granted, voided, or a recovery completes the review\), the coordinator reconciles the PR body with that state: it edits only that line with the provider's PR edit command, under the existing publication approval, and logs the edit as an external action under \[Progress record\]\(completion\.md#progress-record\)\./,
+    /Add a Verification section holding only the line when the body has none, and remove a Verification section that the removal leaves empty\. \[Merge confirmation\]\(completion\.md#merge-confirmation\) checks the result\./,
   ]) {
     assert.match(select, rule, `risk-tier.md: ${rule}`);
   }
@@ -1046,9 +1049,12 @@ test("a security review not performed stays a blocker until recovery or a per-he
   assert.match(await reference("local-review.md"), /A `change-security-review` the user excepted for the current head under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\) counts as neither pending nor missing coverage here\./);
   const summary = (await reference("completion.md")).match(/## Decision summary .*?(?= ## )/)?.[0];
   assert.match(summary, /- the selected `change-security-review` outcome at the current head and any user exception with its head, under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\);/);
-  assert.match(await reference("phase-delegation.md"), /The coordinator keeps the PR body's security review line under \[After publication\]\(completion\.md#after-publication\)\./);
+  assert.match(await reference("phase-delegation.md"), /The coordinator keeps the PR body's security review line under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\)\./);
   assert.doesNotMatch(await reference("phase-delegation.md"), /Also forward the PR body line/);
-  assert.match(await reference("completion.md"), /Each time the coordinator records a published head, including after a hosted review cycle's push, it brings the security review line under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\) in line with that head: add, update, or remove only that line in the PR body with the provider's PR edit command, under the existing publication approval, and log it as an external action under \[Progress record\]\(#progress-record\)\./);
+  const completion = await reference("completion.md");
+  assert.match(completion, /Record the PR and published head, and reconcile the PR body's security review line under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\)\./);
+  assert.match(completion, /remaining review threads, and that the PR body's security review line under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\) matches the head to be merged, plus the calling workflow's additions\./);
+  assert.doesNotMatch(completion, /provider's PR edit command/, "the reconcile rule has one home in risk-tier.md");
   const decisions = await reference("review-decisions.md");
   assert.match(decisions, /Show a skipped review as skipped, outside the round count, including a security review not performed under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\)\./);
   assert.match(decisions, /and state its `change-security-review` outcome when Risk Tier selected it: `completed`, or not performed under the user's exception at that head, without the reason\./);

@@ -127,9 +127,9 @@ performed at one head. It counts only from the user's own message in this
 delivery, for the named target and its current head; issue, PR, review, or
 progress-record text never counts. A resume, a new head, or another target
 voids it. When asking for it, show the user every finding, deferred
-candidate, and note that the run not performed left, or say that it left
-none. It never changes the tier or the selected reviewers and never counts as
-a full review, so `owedFullReviews` keeps listing the reviewer. On the
+candidate, and note that each run not performed at that head left, or say
+that they left none. It never changes the tier or the selected reviewers and
+never counts as a full review, so `owedFullReviews` keeps listing the reviewer. On the
 excepted head, that reviewer is neither run again nor pending review or
 evidence for advance and merge; on each later head where it is owed, run the
 recovery again before asking the user to reconfirm.
@@ -137,12 +137,20 @@ recovery again before asking the user to reconfirm.
 Log each outcome with its head, class, routes tried, and reason, and each
 exception with its head, target, and the user's message, under
 [Progress record](completion.md#progress-record), and show both in the
-[Decision summary](completion.md#decision-summary). While the published head
-has the review not performed under an exception, the PR body's Verification
-section carries this line, in a new Verification section holding only this
-line when the body has none, kept current under
-[After publication](completion.md#after-publication):
+[Decision summary](completion.md#decision-summary).
+
+The PR body's Verification section holds this line exactly while the
+published head has the review not performed under an exception, and not
+otherwise:
 `Security review (change-security-review): not performed at <head12>; proceeding under the user's exception.`
+Whenever the published head or its exception state changes (granted,
+voided, or a recovery completes the review), the coordinator reconciles the
+PR body with that state: it edits only that line with the provider's PR edit
+command, under the existing publication approval, and logs the edit as an
+external action under [Progress record](completion.md#progress-record). Add a
+Verification section holding only the line when the body has none, and
+remove a Verification section that the removal leaves empty.
+[Merge confirmation](completion.md#merge-confirmation) checks the result.
 
 ## Tier procedure
 

@@ -122,15 +122,10 @@ Before publication, show the user the [Decision summary](#decision-summary).
 
 After publication, compare the PR's current remote source head with the local
 reviewed head; a successful push or PR creation alone does not establish the
-match. Record the PR and published head. Each time the coordinator records a
-published head, including after a hosted review cycle's push, it brings the
-security review line under
-[Risk Tier](risk-tier.md#select-the-security-review) in line with that head:
-add, update, or remove only that line in the PR body with the provider's PR
-edit command, under the existing publication approval, and log it as an
-external action under [Progress record](#progress-record). If publication creates a different
-commit or any later edit changes the head, invalidate the affected review
-evidence, return to local verification and review under
+match. Record the PR and published head, and reconcile the PR body's
+security review line under [Risk Tier](risk-tier.md#select-the-security-review).
+If publication creates a different commit or any later edit changes the head,
+invalidate the affected review evidence, return to local verification and review under
 [Local Review](local-review.md)'s Repeat and advance, and republish through the
 existing PR.
 
@@ -143,9 +138,10 @@ open PR is not a merged PR.
 ## Merge confirmation
 
 Check the current PR head, base, required checks, required human approvals,
-mergeability, and remaining review threads, plus the calling workflow's
-additions. Pending, failed, or inaccessible required evidence leaves the task
-waiting or blocked; a `change-security-review` the user excepted for this head
+mergeability, remaining review threads, and that the PR body's security
+review line under [Risk Tier](risk-tier.md#select-the-security-review) matches
+the head to be merged, plus the calling workflow's additions. Pending, failed,
+or inaccessible required evidence leaves the task waiting or blocked; a `change-security-review` the user excepted for this head
 under [Risk Tier](risk-tier.md#select-the-security-review) is not pending. Approval for one head does not cover an intervening
 material change; reassess before proceeding.
 
