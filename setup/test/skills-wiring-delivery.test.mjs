@@ -1037,7 +1037,7 @@ test("a security review not performed stays a blocker until recovery or a per-he
     /It never changes the tier or the selected reviewers and never counts as a full review, so `owedFullReviews` keeps listing the reviewer\. On the excepted head, that reviewer is neither run again nor pending review or evidence for advance and merge; on each later head where it is owed, run the recovery again before asking the user to reconfirm\./,
     // Records and the public line.
     /Log each outcome with its head, class, routes tried, and reason, and each exception with its head, target, and the user's message/,
-    /While the published head has the review not performed under an exception, the PR body carries this line, kept current under \[After publication\]\(completion\.md#after-publication\): `Security review \(change-security-review\): not performed at <head12>; proceeding under the user's exception\.`/,
+    /While the published head has the review not performed under an exception, the PR body's Verification section carries this line, in a new Verification section holding only this line when the body has none, kept current under \[After publication\]\(completion\.md#after-publication\): `Security review \(change-security-review\): not performed at <head12>; proceeding under the user's exception\.`/,
   ]) {
     assert.match(select, rule, `risk-tier.md: ${rule}`);
   }

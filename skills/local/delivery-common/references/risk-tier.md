@@ -138,8 +138,10 @@ Log each outcome with its head, class, routes tried, and reason, and each
 exception with its head, target, and the user's message, under
 [Progress record](completion.md#progress-record), and show both in the
 [Decision summary](completion.md#decision-summary). While the published head
-has the review not performed under an exception, the PR body carries this
-line, kept current under [After publication](completion.md#after-publication):
+has the review not performed under an exception, the PR body's Verification
+section carries this line, in a new Verification section holding only this
+line when the body has none, kept current under
+[After publication](completion.md#after-publication):
 `Security review (change-security-review): not performed at <head12>; proceeding under the user's exception.`
 
 ## Tier procedure
