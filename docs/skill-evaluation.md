@@ -280,8 +280,9 @@ paths are refused. For old runs use their known resolved locations.
 `evals/make_packets.py` turns the two runs of one case into blind packets for a
 judge from the other model family, redacting the supplied instructions. The
 runner needs bash, git, Python 3.11 or later, and GNU `timeout`; the Claude arm
-also needs a host where the Claude Code sandbox can create a nested user
-namespace, which the #404 host could not.
+also needs a host where the Claude Code OS sandbox starts. On Linux that needs
+nested user namespaces, which the #404 host did not allow; on macOS the
+sandbox started for the #427 rerun.
 
 The `delivery-common`, `shared-understanding`, and `design-preflight` suites
 supply cases for delivery smoke and have no `execution` object. Each
