@@ -245,8 +245,9 @@ transcript やワークスペースのアーカイブなど保存できた証拠
 過去の実行には、元の保存場所が分かっている場合に解決済みのパスを使います。
 `evals/make_packets.py` は1つのケースの2つの実行を、渡した指示を伏せた判定用の資料にし、
 別のモデル系統の判定者に渡します。実行には bash、git、Python 3.11 以上、GNU の `timeout` が
-必要です。Claude の条件にはさらに、Claude Code のサンドボックスが入れ子の user namespace を
-作れるホストが必要で、#404 のホストはこれを満たしませんでした。
+必要です。Claude の条件にはさらに、Claude Code の OS サンドボックスが起動するホストが
+必要です。Linux では入れ子の user namespace が必要で、#404 のホストはこれを許していません
+でした。macOS では #427 の再実行でサンドボックスが起動しました。
 
 `delivery-common`、`shared-understanding`、`design-preflight` のスイートは、
 delivery のスモーク実行用にケースを提供し、`execution` オブジェクトは持ちません。
