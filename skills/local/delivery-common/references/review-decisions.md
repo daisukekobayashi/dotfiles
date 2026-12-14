@@ -6,7 +6,9 @@ Use the checked reports, assessed dispositions and verification evidence for
 the target. Record each actual reviewer round with role and provider/model
 (`unknown` when undisclosed), full reviewed head SHA, scope and outcome. A
 focused round names the findings or paths rechecked. A zero-finding round ends
-there. Show a skipped review as skipped, outside the round count.
+there. Show a skipped review as skipped, outside the round count, including a
+security review not performed under
+[Risk Tier](risk-tier.md#select-the-security-review).
 
 For each ordinary finding retain its original ID, severity, tag, short title,
 triggering condition and location in the reviewed code. Prefer a commit-pinned
@@ -38,7 +40,9 @@ For example, using abbreviated SHAs only for illustration:
 
 Summarize rounds, ordinary findings and material counts per reviewer. For the
 settled head give the full verified source SHA and the checks, results and
-coverage limits. Distinguish exercised behavior, indirect evidence and skipped
+coverage limits, and state its `change-security-review` outcome when Risk
+Tier selected it: `completed`, or not performed under the user's exception at
+that head, without the reason. Distinguish exercised behavior, indirect evidence and skipped
 checks with their reasons. Keep the private decision summary in the private
 delivery record and user conversation.
 

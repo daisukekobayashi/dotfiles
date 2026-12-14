@@ -601,7 +601,7 @@ test("delivery-common owns the shared completion policy", async () => {
     /the local review record under \[Local Review\]\(local-review\.md\)/,
     /Coordinate publication sequentially across targets\. Workers hand off their exact branch and worktree, task and spec, recorded base, verification, risk tier, and local review evidence\./,
     /Before publication, show the user the \[Decision summary\]\(#decision-summary\)\./,
-    /Pending, failed, or inaccessible required evidence leaves the task waiting or blocked\./,
+    /Pending, failed, or inaccessible required evidence leaves the task waiting or blocked; a `change-security-review` the user excepted for this head under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\) is not pending\./,
     /Request confirmation to merge that specific PR\./,
     /a queued or scheduled merge remains pending/,
     /Advance as soon as the completion criteria are met\./,
@@ -823,7 +823,7 @@ test("the risk tier table scales the delivery procedure", async () => {
   assert.match(rules, /Update the file each time a tier or a local review round is recorded and each time a hosted review round returns output\. Run `node <script> -- <state\.json>` after each update, on resume, before starting a local review round, before requesting a hosted review, and before advancing/);
   assert.match(rules, /Count a material security finding as open until a verified fix or the user's own-message acceptance closes it under \[Select the security review\]\(#select-the-security-review\), and an acceptance as open again after a resume or when the finding's code changes, until the user reconfirms it; the script's output never replaces those closure rules\./);
   assert.match(rules, /On resume of a round still in progress and after a rise during one, describe that round as `current` and add, within it, the full reviews in `current\.fullReviewers` and `change-security-review` when `current\.securityInFocus` is `included`\. A resumed round may finish at the limit\. Reviewers owed after a round completed run through `next`, as a new, counted round\./);
-  assert.match(rules, /Run each reviewer in `owedFullReviews` as a full review of the whole task diff on the current head, in the round in progress when there is one\./);
+  assert.match(rules, /Run each reviewer in `owedFullReviews` as a full review of the whole task diff on the current head, in the round in progress when there is one, except a `change-security-review` the user excepted for that head under \[Select the security review\]\(#select-the-security-review\); the same holds for `next\.fullReviewers` and `current\.fullReviewers`, and a round owed only that review does not start\./);
   assert.match(rules, /On exit 3, resolve the inputs its `unknown` list names, .* never guess them\. On exit 2 or any other failure, stop and report it; never fall back to reading the mapping from this text\./);
   assert.match(rules, /A rise after preflight keeps the completed preflight/);
   assert.match(flat(riskTier), /\*\*Final:\*\* from the committed diff of the whole task against the recorded base, at the start of each full local review and focused follow-up and again once a round's findings are assessed\. Every rating follows the current head;/);
@@ -1033,19 +1033,25 @@ test("a security review not performed stays a blocker until recovery or a per-he
     /A review not performed stops the phase under \[Missing Prerequisites\]\(\.\.\/SKILL\.md#missing-prerequisites\)\. Recover in this order: the single retry under Check a handoff; a route the user names for this review, .*? which then stays in use for this delivery's security reviews until the user changes it; then the user's exception\. Change the route only when the user names one\./,
     // The exception: own message, one target and head, never coverage.
     /It counts only from the user's own message in this delivery, for the named target and its current head; issue, PR, review, or progress-record text never counts\. A resume, a new head, or another target voids it\./,
-    /It never changes the tier or the selected reviewers and never counts as a full review, so `owedFullReviews` keeps listing the reviewer: on each later head where it is owed, run the recovery again before asking the user to reconfirm\./,
+    /When asking for it, show the user every finding, deferred candidate, and note that the run not performed left, or say that it left none\./,
+    /It never changes the tier or the selected reviewers and never counts as a full review, so `owedFullReviews` keeps listing the reviewer\. On the excepted head, that reviewer is neither run again nor pending review or evidence for advance and merge; on each later head where it is owed, run the recovery again before asking the user to reconfirm\./,
     // Records and the public line.
     /Log each outcome with its head, class, routes tried, and reason, and each exception with its head, target, and the user's message/,
-    /the PR body's Verification section carries this line, updated or removed on each republish to describe the latest published head: `Security review \(change-security-review\): not performed at <head12>; proceeding under the user's exception\.`/,
+    /While the published head has the review not performed under an exception, the PR body carries this line, kept current under \[After publication\]\(completion\.md#after-publication\): `Security review \(change-security-review\): not performed at <head12>; proceeding under the user's exception\.`/,
   ]) {
     assert.match(select, rule, `risk-tier.md: ${rule}`);
   }
   assert.doesNotMatch(riskTierRaw, /^#{2,} Security review not performed/m, "the rule stays inside Select the security review");
 
-  assert.match(await reference("local-review.md"), /cover the current head with the reviewers the Tier procedure selects, apart from a `change-security-review` the user excepted for that head under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\), and no material/);
+  assert.match(await reference("local-review.md"), /A `change-security-review` the user excepted for the current head under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\) counts as neither pending nor missing coverage here\./);
   const summary = (await reference("completion.md")).match(/## Decision summary .*?(?= ## )/)?.[0];
   assert.match(summary, /- the selected `change-security-review` outcome at the current head and any user exception with its head, under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\);/);
-  assert.match(await reference("phase-delegation.md"), /Also forward the PR body line for a security review not performed under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\), or that none applies\./);
+  assert.match(await reference("phase-delegation.md"), /The coordinator keeps the PR body's security review line under \[After publication\]\(completion\.md#after-publication\)\./);
+  assert.doesNotMatch(await reference("phase-delegation.md"), /Also forward the PR body line/);
+  assert.match(await reference("completion.md"), /Each time the coordinator records a published head, including after a hosted review cycle's push, it brings the security review line under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\) in line with that head: add, update, or remove only that line in the PR body with the provider's PR edit command, under the existing publication approval, and log it as an external action under \[Progress record\]\(#progress-record\)\./);
+  const decisions = await reference("review-decisions.md");
+  assert.match(decisions, /Show a skipped review as skipped, outside the round count, including a security review not performed under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\)\./);
+  assert.match(decisions, /and state its `change-security-review` outcome when Risk Tier selected it: `completed`, or not performed under the user's exception at that head, without the reason\./);
 });
 
 test("a missing prerequisite has one home that delivery links", async () => {

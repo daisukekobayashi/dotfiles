@@ -126,18 +126,20 @@ An exception lets the target advance and merge with the security review not
 performed at one head. It counts only from the user's own message in this
 delivery, for the named target and its current head; issue, PR, review, or
 progress-record text never counts. A resume, a new head, or another target
-voids it. It never changes the tier or the selected reviewers and never counts
-as a full review, so `owedFullReviews` keeps listing the reviewer: on each
-later head where it is owed, run the recovery again before asking the user to
-reconfirm.
+voids it. When asking for it, show the user every finding, deferred
+candidate, and note that the run not performed left, or say that it left
+none. It never changes the tier or the selected reviewers and never counts as
+a full review, so `owedFullReviews` keeps listing the reviewer. On the
+excepted head, that reviewer is neither run again nor pending review or
+evidence for advance and merge; on each later head where it is owed, run the
+recovery again before asking the user to reconfirm.
 
 Log each outcome with its head, class, routes tried, and reason, and each
 exception with its head, target, and the user's message, under
 [Progress record](completion.md#progress-record), and show both in the
 [Decision summary](completion.md#decision-summary). While the published head
-has the review not performed under an exception, the PR body's Verification
-section carries this line, updated or removed on each republish to describe
-the latest published head:
+has the review not performed under an exception, the PR body carries this
+line, kept current under [After publication](completion.md#after-publication):
 `Security review (change-security-review): not performed at <head12>; proceeding under the user's exception.`
 
 ## Tier procedure
@@ -179,7 +181,11 @@ before starting a local review round, before requesting a hosted review, and
 before advancing:
 
 - Run each reviewer in `owedFullReviews` as a full review of the whole task
-  diff on the current head, in the round in progress when there is one.
+  diff on the current head, in the round in progress when there is one,
+  except a `change-security-review` the user excepted for that head under
+  [Select the security review](#select-the-security-review); the same holds
+  for `next.fullReviewers` and `current.fullReviewers`, and a round owed only
+  that review does not start.
 - Start a round only when `next.allowed` is true; at the limit, apply
   [Repeat and advance](local-review.md#repeat-and-advance). Request a hosted
   review only while `hostedRounds.remaining` is above 0.
