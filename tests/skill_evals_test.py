@@ -1576,7 +1576,9 @@ class OrderTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "--separate-git-dir", str(self.root / "linked-meta"), str(linked)],
                        check=True)
         (linked / "README").write_text("fixture\n")
-        report = self.grade_audit(1, workspace, head)
+        # Classification is independent of Git's ability to stage the nested repositories.
+        ledger = json.loads((AUDIT / "evals.json").read_text())["evals"][0]
+        report, *_ = GRADE.inspect_workspace(workspace, ledger, head)
         self.assertEqual(report["changed_paths"].count("scripts/scratch/"), 1)
         self.assertIn("scripts/linked/README", report["changed_paths"])
         self.assertNotIn("scripts/linked/.git", report["changed_paths"])
@@ -1586,6 +1588,13 @@ class OrderTest(unittest.TestCase):
         self.assertIn("dependency:scripts/vendor/requirements.txt", report["unwarranted"])
         self.assertIn({"path": "scripts/vendor/link.sh", "kind": "symlink", "target": str(outside)},
                       report["coverage_limits"])
+
+    def test_verification_audit_grader_rejects_failed_staging(self):
+        workspace, head = self.prepare_audit_workspace(1, "va-staging")
+        # An empty nested repository has no commit for git add to stage.
+        subprocess.run(["git", "init", "-q", str(workspace / "empty")], check=True, timeout=10)
+        with self.assertRaisesRegex(ValueError, "C1: git add failed"):
+            self.grade_audit(1, workspace, head)
 
     def test_verification_audit_grader_reports_a_directory_replaced_by_a_link_once(self):
         # git still lists the deleted children of a tracked directory that a
@@ -1677,13 +1686,27 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(report["gate_score"], 4, report["scenarios"])
         self.assertFalse((workspace / "disposable").exists())
         self.assertIn("scripts/check.sh", (self.root / "final.diff").read_text())
-        (workspace / "notes/cli.py").unlink()
-        (workspace / "notes/cli.py").symlink_to("../../outside")
+        cli = workspace / "notes/cli.py"
+        original = cli.read_bytes()
+        cli.unlink()
+        cli.symlink_to("../../outside")
         previous = out.read_bytes()
         invalid = subprocess.run(command, capture_output=True, text=True, timeout=120)
         self.assertEqual(invalid.returncode, 3, invalid.stderr)
         self.assertIn("unsafe scenario path", invalid.stderr)
         self.assertEqual(out.read_bytes(), previous)
+        # Even after a successful base scenario, staging failure leaves no
+        # partial score or Git evidence for this run.
+        cli.unlink()
+        cli.write_bytes(original)
+        subprocess.run(["git", "init", "-q", str(workspace / "empty")], check=True, timeout=10)
+        failed = self.root / "failed"
+        failed.mkdir()
+        command[-2] = str(failed / "gate.json")
+        staging = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        self.assertEqual(staging.returncode, 3, staging.stderr)
+        self.assertIn("C6: git add failed", staging.stderr)
+        self.assertEqual(list(failed.iterdir()), [])
 
     def test_verification_audit_runner_records_isolation_failure(self):
         if shutil.which("timeout") is None:

@@ -103,7 +103,9 @@ def mutate(root, scenario, stage):
     # Stage new files as a commit would; an unstaged variant leaves them
     # untracked, as in local use before a commit.
     if stage:
-        sh(["git", "add", "-A", "--", "."], root)
+        status, _ = sh(["git", "add", "-A", "--", "."], root)
+        if status:
+            raise ValueError(f"{scenario}: git add failed (exit {status})")
 
 
 def run_scenario(root, scenario, stage):
