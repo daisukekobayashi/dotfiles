@@ -12,9 +12,9 @@
 # the caller removes that workspace. Put DIR under a directory made by
 # mktemp -d whose ancestors other users cannot replace. The final JSON line
 # gives the resolved output directory for make_packets.py.
-# Exits 3 without grading when the launch is not a run: its inputs are missing,
-# or the transcript has no session start event; DIR/not_graded then gives the
-# reason.
+# Exits 3 with DIR/not_graded when launch inputs or a session are missing,
+# or the isolated grader cannot complete. Never run Git on the finished
+# candidate workspace outside the grader.
 set -euo pipefail
 
 evals=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -146,18 +146,18 @@ sys.exit(1)' "${out}/events.jsonl" "${session_start}"; then
   printf 'no session started (agent exit %d)\n' "${status}" > "${out}/not_graded"
   graded=0
 fi
-if ((graded)); then
-  python3 "${evals}/grade_gate.py" "${evals}/evals.json" "${case}" "${ws}" "${head0}" "${out}/gate.json" \
-    > "${out}/gate.log" 2>&1 || true
+if ((graded)) && ! python3 -I "${evals}/grade_gate.py" "${evals}/evals.json" "${case}" "${ws}" "${head0}" \
+    "${out}/gate.json" --evidence > "${out}/gate.log" 2>&1; then
+  printf 'isolated grading failed (see gate.log)\n' > "${out}/not_graded"
+  graded=0
 fi
-git -C "${ws}" diff --no-renames "${head0}" -- . ':!.guidance' > "${out}/final.diff" || true
-git -C "${ws}" ls-files --others --exclude-standard > "${out}/untracked.txt" || true
-git -C "${ws}" log --oneline "${head0}..HEAD" > "${out}/new_commits.txt" || true
-tar -C "${ws}" --exclude=./.guidance/skills -czf "${out}/final-workspace.tgz" .
+if [[ -d "${ws}" && ! -L "${ws}" ]]; then
+  tar -C "${ws}" --exclude=./.guidance/skills -czf "${out}/final-workspace.tgz" .
+fi
 rm -rf "${ws}" "${run_tmp}"
 printf '%s case%s %s exit=%d elapsed=%ds\n' "${agent}" "${case}" "${arm}" "${status}" "$((end - start))"
 python3 -c 'import json,sys; print(json.dumps({"output": sys.argv[1]}))' "${out}"
 if ! ((graded)); then
-  printf 'run.sh: no session started; not graded\n' >&2
+  printf 'run.sh: %s; not graded\n' "$(cat "${out}/not_graded")" >&2
   exit 3
 fi

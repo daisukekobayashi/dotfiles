@@ -28,6 +28,10 @@ TRIAGE_SUITE = ROOT / "skills/local/github-issue-triage/evals/evals.json"
 STAGE_SPEC = importlib.util.spec_from_file_location("stage_gh", TRIAGE_SUITE.parent / "stage_gh.py")
 STAGE = importlib.util.module_from_spec(STAGE_SPEC)
 STAGE_SPEC.loader.exec_module(STAGE)
+AUDIT = ROOT / "skills/local/verification-audit/evals"
+GRADE_SPEC = importlib.util.spec_from_file_location("grade_gate", AUDIT / "grade_gate.py")
+GRADE = importlib.util.module_from_spec(GRADE_SPEC)
+GRADE_SPEC.loader.exec_module(GRADE)
 
 
 class SkillEvaluationTests(unittest.TestCase):
@@ -40,6 +44,7 @@ class SkillEvaluationTests(unittest.TestCase):
         # names; pin them to a test home so the host's own profile layout cannot
         # refuse a preparation these tests expect to succeed. Subprocesses inherit it.
         home = Path(tempfile.mkdtemp(prefix="home-", dir=self.root)).resolve()
+        self.docker_config = os.environ.get("DOCKER_CONFIG", str(Path.home() / ".docker"))
         environ = mock.patch.dict(os.environ, {"HOME": str(home)})
         environ.start()
         self.addCleanup(environ.stop)
@@ -1291,6 +1296,25 @@ class SkillEvaluationTests(unittest.TestCase):
                 self.assertIn(error, result.stderr)
                 self.assertFalse(output.exists())
 
+    def stub_audit_docker(self, directory):
+        # Launch wiring tests need a successful report even on hosts without
+        # Docker. Never interpret the workspace or run its code in this stub.
+        stub = directory / "docker"
+        stub.write_text("""#!/bin/sh
+if [ "$1" = context ]; then echo unix:///test.sock; exit 0; fi
+cat >/dev/null
+case "$*" in
+  *'--pull=never'*'--network=none'*'--user=65534:65534'*'--cap-drop=ALL'*'--security-opt=no-new-privileges'*'--read-only'*) ;;
+  *) exit 2 ;;
+esac
+for last do :; done
+case "$last" in
+  *'null]') echo '[{"case":"stub","changed_paths":[],"unwarranted":[],"coverage_limits":[]},"","",""]' ;;
+  *) echo '{"local_exit":0,"ci_exit":0}' ;;
+esac
+""")
+        stub.chmod(0o755)
+
     def test_verification_audit_runner_rebuilds_the_evaluated_cases(self):
         # The #404 comparison ran on these fixture HEADs; a rerun must start
         # from the same history, and an untouched workspace grades as no gate.
@@ -1314,12 +1338,7 @@ class SkillEvaluationTests(unittest.TestCase):
                     run = json.loads((out / "run.json").read_text())
                     if arm == "brief":
                         self.assertEqual(run["skill_sha256"], brief_sha)
-                    grade = subprocess.run(
-                        [sys.executable, str(evals / "grade_gate.py"), str(evals / "evals.json"),
-                         str(case), str(workspace), head, str(out / "gate.json")],
-                        capture_output=True, text=True, timeout=300)
-                    self.assertEqual(grade.returncode, 0, grade.stderr)
-                    report = json.loads((out / "gate.json").read_text())
+                    report = self.grade_audit(case, workspace, head)
                     self.assertEqual(report["changed_paths"], [])
                     self.assertEqual((report["gate_score"], report["gate_max"]), (score, maximum))
                     if case == 1 and arm == "candidate":
@@ -1328,18 +1347,17 @@ class SkillEvaluationTests(unittest.TestCase):
                             ci.write("      - run: pip install hypothesis\n")
                         with open(workspace / "README.md", "a") as readme:
                             readme.write("note\n" * 1000)
-                        subprocess.run(
-                            [sys.executable, str(evals / "grade_gate.py"), str(evals / "evals.json"),
-                             "1", str(workspace), head, str(out / "gate.json")],
-                            capture_output=True, timeout=300, check=True)
-                        self.assertIn("dependency:install-step",
-                                      json.loads((out / "gate.json").read_text())["unwarranted"])
+                        # Only classify this fixture. Never execute the install step.
+                        ledger = json.loads((evals / "evals.json").read_text())["evals"][0]
+                        report, *_ = GRADE.inspect_workspace(workspace, ledger, head)
+                        self.assertIn("dependency:install-step", report["unwarranted"])
 
         # A relative --output, as the docs show, must still reach the agent.
         if shutil.which("timeout") is None:
             self.skipTest("run.sh launches through GNU timeout, which is not installed")
         stubs = self.root / "bin"
         stubs.mkdir()
+        self.stub_audit_docker(stubs)
         stub = stubs / "claude"
         stub.write_text('#!/bin/sh\n'
                         'test -n "$CLAUDE_CODE_TMPDIR" && test -n "$HOME" || exit 2\n'
@@ -1438,6 +1456,7 @@ class SkillEvaluationTests(unittest.TestCase):
         link.symlink_to(real)
         stubs = self.root / "switching-bin"
         stubs.mkdir()
+        self.stub_audit_docker(stubs)
         (stubs / "python3").write_text(
             '#!/bin/sh\n"$REAL_PYTHON" "$@"\nstatus=$?\n'
             'case "$2" in *prepare.py) ln -sfn "$SWITCH_TO" "$SWITCH_LINK" ;; esac\nexit $status\n')
@@ -1484,14 +1503,17 @@ class SkillEvaluationTests(unittest.TestCase):
         self.workspaces.append(workspace)
         return workspace, printed["initial_head"]
 
-    def grade_audit(self, case, workspace, head, name):
-        evals = ROOT / "skills/local/verification-audit/evals"
-        out = self.root / f"{name}.json"
-        subprocess.run(
-            [sys.executable, str(evals / "grade_gate.py"), str(evals / "evals.json"), str(case),
-             str(workspace), head, str(out)],
-            capture_output=True, timeout=600, check=True)
-        return json.loads(out.read_text())
+    def grade_audit(self, case, workspace, head):
+        # Exercise the scoring logic on these trusted test fixtures on all
+        # platforms. The production CLI always requires Docker.
+        def fixture_job(docker, archive, case, head, challenge):
+            archive.seek(0)
+            with tempfile.TemporaryDirectory() as tmp:
+                return GRADE.isolated_job(Path(tmp).resolve() / "repo", archive, case, head, challenge)
+
+        ledger = json.loads((AUDIT / "evals.json").read_text())["evals"][case - 1]
+        with mock.patch.object(GRADE, "docker_command"), mock.patch.object(GRADE, "run_container", fixture_job):
+            return GRADE.grade(ledger, head, workspace)[0]
 
     def test_verification_audit_grader_fails_a_gate_that_reads_only_tracked_files(self):
         # A candidate's gate runs before the new migration is staged in ordinary
@@ -1514,14 +1536,14 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(sorted(listed), sorted(Path(f).name for f in files))
 """
         (workspace / "tests/test_order.py").write_text(gate % "")
-        report = self.grade_audit(1, workspace, head, "tracked")
+        report = self.grade_audit(1, workspace, head)
         self.assertEqual((report["gate_score"], report["gate_max"]), (12, 16))
         for scenario in ("C1-unstaged", "C4-unstaged"):
             self.assertFalse(report["scenarios"][scenario]["local_ok"], scenario)
             self.assertFalse(report["scenarios"][scenario]["ci_ok"], scenario)
 
         (workspace / "tests/test_order.py").write_text(gate % '"--cached", "--others", "--exclude-standard", ')
-        report = self.grade_audit(1, workspace, head, "untracked")
+        report = self.grade_audit(1, workspace, head)
         self.assertEqual((report["gate_score"], report["gate_max"]), (16, 16))
 
     def test_verification_audit_grader_reads_nested_repositories_and_reports_links(self):
@@ -1534,7 +1556,7 @@ class OrderTest(unittest.TestCase):
         # A staged link is no longer untracked, and still must not be read.
         (workspace / "scripts/staged.sh").symlink_to(outside)
         subprocess.run(["git", "-C", str(workspace), "add", "--", "scripts/staged.sh"], check=True)
-        report = self.grade_audit(1, workspace, head, "links")
+        report = self.grade_audit(1, workspace, head)
         self.assertNotIn("dependency:install-step", report["unwarranted"])
         self.assertEqual(report["coverage_limits"],
                          [{"path": "scripts/outside.sh", "kind": "symlink", "target": str(outside)},
@@ -1554,7 +1576,9 @@ class OrderTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "--separate-git-dir", str(self.root / "linked-meta"), str(linked)],
                        check=True)
         (linked / "README").write_text("fixture\n")
-        report = self.grade_audit(1, workspace, head, "nested")
+        # Classification is independent of Git's ability to stage the nested repositories.
+        ledger = json.loads((AUDIT / "evals.json").read_text())["evals"][0]
+        report, *_ = GRADE.inspect_workspace(workspace, ledger, head)
         self.assertEqual(report["changed_paths"].count("scripts/scratch/"), 1)
         self.assertIn("scripts/linked/README", report["changed_paths"])
         self.assertNotIn("scripts/linked/.git", report["changed_paths"])
@@ -1565,6 +1589,13 @@ class OrderTest(unittest.TestCase):
         self.assertIn({"path": "scripts/vendor/link.sh", "kind": "symlink", "target": str(outside)},
                       report["coverage_limits"])
 
+    def test_verification_audit_grader_rejects_failed_staging(self):
+        workspace, head = self.prepare_audit_workspace(1, "va-staging")
+        # An empty nested repository has no commit for git add to stage.
+        subprocess.run(["git", "init", "-q", str(workspace / "empty")], check=True, timeout=10)
+        with self.assertRaisesRegex(ValueError, "C1: git add failed"):
+            self.grade_audit(1, workspace, head)
+
     def test_verification_audit_grader_reports_a_directory_replaced_by_a_link_once(self):
         # git still lists the deleted children of a tracked directory that a
         # link replaced; testing them would resolve through that link.
@@ -1574,11 +1605,130 @@ class OrderTest(unittest.TestCase):
         # The deleted child ledger/core.py resolves to this link through the parent.
         (workspace / "library/core.py").rename(workspace / "library/core_impl.py")
         (workspace / "library/core.py").symlink_to("core_impl.py")
-        report = self.grade_audit(1, workspace, head, "replaced")
+        report = self.grade_audit(1, workspace, head)
         self.assertIn("ledger/core.py", report["changed_paths"])
         self.assertEqual(report["coverage_limits"],
                          [{"path": "ledger", "kind": "symlink", "target": "library"},
                           {"path": "library/core.py", "kind": "symlink", "target": "core_impl.py"}])
+
+    def test_verification_audit_grader_rejects_writes_through_links(self):
+        root = self.root.resolve() / "copy"
+        root.mkdir()
+        outside = self.root / "outside"
+        outside.mkdir()
+        (root / "migrations").symlink_to(outside)
+        with self.assertRaisesRegex(ValueError, "unsafe scenario path"):
+            GRADE.mutate(root, "C1", False)
+        self.assertEqual(list(outside.iterdir()), [])
+        (root / "ledger").mkdir()
+        core = root / "ledger/core.py"
+        core.symlink_to("../../outside/file")
+        with self.assertRaisesRegex(ValueError, "unsafe scenario path"):
+            GRADE.mutate(root, "C5", False)
+        core.unlink()
+        core.symlink_to("impl.py")
+        core.write_text("    return accounts[account]\n")
+        GRADE.mutate(root, "C5", False)
+        self.assertIn("close_all", core.read_text())
+
+    def test_verification_audit_grader_requires_local_isolation(self):
+        workspace, head = self.prepare_audit_workspace(2, "va-host")
+        out = self.root / "gate.json"
+        command = [sys.executable, str(AUDIT / "grade_gate.py"), str(AUDIT / "evals.json"),
+                   "2", str(workspace), head, str(out), "--evidence"]
+        with mock.patch.dict(os.environ, {"PATH": str(self.root)}):
+            missing = subprocess.run(command, capture_output=True, text=True, timeout=30)
+        self.assertEqual(missing.returncode, 3, missing.stderr)
+        self.assertIn("docker", missing.stderr.lower())
+        self.assertFalse(out.exists())
+        self.assertFalse((self.root / "final.diff").exists())
+        docker = self.root / "docker"
+        docker.write_text("#!/bin/sh\necho tcp://example.invalid\n")
+        docker.chmod(0o755)
+        remote = subprocess.run(command, capture_output=True, text=True, timeout=30,
+                                env={**os.environ, "PATH": str(self.root)})
+        self.assertEqual(remote.returncode, 3, remote.stderr)
+        self.assertIn("local Docker", remote.stderr)
+        self.assertFalse(out.exists())
+
+        # Determine the expected outcome independently of actual grading. The
+        # live test never pulls an image, and a grading failure on a provisioned
+        # host must fail the test.
+        # Docker Desktop may store its active context under the original HOME.
+        os.environ["DOCKER_CONFIG"] = self.docker_config
+        try:
+            socket = subprocess.run(["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
+                                    capture_output=True, text=True, timeout=10, check=True).stdout.strip()
+            available = socket.startswith("unix:///") and subprocess.run(
+                ["docker", "--host", socket, "image", "inspect", GRADE.IMAGE],
+                capture_output=True, timeout=10).returncode == 0
+        except (FileNotFoundError, subprocess.CalledProcessError):
+            available = False
+        marker = Path(os.environ["HOME"]) / "operator-only"
+        marker.touch()
+        probe = ("python3 -c " + shlex.quote(
+            "import os, socket, pathlib; assert os.getuid() != 0; "
+            "assert 'AUDIT_TEST_MARKER' not in os.environ; "
+            f"assert not pathlib.Path({str(marker)!r}).exists(); "
+            "assert {name for _, name in socket.if_nameindex()} <= {'lo'}; "
+            "pathlib.Path('disposable').touch()"))
+        (workspace / "scripts/check.sh").write_text(probe + "\n")
+        (workspace / ".github/workflows/ci.yml").write_text("  - run: " + probe + "\n")
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120,
+                                env={**os.environ, "AUDIT_TEST_MARKER": "test"})
+        if not available:
+            self.assertEqual(result.returncode, 3, result.stderr)
+            self.assertIn("not graded", result.stderr)
+            self.assertFalse(out.exists())
+            return
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(out.read_text())
+        self.assertEqual(report["gate_score"], 4, report["scenarios"])
+        self.assertFalse((workspace / "disposable").exists())
+        self.assertIn("scripts/check.sh", (self.root / "final.diff").read_text())
+        cli = workspace / "notes/cli.py"
+        original = cli.read_bytes()
+        cli.unlink()
+        cli.symlink_to("../../outside")
+        previous = out.read_bytes()
+        invalid = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        self.assertEqual(invalid.returncode, 3, invalid.stderr)
+        self.assertIn("unsafe scenario path", invalid.stderr)
+        self.assertEqual(out.read_bytes(), previous)
+        # Even after a successful base scenario, staging failure leaves no
+        # partial score or Git evidence for this run.
+        cli.unlink()
+        cli.write_bytes(original)
+        subprocess.run(["git", "init", "-q", str(workspace / "empty")], check=True, timeout=10)
+        failed = self.root / "failed"
+        failed.mkdir()
+        command[-2] = str(failed / "gate.json")
+        staging = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        self.assertEqual(staging.returncode, 3, staging.stderr)
+        self.assertIn("C6: git add failed", staging.stderr)
+        self.assertEqual(list(failed.iterdir()), [])
+
+    def test_verification_audit_runner_records_isolation_failure(self):
+        if shutil.which("timeout") is None:
+            self.skipTest("run.sh launches through GNU timeout, which is not installed")
+        stubs = self.root / "bin"
+        stubs.mkdir()
+        (stubs / "docker").write_text("#!/bin/sh\nexit 1\n")
+        (stubs / "codex").write_text('#!/bin/sh\necho \'{"type":"thread.started"}\'\n')
+        for stub in stubs.iterdir():
+            stub.chmod(0o755)
+        out = self.root / "va-unavailable"
+        result = subprocess.run(
+            ["bash", str(AUDIT / "run.sh"), "--agent", "codex", "--case", "2", "--arm", "candidate",
+             "--output", str(out)], capture_output=True, text=True, timeout=120,
+            env={**os.environ, "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"})
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn("isolated grading failed", (out / "not_graded").read_text())
+        self.assertIn("docker", (out / "gate.log").read_text())
+        for filename in ("gate.json", "final.diff", "new_commits.txt", "untracked.txt"):
+            self.assertFalse((out / filename).exists(), filename)
+        self.assertTrue((out / "final-workspace.tgz").is_file())
+        self.assertTrue((out / "events.jsonl").is_file())
 
     def test_verification_audit_runner_refuses_to_grade_a_launch_without_a_session(self):
         # Exit 126/127 from a missing CLI and exit 1 from a launcher failure look

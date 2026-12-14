@@ -245,11 +245,29 @@ with `evals/grade_gate.py`, which runs each held-out `challenge` scenario throug
 tarball. A challenge entry with `"stage": false` leaves its scenario's new files
 untracked, as before a commit. To classify changes, the grader reads a nested
 repository's files but follows no symbolic link; it lists every changed path
-that is a link under `coverage_limits` for a manual check. The scenario runs
-execute the candidate's checks and CI steps, and write through its files, with
-the grader's privileges, so grade only where that is acceptable. When the transcript has no session start
-event, as after a missing CLI or a launcher failure, `run.sh` keeps the
-evidence, writes the reason to `not_graded`, and exits 3 without grading. `--prepare-only` stops after the history. Run at most two sessions at
+that is a link under `coverage_limits` for a manual check.
+
+Grading on Linux and macOS requires a trusted local Docker Engine running
+Linux containers over a Unix socket. Before starting an evaluation, make sure
+the image pinned as `IMAGE` in [grade_gate.py](../skills/local/verification-audit/evals/grade_gate.py)
+is available locally. The grader uses `--pull=never`. Only grade a finished
+workspace that no process is changing. The grader sends a snapshot over stdin
+to a fresh non-root container for Git inspection and another for each scenario,
+including staging and both checks. The containers have a read-only root,
+disposable writable storage, no network and no host mounts. They receive no
+operator settings, token variables or Docker client proxy settings. Each
+scenario can write through a link only if the target resolves inside its copy.
+
+If isolation is unavailable or a scenario cannot be prepared safely, the
+whole run is ungraded. The standalone grader exits 3 with a reason. Give
+each run a fresh output path and read the grade only on exit 0. A failed
+grade leaves any earlier result in place. `run.sh` exits 3 on grading failure
+or a missing session start, records `not_graded` and keeps available evidence,
+including the transcript and workspace archive. See `gate.log` for grading
+errors. Exclude ungraded runs from comparisons and judge packets.
+`--prepare-only` stops after the history and needs no Docker.
+
+Run at most two sessions at
 once, one run per case and arm, and two more of each only when the first round
 meets the decision rule. That rule, fixed before the runs, is per agent: summed
 over both cases, the skill is no worse than the brief on gaps found, gate
