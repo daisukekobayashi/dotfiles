@@ -235,7 +235,9 @@ Completion（進捗記録、再開、公開前とマージ確認時に示す dec
 スキル、reviewer、ツールが欠けているとき、それを必要とするフェーズを対象の task
 について止めてブロッカーとして報告し、インストール、代替、省略はしないことを1か所で
 定めます。両方のプロバイダー別 delivery スキルとローカルレビュー手順はこれにリンク
-します。その Optional Workflows の reference は、その唯一の例外を1か所で定めます。
+します。必要なセキュリティレビューに対するユーザーの head ごとの例外は
+[Risk Tier](../skills/local/delivery-common/references/risk-tier.md#select-the-security-review)
+が定めます。その Optional Workflows の reference は、もう1つの例外を1か所で定めます。
 optional workflow はインストールされていてトリガーが成り立つときに実行し、それ以外は
 理由を添えて `not run` と報告してフェーズを続けます。共通の上限（トリガーと tier
 の条件、各 workflow はレビューした head またはフェーズの入力ごとに1回まで、時間の上限、ローカル

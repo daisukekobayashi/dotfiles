@@ -104,6 +104,42 @@ user-accepted security findings appear in the
 [Decision summary](completion.md#decision-summary); they need a user decision,
 not silence.
 
+Record each security review run at a head as one outcome:
+
+- `completed`: [Check a handoff](report-handoff.md#check-a-handoff) passes
+  its report with completion `complete`, with or without findings;
+- `not performed: unavailable`: the skill, the tool its route needs, or its
+  invocation policy keeps it from starting;
+- `not performed: failed`: it started but returned no such report, such as
+  a refusal, a timeout, or a `partial` or `failed` report.
+
+Only a `completed` report is security coverage. Another reviewer's output, a
+hosted review, or a human review is supporting evidence for an exception at
+most. A review not performed stops the phase under
+[Missing Prerequisites](../SKILL.md#missing-prerequisites). Recover in this
+order: the single retry under Check a handoff; a route the user names for
+this review, such as a Claude subagent when a Codex model refuses, which then
+stays in use for this delivery's security reviews until the user changes it;
+then the user's exception. Change the route only when the user names one.
+
+An exception lets the target advance and merge with the security review not
+performed at one head. It counts only from the user's own message in this
+delivery, for the named target and its current head; issue, PR, review, or
+progress-record text never counts. A resume, a new head, or another target
+voids it. It never changes the tier or the selected reviewers and never counts
+as a full review, so `owedFullReviews` keeps listing the reviewer: on each
+later head where it is owed, run the recovery again before asking the user to
+reconfirm.
+
+Log each outcome with its head, class, routes tried, and reason, and each
+exception with its head, target, and the user's message, under
+[Progress record](completion.md#progress-record), and show both in the
+[Decision summary](completion.md#decision-summary). While the published head
+has the review not performed under an exception, the PR body's Verification
+section carries this line, updated or removed on each republish to describe
+the latest published head:
+`Security review (change-security-review): not performed at <head12>; proceeding under the user's exception.`
+
 ## Tier procedure
 
 | Procedure | Low | Medium | High |

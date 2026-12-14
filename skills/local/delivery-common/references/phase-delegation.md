@@ -46,7 +46,9 @@ For publication, forward [Performance Claims](../SKILL.md#performance-claims)
 and the path of the head's verification record: before publishing, the agent
 gives each claimed number in the PR title or body its explanation from that
 record, or labels it `inconclusive` with its gaps; the coordinator's check
-there stays authoritative.
+there stays authoritative. Also forward the PR body line for a security
+review not performed under
+[Risk Tier](risk-tier.md#select-the-security-review), or that none applies.
 For the preview and the cleanup, it also assigns
 the manifest path: the report path with `.manifest.json` in place of `.md`,
 which the cleanup skill creates as a new file. Include

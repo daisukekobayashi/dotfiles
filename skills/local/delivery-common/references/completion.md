@@ -97,6 +97,9 @@ keep it in the progress record, and keep it out of the PR body:
   [Risk Tier](risk-tier.md#select-the-security-review);
 - any `change-security-review` findings their reviewer tagged `pre-existing`
   and labelled Critical or High;
+- the selected `change-security-review` outcome at the current head and any
+  user exception with its head, under
+  [Risk Tier](risk-tier.md#select-the-security-review);
 - the self-closure list under [Local Review](local-review.md), or `none` when
   it is empty.
 - each `[premise P<n>]` entry whose option the coordinator chose itself under

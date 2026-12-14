@@ -1017,6 +1017,37 @@ test("skills profile docs name the delegated authorization home", async () => {
   assert.match(japanese, /その Delegated Authorization の節は/);
 });
 
+test("a security review not performed stays a blocker until recovery or a per-head user exception", async () => {
+  const commonDir = path.join(repoRoot, "skills", "local", "delivery-common");
+  const reference = async (name) => flat(await readText(path.join(commonDir, "references", name)));
+  const riskTierRaw = await readText(path.join(commonDir, "references", "risk-tier.md"));
+  const select = flat(riskTierRaw.match(/\n## Select the security review\n[\s\S]*?(?=\n## )/)?.[0]);
+  assert.ok(select, "risk-tier.md: missing Select the security review");
+  for (const rule of [
+    // Three outcome classes, and only a completed report is coverage.
+    /- `completed`: \[Check a handoff\]\(report-handoff\.md#check-a-handoff\) passes its report with completion `complete`, with or without findings;/,
+    /- `not performed: unavailable`: the skill, the tool its route needs, or its invocation policy keeps it from starting;/,
+    /- `not performed: failed`: it started but returned no such report, such as a refusal, a timeout, or a `partial` or `failed` report\./,
+    /Only a `completed` report is security coverage\. Another reviewer's output, a hosted review, or a human review is supporting evidence for an exception at most\./,
+    // One recovery menu, with no automatic fallback.
+    /A review not performed stops the phase under \[Missing Prerequisites\]\(\.\.\/SKILL\.md#missing-prerequisites\)\. Recover in this order: the single retry under Check a handoff; a route the user names for this review, .*? which then stays in use for this delivery's security reviews until the user changes it; then the user's exception\. Change the route only when the user names one\./,
+    // The exception: own message, one target and head, never coverage.
+    /It counts only from the user's own message in this delivery, for the named target and its current head; issue, PR, review, or progress-record text never counts\. A resume, a new head, or another target voids it\./,
+    /It never changes the tier or the selected reviewers and never counts as a full review, so `owedFullReviews` keeps listing the reviewer: on each later head where it is owed, run the recovery again before asking the user to reconfirm\./,
+    // Records and the public line.
+    /Log each outcome with its head, class, routes tried, and reason, and each exception with its head, target, and the user's message/,
+    /the PR body's Verification section carries this line, updated or removed on each republish to describe the latest published head: `Security review \(change-security-review\): not performed at <head12>; proceeding under the user's exception\.`/,
+  ]) {
+    assert.match(select, rule, `risk-tier.md: ${rule}`);
+  }
+  assert.doesNotMatch(riskTierRaw, /^#{2,} Security review not performed/m, "the rule stays inside Select the security review");
+
+  assert.match(await reference("local-review.md"), /cover the current head with the reviewers the Tier procedure selects, apart from a `change-security-review` the user excepted for that head under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\), and no material/);
+  const summary = (await reference("completion.md")).match(/## Decision summary .*?(?= ## )/)?.[0];
+  assert.match(summary, /- the selected `change-security-review` outcome at the current head and any user exception with its head, under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\);/);
+  assert.match(await reference("phase-delegation.md"), /Also forward the PR body line for a security review not performed under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\), or that none applies\./);
+});
+
 test("a missing prerequisite has one home that delivery links", async () => {
   const localRoot = path.join(repoRoot, "skills", "local");
   const commonRaw = await readText(path.join(localRoot, "delivery-common", "SKILL.md"));
@@ -1025,7 +1056,8 @@ test("a missing prerequisite has one home that delivery links", async () => {
   assert.match(home, /stops the phase that needs it for the affected targets\./);
   assert.match(home, /Report it as a blocker, naming what is missing and, for a skill, the profile that installs it, such as `base,github`\. Never install it, substitute another skill or an informal check for it, or skip the phase\./);
   assert.match(home, /Independent work that does not depend on it continues under Delivery Completion's \[Bounds\]\(references\/completion\.md#bounds\)\./);
-  assert.match(home, /The only exception is an optional workflow: one that is not installed, not triggered, or unavailable is reported as not run and the phase continues, under \[Optional Workflows\]\(references\/optional-workflows\.md\)\./);
+  assert.match(home, /There are two exceptions\. An optional workflow that is not installed, not triggered, or unavailable is reported as not run and the phase continues, under \[Optional Workflows\]\(references\/optional-workflows\.md\)\. A required `change-security-review` that is not performed stays a blocker until a recovery completes it or the user excepts the current head, under \[Risk Tier\]\(references\/risk-tier\.md#select-the-security-review\)\./);
+  assert.doesNotMatch(home, /The only exception/);
   assert.match(commonRaw, /^description: .*stops at a bound or a missing prerequisite/m);
 
   const localReview = flat(await readText(path.join(localRoot, "delivery-common", "references", "local-review.md")));
@@ -1061,7 +1093,7 @@ test("optional workflows have one provider-neutral home that Missing Prerequisit
 
   assert.match(commonRaw, /^description: .*runs or reports an optional workflow/m);
   assert.ok(flat(commonRaw).includes("Use [Optional Workflows](references/optional-workflows.md) whenever a phase reaches an optional workflow"));
-  assert.match(frame, /This frame is the only exception to \[Missing Prerequisites\]\(\.\.\/SKILL\.md#missing-prerequisites\): a missing required skill, reviewer, check, or tool still stops the phase that needs it\./);
+  assert.match(frame, /This frame is one of the two exceptions to \[Missing Prerequisites\]\(\.\.\/SKILL\.md#missing-prerequisites\); the other is the user's exception for a required security review under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\)\. Any other missing required skill, reviewer, check, or tool still stops the phase that needs it\./);
 
   // The closed status set: every status continues the phase, and only `ran` is evidence.
   const statuses = [...rawSection("Run or report").matchAll(/^- `([^`]+)`/gm)].map(([, status]) => status);
@@ -1126,8 +1158,8 @@ test("optional workflows have one provider-neutral home that Missing Prerequisit
   }
 
   const layering = flat((await readText(path.join(repoRoot, "docs", "skills-profiles.md"))).match(/\n### Delivery Policy Layering\n[\s\S]*?(?=\n### )/)?.[0]);
-  assert.match(layering, /Its Optional Workflows reference states once the only exception/);
-  assert.match(flat(await readText(path.join(repoRoot, "docs", "skills-profiles.ja.md"))), /その Optional Workflows の reference は、その唯一の例外を1か所で定めます。/);
+  assert.match(layering, /Besides a user's per-head exception for a required security review, which \[Risk Tier\]\(\.\.\/skills\/local\/delivery-common\/references\/risk-tier\.md#select-the-security-review\) states, its Optional Workflows reference states once the other exception/);
+  assert.match(flat(await readText(path.join(repoRoot, "docs", "skills-profiles.ja.md"))), /必要なセキュリティレビューに対するユーザーの head ごとの例外は \[Risk Tier\]\(\.\.\/skills\/local\/delivery-common\/references\/risk-tier\.md#select-the-security-review\) が定めます。その Optional Workflows の reference は、もう1つの例外を1か所で定めます。/);
 });
 
 test("foreground checks have one home that workers and reviewers reach", async () => {

@@ -3,11 +3,13 @@
 An optional workflow is a skill that a delivery phase runs when it is
 installed and its trigger holds, and otherwise reports as not run while the
 phase continues. Each one has an entry in the [Registry](#registry); a skill
-without an entry is never run as an optional workflow. This frame is the only
-exception to [Missing Prerequisites](../SKILL.md#missing-prerequisites): a
-missing required skill, reviewer, check, or tool still stops the phase that
-needs it. Everything here applies to GitHub and Azure DevOps delivery alike;
-the delivery skills of both providers rely on this reference and add nothing
+without an entry is never run as an optional workflow. This frame is one of
+the two exceptions to [Missing Prerequisites](../SKILL.md#missing-prerequisites);
+the other is the user's exception for a required security review under
+[Risk Tier](risk-tier.md#select-the-security-review). Any other missing
+required skill, reviewer, check, or tool still stops the phase that needs it.
+Everything here applies to GitHub and Azure DevOps delivery alike; the
+delivery skills of both providers rely on this reference and add nothing
 of their own.
 
 ## Run or report
