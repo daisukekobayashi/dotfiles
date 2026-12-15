@@ -419,3 +419,29 @@ and the reference text each revision requires for that route. Include
 conditional rows when triggered, account for overlaps and reuse, and distinguish
 helper output from reconstructed manual reads. List deferred sections and
 where they become mandatory. This measures prescribed text, not actual agent reads.
+
+Run this optional local comparison with two **trusted local commits**. It runs
+each commit's `read-phase-sections.mjs` as your user. The temporary directory
+is not a sandbox. Never use it to inspect untrusted PR code.
+
+```bash
+node scripts/compare-delivery-reading.mjs HEAD~1 HEAD
+```
+
+The command compares committed files only. It counts Unicode code points in
+`delivery-common/SKILL.md` and in the selector's rendered reference bodies,
+excluding its label comments and separators. It reports base, candidate and
+signed change, including changed blocks of equal length. These are static
+character counts, not token usage or cost.
+
+- **Fresh references** reads each phase alone. **After reuse** shows what the
+  selector emits after all preceding phases in the same context. This path
+  assumes a verified hosted skip with no hosted history.
+- **Cumulative unique** counts each source range once across the combined
+  selection through that phase, even if an older selector emitted both a
+  parent and its child. It includes `SKILL.md` once. The separate resume at Publication includes
+  Hosted review and starts with no prior coverage.
+- Missing revisions, unsupported selections and ambiguous block labels or
+  source ranges are `unavailable` (exit 1).
+  Other selections still run. The command never reconstructs manual reads
+  or fails on growth. Exit 2 indicates a usage error.
