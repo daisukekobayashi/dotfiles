@@ -67,17 +67,12 @@ catch-all owner:
 - agent permission, tool allowlist, and hook configuration
 - agent instruction files: skills, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`
 
-The base root `AGENTS.md` may have a `## Delivery sensitive paths` section of
-`add <pattern>` and `exclude <pattern> from <default>` entries, where
-`<default>` is a label above, the text before any colon, matched
-case-insensitively, and patterns are gitignore-style globs from the repository
-root. An exclusion narrows only that default; it never removes a path that an
-`add` entry or another source adds, or any `AGENTS.md`, `CLAUDE.md`,
-`GEMINI.md`, `SECURITY.md`, `REVIEW.md`, or `CODEOWNERS` file. Ignore an
-invalid entry, apply the rest, and report the ignored one.
-
-A change that adds, edits, or deletes `SECURITY.md`, `REVIEW.md`, or `CODEOWNERS`
-touches a sensitive path; changed policy applies to later deliveries, never this one.
+The base root `AGENTS.md` section `## Delivery sensitive paths` takes
+`add <pattern>` and `exclude <pattern> from <default>` entries with
+repository-root gitignore globs. An exclusion narrows only the named default
+(label before any colon, case-insensitive). Additions, independent sources
+and files named `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SECURITY.md`,
+`REVIEW.md` or `CODEOWNERS` remain sensitive, including on deletion.
 
 ## Select the security review
 
@@ -171,6 +166,18 @@ material-delta test. A rise after preflight keeps the completed preflight;
 return a newly exposed design decision to the coordinator as a question.
 
 ### Resolve the procedure
+
+For each committed head in both providers, run
+[`match-sensitive-paths.mjs`](../scripts/match-sensitive-paths.mjs) from the
+task repository with `--base <recorded-sha> --state <working-v1.json>`.
+Use its header for the input and evidence formats. On exit 3 inspect the
+pending versions and base sources, record each classification and reason
+privately and rerun with `--classifications <evidence.json>`, even if another
+path matched. On other failures stop and reconcile. Only on exit 0 adopt
+the returned `state` for `taskDiffSensitive` and focused `deltaSensitive`.
+Record the scope, matched paths and ignored entries. On resume verify the
+scope and replay any missing evidence at the original heads. Reconcile
+conflicts before proceeding and preserve prior reviews and counts.
 
 The tier ratings stay judgment. The mapping from the recorded ratings to this
 table, the security reviewer, and the round counts is
