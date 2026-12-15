@@ -333,6 +333,39 @@ test("list content columns distinguish nested policy bullets from code and prese
   assert.deepEqual(result.ignoredEntries, []);
 });
 
+test("thematic breaks take precedence over list markers at every policy depth", (t) => {
+  const { commit, match, resolve } = fixture(t);
+  const agents = [policy];
+  const security = ["## Sensitive paths", ""];
+  const files = {};
+  const expected = [];
+  const examples = [];
+  const breaks = [["---", 4], ["- - -", 4], ["***", 4], ["* * *", 4], ["_\t_\t_", 4], ["1. - - -", 7], ["- * * *", 6]];
+  for (const [i, [rule, indent]] of breaks.entries()) {
+    const pad = " ".repeat(indent);
+    const setup = `dir${i}/setup.sh`;
+    const added = `example${i}.txt`;
+    const named = `sample${i}.txt`;
+    agents.push(rule, "", pad + `- add \`${added}\``, pad + `- exclude \`${setup}\` from install, setup, and bootstrap scripts`, "");
+    security.push(rule, "", pad + `- \`${named}\``, "");
+    files[setup] = files[added] = files[named] = "changed";
+    expected.push(setup);
+    examples.push(added, named);
+  }
+  // A real list item gives the same four spaces a different meaning.
+  agents.push("- add `parent`", "    - add `child`");
+  security.push("- `parent`", "    - `sibling`");
+  files.child = files.sibling = "changed";
+  const base = commit({ "AGENTS.md": agents.join("\n"), "SECURITY.md": security.join("\n") });
+  const state = full(commit(files));
+  const { task, unknown, scope, ignoredEntries } = match(base, state, null, 3);
+  assert.deepEqual(task.matchedPaths.sort(), [...expected, "child", "sibling"].sort());
+  assert.deepEqual(unknown.map((item) => item.path).sort(), examples.sort());
+  assert.deepEqual(ignoredEntries, []);
+  const answers = unknown.map((item) => ({ ...item, defaults: [], reason: "Ordinary example file" }));
+  assert.equal(resolve(match(base, state, { scope, answers }).state).securityReviewer, "selected");
+});
+
 test("an unterminated example cannot silently discard later policy", (t) => {
   const { commit, match } = fixture(t);
   const base = commit({ "AGENTS.md": "```md\n" + policy + "- add `reports.txt`" });

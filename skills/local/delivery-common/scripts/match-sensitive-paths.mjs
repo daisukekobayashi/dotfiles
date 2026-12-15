@@ -119,8 +119,11 @@ function markdown(lines, file) {
     if (column - columns.at(-1) >= 4) return "";
     // A fence or a nested item can start on the marker line itself.
     let entry = line;
-    let item;
-    while ((item = /^([-*+]|\d{1,9}[.)])([ \t]+|$)/.exec(body))) {
+    while (true) {
+      // A thematic break such as "- - -" opens no list at this depth.
+      if (/^([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(body)) return "";
+      const item = /^([-*+]|\d{1,9}[.)])([ \t]+|$)/.exec(body);
+      if (!item) break;
       if (body.length < line.length - leading.length) entry = body;
       const start = column + item[1].length;
       column = advance(start, item[2] || " ");
