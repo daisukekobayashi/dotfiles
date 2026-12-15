@@ -20,8 +20,11 @@
 //   source <policy path>: matched, a boolean for that source's free text.
 // Only a bullet containing a single backtick-quoted pattern under
 // "## Sensitive paths" in SECURITY.md is an automatic addition. Review
-// other prose, including headings, explicitly. Markdown code examples do
-// not supply rules. Unsupported CODEOWNERS patterns also need review.
+// other prose, including headings, explicitly. In both Markdown documents
+// interpret bullet entries relative to their enclosing list items. Skip
+// indented code and backtick or tilde fences, including fences inside
+// bullet or ordered lists. Require an explicit close in the same container.
+// Unsupported CODEOWNERS patterns also need review.
 // Re-run with those answers. Do not copy secret values into reasons.
 // Exit 0: matched or none for each range. Only then does the result also
 // contain state, the v1 input with only those sensitivity fields populated.
@@ -91,22 +94,50 @@ function validPattern(pattern) {
   return !/\\|\[/.test(pattern.replace(/\\.|\[(?:[!^])?\]?(?:\\.|[^\]\\])+\]/g, ""));
 }
 
-// Blank code blocks before interpreting headings or list items in either
-// policy document. Preserve line numbers for invalid AGENTS.md entries.
-function markdown(lines) {
+function advance(column, whitespace) {
+  for (const char of whitespace) column += char === "\t" ? 4 - column % 4 : 1;
+  return column;
+}
+
+// Interpret indentation relative to the parent item's content, not the
+// document margin. Keep blank lines in place for ignored-entry diagnostics.
+function markdown(lines, file) {
+  const columns = [0];
   let fence;
-  return lines.map((line) => {
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+  const output = lines.map((line, index) => {
+    const leading = /^[ \t]*/.exec(line)[0];
+    let column = advance(0, leading);
+    let body = line.slice(leading.length);
+    if (!body) return "";
     if (fence) {
-      if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = undefined;
+      const indent = column - columns.at(-1);
+      check(indent >= 0, `${file}:${index + 1}: list ended before code fence closed`);
+      if (indent < 4 && body.startsWith(fence) && /^(`+|~+)[ \t]*$/.test(body)) fence = undefined;
       return "";
     }
+    while (column < columns.at(-1)) columns.pop();
+    if (column - columns.at(-1) >= 4) return "";
+    // A fence or a nested item can start on the marker line itself.
+    let entry = line;
+    let item;
+    while ((item = /^([-*+]|\d{1,9}[.)])([ \t]+|$)/.exec(body))) {
+      if (body.length < line.length - leading.length) entry = body;
+      const start = column + item[1].length;
+      column = advance(start, item[2] || " ");
+      const code = column - start > 4;
+      columns.push(code ? start + 1 : column);
+      if (code) return "";
+      body = body.slice(item[0].length);
+    }
+    const marker = /^(`{3,}|~{3,})(.*)$/.exec(body);
     if (marker && (marker[1][0] === "~" || !marker[2].includes("`"))) {
       fence = marker[1];
       return "";
     }
-    return /^(?: {4}| {0,3}\t)/.test(line) ? "" : line;
+    return entry;
   });
+  check(!fence, `${file}: unclosed code fence`);
+  return output;
 }
 
 function agentEntries(lines, rules) {
@@ -134,7 +165,7 @@ function policy(base) {
     const [mode, type, oid] = row.slice(0, row.indexOf("\t")).split(" ");
     check(type === "blob" && mode.startsWith("100"), "policy must be a regular file");
     const raw = git(["cat-file", "blob", oid]).replace(/^\uFEFF/, "").split(/\r?\n/);
-    const lines = file.endsWith("CODEOWNERS") ? raw : markdown(raw);
+    const lines = file.endsWith("CODEOWNERS") ? raw : markdown(raw, file);
     if (file === "AGENTS.md") {
       agentEntries(lines, rules);
       continue;

@@ -276,12 +276,12 @@ test("Markdown examples cannot create a policy section or alter the active one",
       "## Delivery sensitive paths", "  ~~~~md", "~~~",
       "- exclude `setup.sh` from install, setup, and bootstrap scripts",
       "- add `fake`", "## Other", "  ~~~~", "- add `real`", "- add `../invalid`",
-      "", "    - add `example`",
+      "", "      - add `example`",
     ].join("\n"),
     "SECURITY.md": [
       "~~~", "## Sensitive paths", "- `sample`", "~~~",
       "## Sensitive paths", "````md", "```", "- `fiction`", "## Other", "````", "- `actual`",
-      "", "    - `sample`",
+      "", "      - `sample`",
     ].join("\n"),
   });
   const files = ["example", "fake", "sample", "fiction", "real", "actual", "setup.sh"];
@@ -290,6 +290,55 @@ test("Markdown examples cannot create a policy section or alter the active one",
   assert.deepEqual(result.task.matchedPaths, ["actual", "real", "setup.sh"]);
   assert.deepEqual(result.unknown.map((item) => item.path), ["example", "fake", "fiction", "sample"]);
   assert.deepEqual(result.ignoredEntries.map((item) => item.line), [13]);
+});
+
+for (const [prefix, fence] of [["", "```"], ["- ", "```"], ["1. ", "~~~"], ["+ ", "~~~"], ["2) ", "```"]]) {
+  test(`a policy after a ${prefix || "standalone "}${fence} example remains active`, (t) => {
+    const { commit, match, resolve } = fixture(t);
+    const pad = " ".repeat(prefix.length);
+    const example = (heading, rule) => [prefix + fence + "md", pad + heading, pad + rule, pad + fence, ""].join("\n");
+    const base = commit({
+      "AGENTS.md": example("## Delivery sensitive paths", "- add `fake`") + "\n" + policy + "- add `reports.txt`",
+      "SECURITY.md": example("## Sensitive paths", "- `fake`") + "\n## Sensitive paths\n- `records.txt`",
+    });
+    const state = full(commit({ "reports.txt": "report", "records.txt": "record", fake: "example only" }));
+    const { scope, unknown, task } = match(base, state, null, 3);
+    assert.deepEqual(task.matchedPaths, ["records.txt", "reports.txt"]);
+    assert.deepEqual(unknown.map(({ path, source }) => [path, source]), [["fake", "defaults"]]);
+    const answers = [{ ...unknown[0], defaults: [], reason: "Example only" }];
+    assert.equal(resolve(match(base, state, { scope, answers }).state).securityReviewer, "selected");
+  });
+}
+
+test("list content columns distinguish nested policy bullets from code and preserve siblings", (t) => {
+  const { commit, match } = fixture(t);
+  const base = commit({
+    "AGENTS.md": [
+      "## Delivery sensitive paths", "- add `first`", "    - add `nested`",
+      "    - ```md", "      - exclude `setup.sh` from install, setup, and bootstrap scripts",
+      "      ```", "    - add `sibling`", "- add `last`",
+      "", "1. - add `inline`", "   - add `later`",
+    ].join("\n"),
+    "SECURITY.md": [
+      "## Sensitive paths", "- `one.txt`", "    - `reports.txt`",
+      "    - ~~~", "      - `example`", "      ~~~", "    - `after.txt`",
+      "    - - `nested-inline`",
+    ].join("\n"),
+  });
+  const names = ["first", "nested", "sibling", "last", "setup.sh", "one.txt", "reports.txt", "after.txt",
+    "inline", "later", "nested-inline"];
+  const state = full(commit(Object.fromEntries(names.map((name) => [name, "changed"]))));
+  const result = match(base, state);
+  assert.deepEqual(result.task.matchedPaths, names.sort());
+  assert.deepEqual(result.ignoredEntries, []);
+});
+
+test("an unterminated example cannot silently discard later policy", (t) => {
+  const { commit, match } = fixture(t);
+  const base = commit({ "AGENTS.md": "```md\n" + policy + "- add `reports.txt`" });
+  match(base, full(commit({ "reports.txt": "report" })), null, 2);
+  const next = commit({ "AGENTS.md": "", "SECURITY.md": "- ~~~\n  example\n## Sensitive paths\n- `other.txt`" });
+  match(next, full(commit({ "other.txt": "report" })), null, 2);
 });
 
 test("a repeated rating for one head must agree with the earlier known match", (t) => {
