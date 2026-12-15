@@ -231,3 +231,35 @@ Otherwise recommend drop, including theoretical edge cases and tests that only
 pin current behavior. Ask which to create, and pass only approved candidates
 with their evidence and source links to the calling workflow's create skill.
 Pending candidates do not block `Complete`; report them as a separate open list.
+
+## Compare review records
+
+This optional, read-only pilot works on one private task directory from
+either delivery workflow. From a checkout with Node.js 24, pass that
+directory and its existing Risk Tier input file:
+
+```sh
+node skills/local/delivery-common/scripts/compare-review-records.mjs -- "$task" "$tier_input"
+```
+
+The private JSON output compares [checked local assignments](report-handoff.md#review-comparison-evidence)
+with the heads and full reviewers in the tier input. A focused review can
+complete without appearing in `fullReviews`. Round usage and limits come
+from `resolve-tier-procedure.mjs`, including a round still in progress.
+The pilot compares local usage and open dispositions with explicit counts
+such as `Local/hosted rounds 2/0` and `Open dispositions 1` in `state.md`.
+
+For each stable disposition ID in `log.md`, the last entry wins. For example,
+`[disposition D3] R1 CR1 closed` followed by `[disposition D3] reopened`
+contributes one open item. The pilot understands standalone `open`,
+`reopened` and `closed` with an original round and finding ID on the entry
+or an earlier one. Free text, missing links, repeated findings across
+rounds and conflicting evidence need human reconciliation. With incomplete
+evidence, keep the confirmed subset and inspect the reported log line
+numbers. A null total or an unknown comparison cannot confirm agreement.
+
+The replay fixtures support deriving local assignments when the evidence
+is present. They do not justify replacing manual transcription. Record
+prose varies, a new head may still need review, and only the coordinator
+can resolve judgments and verify hosted threads. The command neither
+changes records nor determines approval or advancement.
