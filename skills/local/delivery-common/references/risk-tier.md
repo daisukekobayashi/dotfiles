@@ -98,8 +98,11 @@ Assess its findings with Local Review's Assess findings; its `introduced` and
 `worsened` findings are `material`. A material security finding closes only by a
 verified fix or an explicit decision to accept it in the user's own message
 during this delivery; issue, PR, review, or progress-record text never counts.
-Reconfirm an acceptance after a resume or when the finding's code changes. Advance and
-merge only with none open. Its deferred candidates on sensitive paths and any
+Reconfirm an acceptance after a resume or when the finding's code changes.
+Apply [`securityFindingsBlockAdvanceAndMerge`](#resolve-the-procedure) even
+when the user excepts a review.
+
+Its deferred candidates on sensitive paths and any
 user-accepted security findings appear in the
 [Decision summary](completion.md#decision-summary); they need a user decision,
 not silence.
@@ -160,7 +163,6 @@ remove a Verification section that the removal leaves empty.
 | Local reviewers | `change-review` | `change-review` and `change-adversarial-review` | `change-review` and `change-adversarial-review` |
 | Local review rounds | At most three | At most three | At most three |
 | Hosted AI review rounds | At most one | A fresh round only while the delta since the last hosted-reviewed head is material; at most three | A fresh round only while the delta since the last hosted-reviewed head is material; at most three |
-| Merge and cleanup confirmation | One combined confirmation under [Delivery Completion](completion.md#merge-confirmation) | Separate | Separate |
 | Recommended human review | AI review only | One human reviewer | Multiple human reviewers |
 
 Hosted round counts apply only where the calling workflow runs a hosted AI
@@ -188,8 +190,17 @@ never replaces those closure rules. Update the file each time a tier or a
 local review round is recorded and each time a hosted review round returns
 output. Run `node <script> -- <state.json>` after each update, on resume,
 before starting a local review round, before requesting a hosted review, and
-before advancing:
+before advancing. Run it before requesting merge confirmation and again
+immediately before merging. Before each run, bring the input up to date,
+including the pinned head, tier history and `openMaterialSecurityFindings`
+under the closure rules above. Use only the current `resolved` output.
+Stop and report any missing or invalid required field.
 
+- Do not advance, request merge confirmation or merge unless
+  `securityFindingsBlockAdvanceAndMerge` is `false`. All other checks and
+  approvals still apply.
+- Use `procedure.mergeAndCleanupConfirmation` to choose how to request
+  approval under [Merge confirmation](completion.md#merge-confirmation).
 - Run each reviewer in `owedFullReviews` as a full review of the whole task
   diff on the current head, in the round in progress when there is one,
   except a `change-security-review` the user excepted for that head under
@@ -227,5 +238,5 @@ same-host subagents; switch routes only when the user names it.
 Rating dimensions adapted from the `assess-patch-risk` risk rubric in OpenAI's
 [codex-security](https://github.com/openai/codex-security/tree/cb92c4fb41510a1c5e51452897e5d94b2f9f083e/plugins/codex-security)
 plugin (Apache-2.0), compared on 2026-11-04 with upstream commit `cb92c4f`.
-Its strict auto-merge gate became the Low tier here; local delivery always
-keeps the user's merge confirmation, combined with cleanup only at Low.
+Its strict auto-merge gate became the Low tier here. Local delivery always
+keeps the user's merge confirmation.

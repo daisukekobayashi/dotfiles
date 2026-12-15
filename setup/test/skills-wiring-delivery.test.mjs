@@ -804,13 +804,13 @@ test("the risk tier table scales the delivery procedure", async () => {
   const procedure = riskTier.match(/## Tier procedure\n[\s\S]*?(?=\n## |$)/)?.[0];
   assert.ok(procedure, "risk-tier.md: missing Tier procedure");
   assert.match(procedure, /^\| Procedure \| Low \| Medium \| High \|$/m);
-  for (const row of ["Design preflight", "Local reviewers", "Local review rounds", "Hosted AI review rounds", "Merge and cleanup confirmation", "Recommended human review"]) {
+  for (const row of ["Design preflight", "Local reviewers", "Local review rounds", "Hosted AI review rounds", "Recommended human review"]) {
     assert.match(procedure, new RegExp(`^\\| ${row} \\|`, "m"), row);
   }
   assert.match(procedure, /^\| Local reviewers \| `change-review` \| `change-review` and `change-adversarial-review` \| `change-review` and `change-adversarial-review` \|$/m);
   assert.match(procedure, /^\| Hosted AI review rounds \| At most one( \| A fresh round only while the delta since the last hosted-reviewed head is material; at most three){2} \|$/m);
   assert.match(procedure, /^\| Hosted AI review rounds \| At most one \|/m);
-  assert.match(procedure, /^\| Merge and cleanup confirmation \| One combined confirmation [^|]*\| Separate \| Separate \|$/m);
+  assert.doesNotMatch(procedure, /^\| Merge and cleanup confirmation \|/m);
   assert.match(procedure, /^\| Recommended human review \| AI review only \| One human reviewer \| Multiple human reviewers \|$/m);
   assert.equal((riskTier.match(/^\| --- /gm) ?? []).length, 1, "risk-tier.md: one table");
   const rules = flat(procedure);
@@ -818,6 +818,11 @@ test("the risk tier table scales the delivery procedure", async () => {
   // The mapping itself is pinned by delivery-tier-procedure.test.mjs; the
   // reference keeps the contract for when and how to run it.
   assert.match(rules, /\[`resolve-tier-procedure\.mjs`\]\(\.\.\/scripts\/resolve-tier-procedure\.mjs\)/);
+  assert.match(riskTier, /\[`securityFindingsBlockAdvanceAndMerge`\]\(#resolve-the-procedure\)/);
+  assert.match(rules, /### Resolve the procedure .*`procedure\.mergeAndCleanupConfirmation` .*\[Merge confirmation\]\(completion\.md#merge-confirmation\)/);
+  assert.match(rules, /`securityFindingsBlockAdvanceAndMerge` is `false`/);
+  assert.match(rules, /`openMaterialSecurityFindings`/);
+  assert.match(rules, /before requesting merge confirmation and again immediately before merging/);
   assert.ok(existsSync(path.join(deliveryCommon, "scripts", "resolve-tier-procedure.mjs")));
   assert.match(rules, /The procedure never lightens: the script applies the heaviest tier recorded in this delivery\./);
   assert.match(rules, /Update the file each time a tier or a local review round is recorded and each time a hosted review round returns output\. Run `node <script> -- <state\.json>` after each update, on resume, before starting a local review round, before requesting a hosted review, and before advancing/);
@@ -846,7 +851,9 @@ test("the risk tier table scales the delivery procedure", async () => {
   assert.doesNotMatch(localReview, /including its Low check|any reviewer Risk Tier adds on the same head/, "local-review.md restates Risk Tier rules");
 
   const completion = flat(await readText(path.join(deliveryCommon, "references", "completion.md")));
-  assert.match(completion, /Combine the merge and cleanup confirmations only when every tier recorded in this delivery, including the one for the merge head, is Low/);
+  const merge = completion.match(/## Merge confirmation .*?(?= ## |$)/)?.[0];
+  assert.match(merge, /\[`procedure\.mergeAndCleanupConfirmation`\]\(risk-tier\.md#resolve-the-procedure\) is `combined`/);
+  assert.match(merge, /\[`securityFindingsBlockAdvanceAndMerge`\]\(risk-tier\.md#resolve-the-procedure\)/);
   const runtime = flat(await readText(path.join(repoRoot, "skills", "local", "worktree-runtime-cleanup", "SKILL.md")));
   assert.match(runtime, /A confirmation a cleanup skill obtained from its Caller preview covers only the runtime resources listed there with the same identifiers/);
   assert.match(completion, /## Decision summary Show the user this summary before publication and in the merge confirmation/);
