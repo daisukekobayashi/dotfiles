@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # Pilot the hosted Codex security review before delivery counts it
@@ -91,11 +91,12 @@ that delivery checks
 
 ## Decision
 
-Proposed; the pilot result and the final decision are pending.
+A hosted Codex security review stays supporting evidence, as `risk-tier.md`
+already states, and is not a route the user can name for a required
+`change-security-review`. No route, reviewer, or tier rule changes. The pilot
+plan and outcome rules below were set before the pilot ran; the result and the
+reasons follow them.
 
-- **Interim rule.** Until this ADR is accepted, a hosted Codex security review
-  stays supporting evidence, as `risk-tier.md` already states. No route,
-  reviewer, or tier rule changes.
 - **Pilot.** Run `@codex security review` once on the pull request that
   carries this ADR, at its published head, after the hosted code review round
   on that head completes and only after the user approves the pull request and
@@ -126,25 +127,68 @@ Proposed; the pilot result and the final decision are pending.
   pilot shows the trigger, acknowledgement, marker, and head binding, but most
   likely not how findings appear. Before any decision makes the hosted review
   a route, a follow-up observes its findings on a pull request with code:
-  _follow-up issue pending_.
+  [#456](https://github.com/daisukekobayashi/dotfiles/issues/456).
 
 ### Pilot result
 
-_Pending pilot._
+On [PR #454](https://github.com/daisukekobayashi/dotfiles/pull/454), after the
+hosted code review round completed without findings, the user approved the
+pilot and `@codex security review` was posted at 2026-12-15T08:00:36Z on the
+published head `82a473bbc263af044b7879c2017555684e42385e`.
 
-### Final decision
+- **Acknowledgement.** `chatgpt-codex-connector[bot]` added an `eyes` reaction
+  7 seconds later and removed it when the review finished.
+- **Marker.** The summary comment's `security_review` slot went from
+  `running` to `completed` about 2 minutes after the trigger, with
+  `commit_sha` equal to the full published head in both states.
+  `has_any_findings` and `has_unresolved_findings` stayed `null`, even when
+  completed. The same comment gained a second marker,
+  `<!-- codex-security-review:v1 {...} -->`, with `headSha` equal to the head,
+  `status` `completed`, `blockingSeverityThreshold` `P0`, and
+  `mergeGateEnabled` `false`.
+- **Posted output.** A receipt comment said "Security review completed. No
+  security issues were found in this pull request.", named the reviewed
+  commit by a 10-character prefix of the head, linked a report that "Only the
+  user who started this review can view", and called the feature "an
+  experimental Codex feature". The bot then added a `+1` reaction to the pull
+  request. No review, review comment, or thread was created.
+- **User-reported task state.** The report link opened the ChatGPT start page
+  for the user who started the review; no report or task state was visible.
+  The user's guess that a report page exists only when there are findings is
+  unverified.
 
-_Pending pilot._ The decision either keeps the hosted security review as
-supporting evidence or lets the user name it as a recovery route whose result
-counts as `completed` under stated conditions for head match, completion
-signal, and finding handling.
+Under the outcome rules above, the pilot's completion was **not confirmed**:
+the marker completed at the full published head, but the task state could not
+be read. The pilot is not recorded as one that ran.
+
+### Reasons
+
+- `has_any_findings` stays `null` on a completed security review, so the
+  marker gives no finding count to check a "no findings" result against.
+- The full report could not be read, while the vendor documentation says to
+  check the task status and the full report before reading an empty result as
+  a completed review with no findings.
+- The pilot's diff held only this ADR, so how hosted security findings appear
+  was not observed; [#456](https://github.com/daisukekobayashi/dotfiles/issues/456)
+  covers that.
+- The hosted review's policy is a configured or regenerated threat model, not
+  this repository's `SECURITY.md` at the recorded base, which
+  `change-security-review` applies.
+
+### Open questions from #450
+
+- **Availability.** The research-preview review was available to this
+  account on 2026-12-15, and its receipt calls it an experimental feature;
+  availability can change, which is one more reason not to depend on it.
+- **Report handoff.** A hosted result cannot satisfy delivery's report checks:
+  there is no local report file, and the full report could not be read.
 
 ## Considered Options
 
-- **Count the hosted review now.** Rejected for now: nothing has observed its
-  completion signal or head binding, the documentation does not describe the
-  marker, and the full report stays in Codex while delivery checks a local
-  report file.
+- **A route the user can name for the hosted review.** Rejected for the
+  reasons above. The marker does bind completion to the full head, which a
+  route would need, but it gives no finding count, and the full report stays
+  unreadable in Codex while delivery checks a local report file.
 - **Claude Code `/security-review` as a route.** Not adopted: it diffs against
   origin's default branch rather than the recorded base, does not read
   `SECURITY.md`, excludes secrets stored on disk while this repository's
@@ -153,8 +197,8 @@ signal, and finding handling.
   user names when Codex refuses.
 - **The Claude Code GitHub Action.** Not adopted: it needs a new workflow and
   an API key secret, and is meant for trusted pull requests only.
-- **The Codex Security CLI or plugin as a route.** Deferred to a follow-up
-  issue: its local report and base and head manifest fit delivery's report
+- **The Codex Security CLI or plugin as a route.** Deferred to
+  [#455](https://github.com/daisukekobayashi/dotfiles/issues/455): its local report and base and head manifest fit delivery's report
   checks better than the hosted review, but it is a new tool to install and
   approve, and whether it refuses like the local model is unknown.
 - **Codex `review`.** Not a security review, and it runs on the model that
@@ -163,7 +207,8 @@ signal, and finding handling.
 ## Consequences
 
 - `risk-tier.md`, the hosted cycle, and the review-request reference stay
-  unchanged unless the final decision makes the hosted review a route; that
-  change would pin the `security_review` marker contract in tests.
-- The pilot's findings, if any, are public, as hosted code review findings
-  already are on this repository.
+  unchanged, and the hosted cycle keeps reading only `code_review`. A later
+  decision to make the hosted review a route would pin the `security_review`
+  marker contract in tests.
+- Hosted security findings, when there are any, are public, as hosted code
+  review findings already are on this repository. The pilot posted none.
