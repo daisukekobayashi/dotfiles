@@ -81,8 +81,14 @@ function collect(expected) {
   const { host, baseRepo, number, mergeBase, head } = expected;
   const root = read("git", ["rev-parse", "--show-toplevel"]).toString().replace(/\r?\n$/, "");
   read("git", ["merge-base", "--is-ancestor", mergeBase, head]);
-  const local = read("git", ["diff", "--numstat", "-z", "--no-relative", "--no-ext-diff",
+  const output = read("git", ["diff", "--numstat", "-z", "--patch", "--full-index", "--no-color",
+    "--src-prefix=a/", "--dst-prefix=b/", "--unified=3", "--no-relative", "--no-ext-diff",
     "--no-textconv", "--ignore-submodules=none", "--find-renames", mergeBase, head, "--"]);
+  // Git separates the NUL-terminated numstat records from the patch with an extra NUL.
+  const end = output.indexOf("\0\0");
+  check(end >= 0, "missing local patch");
+  const local = output.subarray(0, end + 1);
+  const localPatch = output.subarray(end + 2).toString("latin1");
   const get = (endpoint, format) => read("gh", ["api", "--hostname", host, "--method", "GET",
     "-H", `Accept: application/vnd.github${format}`, `repos/${baseRepo}/${endpoint}`]);
   const pull = `pulls/${number}`;
@@ -93,10 +99,24 @@ function collect(expected) {
   const after = metadata();
   // git apply skips paths outside its current subdirectory, even in stats mode.
   const raw = read("git", ["apply", "--numstat", "-z"], { cwd: root, input: diff });
-  return { before, after, diff, reviewed, local, raw };
+  return { before, after, diff, reviewed, local, localPatch, raw };
 }
 
-function compare({ before, after, diff, reviewed, local, raw }) {
+// numstat cannot prove that mode changes or no-newline markers survived.
+// Expand only verified index prefixes for comparison to the local patch.
+// The two GitHub responses and the digest always use the original bytes.
+function matchesLocalPatch(patch, localPatch) {
+  const index = /\nindex ([a-f0-9]{4,40})\.\.([a-f0-9]{4,40})(?= |\n)/g;
+  const ids = localPatch.matchAll(index);
+  const expanded = patch.replace(index, (_, oldId, newId) => {
+    const full = ids.next().value;
+    check(full && full[1].startsWith(oldId) && full[2].startsWith(newId), "index differs from local patch");
+    return full[0];
+  });
+  return expanded === localPatch;
+}
+
+function compare({ before, after, diff, reviewed, local, localPatch, raw }) {
   check(isDeepStrictEqual(before, after), "PR changed during comparison");
   check(diff.equals(reviewed), "diff bytes differ");
   const patch = diff.toString("latin1");
@@ -107,6 +127,7 @@ function compare({ before, after, diff, reviewed, local, raw }) {
   for (const stats of [raw, local]) {
     check(totals(stats).every((n, i) => n === expected[i]), "diff totals differ");
   }
+  check(matchesLocalPatch(patch, localPatch), "diff does not match the complete local patch");
   return { ...before, sha256: createHash("sha256").update(diff).digest("hex") };
 }
 

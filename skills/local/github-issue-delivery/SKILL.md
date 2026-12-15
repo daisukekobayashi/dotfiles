@@ -150,6 +150,9 @@ IDs. Use the same decision on first publication, reuse, resume and before merge.
    Check completeness: the file/addition/deletion totals from the raw diff
    (`git apply --numstat -z`) must match the unrestricted local diff of those
    two commits and the PR's `changed_files`, `additions` and `deletions`.
+   Since totals miss mode lines and end-of-file markers, the helper
+   also checks the complete local patch, allowing matching abbreviated
+   index hashes only for this local check.
    It rechecks the PR identity, refs, SHAs and totals after reading the diff.
    A change during the reads leaves the comparison unconfirmed.
    A moved base tip can still yield the same [PR diff](https://docs.github.com/en/pull-requests/reference/pull-requests#differences-between-commits-on-compare-and-pull-request-pages).

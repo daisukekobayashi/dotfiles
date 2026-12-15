@@ -78,7 +78,7 @@ function fixture(t) {
     assert.doesNotMatch(result.stderr, /private diagnostic/);
     return result.calls;
   }
-  return { run, reject, pr, args, base, head, diff, revision, git };
+  return { run, reject, pr, args, base, head, diff, revision, git, tree, commit, blob };
 }
 
 test("CLI reads only the numbered PR and pinned comparison, including from a subdirectory after a base advance", (t) => {
@@ -144,6 +144,34 @@ test("equal counts or matching remote bytes alone cannot prove completeness", (t
   // A binary placeholder can be omitted by numstat as trailing text.
   reject({ pull: Buffer.concat([diff, Buffer.from("Binary files a/x and b/x differ\n")]) }, /binary/);
 });
+
+for (const kind of ["mode", "symlink"]) {
+  test(`equal numstat cannot hide a missing ${kind} metadata line`, (t) => {
+    const { git, run, reject, pr, args, tree, commit, blob } = fixture(t);
+    const oid = blob("target");
+    const base = commit(tree(kind === "mode" ? `100644 blob ${oid}\tfile\0` : ""));
+    const mode = kind === "mode" ? "100755" : "120000";
+    const head = commit(tree(`${mode} blob ${oid}\tfile\0`), base);
+    const before = { ...pr, changed_files: 1, additions: kind === "mode" ? 0 : 1, deletions: 0,
+      head: { ...pr.head, sha: head } };
+    const target = { before, input: [...args.slice(0, -2), base, head] };
+    const full = git(["diff", "--full-index", base, head]);
+    const truncated = full.subarray(0, full.lastIndexOf("\n", -2) + 1);
+    const stats = (patch) => git(["apply", "--numstat", "-z"], patch);
+    assert.deepEqual(stats(truncated), stats(full));
+    const result = run({ ...target, pull: full });
+    assert.equal(result.status, 0, result.stderr);
+    reject({ ...target, pull: truncated }, /local patch/);
+    if (kind === "symlink") {
+      const short = git(["diff", "--abbrev=12", base, head]);
+      assert.notDeepEqual(full, short);
+      assert.equal(run({ ...target, pull: short }).status, 0);
+      reject({ ...target, pull: short, reviewed: full }, /bytes differ/);
+      const wrong = Buffer.from(short.toString().replace(oid.slice(0, 12), "f".repeat(12)));
+      reject({ ...target, pull: wrong }, /local patch/);
+    }
+  });
+}
 
 test("failed reads, invalid arguments and non-ancestors provide no evidence", (t) => {
   const { reject, args, revision, pr } = fixture(t);
