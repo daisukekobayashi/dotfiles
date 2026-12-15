@@ -10,8 +10,9 @@ status: proposed
 
 Since [#446](https://github.com/daisukekobayashi/dotfiles/issues/446)
 ([PR #449](https://github.com/daisukekobayashi/dotfiles/pull/449)), a required
-`change-security-review` that is not performed stops the delivery until a
-recovery completes it or the user excepts the current head. Only a checked
+`change-security-review` that is not performed stops the phase under Missing
+Prerequisites until a recovery completes it or the user excepts the current
+head. Only a checked
 `completed` report counts as security coverage; another reviewer's output, a
 hosted review, or a human review is supporting evidence for an exception at
 most (`skills/local/delivery-common/references/risk-tier.md`, "Select the
@@ -110,8 +111,17 @@ Proposed; the pilot result and the final decision are pending.
     read and reported by the user.
 - **Could not run.** No acknowledgement, a reply that the feature is
   unavailable, or no completed marker by the bound means the pilot could not
-  run; the observation is recorded here. That outcome never blocks the merge,
-  and the pilot is retried only when the user asks.
+  run; the observation is recorded here.
+- **Completion not confirmed.** A completed marker whose `commit_sha` is not
+  the full published head, or a user-reported task state that is not complete
+  or could not be read, means completion was not confirmed. That outcome is
+  never recorded as a pilot that ran.
+- **Ran.** The pilot ran only with a completed marker at the full published
+  head within the bound and a user-reported completed task state. The pilot
+  result records the marker and the task state separately and names the
+  signal that confirmed completion.
+- An outcome other than ran never blocks the merge, and the pilot is retried
+  once, and only when the user asks.
 - **Revisit condition.** The diff of this pull request holds no code, so the
   pilot shows the trigger, acknowledgement, marker, and head binding, but most
   likely not how findings appear. Before any decision makes the hosted review
@@ -137,9 +147,10 @@ signal, and finding handling.
   report file.
 - **Claude Code `/security-review` as a route.** Not adopted: it diffs against
   origin's default branch rather than the recorded base, does not read
-  `SECURITY.md`, excludes secrets on disk, which this repository's policy
-  treats as assets, and writes no report. A Claude subagent running
-  `change-security-review` already serves as a route when Codex refuses.
+  `SECURITY.md`, excludes secrets stored on disk while this repository's
+  `SECURITY.md` lists credentials as assets, and writes no report. A Claude
+  subagent running `change-security-review` can already serve as a route the
+  user names when Codex refuses.
 - **The Claude Code GitHub Action.** Not adopted: it needs a new workflow and
   an API key secret, and is meant for trusted pull requests only.
 - **The Codex Security CLI or plugin as a route.** Deferred to a follow-up
