@@ -38,10 +38,11 @@ Local reviews still require their own delegation capabilities.
 
 For each target, in this order:
 
-1. The worker runs `shared-understanding` in draft mode, writes its draft to
-   `su-draft.md`, and returns its summary.
-2. The coordinator verifies the draft: check the cited sources behind the
-   decisions and undecided points it will present, and return gaps such as an
+1. The worker runs `shared-understanding` in draft mode and writes its draft
+   to `su-draft.md`.
+2. The coordinator verifies the draft from the checked summary and any
+   required detail: check the cited sources behind the decisions and
+   undecided points it will present, and return gaps such as an
    uncited claim or a one-sided option list to the worker for a revised draft.
    Then run `shared-understanding` steps 2-5 with the user from the draft:
    present the overview, read back the decisions, and settle the undecided
@@ -56,8 +57,8 @@ For each target, in this order:
 4. The worker sets the tentative tier under [Risk Tier](risk-tier.md), runs
    `design-preflight-with-docs` in draft mode with the shared understanding
    result in the mode the tier's [Tier procedure](risk-tier.md#tier-procedure)
-   selects, writes its draft to `preflight-draft.md`, and returns its summary
-   with the tier and its ratings. For the draft's questions about a one-way
+   selects and writes its draft to `preflight-draft.md` with the tier and
+   its ratings in the summary. For the draft's questions about a one-way
    door in an interface, data shape, or module boundary, it applies the
    `architect` entry, then the `arena` entry, of the
    [Optional Workflows](optional-workflows.md#registry) registry, and shows
@@ -189,10 +190,10 @@ Every worker report, including drafts, implementation reports, and fix reports,
 goes through [Report Handoff](report-handoff.md#report-path): the coordinator
 assigns the path; the worker writes the full report, the delimiter line, and the
 [Worker summary](report-handoff.md#worker-summary) to that file as
-[Report file](report-handoff.md#report-file) sets out and replies with only the
-summary; and the coordinator runs
-[Check a handoff](report-handoff.md#check-a-handoff) with `--kind worker`
-before acting on it.
+[Report file](report-handoff.md#report-file) sets out and replies with only
+the report path and its completion. The coordinator runs
+[Check a handoff](report-handoff.md#check-a-handoff) with `--kind worker --show`
+and follows its evidence and recheck rules before acting.
 Before dispatching implementation or fix work, the coordinator assigns and
 records strict verification mode with the report path and attempt under
 [Classified verification](report-handoff.md#classified-verification).
