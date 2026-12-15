@@ -413,10 +413,9 @@ to the phase and the phase map in use at the time. Record heading or line
 ranges and flag whole-file reads where the map calls for selected sections.
 A phase entry of `all` allows a whole-file read.
 
-A delivery-skill change can be checked before such a run with a static
-**chars-read proxy**: for each phase in delivery-common's Phase sections, sum
-the characters of `delivery-common/SKILL.md` and of the listed reference
-sections, each from its `##` heading to the next, adding every section they
-link to by heading anchor, and compare it with the whole files read at the
-base. The proxy measures what the rules direct the coordinator to read, not
-what an agent actually reads.
+For a static **chars-read proxy**, compare the same phase inputs at both
+revisions, including a fresh start and a resume. Count `delivery-common/SKILL.md`
+and the reference text each revision requires for that route. Include
+conditional rows when triggered, account for overlaps and reuse, and distinguish
+helper output from reconstructed manual reads. List deferred sections and
+where they become mandatory. This measures prescribed text, not actual agent reads.
