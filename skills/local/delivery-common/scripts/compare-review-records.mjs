@@ -45,14 +45,19 @@ function collect(root, tierFile) {
     const [, type, id, body] = entry;
     if (type.toLowerCase() === "disposition") {
       // Only standalone decisions. Never infer a judgment from narrative.
-      const status = /^(?:(R\d+ (?:CR|ADV|SEC)\d+)[: ]+)?(open|reopened|closed)\.?$/i.exec(body);
-      const link = status?.[1]?.toUpperCase();
+      const reference = /^(R\d+ (?:CR|ADV|SEC)\d+)\b[: ]*/i.exec(body);
+      const link = reference?.[1].toUpperCase();
+      const status = /^(open|reopened|closed)\.?$/i.exec(body.slice(reference?.[0].length ?? 0));
       const prior = dispositions.get(id);
       const conflict = prior?.conflict || (link && prior?.link && link !== prior.link);
-      dispositions.set(id, { line: i + 1, status: status?.[2].toLowerCase() ?? null,
+      dispositions.set(id, { line: i + 1, status: status?.[1].toLowerCase() ?? null,
         link: link ?? prior?.link, conflict });
       continue;
     }
+    if (/\br\d+-blast-radius-a\d+\.md\b|\bblast-radius (?:ran|intent|launching)\b/.test(body)) {
+      gaps.push("log.md:" + (i + 1) + " check blast-radius evidence manually");
+    }
+    if (/\brh\d+-hosted-a\d+\.md\b/.test(body)) gaps.push("log.md:" + (i + 1) + " verify hosted evidence manually");
     const paths = [...body.matchAll(/\b([0-9a-f]{12}-[0-9a-f]{12}\/r([1-9]\d*)-(change-(?:adversarial-|security-)?review)-a([1-9]\d*)\.md)(?![\w-]|\.\w)/g)];
     const receipts = [...body.matchAll(/\bvalid sha256=[a-f0-9]{64} bytes=\d+\b/g)];
     for (const [, relative, round, reviewer, attempt] of paths) {
@@ -89,7 +94,10 @@ function collect(root, tierFile) {
     }
     item.head = record.head;
     const section = result.stdout.split("\n- Deferred candidates:")[0];
-    item.findings = [...section.matchAll(/^  - ((?:CR|ADV|SEC)\d+) \[/gm)].map(m => "R" + round + " " + m[1]);
+    const entries = [...section.matchAll(/^  - ((?:CR|ADV|SEC)\d+) \[\w+\] (\S+) - /gm)];
+    const key = m => "R" + round + " " + m[1];
+    item.findings = entries.map(key);
+    item.material = entries.filter(m => m[1].startsWith("SEC") && m[2] !== "pre-existing").map(key);
   }
   return { tier, accounting, state, gaps, attempts: [...attempts.values()], dispositions: [...dispositions.values()] };
 }
@@ -110,14 +118,18 @@ export function project({ tier, accounting, state, gaps, attempts, dispositions 
     assignments.get(key).push(item);
   }
   const completed = [];
+  const material = new Set();
   for (const [key, group] of assignments) {
     const last = group.toSorted((a, b) => b.attempt - a.attempt)[0];
-    if (group.filter(a => !a.problem).length > 1) {
+    if (new Set(group.map(a => a.relative?.split("/")[0])).size > 1) {
+      issues.push(key + " conflicting assignment snapshots");
+    } else if (group.filter(a => !a.problem).length > 1) {
       issues.push(key + " conflicting completed attempts");
     } else if (last.problem) {
       issues.push(key + " " + last.problem);
     } else {
       const { round, head, reviewer, relative, findings } = last;
+      for (const id of last.material ?? []) material.add(id);
       completed.push({ round, head, reviewer, report: relative, findings });
     }
   }
@@ -138,9 +150,19 @@ export function project({ tier, accounting, state, gaps, attempts, dispositions 
     return { round, kind: record.kind, head: compare(head, record.head) };
   });
 
-  const { localRounds, hostedRounds } = accounting;
+  const { localRounds, hostedRounds, current } = accounting;
+  const pending = new Set([...(accounting.owedFullReviews ?? []), ...(current?.fullReviewers ?? [])]);
+  for (const reviewer of pending) {
+    issues.push("tier: full review outstanding for " + reviewer);
+  }
+  if (current?.securityInFocus === "included"
+    && !completed.some(row => row.round === reviewed.length && row.reviewer === "change-security-review")) {
+    issues.push("tier: focused change-security-review outstanding");
+  }
   if (hostedRounds.spent) issues.push("hosted output: check reviewed head and thread decisions manually");
   const findings = new Set(completed.flatMap(row => row.findings));
+  const unresolved = new Set(findings);
+  let openMaterial = 0;
   const unknownLines = [];
   const openLines = [];
   for (const { line, link, status, conflict } of dispositions) {
@@ -150,27 +172,42 @@ export function project({ tier, accounting, state, gaps, attempts, dispositions 
     } else if (!status) {
       issues.push("log.md:" + line + " unclear disposition");
       unknownLines.push(line);
-    } else if (status === "open" || status === "reopened") {
-      openLines.push(line);
+    } else {
+      unresolved.delete(link);
+      if (status === "open" || status === "reopened") {
+        openLines.push(line);
+        if (material.has(link)) openMaterial++;
+      }
     }
   }
   if (findings.size !== dispositions.length) {
     issues.push("finding and disposition counts differ: check links and repeated findings");
   }
-  const total = unknownLines.length || issues.length ? null : openLines.length;
-  function count(label, regex) {
-    const matches = [...state.matchAll(regex)].map(m => Number(m[1]));
-    const value = one(matches);
-    if (value === null) issues.push("state.md: " + label + (matches.length ? " conflicting" : " missing or unreadable"));
+  if (openMaterial !== (tier.openMaterialSecurityFindings ?? 0)) {
+    issues.push("tier: reconcile openMaterialSecurityFindings with checked SEC dispositions");
+  }
+  const total = unresolved.size || issues.length ? null : openLines.length;
+  // Recognize labels independently of values so an unreadable occurrence
+  // cannot disappear behind a second occurrence with a parseable prefix.
+  const fields = state.split(/\r?\n|[.;](?=\s|$)|,(?=\s*(?:local|open|self-closures|follow-ups|blockers)\b)/i).map(s => s.trim());
+  function count(label, name, field) {
+    const values = fields.filter(s => name.test(s)).map(s => Number(field(s)?.[1]));
+    const invalid = !values.length || !values.every(Number.isSafeInteger);
+    const value = invalid ? null : one(values);
+    if (value === null) issues.push("state.md: " + label + (invalid ? " missing or unreadable" : " conflicting"));
     return value;
   }
-  const open = count("open dispositions", /\bopen (?:finding )?dispositions[ \t]*[:=]?[ \t]*(\d+)(?=[.,;]?(?:\s|$))/gi);
-  const local = count("local rounds", /\blocal(?:\/hosted| review)? rounds[ \t]*[:=]?[ \t]*(\d+)(?=\/|[.,;]?(?:\s|$))/gi);
+  const open = count("open dispositions", /\bopen (?:finding )?dispositions\b/i,
+    s => /^open (?:finding )?dispositions\s*[:=]?\s*(\d+)$/i.exec(s));
+  const local = count("local rounds", /\blocal(?:\/hosted| review)? rounds\b/i,
+    s => /^local(?: review)? rounds\s*[:=]?\s*(\d+)$/i.exec(s)
+      ?? /^local\/hosted rounds\s*[:=]?\s*(\d+)\/\d+$/i.exec(s));
   return {
     reviewed, completed, completedCount: completed.length, issues,
     localRounds, hostedRounds,
     localVsState: compare(localRounds.spent, local),
     openVsState: { confirmedOpen: openLines.length, openLines, unknownLines,
+      unknownCount: unresolved.size, unknownFindings: [...unresolved],
       ...compare(total, open) },
   };
 }

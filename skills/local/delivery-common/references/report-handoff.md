@@ -453,9 +453,16 @@ the tier input. Only the checker's summary supplies finding IDs.
 
 One round and reviewer identify one assignment. A failed attempt followed
 by a checked retry counts once. Multiple completed attempts or a last
-attempt without a receipt require inspection. Skips contribute no checked
-assignment. The pilot cannot detect a focused assignment omitted entirely
-from the log. Hosted usage comes from the tier input, with zero for a skip
+attempt without a receipt require inspection. Attempts across different
+snapshots conflict regardless of their order. Skips contribute no checked
+assignment. The pilot reports outstanding full reviews and required focused
+security reviews that the tier procedure identifies. Other focused
+assignments omitted entirely from the log may escape detection.
+
+Outstanding assignments, blast-radius evidence outside this pilot and
+disagreement with the tier input's open material security count leave
+the disposition total unknown. Reconcile those records manually, including
+any exceptions. Hosted usage comes from the tier input, with zero for a skip
 alone and null when the workflow runs none. Actual hosted output leaves
 the overall disposition total unknown because the offline comparison cannot
 verify the reviewed commit and thread history against the provider.

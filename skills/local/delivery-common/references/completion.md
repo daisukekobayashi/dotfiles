@@ -248,6 +248,8 @@ complete without appearing in `fullReviews`. Round usage and limits come
 from `resolve-tier-procedure.mjs`, including a round still in progress.
 The pilot compares local usage and open dispositions with explicit counts
 such as `Local/hosted rounds 2/0` and `Open dispositions 1` in `state.md`.
+Each occurrence of a count must be a complete field. A second unreadable
+or conflicting value leaves that comparison unknown.
 
 For each stable disposition ID in `log.md`, the last entry wins. For example,
 `[disposition D3] R1 CR1 closed` followed by `[disposition D3] reopened`
@@ -255,8 +257,11 @@ contributes one open item. The pilot understands standalone `open`,
 `reopened` and `closed` with an original round and finding ID on the entry
 or an earlier one. Free text, missing links, repeated findings across
 rounds and conflicting evidence need human reconciliation. With incomplete
-evidence, keep the confirmed subset and inspect the reported log line
-numbers. A null total or an unknown comparison cannot confirm agreement.
+evidence, `confirmedOpen` counts known open items. `unknownCount` counts
+checked finding IDs without a unique readable decision, including missing
+rows. `unknownFindings` lists those IDs. Inspect `unknownLines` separately
+for unclear log entries. Adding the two lists would double-count some
+findings. A null total or an unknown comparison cannot confirm agreement.
 
 The replay fixtures support deriving local assignments when the evidence
 is present. They do not justify replacing manual transcription. Record
