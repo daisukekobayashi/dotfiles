@@ -130,8 +130,19 @@ IDs. Use the same decision on first publication, reuse, resume and before merge.
    [focused follow-ups](../delivery-common/references/local-review.md#focused-follow-up)
    covering every intervening delta since its full review.
 
-   To verify the scope, get two diffs from the verified GitHub host and base
-   repository with `Accept: application/vnd.github.diff`. Read
+   For every scope comparison above, including after fixes, on resume and
+   before merge, run [compare-pr-diff.mjs](scripts/compare-pr-diff.mjs)
+   from the verified task worktree. Resolve the script from this skill.
+   Pass the verified GitHub host and PR number, the reviewed repositories
+   (`owner/repo`) and refs, the recorded merge-base and the published head.
+   Apply the safe branch name check above to both refs before using them.
+
+   ```text
+   node "<script>" -- '<host>' '<base-repo>' '<number>' '<base-ref>' '<head-repo>' '<head-ref>' '<reviewed-merge-base>' '<published-head>'
+   ```
+
+   The helper reads two diffs from the verified GitHub host and base
+   repository with `Accept: application/vnd.github.diff` using
    `GET /repos/{owner}/{repo}/pulls/{number}` for **this PR**, and
    `GET /repos/{owner}/{repo}/compare/{reviewed-merge-base}...{published-head}`
    for the reviewed scope, using full SHAs and confirming the first commit is
@@ -139,8 +150,13 @@ IDs. Use the same decision on first publication, reuse, resume and before merge.
    Check completeness: the file/addition/deletion totals from the raw diff
    (`git apply --numstat -z`) must match the unrestricted local diff of those
    two commits and the PR's `changed_files`, `additions` and `deletions`.
-   Recheck the PR identity, refs, SHAs and totals after reading the diff.
+   It rechecks the PR identity, refs, SHAs and totals after reading the diff.
+   A change during the reads leaves the comparison unconfirmed.
    A moved base tip can still yield the same [PR diff](https://docs.github.com/en/pull-requests/reference/pull-requests#differences-between-commits-on-compare-and-pull-request-pages).
+   Use only a successful exit and its JSON evidence for this target
+   (including the observed base tip, full endpoints, SHA-256 digest and totals).
+   Missing evidence or a failed run leaves the comparison unconfirmed.
+   The helper only reads and compares. The coordinator decides whether to request review.
    On retargeting, different diff bytes, binary, omitted, truncated or otherwise
    unconfirmed content, or missing family coverage, send to the designated reviewer.
    Reassess any affected local review or merge requirements separately.

@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { devNull, tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { repoRoot } from "./skills-helpers.mjs";
+
+const skill = path.join(repoRoot, "skills/local/github-issue-delivery");
+const script = path.join(skill, "scripts/compare-pr-diff.mjs");
+
+// Preload only in the child. Exercise the CLI and real Git on all platforms
+// without a live PR, an installed gh, or a test mode in the helper.
+const transport = `
+const child = require("node:child_process");
+const fs = require("node:fs");
+const replies = JSON.parse(fs.readFileSync("../replies.json"));
+const spawn = child.spawnSync;
+child.spawnSync = (cmd, args, options) => {
+  fs.appendFileSync("../calls", JSON.stringify([cmd, ...args]) + "\\n");
+  if (cmd === "git") return spawn(cmd, args, options);
+  if (cmd !== "gh") throw new Error("unexpected command");
+  const next = replies.shift();
+  if (next === null) return { status: 1, stdout: Buffer.alloc(0), stderr: Buffer.from("private diagnostic") };
+  return { status: 0, stdout: Buffer.from(next, "base64") };
+};
+require("node:module").syncBuiltinESMExports();
+`;
+
+function fixture(t) {
+  const root = mkdtempSync(path.join(tmpdir(), "delivery-diff-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cwd = path.join(root, "nested");
+  mkdirSync(cwd);
+  const stub = path.join(root, "transport.cjs");
+  writeFileSync(stub, transport);
+  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull };
+  const git = (args, input) => execFileSync("git", args, { cwd: root, env, input, timeout: 5000 });
+  git(["init", "-q", "--template=", "--object-format=sha1"]);
+  const object = (args, input) => git(args, input).toString().trim();
+  const blob = (data) => object(["hash-object", "-w", "--stdin"], data);
+  const tree = (entries) => object(["mktree", "-z"], entries);
+  const commit = (oid, ...parents) => object(["-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+    "commit-tree", oid, "-m", "Fixture", ...parents.flatMap((p) => ["-p", p])]);
+  const old = blob("old\n");
+  const moved = blob("rename\n");
+  const base = commit(tree(`100644 blob ${old}\toutside.txt\0` + `100644 blob ${moved}\tbefore.txt\0`));
+  const nested = tree(`100644 blob ${moved}\ta\tb\nc.txt\0`);
+  const revision = (data) => commit(tree(`040000 tree ${nested}\tnested\0` +
+    `100644 blob ${blob(data)}\toutside.txt\0`), base);
+  const head = revision("new\n");
+  const diff = git(["diff", "--find-renames", base, head]);
+  const pr = {
+    number: 12, id: 321,
+    base: { repo: { full_name: "org/repo", id: 10 }, ref: "main", sha: "a".repeat(40) },
+    head: { repo: { full_name: "fork/repo", id: 11 }, ref: "feat/topic", sha: head },
+    changed_files: 2, additions: 1, deletions: 1,
+  };
+  const args = ["--", "example.com", "org/repo", "12", "main", "fork/repo", "feat/topic", base, head];
+  function run({ before = pr, after = before, pull = diff, reviewed = pull, input = args } = {}) {
+    const replies = [before, pull, reviewed, after].map((part) =>
+      part === null ? null : (Buffer.isBuffer(part) ? part : Buffer.from(JSON.stringify(part))).toString("base64"));
+    writeFileSync(path.join(root, "replies.json"), JSON.stringify(replies));
+    const log = path.join(root, "calls");
+    writeFileSync(log, "");
+    const result = spawnSync(process.execPath, ["--require", stub, script, ...input],
+      { cwd, env, encoding: "utf8", timeout: 10_000 });
+    assert.ifError(result.error);
+    const calls = readFileSync(log, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+    return { ...result, calls };
+  }
+  function reject(input, reason) {
+    const result = run(input);
+    assert.equal(result.status, 1, result.stdout);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, reason);
+    assert.doesNotMatch(result.stderr, /private diagnostic/);
+    return result.calls;
+  }
+  return { run, reject, pr, args, base, head, diff, revision, git };
+}
+
+test("CLI reads only the numbered PR and pinned comparison, including from a subdirectory after a base advance", (t) => {
+  const { run, base, head, pr, diff } = fixture(t);
+  const { status, stderr, stdout, calls } = run();
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(JSON.parse(stdout), {
+    host: "example.com", baseRepo: "org/repo", number: 12, baseRef: "main", headRepo: "fork/repo",
+    headRef: "feat/topic", mergeBase: base, head, id: pr.id, baseRepoId: 10, headRepoId: 11,
+    baseTip: pr.base.sha, changed_files: 2, additions: 1, deletions: 1,
+    sha256: createHash("sha256").update(diff).digest("hex"),
+  });
+  const get = (resource, type) => ["gh", "api", "--hostname", "example.com", "--method", "GET",
+    "-H", "Accept: application/vnd.github" + type, "repos/org/repo/" + resource];
+  const metadata = get("pulls/12", "+json");
+  assert.deepEqual(calls.filter(([cmd]) => cmd === "gh"),
+    [metadata, get("pulls/12", ".diff"), get(`compare/${base}...${head}`, ".diff"), metadata]);
+  assert.deepEqual(calls.filter(([cmd]) => cmd === "git").map(([, verb]) => verb),
+    ["rev-parse", "merge-base", "diff", "apply"]);
+  assert.deepEqual(calls.find(([, verb]) => verb === "apply"), ["git", "apply", "--numstat", "-z"]);
+});
+
+test("the expected target and the second read constrain the same PR", (t) => {
+  const { reject, pr, base } = fixture(t);
+  for (const change of [
+    { number: 13 }, { base: { ...pr.base, ref: "release" } }, { head: { ...pr.head, ref: "feat/other" } },
+    { base: { ...pr.base, repo: pr.head.repo } }, { head: { ...pr.head, repo: pr.base.repo } },
+    { head: { ...pr.head, sha: base } }, { head: { ...pr.head, repo: null } },
+  ]) {
+    reject({ before: { ...pr, ...change } }, /unexpected PR/);
+    reject({ after: { ...pr, ...change } }, /unexpected PR/);
+  }
+  for (const change of [{ id: 77 }, { base: { ...pr.base, sha: base } },
+    { head: { ...pr.head, repo: { ...pr.head.repo, id: 99 } } },
+    { changed_files: 3 }, { additions: 3 }, { deletions: 3 }]) {
+    reject({ after: { ...pr, ...change } }, /changed during/);
+  }
+});
+
+test("equal counts or matching remote bytes alone cannot prove completeness", (t) => {
+  const { reject, pr, diff, git, base, revision, args } = fixture(t);
+  const other = git(["diff", base, revision("alt\n")]);
+  reject({ reviewed: other }, /bytes differ/);
+  const raw = Buffer.from(diff);
+  raw[raw.indexOf("+new") + 1] = 0xff;
+  const changed = Buffer.from(raw);
+  changed[raw.indexOf(0xff)] = 0xfe;
+  assert.equal(raw.toString(), changed.toString());
+  reject({ pull: raw, reviewed: changed }, /bytes differ/);
+  for (const field of ["changed_files", "additions", "deletions"]) {
+    reject({ before: { ...pr, [field]: 3 } }, /totals differ/);
+  }
+  const partial = diff.subarray(diff.lastIndexOf("diff --git "));
+  reject({ pull: partial }, /totals differ/);
+  reject({ pull: partial, before: { ...pr, changed_files: 1 } }, /totals differ/);
+  reject({ pull: diff.subarray(0, -1) }, /incomplete diff|git apply failed/);
+  const binary = revision("x\0y");
+  const bytes = git(["diff", base, binary]);
+  const binaryPR = { ...pr, additions: 0, deletions: 0, head: { ...pr.head, sha: binary } };
+  reject({ pull: bytes, before: binaryPR, input: [...args.slice(0, -1), binary] }, /binary/);
+  // Local numstat alone must rule out binary even with text from both endpoints.
+  reject({ before: { ...pr, head: binaryPR.head }, input: [...args.slice(0, -1), binary] }, /binary/);
+  // A binary placeholder can be omitted by numstat as trailing text.
+  reject({ pull: Buffer.concat([diff, Buffer.from("Binary files a/x and b/x differ\n")]) }, /binary/);
+});
+
+test("failed reads, invalid arguments and non-ancestors provide no evidence", (t) => {
+  const { reject, args, revision, pr } = fixture(t);
+  for (const name of ["before", "pull", "reviewed", "after"]) reject({ [name]: null }, /gh api failed/);
+  reject({ before: Buffer.from("{") }, /invalid PR metadata/);
+  reject({ before: { ...pr, additions: "1" } }, /invalid PR totals/);
+  const unrelated = revision("unrelated\n");
+  const calls = reject({ input: [...args.slice(0, -2), unrelated, args.at(-1)] }, /git merge-base failed/);
+  assert.ok(!calls.some(([cmd]) => cmd === "gh"));
+  for (const [index, value] of [[1, "-invalid"], [2, "org/.."], [3, "12?x"], [7, "1234"], [8, "HEAD"]]) {
+    const input = args.slice();
+    input[index] = value;
+    assert.deepEqual(reject({ input }, /invalid comparison target/), []);
+  }
+});
+
+test("delivery uses the same read-only comparison across the decision and rechecks", () => {
+  const text = readFileSync(path.join(skill, "SKILL.md"), "utf8").replace(/\s+/g, " ");
+  assert.match(text, /For every scope comparison .*after fixes, on resume and before merge, run .*scripts\/compare-pr-diff\.mjs/);
+  assert.match(text, /Missing evidence or a failed run leaves the comparison unconfirmed/);
+  assert.match(text, /The coordinator decides whether to request review/);
+});
