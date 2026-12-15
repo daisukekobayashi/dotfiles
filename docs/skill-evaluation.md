@@ -437,9 +437,11 @@ character counts, not token usage or cost.
 - **Fresh references** reads each phase alone. **After reuse** shows what the
   selector emits after all preceding phases in the same context. This path
   assumes a verified hosted skip with no hosted history.
-- **Cumulative unique** counts the selector's combined output through that
-  phase plus `SKILL.md` once. The separate resume at Publication includes
+- **Cumulative unique** counts each source range once across the combined
+  selection through that phase, even if an older selector emitted both a
+  parent and its child. It includes `SKILL.md` once. The separate resume at Publication includes
   Hosted review and starts with no prior coverage.
-- A missing revision or unsupported selection is `unavailable` (exit 1).
+- Missing revisions, unsupported selections and ambiguous block labels or
+  source ranges are `unavailable` (exit 1).
   Other selections still run. The command never reconstructs manual reads
   or fails on growth. Exit 2 indicates a usage error.

@@ -26,6 +26,7 @@ function snapshot(root, revision) {
     mkdirSync(join(root, "references"));
     let skill;
     let found = false;
+    const references = new Map();
     for (const line of tree.split("\n")) {
       const entry = line.match(/^100(?:644|755) blob ([a-f0-9]+)\t(SKILL\.md|scripts\/read-phase-sections\.mjs|references\/[a-z0-9-]+\.md)$/);
       if (!entry) continue;
@@ -34,9 +35,10 @@ function snapshot(root, revision) {
       writeFileSync(join(root, file), text);
       if (file === "SKILL.md") skill = text;
       if (file === selector) found = true;
+      if (file.startsWith("references/")) references.set(file, text.replaceAll("\r\n", "\n"));
     }
     if (!skill || !found) return { commit, error: "missing SKILL.md or selector" };
-    return { root, commit, skill };
+    return { root, commit, skill, references };
   } catch {
     return { commit, error: commit ? "cannot read delivery-common snapshot" : "cannot resolve local commit" };
   }
@@ -49,16 +51,49 @@ function read(snapshot, args) {
     { ...options, cwd: snapshot.root });
   if (error || status !== 0) return error?.code ?? (stderr?.split("\n")[0] || "selector failed");
 
-  // Use the selector's block labels. It owns nesting, overlaps and prior coverage.
+  // A reference can itself contain an example of the selector's output.
+  // Keep such lines in the body, including when --after removed a child.
   const sections = new Map();
   if (stdout === "\n" && (args.includes("--after") || args.includes("--after-prepare"))) return sections;
-  const blocks = stdout.split(/\n\n(?=<!-- references\/)/);
-  for (const block of blocks) {
+  let previous;
+  for (const block of stdout.split(/\n\n(?=<!-- references\/[^\n]+ -->\n)/)) {
     const match = block.match(/^<!-- (references\/[^\n]+) -->\n([\s\S]*)$/);
-    if (!match || sections.has(match[1])) return "unrecognized selector output";
-    sections.set(match[1], match[2].trimEnd());
+    if (!match) return "unrecognized selector output";
+    const [, label, body] = match;
+    const source = snapshot.references.get(label.split("#")[0]);
+    if (previous && `\n${previous.source}\n`.includes(`\n<!-- ${label} -->\n`)) {
+      if (source !== undefined) return "ambiguous selector label";
+      sections.set(previous.label, sections.get(previous.label) + "\n\n" + block);
+      continue;
+    }
+    if (source === undefined || sections.has(label)) return "unrecognized selector output";
+    sections.set(label, body);
+    previous = { label, source };
   }
+  for (const [label, text] of sections) sections.set(label, text.trimEnd());
   return sections;
+}
+
+// Only the combined selection is contiguous per block. Older selectors
+// could emit an enclosing section as well as one of its children.
+function uniqueTotal(snapshot, sections) {
+  const ranges = [];
+  for (const [label, text] of sections) {
+    const file = label.split("#")[0];
+    const source = snapshot.references.get(file);
+    const start = source.indexOf(text);
+    if (start < 0 || start !== source.lastIndexOf(text)) return "unavailable: ambiguous source range";
+    ranges.push({ file, start, end: start + text.length });
+  }
+  const covered = new Map();
+  let total = chars(snapshot.skill);
+  for (const { file, start, end } of ranges.sort((a, b) => a.start - b.start)) {
+    const from = Math.max(start, covered.get(file) ?? 0);
+    if (from >= end) continue;
+    total += chars(snapshot.references.get(file).slice(from, end));
+    covered.set(file, end);
+  }
+  return total;
 }
 
 function counts(base, candidate) {
@@ -68,8 +103,11 @@ function counts(base, candidate) {
 
 function compare(label, snapshots, args, cumulative = false) {
   const results = snapshots.map((snapshot) => read(snapshot, args));
-  const totals = results.map((sections, i) => typeof sections === "string" ? `unavailable: ${sections}` :
-    [...sections.values()].reduce((sum, text) => sum + chars(text), cumulative ? chars(snapshots[i].skill) : 0));
+  const totals = results.map((sections, i) => {
+    if (typeof sections === "string") return `unavailable: ${sections}`;
+    if (cumulative) return uniqueTotal(snapshots[i], sections);
+    return [...sections.values()].reduce((sum, text) => sum + chars(text), 0);
+  });
   if (totals.some((total) => typeof total === "string")) {
     console.log(`${label}: ${totals.join(" -> ")}`);
     process.exitCode = 1;

@@ -67,3 +67,47 @@ EOF
   [[ "${output}" == *"After reuse: 6 -> 0 (-6)"* ]]
   [[ "${output}" == *"Publication + Hosted review"*'Fresh references: 27 -> unavailable: selector failed'* ]]
 }
+
+@test "compare-delivery-reading keeps example labels in the body even after partial reuse" {
+  local prefix size
+  prefix=$'## Top\n\n~~~md\n\n<!-- references/example.md#Demo -->\n## Demo\n~~~\n\n<!-- references/not-a-block -->'
+  size=${#prefix}
+  printf '%s\n### Child\nA\n### Tail\nC\n## Note\nB\n' "${prefix}" >"${skill}/references/notes.md"
+  git commit -qam example
+  run -0 node "${script}" HEAD~1 HEAD
+  [[ "${output}" == *"changed references/notes.md#Top: 18 -> $((size + 23))"* ]]
+  [[ "${output}" == *"After reuse: 6 -> $((size + 11)) "* ]]
+  [[ "${output}" != *"added references/example"* ]]
+  [[ "${output}" != *"added references/not-a-block"* ]]
+}
+
+@test "compare-delivery-reading counts a nested block once in a legacy selector's cumulative total" {
+  local before after
+  before="$(wc -c <"${skill}/SKILL.md")"
+  # Simulate a selector returning a child and then its enclosing parent.
+  cat >>"${skill}/scripts/read-phase-sections.mjs" <<'EOF'
+if (process.argv.slice(3).join() === "Prepare and dispatch") {
+  process.stdout.write("\n<!-- references/notes.md#Top -->\n## Top\n### Child\nA\n");
+}
+if (process.argv.slice(3).join() === "Prepare and dispatch,Shared understanding and preflight") {
+  process.stdout.write("\n<!-- references/notes.md -->\n## Top\n### Child\nA\n");
+}
+EOF
+  # The whole file and its Top section now cover exactly the same range.
+  printf '## Top\n### Child\nA\n' >"${skill}/references/notes.md"
+  sed 's/Hosted review | Notes: Note/Hosted review | Notes: Top/' "${skill}/SKILL.md" >next.md
+  mv next.md "${skill}/SKILL.md"
+  after="$(wc -c <"${skill}/SKILL.md")"
+  git commit -qam legacy
+  run -0 node "${script}" HEAD HEAD~1
+  [[ "${output}" == *"Fresh references: 29 -> 11 (-18)"* ]]
+  [[ "${output}" == *"Cumulative unique including SKILL.md: $((after + 18)) -> $((before + 11)) (-6)"* ]]
+  [[ "${output}" == *"After reuse: 6 -> 6 (0)"$'\n'"Cumulative unique including SKILL.md: $((after + 18)) -> $((before + 18)) (+1)"* ]]
+}
+
+@test "compare-delivery-reading reports an ambiguous label instead of inventing a new section" {
+  printf '\n~~~\n\n<!-- references/notes.md#Top -->\n## Top\n~~~\n' >>"${skill}/references/notes.md"
+  git commit -qam ambiguous
+  run -1 node "${script}" HEAD~1 HEAD
+  [[ "${output}" == *"Fresh references: 27 -> unavailable: ambiguous selector label"* ]]
+}
