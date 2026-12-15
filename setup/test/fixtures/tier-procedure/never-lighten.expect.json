@@ -4,6 +4,7 @@
     "column": "high",
     "currentTier": "low",
     "securityReviewer": "selected",
+    "securityFindingsBlockAdvanceAndMerge": false,
     "procedure": {
       "localReviewers": [
         "change-review",

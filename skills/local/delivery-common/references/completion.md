@@ -137,6 +137,9 @@ open PR is not a merged PR.
 
 ## Merge confirmation
 
+Apply [`securityFindingsBlockAdvanceAndMerge`](risk-tier.md#resolve-the-procedure)
+before asking for confirmation and again immediately before merging.
+
 Check the current PR head, base, required checks, required human approvals,
 mergeability, remaining review threads, and that the PR body's security
 review line is in the state
@@ -153,9 +156,9 @@ and the proposed repository-supported merge method, plus the calling workflow's
 additions. Request confirmation to merge that
 specific PR.
 
-Combine the merge and cleanup confirmations only when every tier recorded in
-this delivery, including the one for the merge head, is Low under
-[Risk Tier](risk-tier.md#tier-procedure). Before presenting the merge, have the
+Combine the merge and cleanup confirmations only when
+[`procedure.mergeAndCleanupConfirmation`](risk-tier.md#resolve-the-procedure)
+is `combined`. Before presenting the merge in that case, have the
 calling workflow's cleanup skill preview the exact cleanup targets, and request
 one confirmation for that PR merge and those targets. That confirmation approves
 cleanup only when the user gives it in their own message, explicitly accepts the
@@ -164,8 +167,8 @@ targets match the preview as the cleanup skill's Caller preview defines. A reply
 that approves the merge without explicitly accepting the cleanup targets
 approves the merge only; any other reply approves neither. A
 changed head, a resume, or any other target difference requires a separate
-cleanup confirmation. At every other tier, cleanup keeps its own confirmation after the
-merge.
+cleanup confirmation. When the output is `separate`, request cleanup
+confirmation after the merge.
 
 After approval, recheck the target and merge within that approval, keeping
 checks and policies in force and the source branch in place. If the user merges
