@@ -440,3 +440,29 @@ missing prerequisite under [Missing Prerequisites](../SKILL.md#missing-prerequis
 For `blast-radius`, record it under **Blast radius** in
 [Local Review](local-review.md) and continue required reviews without retrying
 the optional invocation.
+
+## Review comparison evidence
+
+The [optional comparison](completion.md#compare-review-records) uses
+single-line typed log entries containing one local review report path
+and its recorded `valid sha256=… bytes=…` result. It rechecks that report
+under the task directory with the original receipt, round, reviewer and
+expected commit pair. The delivery base comes from `state.md`. A focused
+normal or adversarial follow-up uses the preceding reviewed head from
+the tier input. Only the checker's summary supplies finding IDs.
+
+One round and reviewer identify one assignment. A failed attempt followed
+by a checked retry counts once. Multiple completed attempts or a last
+attempt without a receipt require inspection. Attempts across different
+snapshots conflict regardless of their order. Skips contribute no checked
+assignment. The pilot reports outstanding full reviews and required focused
+security reviews that the tier procedure identifies. Other focused
+assignments omitted entirely from the log may escape detection.
+
+Outstanding assignments, blast-radius evidence outside this pilot and
+disagreement with the tier input's open material security count leave
+the disposition total unknown. Reconcile those records manually, including
+any exceptions. Hosted usage comes from the tier input, with zero for a skip
+alone and null when the workflow runs none. Actual hosted output leaves
+the overall disposition total unknown because the offline comparison cannot
+verify the reviewed commit and thread history against the provider.
