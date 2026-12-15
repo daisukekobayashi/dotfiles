@@ -255,7 +255,10 @@ For each stable disposition ID in `log.md`, the last entry wins. For example,
 `[disposition D3] R1 CR1 closed` followed by `[disposition D3] reopened`
 contributes one open item. The pilot understands standalone `open`,
 `reopened` and `closed` with an original round and finding ID on the entry
-or an earlier one. Free text, missing links, repeated findings across
+or an earlier one. After an unreadable entry for that disposition, a
+status alone cannot establish which finding it updates. A complete,
+unambiguous reference is required again.
+Free text, missing links, repeated findings across
 rounds and conflicting evidence need human reconciliation. With incomplete
 evidence, `confirmedOpen` counts known open items. `unknownCount` counts
 checked finding IDs without a unique readable decision, including missing

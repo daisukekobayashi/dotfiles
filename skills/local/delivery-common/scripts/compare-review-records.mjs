@@ -44,14 +44,16 @@ function collect(root, tierFile) {
     }
     const [, type, id, body] = entry;
     if (type.toLowerCase() === "disposition") {
-      // Only standalone decisions. Never infer a judgment from narrative.
-      const reference = /^(R\d+ (?:CR|ADV|SEC)\d+)\b[: ]*/i.exec(body);
-      const link = reference?.[1].toUpperCase();
-      const status = /^(open|reopened|closed)\.?$/i.exec(body.slice(reference?.[0].length ?? 0));
+      // Unreadable entries break inheritance. Keep the original identity
+      // only to detect a later explicit reassignment of the same ID.
+      const reference = /^(R\d+ (?:CR|ADV|SEC)\d+)(?:(?: +|: *)(open|reopened|closed))?\.?$/i.exec(body);
+      const update = /^(open|reopened|closed)\.?$/i.exec(body);
       const prior = dispositions.get(id);
-      const conflict = prior?.conflict || (link && prior?.link && link !== prior.link);
-      dispositions.set(id, { line: i + 1, status: status?.[1].toLowerCase() ?? null,
-        link: link ?? prior?.link, conflict });
+      const link = update ? prior?.link : reference?.[1].toUpperCase();
+      const origin = prior?.origin ?? link;
+      const status = (reference?.[2] ?? update?.[1])?.toLowerCase();
+      const conflict = prior?.conflict || (link && link !== origin);
+      dispositions.set(id, { line: i + 1, status, origin, link, conflict });
       continue;
     }
     if (/\br\d+-blast-radius-a\d+\.md\b|\bblast-radius (?:ran|intent|launching)\b/.test(body)) {

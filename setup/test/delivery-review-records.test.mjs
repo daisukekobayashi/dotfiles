@@ -133,6 +133,28 @@ test("real handoffs and tier accounting: focused base, skip, reversal, and parti
   assert.equal(compare(lines).hostedRounds.spent, null);
 });
 
+test("a status alone can follow only an unambiguous finding reference", t => {
+  const { report, compare } = fixture(t);
+  const receipts = [report(1, 1, ["CR1", "CR2"]).receipt, report(2, 1, []).receipt];
+  const replay = (...history) => compare([...receipts, ...history.map(body => "[disposition D1] " + body),
+    "[disposition D2] R1 CR2 closed", "[disposition D1] reopened"]).openVsState;
+  for (const history of [
+    ["R1 CR1, R1 CR2"],
+    ["R1 CR1 closed or open"],
+    ["R1 CR1 open", "unclear", "closed"],
+    ["R1 CR1", "R1 CR1 and R1 CR2"],
+    ["R1 CR2", "unclear", "R1 CR1 open"],
+  ]) {
+    const result = replay(...history);
+    assert.equal(result.result, "unknown");
+    assert.equal(result.value, null);
+    assert.equal(result.confirmedOpen, 0);
+    assert.deepEqual(result.unknownFindings, ["R1 CR1"]);
+  }
+  assert.equal(replay("R1 CR1", "closed").result, "match");
+  assert.equal(replay("R1 CR1: open", "unclear", "R1 CR1 closed").result, "match");
+});
+
 test("an interrupted handoff, altered report, wrong head, or conflicting receipt stays visible", t => {
   const { report, compare, tier } = fixture(t);
   const a = report(1, 1, []);
