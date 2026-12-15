@@ -25,6 +25,7 @@ to set the tier before preflight and on each reviewed head, and to select the
 tier's review procedure, including the security reviewer and the recommended
 human review. Local Review also sets local review
 escalation, advancement, and round limits. Use
+[Review decisions](references/review-decisions.md) for the review record. Use
 [Delivery Completion](references/completion.md) for the progress record,
 resume, the decision summary shown before publication and at merge, the
 published-head check and advance after publication, the merge confirmation,
@@ -49,41 +50,61 @@ to that caller.
 
 ## Phase sections
 
-When a phase starts, the coordinator reads the reference sections listed for
-it below that are not already in its context, each from its heading through
-the line before the next heading of the same or higher level. The Shared
-understanding and preflight row lists its required sections in full. In other
-phases, also follow heading links within `references/` until their targets
-are covered. Read Delivery Completion's Bounds whenever a phase stops or stalls.
+Before acting in a phase, read the sections in its row below, each from its
+heading through the line before the next heading of the same or higher level
+(`all` means the whole file). The rows specify prerequisites. Heading links within the references
+are navigation and are still checked. Follow the calling workflow's own reads,
+triggers and stops. Keep approvals and decisions with their existing owners.
 
-When entering either phase below, run the corresponding command if its
-reference reads are still due in this context. Resolve `<script>` from this
-skill's directory as [`read-phase-sections.mjs`](scripts/read-phase-sections.mjs).
+Use [read-phase-sections.mjs](scripts/read-phase-sections.mjs) from this skill
+as `<script>`. Pass the exact row names together as in these examples.
 
 ```text
 node "<script>" -- "Prepare and dispatch"
 node "<script>" -- "Shared understanding and preflight"
+node "<script>" -- "Implementation" --after "Shared understanding and preflight"
+node "<script>" -- "Resume, including after context compaction" "Publication" "Hosted review"
 ```
 
-For preflight, append `--after-prepare` when the complete preparation output
-is still in context and the skill files are unchanged since that read. The
-flag skips sections covered by that output.
-
-The helper checks that linked headings resolve before emitting the selected
-sections, using the full reference for `all`.
-If the command is unavailable or fails, locate and read every required
-heading directly before continuing.
+- On resume, including after compaction, read `state.md` first, then the
+  Resume row **and** the recorded phase (including applicable extra rows).
+  Reconcile the actual state and load any corrected phase before acting.
+- Use Publication for both providers. Add Hosted review before a GitHub
+  hosted cycle or follow-up, and before reconciling or relying on earlier
+  hosted rounds or dispositions in any phase, even on resume or a later skip.
+  Omit it for Azure DevOps and a verified skip with no hosted history.
+- When re-entering work from any phase, load its row before that work.
+  Use Prepare and dispatch for worker replacement, Shared understanding and
+  preflight for new design questions, Implementation for local fixes, and
+  Local reviews and focused follow-up for renewed reviews or pending local
+  evidence (including interrupted blast-radius runs). Follow the resume
+  rules for delegated phases. Never repeat a completed action to read its rules.
+- Keep the Progress record and Bounds sections from preparation or resume
+  in context. Reload them if needed.
+  Whenever a phase stops or stalls, read Stopping report before reporting.
+- Only when all earlier reads are complete, still in context and from
+  demonstrably unchanged sources may you skip covered ranges with `--after`
+  and those earlier row names. For preflight, `--after-prepare` means
+  `--after "Prepare and dispatch"`. The caller verifies these conditions,
+  including the table, helper and reference contents.
+  On resume, changed sources, incomplete output or any doubt, discard prior
+  coverage and read the applicable rows in full without either flag.
+- Check for success and complete output without truncation. If unavailable,
+  failed or incomplete, read every required range directly from the table
+  before continuing. Stop and report any unresolved prerequisite.
 
 | Phase | Sections |
 | --- | --- |
-| Prepare and dispatch | Worker Dialogue: Assign the worker; Delivery Completion: Progress record |
-| Shared understanding and preflight | Worker Dialogue: Draft and ask, Worker defaults; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Tier procedure, Select the security review; Optional Workflows: Run or report, Installed, Shared bounds, Keys, Accounting, Record and report, Design preflight entries; Delivery Completion: Progress record; Report Handoff: Report path, Report file, Worker summary, Check a handoff |
-| Implementation | Worker Dialogue: Preflight and implementation, Worker defaults; Optional Workflows: all |
-| Local reviews and focused follow-up | Local Review: all; Repro Runs: all; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Select the security review, Tier procedure; Optional Workflows: all |
-| Publication | Phase Delegation: all; Delivery Completion: Decision summary, Before publication, After publication; Local Review (when assessing hosted findings): Triage classes, Assess findings, Repeat and advance; Risk Tier: Select the security review, Tier procedure, Recommend human review |
-| Merge | Phase Delegation: Choose the agent, Brief the agent, Return to the coordinator, Report path; Delivery Completion: Decision summary, After publication, Merge confirmation; Risk Tier: Recommend human review |
-| Report and cleanup | Phase Delegation: all; Delivery Completion: Merge confirmation, Report and complete, Follow-up candidates; Optional Workflows: Run or report, Record and report |
-| Resume, including after context compaction | Delivery Completion: Progress record, Resume, Merge confirmation; Phase Delegation: Resume a delegated phase; Risk Tier: Select the security review, Tier procedure; Optional Workflows: Record and report; then the sections of the phase the task's state file names |
+| Prepare and dispatch | Worker Dialogue: Assign the worker; Delivery Completion: Progress record, Bounds; Report Handoff: Report path |
+| Shared understanding and preflight | Worker Dialogue: Draft and ask, Worker defaults; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Tier procedure, Select the security review; Optional Workflows: Run or report, Installed, Shared bounds, Keys, Accounting, Record and report, Registry, Design preflight entries; Delivery Completion: Progress record; Report Handoff: Report path, Report file, Worker summary, Check a handoff |
+| Implementation | Worker Dialogue: Preflight and implementation, Worker defaults; Optional Workflows: Run or report, Installed, Shared bounds, Keys, Accounting, Record and report, Registry, Implementation and local review entries; Report Handoff: Report path, Report file, Worker summary, Check a handoff; Risk Tier: Tier procedure |
+| Local reviews and focused follow-up | Local Review: all; Repro Runs: all; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Select the security review, Tier procedure; Optional Workflows: Run or report, Installed, Shared bounds, Keys, Accounting, Record and report, Registry, Implementation and local review entries; Worker Dialogue: Project verification, Worker defaults; Report Handoff: Report path, Report file, Worker summary, Review block, Review summary, Codex route, Check a handoff; Review decisions: Record each round |
+| Publication | Phase Delegation: Responsibilities, Choose the agent, Brief the agent, Return to the coordinator, Report path; Delivery Completion: Decision summary, Before publication, After publication; Local Review: Repeat and advance; Risk Tier: Select the security review, Tier procedure, Recommend human review; Report Handoff: Report path, Report file, Worker summary, Check a handoff |
+| Hosted review | Phase Delegation: Bind the hosted Prepare target; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Select the security review, Tier procedure; Local Review: Triage classes, Assess findings; Review decisions: Record each round; Report Handoff: Hosted fix verification evidence; Worker Dialogue: Project verification; Optional Workflows: Run or report, Installed, Shared bounds, Keys, Accounting, Record and report, Registry, Implementation and local review entries |
+| Merge | Phase Delegation: Responsibilities, Choose the agent, Brief the agent, Return to the coordinator, Report path; Delivery Completion: Decision summary, After publication, Merge confirmation; Risk Tier: Select the security review, Tier procedure, Recommend human review; Report Handoff: Report path, Report file, Worker summary, Check a handoff; Local Review: Repeat and advance; Review decisions: all |
+| Report and cleanup | Phase Delegation: Responsibilities, Choose the agent, Brief the agent, Return to the coordinator, Report path; Delivery Completion: Merge confirmation, Report and complete, Follow-up candidates; Risk Tier: Select the security review, Tier procedure; Report Handoff: Report path, Report file, Worker summary, Check a handoff; Review decisions: Already merged, Post and verify, Prepare a shared record; Optional Workflows: Run or report, Record and report |
+| Resume, including after context compaction | Delivery Completion: Progress record, Resume, Merge confirmation, Bounds; Phase Delegation: Responsibilities, Resume a delegated phase; Risk Tier: Select the security review, Tier procedure; Optional Workflows: Run or report, Record and report; Report Handoff: Report path, Check a handoff |
+| Stopping report | Delivery Completion: Bounds, Report and complete, Follow-up candidates; Optional Workflows: Run or report, Record and report |
 
 ## Delegated Authorization
 

@@ -1,5 +1,7 @@
 # Optional Workflows
 
+## Run or report
+
 An optional workflow is a skill that a delivery phase runs when it is
 installed and its trigger holds, and otherwise reports as not run while the
 phase continues. Each one has an entry in the [Registry](#registry); a skill
@@ -11,8 +13,6 @@ required skill, reviewer, check, or tool still stops the phase that needs it.
 Everything here applies to GitHub and Azure DevOps delivery alike; the
 delivery skills of both providers rely on this reference and add nothing
 of their own.
-
-## Run or report
 
 When a phase reaches a registry entry for its target, give the entry exactly
 one status and continue the phase whatever the status:

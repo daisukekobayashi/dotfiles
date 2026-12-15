@@ -47,7 +47,7 @@ test("the documented commands limit the two previously observed whole-file reads
 
     if (phase === "Prepare and dispatch") {
       assert.ok(blocks.has("references/completion.md#Progress record"));
-      assert.ok(blocks.has("references/completion.md#Resume"));
+      assert.ok(!blocks.has("references/completion.md#Resume"));
     } else {
       assert.ok(blocks.has("references/worker-dialogue.md#Draft and ask"));
       assert.ok(blocks.has("references/worker-dialogue.md#Worker defaults"));
@@ -132,7 +132,7 @@ function fixture(t, notes, rules = "Explicit approval.") {
   return command;
 }
 
-test("includes nested headings and follows linked headings without repeating cycles", (t) => {
+test("includes nested headings and checks navigation cycles without emitting them", (t) => {
   const command = fixture(t, [
     "# Notes", "## Start", "[approval](rules.md#approval) and [more](#details)",
     "### Child", "````markdown", "```", "## Start", "[example](#not-a-link)", "````", "## Details",
@@ -143,12 +143,11 @@ test("includes nested headings and follows linked headings without repeating cyc
   assert.equal(status, 0, stderr);
   const blocks = sections(stdout);
   assert.deepEqual([...blocks.keys()], [
-    "references/notes.md#Start", "references/rules.md", "references/notes.md#Details",
-    "references/notes.md#Handoff", "references/notes.md#Finish",
+    "references/notes.md#Start", "references/rules.md",
   ]);
   assert.equal([...stdout.matchAll(/^<!-- references\//gm)].length, blocks.size);
   assert.match(blocks.get("references/notes.md#Start"), /^### Child$/m);
-  assert.equal(blocks.get("references/notes.md#Finish"), "## Finish\nRequired by the linked section.");
+  assert.doesNotMatch(stdout, /Required by the linked section/);
   assert.doesNotMatch(stdout, /Beyond this phase/);
 });
 
@@ -183,4 +182,126 @@ test("preflight fails before output for a missing or ambiguous required heading"
       assert.match(result.stderr, error);
     }
   }
+});
+
+test("phase prerequisites match independent sets, including hosted and resumed routes", () => {
+  const refs = (file, ...names) => names.length ? names.map((name) => `${file}.md#${name}`) : [`${file}.md`];
+  const completion = (...titles) => refs("completion", ...titles);
+  const handoff = (...titles) => refs("report-handoff", ...titles);
+  const dialogue = (...titles) => refs("worker-dialogue", ...titles);
+  const optional = (...titles) => refs("optional-workflows", ...titles);
+  const tier = refs("risk-tier", "Select the security review", "Tier procedure");
+  const rating = [...tier, ...refs("risk-tier", "Set and update the tier", "Rate the dimensions", "Assign the tier", "Sensitive paths")];
+  const report = handoff("Report path", "Report file", "Worker summary", "Check a handoff");
+  const agent = refs("phase-delegation", "Responsibilities", "Choose the agent", "Brief the agent", "Return to the coordinator", "Report path");
+  const overview = optional("Run or report", "Record and report");
+  const workflows = [...overview, ...optional("Installed", "Shared bounds", "Keys", "Accounting", "Registry")];
+  const verification = [...workflows, ...optional("Implementation and local review entries")];
+  const advance = [...agent, ...report, ...tier, ...refs("risk-tier", "Recommend human review"),
+    ...completion("Decision summary", "After publication"), ...refs("local-review", "Repeat and advance")];
+  const stopping = [...overview, ...completion("Report and complete", "Follow-up candidates")];
+  const resume = "Resume, including after context compaction";
+  const expected = {
+    "Prepare and dispatch": [...dialogue("Assign the worker"), ...completion("Progress record", "Bounds"), ...handoff("Report path")],
+    "Shared understanding and preflight": [...dialogue("Draft and ask", "Worker defaults"), ...rating,
+      ...workflows, ...optional("Design preflight entries"), ...completion("Progress record"), ...report],
+    Implementation: [...dialogue("Preflight and implementation", "Worker defaults"), ...verification, ...report,
+      ...refs("risk-tier", "Tier procedure")],
+    "Local reviews and focused follow-up": [...refs("local-review"), ...refs("repro-runs"), ...rating,
+      ...verification, ...dialogue("Project verification", "Worker defaults"), ...report,
+      ...handoff("Review block", "Review summary", "Codex route"), ...refs("review-decisions", "Record each round")],
+    Publication: [...advance, ...completion("Before publication")],
+    "Hosted review": [...refs("phase-delegation", "Bind the hosted Prepare target"), ...rating, ...refs("local-review", "Triage classes", "Assess findings"),
+      ...refs("review-decisions", "Record each round"), ...handoff("Hosted fix verification evidence"),
+      ...dialogue("Project verification"), ...verification],
+    Merge: [...advance, ...completion("Merge confirmation"), ...refs("review-decisions")],
+    "Report and cleanup": [...agent, ...tier, ...report, ...completion("Merge confirmation"), ...stopping,
+      ...refs("review-decisions", "Already merged", "Post and verify", "Prepare a shared record")],
+    [resume]: [...completion("Progress record", "Resume", "Merge confirmation", "Bounds"),
+      ...refs("phase-delegation", "Responsibilities", "Resume a delegated phase"), ...tier,
+      ...overview, ...handoff("Report path", "Check a handoff")],
+    "Stopping report": [...stopping, ...completion("Bounds")],
+  };
+
+  for (const phases of [
+    ...Object.keys(expected).map((phase) => [phase]),
+    [resume, "Implementation"], [resume, "Local reviews and focused follow-up"], [resume, "Publication"], ["Publication", "Hosted review"],
+    [resume, "Publication", "Hosted review"], [resume, "Report and cleanup"],
+  ]) {
+    const { status, stdout, stderr } = run(script, ...phases);
+    assert.equal(status, 0, stderr);
+    const blocks = sections(stdout);
+    const labels = phases.flatMap((phase) => expected[phase]).map((entry) => `references/${entry}`);
+    assert.deepEqual(new Set(blocks.keys()), new Set(labels), phases.join(", "));
+    const prose = stdout.replace(/\s+/g, " ");
+    if (labels.some((label) => label.startsWith("references/optional-workflows.md#"))) {
+      assert.match(prose, /a skill without an entry is never run as an optional workflow/, phases.join(", "));
+      assert.match(prose, /Any other missing required skill, reviewer, check, or tool still stops the phase/);
+    }
+    if (phases.includes("Hosted review")) {
+      assert.match(prose, /again once a round's findings are assessed/, phases.join(", "));
+      assert.match(prose, /When it cannot confirm Low, use Medium/);
+      assert.match(prose, /Strong protection lowers likelihood and raises confidence/);
+      assert.match(prose, /and no sensitive path touched/);
+      assert.match(prose, /Always read policy at the delivery's recorded base/);
+    }
+    assert.equal([...stdout.matchAll(/^<!-- references\//gm)].length, blocks.size);
+    for (const [label, body] of blocks) {
+      const [file, heading] = label.split("#");
+      const text = readFileSync(path.join(skillRoot, file), "utf8");
+      assert.ok(body && text.includes(body), label);
+      if (!heading) assert.equal(body, text.trimEnd());
+    }
+  }
+});
+
+test("children, parents, whole files and prior coverage emit each line once in either order", (t) => {
+  const command = fixture(t, "## Start\nfirst\n### Child\nchild content\n## Next\nlast");
+  const table = path.resolve(command, "../../SKILL.md");
+  writeFileSync(table, readFileSync(table, "utf8") + "\n| Child | Notes: Child |\n| Parent | Notes: Start |\n| Whole | Notes: all |\n");
+  for (const phases of [["Child", "Parent"], ["Parent", "Child"], ["Child", "Parent", "Parent", "Whole"], ["Whole", "Child"]]) {
+    const { status, stdout, stderr } = run(command, ...phases);
+    assert.equal(status, 0, stderr);
+    assert.equal((stdout.match(/^child content$/gm) ?? []).length, 1);
+    assert.equal((stdout.match(/^first$/gm) ?? []).length, 1);
+    assert.equal(stdout.includes("last"), phases.includes("Whole"));
+    assert.equal(sections(stdout).size, 1);
+  }
+  const more = run(command, "Whole", "--after", "Child");
+  assert.equal(more.status, 0, more.stderr);
+  assert.match(more.stdout, /first\n## Next\nlast/);
+  assert.doesNotMatch(more.stdout, /Child|child content/);
+});
+
+test("invalid combinations and late errors never return a partial selection", (t) => {
+  const command = fixture(t, "## Start");
+  const table = path.resolve(command, "../../SKILL.md");
+  writeFileSync(table, readFileSync(table, "utf8") + "\n| Late | Notes: Missing |\n");
+  for (const phases of [["Late"], ["Unknown"], ["--after"], ["--after", "Late"], ["--after", "--after"]]) {
+    const result = run(command, "Prepare and dispatch", ...phases);
+    assert.notEqual(result.status, 0);
+    assert.equal(result.stdout, "");
+  }
+  const invalid = run(script, "Resume, including after context compaction", "Implementation", "--after", "Prepare and dispatch");
+  assert.equal(invalid.status, 2);
+  assert.equal(invalid.stdout, "");
+  const map = readFileSync(path.join(skillRoot, "SKILL.md"), "utf8").replace(/\s+/g, " ");
+  assert.match(map, /read `state.md` first, then the Resume row .*recorded phase/);
+  assert.match(map, /On resume, changed sources, incomplete output or any doubt, discard prior coverage/);
+  assert.match(map, /If unavailable, failed or incomplete, read every required range directly from the table/);
+});
+
+test("a full read after context loss or source changes does not use earlier coverage", (t) => {
+  const command = fixture(t, "## Start\nfirst version");
+  const first = run(command, "Prepare and dispatch");
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /first version/);
+  const additional = run(command, "Shared understanding and preflight", "--after-prepare");
+  assert.equal(additional.status, 0, additional.stderr);
+  assert.doesNotMatch(additional.stdout, /first version/);
+  writeFileSync(path.resolve(command, "../../references/notes.md"), "## Start\nsecond version");
+  const full = run(command, "Shared understanding and preflight");
+  assert.equal(full.status, 0, full.stderr);
+  assert.match(full.stdout, /second version/);
+  assert.match(full.stdout, /Explicit approval/);
 });

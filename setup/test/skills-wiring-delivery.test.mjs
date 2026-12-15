@@ -1228,6 +1228,8 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
     "Phase Delegation": "phase-delegation.md",
     "Optional Workflows": "optional-workflows.md",
     "Repro Runs": "repro-runs.md",
+    "Report Handoff": "report-handoff.md",
+    "Review decisions": "review-decisions.md",
   };
   const map = common.match(/^## Phase sections\n[\s\S]*?(?=^## )/m)?.[0];
   assert.ok(map, "delivery-common/SKILL.md defines Phase sections");
@@ -1240,16 +1242,17 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
   assert.match(row("Resume, including after context compaction"), /Risk Tier: [^;]*Select the security review/);
   assert.match(row("Resume, including after context compaction"), /Risk Tier: [^;]*Tier procedure/);
   assert.match(row("Report and cleanup"), /Delivery Completion: [^;]*Merge confirmation/);
-  // Hosted findings are assessed during publication, where the workflow runs a hosted review.
-  assert.match(row("Publication"), /Local Review \(when assessing hosted findings\): [^;]*Triage classes[^;]*Assess findings/);
+  // Both providers publish, but only GitHub enters the hosted cycle.
+  assert.match(row("Hosted review"), /Local Review: [^;]*Triage classes[^;]*Assess findings/);
+  assert.match(flat(map), /earlier hosted rounds or dispositions in any phase, even on resume or a later skip/);
+  assert.match(flat(map), /Omit it for Azure DevOps and a verified skip with no hosted history/);
   assert.match(row("Merge"), /Risk Tier: [^;]*Recommend human review/);
   for (const [, phase, cell] of rows) {
     for (const group of cell.split("; ")) {
-      const match = group.match(/^(Worker Dialogue|Delivery Completion|Risk Tier|Local Review|Phase Delegation|Optional Workflows|Repro Runs)(?: \([^)]+\))?: (.+)$/);
-      if (!match) continue;
-      const [, name, list] = match;
+      const [name, list] = group.split(": ");
+      assert.ok(Object.hasOwn(references, name), `${phase}: unknown reference ${name}`);
       if (list === "all") continue;
-      const headings = (await read("delivery-common", "references", references[name])).match(/^## .+$/gm).map((h) => h.slice(3));
+      const headings = (await read("delivery-common", "references", references[name])).match(/^#{2,6} .+$/gm).map((h) => h.replace(/^#+ /, ""));
       for (const section of list.split(", ")) {
         assert.ok(headings.includes(section), `${phase}: ${name} has no section "${section}"`);
       }
@@ -1506,7 +1509,7 @@ test("delivery delegates component-skill phases under one Phase Delegation home"
   const raw = await read("delivery-common", "references", "phase-delegation.md");
   const home = flat(raw);
   const headings = raw.match(/^## .+$/gm).map((h) => h.slice(3));
-  assert.deepEqual(headings, ["Choose the agent", "Brief the agent", "Return to the coordinator",
+  assert.deepEqual(headings, ["Responsibilities", "Choose the agent", "Brief the agent", "Return to the coordinator",
     "Bind the hosted Prepare target", "Report path", "Resume a delegated phase"]);
 
   for (const rule of [

@@ -1,5 +1,7 @@
 # Phase Delegation
 
+## Responsibilities
+
 After implementation, the coordinator hands every component-skill call of the
 calling workflow to an agent instead of reading that skill: publication, the
 hosted review cycle and each later hosted round, the cleanup Caller preview,
