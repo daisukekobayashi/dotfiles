@@ -293,12 +293,8 @@ test("change review skills are explicit-only and share target selection", async 
   }
   assert.match(await readText(path.join(deliveryCommon, "references", "completion.md")), /keep it in the progress record, and keep it out of the PR body/);
   assert.doesNotMatch(riskTier, /it never removes a default/);
-  assert.match(riskTier, /agent instruction files: skills[^\n]*\n\nThe base root `AGENTS\.md` may have a `## Delivery sensitive paths` section/);
+  assert.match(riskTier, /base root `AGENTS\.md` section `## Delivery sensitive paths`/);
   assert.match(riskTier, /`add <pattern>` and `exclude <pattern> from <default>` entries/);
-  assert.match(riskTier, /the text before any colon, matched\s+case-insensitively/);
-  assert.match(riskTier, /gitignore-style globs from the repository\s+root/);
-  assert.match(riskTier, /An exclusion narrows only that default; it never removes a path that an\s+`add` entry or another source adds, or any `AGENTS\.md`, `CLAUDE\.md`,\s+`GEMINI\.md`, `SECURITY\.md`, `REVIEW\.md`, or `CODEOWNERS` file/);
-  assert.match(riskTier, /Ignore an\s+invalid entry, apply the rest, and report the ignored one/);
   assert.match(riskTier, /`AGENTS\.md` entries ignored as invalid/);
   const agents = await readText(path.join(repoRoot, "AGENTS.md"));
   assert.match(agents, /^## Delivery sensitive paths$/m);
@@ -381,7 +377,6 @@ test("change review skills are explicit-only and share target selection", async 
     assert.ok(added(file), `AGENTS.md: eval launch settings ${file} need an add entry`);
   }
   assert.match(riskTier, /^## Sensitive paths$/m);
-  assert.match(riskTier, /deletes `SECURITY\.md`, `REVIEW\.md`, or `CODEOWNERS`\s+touches a sensitive path/);
   assert.match(riskTier, /Always read policy at the delivery's recorded base/);
   assert.match(riskTier, /Always run it with `--base <base-sha>`/);
   assert.match(riskTier, /\[Resolve the procedure\]\(#resolve-the-procedure\) selects `change-security-review`\s+as a third local reviewer/);
@@ -818,6 +813,10 @@ test("the risk tier table scales the delivery procedure", async () => {
   // The mapping itself is pinned by delivery-tier-procedure.test.mjs; the
   // reference keeps the contract for when and how to run it.
   assert.match(rules, /\[`resolve-tier-procedure\.mjs`\]\(\.\.\/scripts\/resolve-tier-procedure\.mjs\)/);
+  // delivery-sensitive-paths.test.mjs exercises the policy and state handoff.
+  assert.match(rules, /\[`match-sensitive-paths\.mjs`\]\(\.\.\/scripts\/match-sensitive-paths\.mjs\)/);
+  assert.match(rules, /--base <recorded-sha> --state <working-v1\.json>/);
+  assert.match(rules, /exit 3 .*--classifications .*exit 0 .*returned `state` for `taskDiffSensitive` and focused `deltaSensitive`/);
   assert.match(riskTier, /\[`securityFindingsBlockAdvanceAndMerge`\]\(#resolve-the-procedure\)/);
   assert.match(rules, /### Resolve the procedure .*`procedure\.mergeAndCleanupConfirmation` .*\[Merge confirmation\]\(completion\.md#merge-confirmation\)/);
   assert.match(rules, /`securityFindingsBlockAdvanceAndMerge` is `false`/);

@@ -6,8 +6,9 @@
 //   node resolve-tier-procedure.mjs -- <state.json>
 //   node resolve-tier-procedure.mjs -- -          (read the state from stdin)
 //
-// The tier ratings, the sensitive path match, and whether a delta is material
-// stay the caller's judgment; this script maps what the caller recorded to the
+// The tier ratings and materiality stay the caller's judgment. For committed
+// heads, use the state returned by match-sensitive-paths.mjs for taskDiffSensitive
+// and deltaSensitive. This script maps what the caller recorded to the
 // procedure in references/risk-tier.md#tier-procedure and counts rounds under
 // references/local-review.md#repeat-and-advance. It reads only its input.
 //
@@ -95,7 +96,8 @@
 // Any other status, including 1, which node uses for a missing script or an
 // uncaught error, means the script could not run.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const VERSION = 1;
 const TIERS = ["low", "medium", "high"];
@@ -167,7 +169,7 @@ function sha(value, where) {
   return value;
 }
 
-function readTier(entry, where) {
+function readTier(entry, where, pending) {
   const final = isObject(entry) && entry.stage === "final";
   const low = isObject(entry) && entry.tier === "low";
   members(entry, where,
@@ -178,7 +180,8 @@ function readTier(entry, where) {
   if (!final) return { stage: "tentative", tier: entry.tier, lowCheck: entry.lowCheck };
   sha(entry.head, `${where}.head`);
   oneOf(entry.taskDiffSensitive, SENSITIVE, `${where}.taskDiffSensitive`);
-  if (low && entry.lowCheck === "confirmed" && entry.taskDiffSensitive !== "none") {
+  if (low && entry.lowCheck === "confirmed" && entry.taskDiffSensitive !== "none" &&
+      !(pending && entry.taskDiffSensitive === "unknown")) {
     fail(`${where}: a confirmed low tier requires taskDiffSensitive "none"`);
   }
   return { stage: "final", head: entry.head, tier: entry.tier, lowCheck: entry.lowCheck, taskDiffSensitive: entry.taskDiffSensitive };
@@ -202,7 +205,8 @@ function readRoundSpec(spec, where, head, rounds) {
   return { ...spec };
 }
 
-function readState(state) {
+// A working copy for the matcher can still have an unknown latest match.
+export function readState(state, { matching = false } = {}) {
   members(state, "state",
     ["version", "head", "tiers", "rounds", "next", "openMaterialSecurityFindings", "hostedRoundsSpent", "userLimits"],
     ["current"]);
@@ -210,7 +214,7 @@ function readState(state) {
   const head = state.head === null ? null : sha(state.head, "state.head");
 
   if (!Array.isArray(state.tiers) || state.tiers.length === 0) fail("state.tiers must be a non-empty array");
-  const tiers = state.tiers.map((entry, index) => readTier(entry, `state.tiers[${index}]`));
+  const tiers = state.tiers.map((entry, index) => readTier(entry, `state.tiers[${index}]`, matching && index === state.tiers.length - 1));
   const finals = tiers.filter(({ stage }) => stage === "final");
   if (head === null) {
     if (finals.length) fail("state.tiers: final entries need a current head");
@@ -271,7 +275,7 @@ function limitOf(tierCount, userLimit, extra) {
   return (userLimit !== null && userLimit < tierCount ? userLimit : tierCount) + extra;
 }
 
-function resolve(input) {
+export function resolve(input) {
   const state = readState(input);
   const unknown = [];
   const notes = [];
@@ -438,4 +442,6 @@ function main(args) {
   return result.outcome === "unknown" ? 3 : 0;
 }
 
-process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = main(process.argv.slice(2));
+}
