@@ -24,7 +24,8 @@
 //                   T is "low", "medium", or "high"; L is "confirmed" or
 //                   "not confirmed", required for "low" and omitted otherwise;
 //                   S is "matched", "none", or "unknown" for the whole task
-//                   diff at that head. With a head, the last entry is a final
+//                   diff at that head. Known matches must agree across ratings
+//                   of the same head. With a head, the last entry is a final
 //                   entry for it; without one, every entry is tentative.
 //   rounds          every local review round started for this target in this
 //                   delivery, including resumes and one still in progress,
@@ -216,6 +217,14 @@ export function readState(state, { matching = false } = {}) {
   if (!Array.isArray(state.tiers) || state.tiers.length === 0) fail("state.tiers must be a non-empty array");
   const tiers = state.tiers.map((entry, index) => readTier(entry, `state.tiers[${index}]`, matching && index === state.tiers.length - 1));
   const finals = tiers.filter(({ stage }) => stage === "final");
+  const matches = new Map();
+  for (const { head, taskDiffSensitive } of finals) {
+    if (taskDiffSensitive === "unknown") continue;
+    if (matches.has(head) && matches.get(head) !== taskDiffSensitive) {
+      fail(`state.tiers: conflicting taskDiffSensitive for head ${head}`);
+    }
+    matches.set(head, taskDiffSensitive);
+  }
   if (head === null) {
     if (finals.length) fail("state.tiers: final entries need a current head");
   } else {

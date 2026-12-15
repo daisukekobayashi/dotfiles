@@ -9,12 +9,14 @@ import { repoRoot } from "./skills-helpers.mjs";
 const scripts = path.join(repoRoot, "skills/local/delivery-common/scripts");
 const policy = "## Delivery sensitive paths\n";
 
-function fixture(t) {
+function fixture(t, globalIgnore = "") {
   const root = mkdtempSync(path.join(tmpdir(), "delivery-sensitive-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const cwd = path.join(root, "repo");
   mkdirSync(cwd);
-  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull };
+  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull, XDG_CONFIG_HOME: root };
+  mkdirSync(path.join(root, "git"));
+  writeFileSync(path.join(root, "git", "ignore"), globalIgnore);
   const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", timeout: 5000 }).trim();
   git("init", "-q", "--template=");
   function commit(files) {
@@ -35,7 +37,7 @@ function fixture(t) {
     assert.equal(result.status, status, result.stderr + result.stdout);
     if (status === 2) {
       assert.equal(result.stdout, "");
-      assert.match(result.stderr, /^match-sensitive-paths: /);
+      assert.ok(result.stderr.startsWith(script.slice(0, -4) + ": "));
       return;
     }
     return JSON.parse(result.stdout);
@@ -54,9 +56,9 @@ function fixture(t) {
     if (status === 3) assert.ok(!Object.hasOwn(result, "state"));
     return result;
   }
-  function resolve(state) {
+  function resolve(state, status = 0) {
     writeFileSync(stateFile, JSON.stringify(state));
-    return run("resolve-tier-procedure.mjs", ["--", stateFile], 0);
+    return run("resolve-tier-procedure.mjs", ["--", stateFile], status);
   }
   return { commit, match, resolve };
 }
@@ -239,4 +241,70 @@ test("each default can match independently and exclusions only narrow their name
   const result = match(base, state);
   assert.deepEqual(result.task.matchedPaths.sort(), Object.keys(files).sort());
   assert.deepEqual(result.ignoredEntries.map((entry) => entry.line), [5, 6]);
+});
+
+test("the user's Git ignores cannot add a match or exclude a default", (t) => {
+  const { commit, match, resolve } = fixture(t, "report.txt\nsetup.sh\n");
+  const added = commit({ "AGENTS.md": policy + "- add `elsewhere`" });
+  const report = full(commit({ "report.txt": "ordinary" }));
+  const { scope, unknown } = match(added, report, null, 3);
+  const answers = unknown.map((item) => ({ ...item, defaults: [], reason: "Ordinary report" }));
+  assert.equal(match(added, report, { scope, answers }).task.outcome, "none");
+  const excluded = commit({ "AGENTS.md": policy + "- exclude `elsewhere` from install, setup, and bootstrap scripts" });
+  const result = match(excluded, full(commit({ "setup.sh": "setup" })));
+  assert.deepEqual(result.task.matchedPaths, ["setup.sh"]);
+  assert.equal(resolve(result.state).securityReviewer, "selected");
+});
+
+test("a SECURITY heading alone can name a path that needs classification", (t) => {
+  const { commit, match, resolve } = fixture(t);
+  const base = commit({ "SECURITY.md": "## Sensitive path: `reports.txt`\n" });
+  const state = full(commit({ "reports.txt": "report" }));
+  const { scope, unknown } = match(base, state, null, 3);
+  assert.deepEqual(unknown.map((item) => item.source), ["defaults", "SECURITY.md"]);
+  const answers = [{ ...unknown[0], defaults: [], reason: "No default applies" }];
+  match(base, state, { scope, answers }, 3);
+  answers.push({ ...unknown[1], matched: true, reason: "Named in SECURITY.md line 1" });
+  assert.equal(resolve(match(base, state, { scope, answers }).state).securityReviewer, "selected");
+});
+
+test("Markdown examples cannot create a policy section or alter the active one", (t) => {
+  const { commit, match } = fixture(t);
+  const base = commit({
+    "AGENTS.md": [
+      "```md", "## Delivery sensitive paths", "- add `example`", "```",
+      "## Delivery sensitive paths", "  ~~~~md", "~~~",
+      "- exclude `setup.sh` from install, setup, and bootstrap scripts",
+      "- add `fake`", "## Other", "  ~~~~", "- add `real`", "- add `../invalid`",
+      "", "    - add `example`",
+    ].join("\n"),
+    "SECURITY.md": [
+      "~~~", "## Sensitive paths", "- `sample`", "~~~",
+      "## Sensitive paths", "````md", "```", "- `fiction`", "## Other", "````", "- `actual`",
+      "", "    - `sample`",
+    ].join("\n"),
+  });
+  const files = ["example", "fake", "sample", "fiction", "real", "actual", "setup.sh"];
+  const state = full(commit(Object.fromEntries(files.map((file) => [file, "test"]))));
+  const result = match(base, state, null, 3);
+  assert.deepEqual(result.task.matchedPaths, ["actual", "real", "setup.sh"]);
+  assert.deepEqual(result.unknown.map((item) => item.path), ["example", "fake", "fiction", "sample"]);
+  assert.deepEqual(result.ignoredEntries.map((item) => item.line), [13]);
+});
+
+test("a repeated rating for one head must agree with the earlier known match", (t) => {
+  const { commit, match, resolve } = fixture(t);
+  const base = commit({ "AGENTS.md": policy + "- add `reports.txt`" });
+  const state = full(commit({ "reports.txt": "new" }));
+  state.tiers.unshift({ ...state.tiers[0], taskDiffSensitive: "none" });
+  match(base, state, null, 2);
+  state.tiers[0].taskDiffSensitive = "matched";
+  const result = match(base, state);
+  assert.deepEqual(result.state.tiers[0], state.tiers[0]);
+  assert.equal(resolve(result.state).securityReviewer, "selected");
+  state.tiers[1].taskDiffSensitive = "none";
+  state.head = commit({ "reports.txt": null });
+  state.tiers.push({ ...state.tiers[0], head: state.head, taskDiffSensitive: "unknown" });
+  match(base, state, null, 2);
+  resolve(state, 2);
 });

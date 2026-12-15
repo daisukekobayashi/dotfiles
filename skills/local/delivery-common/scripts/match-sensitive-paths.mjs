@@ -20,7 +20,8 @@
 //   source <policy path>: matched, a boolean for that source's free text.
 // Only a bullet containing a single backtick-quoted pattern under
 // "## Sensitive paths" in SECURITY.md is an automatic addition. Review
-// other prose explicitly. Unsupported CODEOWNERS patterns also need review.
+// other prose, including headings, explicitly. Markdown code examples do
+// not supply rules. Unsupported CODEOWNERS patterns also need review.
 // Re-run with those answers. Do not copy secret values into reasons.
 // Exit 0: matched or none for each range. Only then does the result also
 // contain state, the v1 input with only those sensitivity fields populated.
@@ -90,10 +91,28 @@ function validPattern(pattern) {
   return !/\\|\[/.test(pattern.replace(/\\.|\[(?:[!^])?\]?(?:\\.|[^\]\\])+\]/g, ""));
 }
 
+// Blank code blocks before interpreting headings or list items in either
+// policy document. Preserve line numbers for invalid AGENTS.md entries.
+function markdown(lines) {
+  let fence;
+  return lines.map((line) => {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = undefined;
+      return "";
+    }
+    if (marker && (marker[1][0] === "~" || !marker[2].includes("`"))) {
+      fence = marker[1];
+      return "";
+    }
+    return /^(?: {4}| {0,3}\t)/.test(line) ? "" : line;
+  });
+}
+
 function agentEntries(lines, rules) {
   let active = false;
   for (const [index, text] of lines.entries()) {
-    if (/^ {0,3}#{1,2}\s/.test(text)) active = /^ {0,3}##\s+Delivery sensitive paths\s*$/.test(text);
+    if (/^ {0,3}#{1,2}(?:\s|$)/.test(text)) active = /^ {0,3}##\s+Delivery sensitive paths\s*$/.test(text);
     if (!active || !/^\s*[-*+]\s/.test(text)) continue;
     const entry = /^\s*[-*+]\s+(add|exclude)\s+(?:`([^`]+)`|([^\s`]+))(?:\s+from\s+(.+?))?\s*$/.exec(text);
     const [, action, quoted, bare, label] = entry ?? [];
@@ -114,7 +133,8 @@ function policy(base) {
     if (file !== "AGENTS.md" && !/(?:^|\/)(?:SECURITY\.md|CODEOWNERS)$/.test(file)) continue;
     const [mode, type, oid] = row.slice(0, row.indexOf("\t")).split(" ");
     check(type === "blob" && mode.startsWith("100"), "policy must be a regular file");
-    const lines = git(["cat-file", "blob", oid]).replace(/^\uFEFF/, "").split(/\r?\n/);
+    const raw = git(["cat-file", "blob", oid]).replace(/^\uFEFF/, "").split(/\r?\n/);
+    const lines = file.endsWith("CODEOWNERS") ? raw : markdown(raw);
     if (file === "AGENTS.md") {
       agentEntries(lines, rules);
       continue;
@@ -129,8 +149,9 @@ function policy(base) {
         if (/^\/?(?:\*|\*\*|\*\*\/\*)$/.test(pattern)) continue;
         if (validPattern(pattern) && !pattern.includes("[")) rules.add.push(pattern);
         else freeText = true;
-      } else if (/^#{1,2}\s/.test(line)) {
+      } else if (/^#{1,2}(?:\s|$)/.test(line)) {
         sensitive = /^## Sensitive paths$/i.test(line);
+        if (!sensitive) freeText = true;
       } else {
         const pattern = sensitive && /^[-*+]\s+`([^`]+)`$/.exec(line)?.[1];
         if (validPattern(pattern)) rules.add.push(pattern);
@@ -152,6 +173,8 @@ function globs(rules, names) {
   env.GIT_CONFIG_GLOBAL = path.join(cwd, "empty");
   try {
     git(["init", "--quiet", "--template="], { cwd, env });
+    // Git also reads XDG_CONFIG_HOME/git/ignore without a global config.
+    git(["config", "--local", "core.excludesFile", path.join(cwd, "empty")], { cwd, env });
     // git init can infer case folding from the local filesystem.
     git(["config", "--local", "core.ignoreCase", "false"], { cwd, env });
     const input = names.map((name) => "./" + name + "\0").join("");
