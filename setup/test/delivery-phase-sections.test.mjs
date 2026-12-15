@@ -211,7 +211,7 @@ test("phase prerequisites match independent sets, including hosted and resumed r
       ...verification, ...dialogue("Project verification", "Worker defaults"), ...report,
       ...handoff("Review block", "Review summary", "Codex route"), ...refs("review-decisions", "Record each round")],
     Publication: [...advance, ...completion("Before publication")],
-    "Hosted review": [...refs("phase-delegation", "Bind the hosted Prepare target"), ...refs("local-review", "Triage classes", "Assess findings"),
+    "Hosted review": [...refs("phase-delegation", "Bind the hosted Prepare target"), ...rating, ...refs("local-review", "Triage classes", "Assess findings"),
       ...refs("review-decisions", "Record each round"), ...handoff("Hosted fix verification evidence"),
       ...dialogue("Project verification"), ...verification],
     Merge: [...advance, ...completion("Merge confirmation"), ...refs("review-decisions")],
@@ -219,13 +219,13 @@ test("phase prerequisites match independent sets, including hosted and resumed r
       ...refs("review-decisions", "Already merged", "Post and verify", "Prepare a shared record")],
     [resume]: [...completion("Progress record", "Resume", "Merge confirmation", "Bounds"),
       ...refs("phase-delegation", "Responsibilities", "Resume a delegated phase"), ...tier,
-      ...optional("Record and report"), ...handoff("Report path", "Check a handoff")],
+      ...overview, ...handoff("Report path", "Check a handoff")],
     "Stopping report": [...stopping, ...completion("Bounds")],
   };
 
   for (const phases of [
     ...Object.keys(expected).map((phase) => [phase]),
-    [resume, "Implementation"], [resume, "Publication"], ["Publication", "Hosted review"],
+    [resume, "Implementation"], [resume, "Local reviews and focused follow-up"], [resume, "Publication"], ["Publication", "Hosted review"],
     [resume, "Publication", "Hosted review"], [resume, "Report and cleanup"],
   ]) {
     const { status, stdout, stderr } = run(script, ...phases);
@@ -233,6 +233,18 @@ test("phase prerequisites match independent sets, including hosted and resumed r
     const blocks = sections(stdout);
     const labels = phases.flatMap((phase) => expected[phase]).map((entry) => `references/${entry}`);
     assert.deepEqual(new Set(blocks.keys()), new Set(labels), phases.join(", "));
+    const prose = stdout.replace(/\s+/g, " ");
+    if (labels.some((label) => label.startsWith("references/optional-workflows.md#"))) {
+      assert.match(prose, /a skill without an entry is never run as an optional workflow/, phases.join(", "));
+      assert.match(prose, /Any other missing required skill, reviewer, check, or tool still stops the phase/);
+    }
+    if (phases.includes("Hosted review")) {
+      assert.match(prose, /again once a round's findings are assessed/, phases.join(", "));
+      assert.match(prose, /When it cannot confirm Low, use Medium/);
+      assert.match(prose, /Strong protection lowers likelihood and raises confidence/);
+      assert.match(prose, /and no sensitive path touched/);
+      assert.match(prose, /Always read policy at the delivery's recorded base/);
+    }
     assert.equal([...stdout.matchAll(/^<!-- references\//gm)].length, blocks.size);
     for (const [label, body] of blocks) {
       const [file, heading] = label.split("#");
