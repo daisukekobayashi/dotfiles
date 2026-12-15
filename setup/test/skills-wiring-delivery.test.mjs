@@ -1053,7 +1053,7 @@ test("a security review not performed stays a blocker until recovery or a per-he
   assert.doesNotMatch(await reference("phase-delegation.md"), /Also forward the PR body line/);
   const completion = await reference("completion.md");
   assert.match(completion, /Record the PR and published head, and reconcile the PR body's security review line under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\)\./);
-  assert.match(completion, /remaining review threads, and that the PR body's security review line under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\) matches the head to be merged, plus the calling workflow's additions\./);
+  assert.match(completion, /remaining review threads, and that the PR body's security review line is in the state \[Risk Tier\]\(risk-tier\.md#select-the-security-review\) defines for the head to be merged: present and naming that head exactly when that head is under the user's exception, and absent otherwise, plus the calling workflow's additions\./);
   assert.doesNotMatch(completion, /provider's PR edit command/, "the reconcile rule has one home in risk-tier.md");
   const decisions = await reference("review-decisions.md");
   assert.match(decisions, /Show a skipped review as skipped, outside the round count, including a security review not performed under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\)\./);

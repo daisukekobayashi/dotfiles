@@ -139,8 +139,10 @@ open PR is not a merged PR.
 
 Check the current PR head, base, required checks, required human approvals,
 mergeability, remaining review threads, and that the PR body's security
-review line under [Risk Tier](risk-tier.md#select-the-security-review) matches
-the head to be merged, plus the calling workflow's additions. Pending, failed,
+review line is in the state
+[Risk Tier](risk-tier.md#select-the-security-review) defines for the head to
+be merged: present and naming that head exactly when that head is under the
+user's exception, and absent otherwise, plus the calling workflow's additions. Pending, failed,
 or inaccessible required evidence leaves the task waiting or blocked; a `change-security-review` the user excepted for this head
 under [Risk Tier](risk-tier.md#select-the-security-review) is not pending. Approval for one head does not cover an intervening
 material change; reassess before proceeding.
