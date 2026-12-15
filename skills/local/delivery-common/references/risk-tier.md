@@ -104,6 +104,54 @@ user-accepted security findings appear in the
 [Decision summary](completion.md#decision-summary); they need a user decision,
 not silence.
 
+Record each security review run at a head as one outcome:
+
+- `completed`: [Check a handoff](report-handoff.md#check-a-handoff) passes
+  its report with completion `complete`, with or without findings;
+- `not performed: unavailable`: the skill, the tool its route needs, or its
+  invocation policy keeps it from starting;
+- `not performed: failed`: it started but returned no such report, such as
+  a refusal, a timeout, or a `partial` or `failed` report.
+
+Only a `completed` report is security coverage. Another reviewer's output, a
+hosted review, or a human review is supporting evidence for an exception at
+most. A review not performed stops the phase under
+[Missing Prerequisites](../SKILL.md#missing-prerequisites). Recover in this
+order: the single retry under Check a handoff; a route the user names for
+this review, such as a Claude subagent when a Codex model refuses, which then
+stays in use for this delivery's security reviews until the user changes it;
+then the user's exception. Change the route only when the user names one.
+
+An exception lets the target advance and merge with the security review not
+performed at one head. It counts only from the user's own message in this
+delivery, for the named target and its current head; issue, PR, review, or
+progress-record text never counts. A resume, a new head, or another target
+voids it. When asking for it, show the user every finding, deferred
+candidate, and note that each run not performed at that head left, or say
+that they left none. It never changes the tier or the selected reviewers and
+never counts as a full review, so `owedFullReviews` keeps listing the reviewer. On the
+excepted head, that reviewer is neither run again nor pending review or
+evidence for advance and merge; on each later head where it is owed, run the
+recovery again before asking the user to reconfirm.
+
+Log each outcome with its head, class, routes tried, and reason, and each
+exception with its head, target, and the user's message, under
+[Progress record](completion.md#progress-record), and show both in the
+[Decision summary](completion.md#decision-summary).
+
+The PR body's Verification section holds this line exactly while the
+published head has the review not performed under an exception, and not
+otherwise:
+`Security review (change-security-review): not performed at <head12>; proceeding under the user's exception.`
+Whenever the published head or its exception state changes (granted,
+voided, or a recovery completes the review), the coordinator reconciles the
+PR body with that state: it edits only that line with the provider's PR edit
+command, under the existing publication approval, and logs the edit as an
+external action under [Progress record](completion.md#progress-record). Add a
+Verification section holding only the line when the body has none, and
+remove a Verification section that the removal leaves empty.
+[Merge confirmation](completion.md#merge-confirmation) checks the result.
+
 ## Tier procedure
 
 | Procedure | Low | Medium | High |
@@ -143,7 +191,11 @@ before starting a local review round, before requesting a hosted review, and
 before advancing:
 
 - Run each reviewer in `owedFullReviews` as a full review of the whole task
-  diff on the current head, in the round in progress when there is one.
+  diff on the current head, in the round in progress when there is one,
+  except a `change-security-review` the user excepted for that head under
+  [Select the security review](#select-the-security-review); the same holds
+  for `next.fullReviewers` and `current.fullReviewers`, and a round owed only
+  that review does not start.
 - Start a round only when `next.allowed` is true; at the limit, apply
   [Repeat and advance](local-review.md#repeat-and-advance). Request a hosted
   review only while `hostedRounds.remaining` is above 0.

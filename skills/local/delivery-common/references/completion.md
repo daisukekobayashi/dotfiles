@@ -97,6 +97,9 @@ keep it in the progress record, and keep it out of the PR body:
   [Risk Tier](risk-tier.md#select-the-security-review);
 - any `change-security-review` findings their reviewer tagged `pre-existing`
   and labelled Critical or High;
+- the selected `change-security-review` outcome at the current head and any
+  user exception with its head, under
+  [Risk Tier](risk-tier.md#select-the-security-review);
 - the self-closure list under [Local Review](local-review.md), or `none` when
   it is empty.
 - each `[premise P<n>]` entry whose option the coordinator chose itself under
@@ -119,9 +122,10 @@ Before publication, show the user the [Decision summary](#decision-summary).
 
 After publication, compare the PR's current remote source head with the local
 reviewed head; a successful push or PR creation alone does not establish the
-match. Record the PR and published head. If publication creates a different
-commit or any later edit changes the head, invalidate the affected review
-evidence, return to local verification and review under
+match. Record the PR and published head, and reconcile the PR body's
+security review line under [Risk Tier](risk-tier.md#select-the-security-review).
+If publication creates a different commit or any later edit changes the head,
+invalidate the affected review evidence, return to local verification and review under
 [Local Review](local-review.md)'s Repeat and advance, and republish through the
 existing PR.
 
@@ -134,9 +138,13 @@ open PR is not a merged PR.
 ## Merge confirmation
 
 Check the current PR head, base, required checks, required human approvals,
-mergeability, and remaining review threads, plus the calling workflow's
-additions. Pending, failed, or inaccessible required evidence leaves the task
-waiting or blocked. Approval for one head does not cover an intervening
+mergeability, remaining review threads, and that the PR body's security
+review line is in the state
+[Risk Tier](risk-tier.md#select-the-security-review) defines for the head to
+be merged: present and naming that head exactly when that head is under the
+user's exception, and absent otherwise, plus the calling workflow's additions. Pending, failed,
+or inaccessible required evidence leaves the task waiting or blocked; a `change-security-review` the user excepted for this head
+under [Risk Tier](risk-tier.md#select-the-security-review) is not pending. Approval for one head does not cover an intervening
 material change; reassess before proceeding.
 
 Present the PR URL, task, reviewed and published head, base, checks, review

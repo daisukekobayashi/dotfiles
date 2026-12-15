@@ -253,8 +253,11 @@ review request, and delivery skills of both providers link it, and each keeps
 its own approval model. Its Missing Prerequisites section states once that a
 missing skill, reviewer, or tool stops the phase that needs it for the affected
 targets and is reported as a blocker, never installed, substituted, or skipped;
-both provider delivery skills and Local Review link it. Its Optional Workflows
-reference states once the only exception: an optional workflow runs when it is
+both provider delivery skills and Local Review link it. Besides a user's
+per-head exception for a required security review, which
+[Risk Tier](../skills/local/delivery-common/references/risk-tier.md#select-the-security-review)
+states, its Optional Workflows reference states once the other exception: an
+optional workflow runs when it is
 installed and its trigger holds, and is otherwise reported as `not run` with
 its reason while the phase continues, under shared bounds (a trigger and tier
 gate, at most one invocation of each workflow per reviewed head or phase

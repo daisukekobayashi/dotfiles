@@ -354,7 +354,9 @@ Advance when acceptance criteria are met, verification is current, no required
 new full review is still pending, the most recent full review and the
 follow-ups completed since it cover the current head with the reviewers the
 Tier procedure selects, and no material actionable finding or human decision
-remains open. A required new full review counts as the most recent one only
+remains open. A `change-security-review` the user excepted for the current
+head under [Risk Tier](risk-tier.md#select-the-security-review) counts as
+neither pending nor missing coverage here. A required new full review counts as the most recent one only
 after it completes. Recorded deferrals of minor or pre-existing findings do not
 require another round or a result with zero findings. Failed, unavailable,
 empty, or partial review output, or a report that fails

@@ -107,12 +107,15 @@ Report it as a blocker, naming what is missing and, for a skill, the profile
 that installs it, such as `base,github`. Never install it, substitute another
 skill or an informal check for it, or skip the phase. Independent work that
 does not depend on it continues under Delivery Completion's
-[Bounds](references/completion.md#bounds). The only exception is an optional
-workflow: one that is not installed, not triggered, or unavailable is reported
-as not run and the phase continues, under
-[Optional Workflows](references/optional-workflows.md). The delivery skills of
-both providers and [Local Review](references/local-review.md) link this section
-instead of restating it.
+[Bounds](references/completion.md#bounds). There are two exceptions. An
+optional workflow that is not installed, not triggered, or unavailable is
+reported as not run and the phase continues, under
+[Optional Workflows](references/optional-workflows.md). A required
+`change-security-review` that is not performed stays a blocker until a
+recovery completes it or the user excepts the current head, under
+[Risk Tier](references/risk-tier.md#select-the-security-review). The delivery
+skills of both providers and [Local Review](references/local-review.md) link
+this section instead of restating it.
 
 ## Foreground Checks
 
