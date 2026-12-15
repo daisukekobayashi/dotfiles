@@ -1,12 +1,8 @@
 # Report Handoff
 
-A delegated reviewer or worker writes its full report to a file and returns
-only a short reply: a reviewer the report path and its completion, a worker a
-fixed summary. A reply enters the caller's context whole, so a caller that
-receives many reports, such as a delivery coordinator, decides from summaries
-and opens a report only for the finding it needs to verify. A review summary
-is never written by the reviewer: the check derives it from the report's
-machine-readable review block.
+A delegated reviewer or worker writes its full report to the assigned file.
+The caller gets the summary once, from the handoff check. The check derives
+a review summary from the review block and prints a worker summary as written.
 
 ## Report path
 
@@ -59,8 +55,8 @@ report. The summary part runs from the last delimiter line of the report's kind
 through the end line, since a reviewed diff may contain a delimiter. End the
 file on the end line; the check ignores blank or whitespace-only lines after
 it, but fails any other text there as truncated. Write the
-file with the host's file-writing tool. A reviewer then returns only the report
-path and its completion; a worker returns only its summary.
+file with the host's file-writing tool. Both reviewers and workers return
+only the report path and its completion. Keep the summary in the file.
 
 ## Review block
 
@@ -185,8 +181,13 @@ The check derives the review summary from the block and prints it with
 ```
 
 A draft's summary lists each decision to read back and each undecided point or
-question under Questions with its options, recommendation, and sources. A
-shared understanding draft requires Overview, and a preflight draft Tier.
+question under Questions with its options, recommendation, and sources. Include
+competing viewpoints where they differ. For each preflight question include
+the one-way door, cost of a wrong default and prerequisite question IDs or
+explicit independence. Put direction and assumptions under Defaults chosen.
+A shared understanding draft requires
+Overview, and a preflight draft Tier. Identify any detail needed from the body
+by heading or question ID.
 Optional workflows lists each registry entry of
 [Optional Workflows](optional-workflows.md#record-and-report) that applied to
 the work with its status, or `None` when none applied.
@@ -393,7 +394,7 @@ the uncertain processes alone.
 Before acting on a report, the caller runs
 [`check-report-handoff.mjs`](../scripts/check-report-handoff.mjs), resolved
 from this reference's directory, with the expected base and head SHAs and
-round, and `--kind review --reviewer <skill> --show` or `--kind worker`, adding
+round, and `--kind review --reviewer <skill> --show` or `--kind worker --show`, adding
 `--draft su` or `--draft preflight` for a draft; its header gives the usage,
 checks, and exit codes. For new implementation and fix reports, pass
 `--require-verification-labels` as [Classified verification](#classified-verification)
@@ -409,6 +410,24 @@ report with a v1 summary or an older review block, including on a hash recheck.
 Record its `valid sha256=<hex> bytes=<size>` line with the report in the
 progress record, and before reopening the report later, run the check again
 with `--sha256 <hex>`.
+
+For a worker, use the assigned path and the summary printed by the check,
+never the reply. Match Target to the assignment, including the identities
+required for that report. Reject a mismatch as a failed handoff. On
+resume and before any additional report read, recheck the same assignment,
+mode and recorded hash. Omit `--show` on that worker recheck if the complete
+checked summary is still in context. Recover a missing or truncated summary
+with `--show` on the hash recheck.
+
+Decide from that summary when sufficient. Always verify cited sources and
+read required full-report fields, including reasons for additions and the
+hosted cycle's `Not applied` items. Keep separate evidence and manifest checks.
+For missing or conflicting details, read just the relevant passage first
+(e.g. a preflight question with no dependency information). Check alternatives,
+dependencies, defaults, blockers and verification limits before acting.
+Expand the read only as needed within the phase's limits on which fields
+may be opened. If still unresolved, return the gap to the worker and hold
+the affected decision.
 
 For delivery `blast-radius`, supply `--target <reviewed-worktree>` with
 the assigned absolute real path on both the first check and every hash
