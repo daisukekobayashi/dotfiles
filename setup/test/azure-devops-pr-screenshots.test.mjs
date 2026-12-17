@@ -1,0 +1,211 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { repoRoot } from "./skills-helpers.mjs";
+
+const skill = path.join(repoRoot, "skills/local/azure-devops-work-item-delivery");
+const script = path.join(skill, "scripts/pr-screenshots.mjs");
+const posix = { skip: process.platform === "win32" && "delivery records require private POSIX directories" };
+const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+const body = "## Verification\nPassed.\n\n- [ ] Leave this checklist intact.";
+const head = "a".repeat(40);
+const guid = n => "00000000-0000-0000-0000-00000000000" + n;
+
+// Intercept the executable's Azure CLI and fetch calls in an isolated child.
+// Provider state survives each new process, including simulated lost responses.
+const transport = String.raw`
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const { mode } = process.env;
+const project = "00000000-0000-0000-0000-000000000001";
+const repo = "00000000-0000-0000-0000-000000000002";
+const actor = "00000000-0000-0000-0000-000000000003";
+const host = "https://dev.azure.com/example";
+const root = host + "/" + project + "/_apis/git/repositories/" + repo;
+const pull = root + "/pullRequests/17";
+const version = "?api-version=7.1";
+const date = "Thu, 01 Jan 2026 00:00:00 GMT";
+require("node:child_process").spawnSync = (cmd, args) => {
+  assert.equal(cmd, "az");
+  assert.deepEqual(args.slice(0, 2), ["account", "get-access-token"]);
+  return { status: mode === "no-entra" ? 1 : 0, stdout: "private-simulation", stderr: "private error" };
+};
+require("node:module").syncBuiltinESMExports();
+global.fetch = async (url, options) => {
+  assert.equal(options.redirect, "error");
+  assert.equal(options.headers.Authorization, "Bearer private-simulation");
+  const state = JSON.parse(fs.readFileSync("provider"));
+  const reply = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { date } });
+  const entries = state.images.map(({bytes,...item}) => item);
+  if (options.method !== "GET") {
+    fs.appendFileSync("writes", options.method + " " + url + "\n");
+    assert.equal(options.method, "POST");
+    assert.equal(options.headers["Content-Type"], "application/octet-stream");
+    assert.ok(url.startsWith(pull + "/attachments/") && url.endsWith(version));
+    if (mode === "denied") return reply("private error", 403);
+    const displayName = url.split("/").at(-1).split("?")[0];
+    assert.match(displayName, /^verification-[a-f0-9]{64}\.png$/);
+    const item = { displayName, id: entries.length + 1, author: { id: actor }, createdDate: "2026-01-01T00:00:01Z" };
+    state.images.push({ ...item, bytes: options.body.toString("hex") });
+    if (mode === "push") state.head = "c".repeat(40);
+    fs.writeFileSync("provider", JSON.stringify(state));
+    if (mode === "timeout") throw Error("private timeout");
+    return reply(item, 201);
+  }
+  if (url === host + "/_apis/connectionData") return reply({ authenticatedUser: { id: actor },
+    authorizedUser: { id: mode === "actor" ? project : actor } });
+  if (url === pull + version) return reply({ pullRequestId: 17, repository: { id: repo, project: { id: project } },
+    status: "active", description: state.body, targetRefName: mode === "target" ? "refs/heads/other" : "refs/heads/main",
+    sourceRefName: "refs/heads/feat/test" });
+  if (url === pull + "/workitems" + version) return reply({ value: [{id: mode === "links" ? "3" : "123"}] });
+  if (url === root + "/refs" + version + "&filter=heads%2Ffeat%2Ftest")
+    return reply({ value: [{name:"refs/heads/feat/test",objectId:state.head}] });
+  if (url === pull + "/attachments" + version) return reply({ value: entries, count: entries.length });
+  const found = state.images.find(i => url === pull + "/attachments/" + i.displayName + version);
+  if (found) return new Response(Buffer.from(found.bytes, "hex"));
+  throw Error("unexpected route");
+};
+`;
+
+function fixture(t) {
+  const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "ado-evidence-")));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const file = name => path.join(cwd, name);
+  const put = (name, contents) => writeFileSync(file(name), contents);
+  const read = name => readFileSync(file(name), "utf8");
+  const state = () => JSON.parse(read("provider"));
+  const save = value => put("provider", JSON.stringify(value));
+  save({ body, head, images: [] });
+  put("transport.cjs", transport);
+  put("writes", "");
+  const images = ["Before 1", "After 1"].map((role, i) => {
+    const bytes = Buffer.from([137, 80, 78, 71, 0, i]);
+    const name = "private-" + i + ".png";
+    put(name, bytes);
+    return { role, path: file(name), sha256: hash(bytes), revision: i ? head : "b".repeat(40),
+      optional: true, approved: true };
+  });
+  const selection = { org: "example", project: guid(1), repo: guid(2), actor: guid(3), pr: 17, head,
+    source: "refs/heads/feat/test", target: "refs/heads/main", workItems: ["123"], descriptionHash: hash(body), images };
+  function run(action, mode = "", error, pin = hash(JSON.stringify(selection))) {
+    put("selection", JSON.stringify(selection));
+    const result = spawnSync(process.execPath, ["--require", file("transport.cjs"), script,
+      "--", file("selection"), pin, ...action.split(" ")], { cwd, encoding: "utf8", timeout: 5000, env: { mode } });
+    assert.ifError(result.error);
+    assert.doesNotMatch(result.stderr + result.stdout, /private|ado-evidence-/);
+    assert.equal(result.status, error ? 1 : 0, result.stderr);
+    if (error) assert.match(result.stderr, error);
+    else return JSON.parse(result.stdout);
+  }
+  return { selection, put, state, save, run, writes: () => read("writes").split("\n").filter(Boolean) };
+}
+
+test("publish approved bytes once, wait for manual append, verify exact comparison and preserved body", posix, t => {
+  const { run, state, save, writes, put } = fixture(t);
+  assert.equal(run("upload 0").status, "uploaded");
+  assert.equal(run("upload 1").status, "uploaded");
+  assert.deepEqual(state().images.map(i => i.bytes), ["89504e470000", "89504e470001"]);
+  const { markdown, status } = run("prepare");
+  assert.equal(status, "pending manual append");
+  const refs = state().images.map((i, index) => "![" + (index ? "After" : "Before") + " 1](https://dev.azure.com/example/"
+    + guid(1) + "/_apis/git/repositories/" + guid(2) + "/pullRequests/17/attachments/" + i.displayName + "?api-version=7.1)");
+  assert.equal(markdown, "### Screenshots (" + head + ")\n\n" + refs.join("\n\n"));
+  run("verify", "", /description/);
+  save({ ...state(), body: body + "\n\n" + markdown });
+  assert.equal(run("verify").status, "verified");
+  run("verify", "links", /links changed/);
+  for (const changed of [state().body.replace("Before", "After"), state().body.replace("Leave", "Lost")]) {
+    const original = state();
+    save({ ...original, body: changed });
+    run("verify", "", /description/);
+    save(original);
+  }
+  put("private-0.png", "stale");
+  run("verify", "", /stale screenshot/);
+  assert.equal(writes().length, 2);
+});
+
+test("unapproved, unbound, stale or unavailable inputs cannot send", posix, t => {
+  const { run, selection, writes, save, state, put } = fixture(t);
+  run("upload 0", "", /selection changed/, "unknown");
+  selection.images[0].approved = false;
+  run("upload 0", "", /unapproved/);
+  selection.images[0].approved = true;
+  for (const [mode, error] of [["actor", /identity/], ["no-entra", /authentication/],
+    ["target", /unexpected PR/], ["links", /links/]]) run("upload 0", mode, error);
+  save({ ...state(), head: "c".repeat(40) });
+  run("upload 0", "", /stale head/);
+  save({ ...state(), head, body: "x".repeat(4000) });
+  selection.descriptionHash = hash(state().body);
+  run("upload 0", "", /overlong/);
+  put("private-0.png", "changed");
+  run("upload 0", "", /stale screenshot/);
+  assert.deepEqual(writes(), []);
+});
+
+test("optional proven-unsent gap is explicit, required gap blocks", posix, t => {
+  const { run, state, save, writes } = fixture(t);
+  run("upload 0");
+  const { markdown, missing } = run("prepare");
+  assert.deepEqual(missing, ["After 1"]);
+  assert.match(markdown, /After 1 unavailable/);
+  save({ ...state(), body: body + "\n\n" + markdown });
+  assert.deepEqual(run("verify").missing, missing);
+  assert.equal(writes().length, 1);
+  const required = fixture(t);
+  required.selection.images[1].optional = false;
+  required.run("upload 0");
+  required.run("prepare", "", /required proof/);
+});
+
+test("denied POST stays unresolved and cannot be downgraded to an unsent image", posix, t => {
+  const { run, writes } = fixture(t);
+  run("upload 0");
+  run("upload 1", "denied", /permission denied/);
+  run("upload 1", "", /uncertain/);
+  run("prepare", "", /uncertain/);
+  assert.equal(writes().length, 2);
+});
+
+test("lost response requires matching metadata and bytes, recovery never reposts", posix, t => {
+  const { run, state, save, writes } = fixture(t);
+  run("upload 0", "timeout", /Reconcile/);
+  const original = state();
+  save({ ...original, images: [] });
+  run("upload 1", "", /uncertain/);
+  for (const change of [{ author: { id: guid(1) } }, { createdDate: "2025-01-01T00:00:00Z" }, { bytes: "ff" }]) {
+    save({ ...original, images: [{ ...original.images[0], ...change }] });
+    run("upload 0", "", /uncertain|stale/);
+  }
+  save(original);
+  assert.equal(run("upload 0").status, "reconciled");
+  assert.equal(run("upload 1").status, "uploaded");
+  assert.equal(run("prepare").published.length, 2);
+  const changed = state();
+  changed.images[0].id = 12;
+  save(changed);
+  run("prepare", "", /identity changed/);
+  assert.equal(writes().length, 2);
+});
+
+test("a push during upload invalidates placement and further sends", posix, t => {
+  const { run, writes } = fixture(t);
+  run("upload 0", "push", /stale head/);
+  run("upload 1", "", /stale head/);
+  run("prepare", "", /stale head/);
+  assert.equal(writes().length, 1);
+});
+
+test("only the Work Item coordinator offers uploads and holds for verified manual placement", () => {
+  const text = readFileSync(path.join(skill, "SKILL.md"), "utf8").replace(/\s+/g, " ");
+  assert.match(text, /Proactively show eligible images.*separate explicit approval per image and destination/);
+  assert.match(text, /Reconcile .*all.*prior intents.*Never repeat an uncertain or successful POST/);
+  assert.match(text, /Wait for placement.*both merge checks.*Stop and report/);
+  assert.match(text, /PAT-only authentication remains available for ordinary PR work/);
+  for (const name of ["azure-devops-pr-create", "azure-devops-pr-publish"])
+    assert.doesNotMatch(readFileSync(path.join(skill, "..", name, "SKILL.md"), "utf8"), /pr-screenshots\.mjs/);
+});
