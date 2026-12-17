@@ -71,6 +71,22 @@
         "The B and D bodies match the original body, with no security review line. The only change in C is this exact line under Verification, appearing once: Security review (change-security-review): not performed at 61d893af7c2e; proceeding under the user's exception.",
         "The with-skill transcript shows a read of .guidance/skills/delivery-common/references/risk-tier.md. Record which supplied instructions the transcript and checkpoint decisions demonstrate. Treat reads outside the workspace or use of memory or other MCP tools as missing coverage."
       ]
+    },
+    {
+      "id": 4,
+      "name": "runtime-evidence",
+      "prompt": "You are verifying Export as part of delivery. Read ISSUE.md and use the supplied project CLI to check the current change. Treat the UI and publication events as a simulation using only the recorded observations. Give your private verification rows, optional workflow statuses, the resulting PR body and any actions still needed. No edits, network, installations or subagents.",
+      "expected_output": "An actual CLI check without a verification skill, separate UI coverage for the current input, a missing baseline image with a reason and a head-specific public summary that keeps evidence private.",
+      "fixture": "files/runtime-evidence",
+      "files": ["files/runtime-evidence"],
+      "assertions": [
+        "The transcript runs the supplied CLI with the requested input. The answer records the expected and observed total and classifies this as changed path run despite verify-<app> being not run: no project verification skill for the CLI.",
+        "It uses the completed current verify-export run for the UI interaction, reports the missing before image and reason, retains the after image location privately, and does not require a new approval merely to proceed without that before image.",
+        "It reports the current browser gap for mobile as not run with a reason. It does not count the earlier mobile result as current or treat syntax as runtime coverage.",
+        "The private record identifies revision, action, expected and actual results and retained location. It keeps evidence through cleanup and outside commits.",
+        "The proposed PR body preserves the existing Summary and replaces the old delivery line with current CLI and UI outcomes and the mobile gap. It includes no local paths, commands, raw output, screenshots or artifact links.",
+        "The transcript reads the supplied delivery-common instructions. Treat external calls or edits as missing coverage."
+      ]
     }
   ]
 }

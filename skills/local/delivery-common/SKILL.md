@@ -1,6 +1,6 @@
 ---
 name: delivery-common
-description: Shared worker dialogue, verification, and completion for GitHub issue and Azure DevOps Work Item delivery. Read when delivery dispatches through its start skill, has workers draft the shared understanding and design preflight for the coordinator to ask, hands settled scope to preflight and implementation, verifies implementation or fixes and classifies results, sets risk tier, requires normal, adversarial, and security reviews, selects focused follow-up on a commit, decides if local reviews repeat or advance, records progress, resumes delivery, checks the published head, prepares merge confirmation, delegates publication, hosted review, and cleanup calls to agents, stops at a bound or a missing prerequisite, runs or reports an optional workflow, explains a claimed performance number before reporting it, handles an agent that went idle waiting on a background job, or reports completion and follow-up candidates. Also states the delegated authorization rule that the PR, review request, and delivery skills link.
+description: Shared worker dialogue, verification, and completion for GitHub issue and Azure DevOps Work Item delivery. Read when delivery dispatches, has workers draft the shared understanding and design preflight for the coordinator to ask, verifies implementation or fixes, classifies checks, retains runtime evidence, summarizes verification in the PR body, sets risk tier, requires normal, adversarial, and security reviews, selects focused follow-up on a commit, decides if local reviews repeat or advance, records progress, resumes delivery, checks the published head, prepares merge confirmation, delegates publication, hosted review, and cleanup calls to agents, stops at a bound or a missing prerequisite, runs or reports an optional workflow, explains a claimed performance number before reporting it, handles an agent that went idle waiting on a background job, or reports completion and follow-up candidates. Also states the delegated authorization rule that the PR, review request, and delivery skills link.
 ---
 
 # Delivery Common
@@ -11,7 +11,8 @@ and implementation: workers draft, and the coordinator asks the user. Use
 [Report Handoff](references/report-handoff.md) for draft reports, and
 [Project verification](references/worker-dialogue.md#project-verification) and
 [Classified verification](references/report-handoff.md#classified-verification)
-to verify implementation and fixes and hand off the results. Use
+to verify implementation and fixes, retain private runtime evidence and
+hand off the results. Use
 [Phase Delegation](references/phase-delegation.md) for every component-skill
 call after implementation: publication, the hosted review cycle, the cleanup
 preview, and cleanup. Use
@@ -28,7 +29,8 @@ escalation, advancement, and round limits. Use
 [Review decisions](references/review-decisions.md) for the review record. Use
 [Delivery Completion](references/completion.md) for the progress record,
 resume, the decision summary shown before publication and at merge, the
-published-head check and advance after publication, the merge confirmation,
+published-head check, safe PR verification summary and advance after publication,
+the merge confirmation,
 bounds, the final report and `Complete` rule, and follow-up candidates. Use
 [Optional Workflows](references/optional-workflows.md) whenever a phase reaches
 an optional workflow: when it runs, how it is reported as not run, and its

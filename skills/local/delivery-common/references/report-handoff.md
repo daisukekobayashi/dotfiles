@@ -245,6 +245,22 @@ then failed still has a `changed path run` row with its failure result. Use
 Report actual observed results and coverage limits. Keep optional-workflow
 status under `Optional workflows:`.
 
+Within those rows, identify the tested revision and input, action, expected
+result, observed result and retained evidence location for each behavior.
+The report itself can hold a short observation. Describe inputs safely,
+without secrets or personal data. Identify any missing evidence
+and reason, including an unavailable environment or a lost file. Keep the
+classification of an executed check even if a screenshot is missing.
+
+Before relying on a row, the worker and coordinator match the evidence to
+the actual artifact and check that it is still available. For uncommitted
+work, HEAD alone is insufficient. Identify the tested changes, including new
+files, using the verification input key when available. Compare them to the
+exact checkpoint contents and record the resulting commit with the report
+hash in the progress record. If the input changed or the link cannot be
+established, repeat affected checks on the current input or report the gap.
+Never count stale evidence as current.
+
 Before dispatching an implementation or fix report, record its path, attempt
 and required verification-label mode in the dispatch record. Use
 `--require-verification-labels` on the first check and every hash recheck of

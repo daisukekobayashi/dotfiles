@@ -129,9 +129,10 @@ blocker.
 
 ### Project verification
 
-Use the `verify-<app>` entry of [Optional Workflows](optional-workflows.md#registry)
-before the implementation or fix checkpoint. Keep ordinary required checks in
-the plan and apply their existing success criteria.
+Before each implementation or fix checkpoint, exercise the changed behavior
+as part of ordinary verification. Keep required checks and their success
+criteria. Prefer the project's applicable procedure. For a project skill,
+use the `verify-<app>` entry of [Optional Workflows](optional-workflows.md#registry):
 
 1. Use the host's available skills and the project's documented feature coverage
    to establish ownership and scope. A matching name alone establishes neither.
@@ -160,6 +161,29 @@ the plan and apply their existing success criteria.
    step, timed-out run, or evidence for a different input cannot show successful
    verification of the current work. Resume and count runs through the shared
    optional-workflow rules.
+
+Reuse valid observations from those checks. For uncovered behavior,
+including when no project skill applies or it cannot run, use the smallest
+existing authorized project tool that drives the actual changed path. Check
+the target, prerequisites and effects first, including any changed tooling.
+Do not install tools, generate a skill, bypass a denied action or retry a
+bounded skill as an ordinary check. Ordinary checks consume no optional run.
+
+Use safe test data and keep secrets and personal data out of the capture.
+For visual changes, take comparable before and after screenshots where
+feasible. If either side is unsafe or unavailable, use a safe alternative
+and explain the missing side. For a new UI flow, record the interaction and
+its visible result. For a CLI, API or library, capture relevant output, exit
+status, response or observable effects through its real entry point. If a
+run or capture is impossible, report what is missing and why. A missing
+optional screenshot alone never blocks a task that meets its acceptance
+criteria and required checks.
+
+Keep observations in the private report. Store files in a fresh location
+beside it with [Report path](report-handoff.md#report-path) protections, outside the
+task worktree and cleanup targets. Never commit evidence. Confirm it remains
+readable after teardown. Use [Classified verification](report-handoff.md#classified-verification)
+for these checks whether or not a skill ran.
 
 For a number the implementation or fix report claims under
 [Performance Claims](../SKILL.md#performance-claims), apply the
