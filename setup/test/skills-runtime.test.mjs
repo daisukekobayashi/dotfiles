@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { local } from "./skills-baseline.mjs";
 import {
   repoRoot,
   skillsRuntime,
@@ -56,6 +57,45 @@ test("profile validate rejects skill name collisions", async () => {
     await fixture.cleanup();
   }
 });
+
+for (const scope of ["user", "project"]) {
+  for (const mode of ["link", "copy"]) {
+    test(`provider baseline: fresh and refreshed ${scope} ${mode} installs`, async (t) => {
+      const fixture = await createFixture();
+      t.after(fixture.cleanup);
+      const providers = ["github", "azure-devops"];
+      const names = [...new Set(providers.flatMap((p) => local[p]))];
+      const files = [...providers.map((p) => `profiles/${p}.json`), ...names.map((name) => "local/" + name)];
+      for (const file of files) {
+        await cp(path.join(repoRoot, "skills", file), path.join(fixture.dotfiles, "skills", file), { recursive: true });
+      }
+      const args = ["--scope", scope, "--profile", providers.join(",")];
+      const copy = mode === "copy";
+      if (copy && scope === "project") args.push("--copy");
+      const install = copy && scope === "user" ? runSkillsWithSymlinkError : runSkills;
+      const root = scope === "user" ? fixture.home : fixture.project;
+      const source = path.join(fixture.dotfiles, "skills/local");
+      const guide = "triage-common/references/lenses.md";
+      for (const round of ["fresh", "refresh"]) {
+        if (round === "refresh") await writeFile(path.join(source, guide), "Updated lens.\n");
+        const result = install(args, fixture, { cwd: fixture.project });
+        assert.equal(result.status, 0, result.stderr || result.stdout);
+        assert.match(await readText(fixture.log), /skills add github\/awesome-copilot .*--skill azure-devops-cli/);
+        for (const agent of [".agents", ".claude"]) {
+          const view = path.join(root, agent, "skills");
+          const entries = (await readdir(view)).filter((entry) => !entry.startsWith("."));
+          assert.deepEqual(entries.sort(), [...names, "azure-devops-cli"].sort());
+          for (const name of names) {
+            const target = path.join(view, name);
+            assert.equal((await lstat(target)).isSymbolicLink(), !copy, name);
+            assert.equal(await readText(path.join(target, "SKILL.md")), await readText(path.join(source, name, "SKILL.md")));
+          }
+          assert.equal(await readText(path.join(view, guide)), await readText(path.join(source, guide)));
+        }
+      }
+    });
+  }
+}
 
 test("user scope builds one managed skill view and links selected user agents", async () => {
   const fixture = await createFixture();

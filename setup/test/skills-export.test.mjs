@@ -7,6 +7,7 @@ import test from "node:test";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { repoRoot, skillsRuntime, createFixture } from "./skills-helpers.mjs";
+import { local } from "./skills-baseline.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -163,6 +164,29 @@ test("exported Compose volume cleanup loads its bundled YAML runtime", () =>
       assert.match(apply.stderr, /requires POSIX confirmation checks; run cleanup through WSL/);
     }
   }));
+
+// A provider export follows concrete relative references. Named delivery
+// prerequisites such as design-preflight-with-docs still need the base profile.
+for (const provider of ["github", "azure-devops", "beads"]) {
+  test(`provider baseline: ${provider} export closes over shared scripts and cleanup`, () =>
+    withFixture(async (fixture) => {
+      await cp(path.join(repoRoot, "skills"), path.join(fixture.dotfiles, "skills"), {
+        recursive: true, filter: (source) => path.basename(source) !== "evals",
+      });
+      assertOk(runExport(["--profile", provider, "--out", fixture.out], fixture));
+      const manifest = await readManifest(fixture.out);
+      const selected = local[provider];
+      const added = ["delivery-common", "worktree-runtime-cleanup"];
+      assert.deepEqual(manifest.local.filter((s) => s.origin === "profile").map((s) => s.name).sort(), [...selected].sort());
+      assert.deepEqual(manifest.local.filter((s) => s.origin === "dependency").map((s) => s.name).sort(), added);
+      assert.deepEqual(manifest.external, provider === "azure-devops"
+        ? [{ source: "github/awesome-copilot", skills: ["azure-devops-cli"] }] : []);
+      assert.deepEqual((await readdir(path.join(fixture.out, "skills"))).sort(), [...selected, ...added].sort());
+      for (const name of [...selected, ...added]) {
+        assert.ok(existsSync(path.join(fixture.out, "skills", name, "SKILL.md")), name);
+      }
+    }));
+}
 
 test("export resolves profiles and writes skills, rules, README, and manifest", () =>
   withFixture(async (fixture) => {
