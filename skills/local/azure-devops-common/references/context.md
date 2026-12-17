@@ -109,6 +109,9 @@ Resolution rules:
 - Use `az repos pr` where possible.
 - Use read-only REST API fallback only when Azure CLI cannot expose required PR,
   thread, policy, reviewer, or build information.
+- Only Work Item delivery may use the PR Attachments REST API to upload a
+  screenshot under its separate image and destination approval. Ordinary PR
+  creation and publication grant no attachment permission.
 - Do not checkout PR branches for review.
 - If thread state, policy state, reviewer state, build validation, or linked
   Work Items cannot be verified, say so explicitly.
