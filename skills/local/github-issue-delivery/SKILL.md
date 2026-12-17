@@ -148,27 +148,29 @@ IDs. Use the same decision on first publication, reuse, resume and before merge.
    `GET /repos/{owner}/{repo}/pulls/{number}` for **this PR**, and
    `GET /repos/{owner}/{repo}/compare/{reviewed-merge-base}...{published-head}`
    for the reviewed scope, using full SHAs and confirming the first commit is
-   an ancestor of the second. Require successful reads and byte-for-byte equality.
-   Check completeness: the file/addition/deletion totals from the raw diff
+   an ancestor of the second. Require both reads to succeed. Compare each
+   response independently with the complete local patch. Require byte-for-byte
+   equality except for the lengths of verified object ID prefixes on file
+   header `index` lines. Each old and new ID must match the corresponding
+   full local ID. Hunk text, modes and end-of-file markers must match exactly.
+   The file/addition/deletion totals from each raw diff
    (`git apply --numstat -z`) must match the unrestricted local diff of those
    two commits and the PR's `changed_files`, `additions` and `deletions`.
-   Since totals miss mode lines and end-of-file markers, the helper
-   also checks the complete local patch, allowing matching abbreviated
-   index hashes only for this local check.
    It rechecks the PR identity, refs, SHAs and totals after reading the diff.
    A change during the reads leaves the comparison unconfirmed.
    A moved base tip can still yield the same [PR diff](https://docs.github.com/en/pull-requests/reference/pull-requests#differences-between-commits-on-compare-and-pull-request-pages).
    Use only a successful exit and its JSON evidence for this target
-   (including the observed base tip, full endpoints, SHA-256 digest and totals).
+   (including the observed base tip, full endpoints, totals and SHA-256
+   digests of the raw PR and compare responses, `sha256` and `compareSha256`).
    Missing evidence or a failed run leaves the comparison unconfirmed.
    The helper only reads and compares. The coordinator decides whether to request review.
-   On retargeting, different diff bytes, binary, omitted, truncated or otherwise
+   On retargeting, a patch mismatch, binary, omitted, truncated or otherwise
    unconfirmed content, or missing family coverage, send to the designated reviewer.
    Reassess any affected local review or merge requirements separately.
 3. Record the decision, PR, base repository/ref and tip, published head,
    designated provider and reason. For a request bind it to the next hosted round;
    for a skip record the checked local evidence, immutable diff endpoints,
-   matching diff digest and totals. A skip consumes zero hosted rounds.
+   both raw response digests and totals. A skip consumes zero hosted rounds.
    Preserve actual earlier rounds and their thread dispositions. On resume and
    before merge, recheck the current PR comparison, head, evidence and
    always-hosted instruction before relying on this decision. Resume an existing
