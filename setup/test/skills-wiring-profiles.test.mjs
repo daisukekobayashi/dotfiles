@@ -89,16 +89,9 @@ const baseLocalSkills = [
   "verification-audit",
   "why",
 ];
-const beadsLocalSkills = [
-  "beads-issue-create",
-  "beads-issue-triage",
-  "triage-common",
-  "beads-issue-worktree",
-  "beads-merge-cleanup",
-];
 
 test("repository profiles keep provider workflow skills separated", async () => {
-  for (const profileName of ["base", "github", "azure", "azure-devops", "beads", "docs"]) {
+  for (const profileName of ["base", "github", "azure", "azure-devops", "docs"]) {
     assert.equal(existsSync(path.join(repoRoot, "skills", "profiles", `${profileName}.json`)), true);
   }
 
@@ -106,7 +99,6 @@ test("repository profiles keep provider workflow skills separated", async () => 
   const github = await readRepoProfile("github");
   const azure = await readRepoProfile("azure");
   const azureDevOps = await readRepoProfile("azure-devops");
-  const beads = await readRepoProfile("beads");
   const docs = await readRepoProfile("docs");
 
   assert.equal(base.description, "Provider-neutral baseline workflow skills for repository work.");
@@ -151,8 +143,6 @@ test("repository profiles keep provider workflow skills separated", async () => 
   assert.deepEqual(skillsForSource(azure, "github/awesome-copilot"), []);
   assert.deepEqual(skillsForSource(azureDevOps, "github/awesome-copilot"), ["azure-devops-cli"]);
   assert.deepEqual(azureDevOps.local, azureDevOpsLocalSkills);
-  assert.deepEqual(beads.external, []);
-  assert.deepEqual(beads.local, beadsLocalSkills);
 
   for (const skillName of azureDevOpsLocalSkills) {
     assert.equal(existsSync(path.join(repoRoot, "skills", "local", skillName, "SKILL.md")), true);
@@ -160,13 +150,10 @@ test("repository profiles keep provider workflow skills separated", async () => 
   for (const skillName of baseLocalSkills) {
     assert.equal(existsSync(path.join(repoRoot, "skills", "local", skillName, "SKILL.md")), true);
   }
-  for (const skillName of beadsLocalSkills) {
-    assert.equal(existsSync(path.join(repoRoot, "skills", "local", skillName, "SKILL.md")), true);
-  }
 
   const result = spawnSync(
     process.execPath,
-    [skillsRuntime, "profile", "validate", "--profile", "base,github,azure,azure-devops,beads"],
+    [skillsRuntime, "profile", "validate", "--profile", "base,github,azure,azure-devops"],
     {
       cwd: repoRoot,
       env: {
@@ -246,7 +233,7 @@ test("the shared safe branch name check resolves and runs in copied base and pro
   const link = "../delivery-common/scripts/check-branch-name.mjs";
   try {
     const base = await readRepoProfile("base");
-    for (const provider of ["github", "azure-devops", "beads"]) {
+    for (const provider of ["github", "azure-devops"]) {
       const profile = await readRepoProfile(provider);
       const skillsDir = path.join(root, provider, "skills");
       await mkdir(skillsDir, { recursive: true });
@@ -282,7 +269,7 @@ test("every shared delivery-common script link resolves and runs in copied base 
   try {
     const base = await readRepoProfile("base");
     const linked = new Set();
-    for (const provider of ["github", "azure-devops", "beads"]) {
+    for (const provider of ["github", "azure-devops"]) {
       const profile = await readRepoProfile(provider);
       const skillsDir = path.join(root, provider, "skills");
       await mkdir(skillsDir, { recursive: true });
@@ -334,7 +321,6 @@ test("every shared delivery-common script link resolves and runs in copied base 
 const triageSkills = [
   ["github", "github-issue-triage"],
   ["azure-devops", "azure-devops-work-item-triage"],
-  ["beads", "beads-issue-triage"],
 ];
 const lensesLink = "../triage-common/references/lenses.md";
 
@@ -355,7 +341,6 @@ function markdownAnchors(content) {
 const readOnlySkills = [
   ["github", ["github-issue-triage", "github-issue-create", "github-issue-review"]],
   ["azure-devops", ["azure-devops-work-item-triage", "azure-devops-work-item-create", "azure-devops-work-item-review"]],
-  ["beads", ["beads-issue-triage", "beads-issue-create"]],
 ];
 
 function skillReferences(content) {
@@ -439,7 +424,7 @@ test("triage skills rank through the shared lenses without restating them", asyn
     assert.match(skill, new RegExp(`under the lens,? following\\s+\\[Rank\\]\\(${lensesLink.replace(/\./g, "\\.")}#rank\\)`), triage);
     assert.match(skill, /\*\*Current State\*\*\n- Lens: <lens>\n- Basis: <the lens's report basis>\n/, triage);
     assert.match(skill, /If product intent or the lens basis is unclear/, triage);
-    assert.match(skill, /\n\d\. Classify (?:each open issue|Work Items|candidate issues)/, `${triage} lost its classification step`);
+    assert.match(skill, /\n\d\. Classify (?:each open issue|Work Items)/, `${triage} lost its classification step`);
     assert.match(skill, /- Build the current wave(?::| from every) actionable\b/, `${triage} lost its parallel wave step`);
     assert.doesNotMatch(
       skill,
@@ -496,11 +481,6 @@ test("triage skills read item text only for the shared detail band", async () =>
     /fails with `TF51535: Cannot find field`[^.]*;\s+repeat the read without the field it\s+names\./,
     "a process without ReproSteps or AcceptanceCriteria fails the whole detail read",
   );
-  const beads = await readText(path.join(repoRoot, "skills", "local", "beads-issue-triage", "SKILL.md"));
-  assert.match(beads, /`bd ready --brief --json`/);
-  assert.match(beads, /`bd list --status=open,in_progress,blocked,hooked --brief --json --limit 0`/);
-  assert.match(beads, /`bd blocked --json=false`/, "bd blocked prints descriptions when the workspace sets json: true");
-  assert.match(beads, /`bd show <id> --json --include-comments --brief-deps`/);
 });
 
 test("Azure triage reports an incomplete overview before relying on returned candidates", async () => {

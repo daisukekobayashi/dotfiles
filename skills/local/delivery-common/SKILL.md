@@ -231,9 +231,8 @@ restating it.
 ## Shared Scripts
 
 [`scripts/check-branch-name.mjs`](scripts/check-branch-name.mjs) is the shared
-**safe branch name** check. The start, delivery, PR, and cleanup skills of every
-provider, including Beads, run it from their own step; its header gives the
-usage and exit codes.
+**safe branch name** check. The start, delivery, PR, and cleanup skills of both
+providers run it from their own step. Its header gives the usage and exit codes.
 
 [`scripts/check-push-target.mjs`](scripts/check-push-target.mjs) is the shared
 **push target rule** check. The PR publish skills of both providers, and

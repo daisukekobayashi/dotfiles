@@ -23,7 +23,6 @@ Expected command shape:
 ```sh
 ~/.dotfiles/setup.sh skills --scope project --profile office
 ~/.dotfiles/setup.sh skills --scope project --profile base,github --agent codex
-~/.dotfiles/setup.sh skills --scope project --profile base,beads
 ~/.dotfiles/setup.sh skills --scope project --profile base,azure-devops
 ~/.dotfiles/setup.sh skills --scope project --profile workbench
 ~/.dotfiles/setup.sh skills --scope project --profile base --copy
@@ -95,7 +94,6 @@ skills/
     office.json
     azure.json
     azure-devops.json
-    beads.json
     frontend.json
     browser.json
     data.json
@@ -329,9 +327,8 @@ behavior.
 Checks that several workflow skills repeat live once as scripts in
 `skills/local/delivery-common/scripts/`, and each calling step states the rule
 in one line that runs the script. This location is in `base` and also serves
-skills outside delivery, such as the PR, cleanup, and Beads skills, so every
-profile whose skills call a script needs `base`: use `base,github`,
-`base,azure-devops`, or `base,beads`.
+skills outside delivery, such as the PR and cleanup skills. Every profile
+whose skills call a script needs `base`. Use `base,github` or `base,azure-devops`.
 
 - Scripts are Node `.mjs` files, so they run on macOS, Linux, and Windows,
   where setup already requires `node`.
@@ -354,12 +351,12 @@ one is unsafe (each reported on stderr); any other status, including the 1 that
 shell may report a non-zero status other than 3, as PowerShell reports 1, so a
 caller that branches on unsafe also accepts a non-zero exit whose stderr is one
 or more `unsafe branch name:` lines and nothing else. The start, delivery, PR,
-Codex review cycle, and cleanup skills of both providers and the Beads worktree
-and merge cleanup skills check their branch; the PR create and publish skills
-also check their base or target branch. `azure-devops-work-item-start` skips
+Codex review cycle, and cleanup skills of both providers check their branch.
+The PR create and publish skills also check their base or target branch.
+`azure-devops-work-item-start` skips
 comparing an open PR only for a name outside that ASCII set, exit 3, or a
 non-zero exit whose stderr is one or more `unsafe branch name:` lines and
-nothing else, and stops on any other failure. Worktree paths, bead ids, the
+nothing else, and stops on any other failure. Worktree paths, the
 head owner (which `github-pr-create` checks with its own rule), and base
 branches outside the PR create and publish skills are not checked by it.
 `tests/check_branch_name.bats` covers the script.
@@ -419,8 +416,8 @@ stops the cleanup. `tests/check_cleanup_targets.bats` covers the script.
 
 ### Triage Lenses
 
-`github-issue-triage`, `azure-devops-work-item-triage`, and
-`beads-issue-triage` rank actionable items by a lens passed at invocation as
+`github-issue-triage` and `azure-devops-work-item-triage` rank actionable
+items by a lens passed at invocation as
 `lens=<name>`: `deliver` (the default) puts core features first without
 undermining long-term foundations, and `stabilize` puts severity, user impact,
 regressions, and release blockers first. The lens is never read from a
@@ -440,13 +437,13 @@ criteria, moderate blast radius, deferring broad, ambiguous, high-risk, or
 future-scope work, and trackers as coordination items), each lens's rules, and
 the report lines. How foundation, contract, or policy-setting items rank
 belongs to the lens. Each provider triage skill owns only where it reads the
-signals on its provider, such as labels and milestones on GitHub, the Severity
-and Priority fields on Azure DevOps, and the bead `priority` on Beads, and
+signals on its provider, such as labels and milestones on GitHub or the
+Severity and Priority fields on Azure DevOps, and
 links `triage-common` instead of restating its rules. A priority signal counts
 as severity when no severity signal exists; otherwise severity is inferred from
 the item body and marked inferred.
 
-`triage-common` is listed in the `github`, `azure-devops`, and `beads`
+`triage-common` is listed in the `github` and `azure-devops`
 profiles rather than `base`, so each provider profile alone installs a working
 triage skill (see [Standalone Read-Only Skills](#standalone-read-only-skills));
 profiles deduplicate it when combined. It is not named `triage`,
@@ -481,9 +478,9 @@ owns only its fetch commands.
 
 The read-only skills of each provider profile work when that profile is
 installed alone, without `base`: `github-issue-triage`, `github-issue-create`,
-and `github-issue-review` in `github`; `azure-devops-work-item-triage`,
+and `github-issue-review` in `github` and `azure-devops-work-item-triage`,
 `azure-devops-work-item-create`, and `azure-devops-work-item-review` in
-`azure-devops`; and `beads-issue-triage` and `beads-issue-create` in `beads`.
+`azure-devops`.
 They may create issues or Work Items but never push or open a pull request, so
 they need no [shared script](#shared-scripts) and nothing else from `base`.
 
@@ -860,18 +857,6 @@ GitHub workflow skills:
 - `triage-common` for the [triage lenses](#triage-lenses)
 
 GitHub `issue` skills map to Azure DevOps `work-item` skills when using the Azure DevOps provider profile.
-
-### `beads`
-
-Beads workflow skills:
-
-- `beads-issue-create`
-- `beads-issue-triage`
-- `triage-common`
-- `beads-issue-worktree`
-- `beads-merge-cleanup`
-
-Use `base,beads` for repositories that track work with `bd`/Beads.
 
 ### `workbench`
 
