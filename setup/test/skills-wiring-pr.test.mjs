@@ -251,7 +251,9 @@ test("PR pilot adds only missing authorized Azure links and rechecks an uncertai
   const input = { ...to, request: "azure-devops-pr-create", pushed: true,
     workItems: [1, 2, 2, 3], allowedLinks: [1, 2, 4], existing: pr };
   const link = ["link", { target: to, pr: 17, id: 2 }, true];
-  simulate(input, [link], reused);
+  const linked = simulate(input, [link], reused);
+  simulate({ ...input, previous: linked }, [],
+    { status: "uncertain", operation: "link", pr: 17, confirmed: [1, 2], unknown: [], unattempted: [], observed: [1] });
   const pendingLink = simulate(input, [["link", link[1], undefined]],
     { status: "uncertain", operation: "link", pr: 17, confirmed: [1], unknown: [2], unattempted: [], observed: [1] });
   simulate({ ...input, previous: pendingLink }, [], pendingLink.result);
@@ -298,7 +300,16 @@ test("PR pilot keeps confirmed, uncertain and unattempted Azure links on the ori
   const recovered = simulate({ ...input, previous: delayed, existing: partial }, [], immediate.result);
   simulate({ ...input, previous: recovered, existing: { ...existing, links: [3, 4] } }, [],
     { ...immediate.result, confirmed: ids, unknown: [], observed: [3, 4] });
-  simulate({ ...input, previous: recovered, existing: { ...existing, links: ids } }, [], reused);
+  const complete = { ...existing, links: ids };
+  const restored = simulate({ ...input, previous: recovered, existing: complete }, [], reused);
+  const createdAll = simulate(input, [["create", destination, complete]], created);
+  for (const record of [createdAll, restored]) {
+    const lost = simulate({ ...input, previous: record, existing: partial }, [],
+      { ...immediate.result, confirmed: ids, unknown: [] });
+    simulate({ ...input, previous: lost, existing: complete }, [], reused);
+    simulate({ ...input, previous: record, existing: { ...partial, number: 18 } }, [], blocked);
+    simulate({ ...input, previous: record }, [], blocked);
+  }
 });
 
 test("PR pilot limits images to new delivery PRs with separate approvals and a pinned selection", () => {
@@ -312,9 +323,11 @@ test("PR pilot limits images to new delivery PRs with separate approvals and a p
 
   const delegated = { ...input, handoff: grant("github-issue-delivery") };
   const attach = ["create", { ...target, images }, { ...open, images }];
-  simulate(delegated, [push, attach], created);
+  const createdBoth = simulate(delegated, [push, attach], created);
   simulate({ ...input, handoff: grant(combined.request) }, [push, create], created);
   simulate({ ...delegated, existing: open }, [push], reused);
+  const plain = simulate({ ...delegated, existing: { ...open, images: [] } }, [push], reused);
+  simulate({ ...delegated, previous: plain, existing: open }, [], reused);
   const moved = { target: { ...target, branch: "other" }, images };
   const duplicate = { target, images: [...images, images[1]] };
   for (const change of [{ digest: "changed" }, { selection: null }, { approvals: approvals.slice(1) },
@@ -336,9 +349,20 @@ test("PR pilot limits images to new delivery PRs with separate approvals and a p
   simulate({ ...delegated, previous: incomplete, existing: partial }, [], incomplete.result);
   simulate({ ...delegated, existing: partial }, [push], incomplete.result);
   const recovered = simulate({ ...delegated, previous, existing: partial }, [], incomplete.result);
-  simulate({ ...delegated, previous: recovered, existing: open }, [], incomplete.result);
+  simulate({ ...delegated, previous: recovered, existing: open }, [],
+    { ...incomplete.result, missingRoles: ["Before 1"] });
   simulate({ ...delegated, previous: recovered, existing: { ...partial, number: 18 } }, [], blocked);
-  simulate({ ...delegated, previous: recovered, existing: { ...open, images } }, [], reused);
+  const complete = { ...open, images };
+  const restored = simulate({ ...delegated, previous: recovered, existing: complete }, [], reused);
+  for (const record of [createdBoth, restored]) {
+    const lost = simulate({ ...delegated, previous: record, existing: partial }, [],
+      { ...incomplete.result, images, unknownRoles: [], missingRoles: ["After 1"] });
+    simulate({ ...delegated, previous: lost, existing: { ...open, images: [] } }, [],
+      { ...lost.result, missingRoles: ["Before 1", "After 1"] });
+    simulate({ ...delegated, previous: lost, existing: complete }, [], reused);
+    simulate({ ...delegated, previous: record, existing: { ...complete, head: "d".repeat(40) } }, [], blocked);
+    simulate({ ...delegated, previous: record }, [], blocked);
+  }
   simulate({ ...delegated, previous, existing: { ...open, images: [{ ...images[0], hash: "changed" }] } }, [],
     { ...previous.result, pr: 17, images: [], unknownRoles: ["Before 1", "After 1"] });
 });
@@ -382,6 +406,30 @@ test("PR pilot preserves individual outcomes on re-entry, stopping before the ne
   const accepted = { pr: second, comment: 43, acknowledged: true };
   simulate({ ...again, previous: pending, next: { ...again.next, receipt: accepted } }, [],
     { ...done.result, next: { ...done.result.next, status: "stop" } });
+});
+
+test("PR pilot never discards a child's independent history when composing a batch", () => {
+  const child = { ...combined.next, request: combined.request, branch: combined.nextBranch };
+  const second = { ...target, head: child.head, branch: child.branch, number: 18 };
+  const pending = { pr: 18, copilot: "requested", codex: "unacknowledged", comment: 43, status: "stop" };
+  const previous = simulate({ ...child, existing: second }, [
+    ["push", { ...target, head: child.head, branch: child.branch }, child.head],
+    ["copilot", second, "requested"], ["codex", second, { comment: 43, acknowledged: false }],
+  ], pending);
+  const next = { ...child, existing: second, previous };
+  const firstOnly = [push, create, copilot, codex];
+  const result = { ...acknowledged, copilot: "requested", next: pending };
+  const batch = simulate({ ...combined, next }, firstOnly, result);
+  simulate({ ...combined, next: { ...next, existing: open } }, firstOnly, { ...result, next: blocked });
+  const again = { ...combined, existing: open, previous: batch, next };
+  simulate(again, [], result);
+  const receipt = { pr: second, comment: 43, acknowledged: true };
+  const accepted = simulate({ ...again, next: { ...next, receipt } }, [],
+    { ...result, next: { ...pending, codex: "acknowledged" } });
+  simulate({ ...again, previous: accepted }, [], { ...result, next: blocked });
+  simulate({ ...again, previous: accepted, next: { ...next, previous: accepted.next } }, [], accepted.result);
+  const first = simulate({ ...combined, nextBranch: undefined }, firstOnly, { ...acknowledged, copilot: "requested" });
+  simulate({ ...again, previous: first }, [], result);
 });
 
 test("delegated authorization has one home that the PR skills link", async () => {

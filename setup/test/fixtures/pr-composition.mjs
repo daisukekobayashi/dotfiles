@@ -55,10 +55,12 @@ function authorizedLinks({ workItems = [], allowedLinks = [] }) {
 // with creation, in contrast, were all sent together. Never credit a link
 // supplied elsewhere to a call this invocation did not make. Keep the last
 // PR snapshot separate from prior confirmations and successful responses.
-function linkProgress(pr, ids, { confirmed = [], unattempted = [] } = {}) {
+function linkProgress(pr, progress) {
+  const { links: ids, confirmed = [], unattempted = [] } = progress;
   const observed = ids.filter(id => pr.links?.includes(id));
   const sentOrPresent = ids.filter(id => !unattempted.includes(id));
   const known = sentOrPresent.filter(id => confirmed.includes(id) || observed.includes(id));
+  progress.confirmed = known;
   const unknown = sentOrPresent.filter(id => !known.includes(id));
   if (unattempted.length || observed.length !== ids.length) {
     return { ...uncertain("link"), pr: pr.number, confirmed: known, unknown, unattempted, observed };
@@ -66,32 +68,40 @@ function linkProgress(pr, ids, { confirmed = [], unattempted = [] } = {}) {
   return pr;
 }
 
-function imageProgress(pr, expected, prior = []) {
+function imageProgress(pr, progress) {
+  const { expected, images: prior = [] } = progress;
+  const observed = expected.filter(image => pr.images?.some(found => same(found, image)));
+  const images = expected.filter(image => observed.includes(image) || prior.some(found => same(found, image)));
+  progress.images = images;
   if (same(pr.images, expected)) return pr;
-  const observed = prior.concat(pr.images ?? []);
-  const images = expected.filter(image => observed.some(found => same(found, image)));
   const unknownRoles = expected.filter(image => !images.includes(image)).map(image => image.role);
-  return { ...uncertain("create"), pr: pr.number, images, unknownRoles };
+  const missingRoles = images.filter(image => !observed.includes(image)).map(image => image.role);
+  return { ...uncertain("create"), pr: pr.number, images, unknownRoles,
+    ...(missingRoles.length ? { missingRoles } : {}) };
 }
 
-function create(input, target, attempt, azure) {
+function create(input, target, attempt, azure, progress) {
   const { existing, selection, digest, approvals } = input;
   const links = azure ? authorizedLinks(input) : [];
   const attaching = input.handoff?.caller === delivery && (selection || digest || approvals);
   if (attaching && !approved(selection, digest, approvals, target)) return blocked;
+  // A selection alone is not evidence that we tried attaching to an existing PR.
+  if (attaching && (!existing || existing.images?.length)) progress.expected = selection.images;
+  if (links.length) progress.links = links;
   if (existing) {
     if (!matches(existing, target)) return blocked;
-    if (attaching && existing.images) return imageProgress(existing, selection.images);
+    if (progress.expected) return imageProgress(existing, progress);
     if (azure) {
       if (!Array.isArray(existing.links)) return blocked;
       const missing = links.filter(id => !existing.links.includes(id));
       for (const [index, id] of missing.entries()) {
         if (attempt("link", { pr: existing.number, target, id }) !== true) {
-          return linkProgress(existing, links, {
-            confirmed: missing.slice(0, index), unattempted: missing.slice(index + 1),
-          });
+          progress.confirmed = missing.slice(0, index);
+          progress.unattempted = missing.slice(index + 1);
+          return linkProgress(existing, progress);
         }
       }
+      progress.confirmed = links;
     }
     return existing;
   }
@@ -101,8 +111,8 @@ function create(input, target, attempt, azure) {
   if (attaching) destination = { ...target, images: selection.images };
   const pr = attempt("create", destination);
   if (!matches(pr, target)) return uncertain("create");
-  if (attaching) return imageProgress(pr, selection.images);
-  if (azure) return linkProgress(pr, links);
+  if (progress.expected) return imageProgress(pr, progress);
+  if (progress.links) return linkProgress(pr, progress);
   return pr;
 }
 
@@ -129,23 +139,20 @@ function requestReviews(pr, provider, attempt) {
 // Reconcile an earlier invocation against fresh observations without posting.
 // An unanswered creation can be located again, but a PR alone cannot prove
 // that its attachments arrived or that subsequent requests were sent.
-function reconcile(input, scope, previous) {
-  if (!same(previous.scope, scope)) return blocked;
+function reconcile(input, scope, previous, progress) {
+  if (!same(previous.scope, scope) || previous.result.status === "blocked") return blocked;
   const { result } = previous;
   const { target } = scope;
   const { existing, receipt } = input;
   const current = input.request === review ? input.pr : existing;
   if (result.pr && (!current || result.pr !== current.number ||
       (input.request !== review && !matches(current, target)))) return blocked;
-  if (["create", "link"].includes(result.operation) && matches(existing, target)) {
+  if ((progress.expected || progress.links || result.operation === "create") && matches(existing, target)) {
     if (input.request === combined) return { ...result, pr: existing.number };
-    let observed = existing;
-    if (input.handoff?.caller === delivery && input.selection) {
-      observed = imageProgress(existing, input.selection.images, result.images);
-    } else if (input.request.startsWith("azure-devops-")) {
-      observed = linkProgress(existing, authorizedLinks(input), result);
-    }
-    return observed.number ? { status: "reused", pr: observed.number } : observed;
+    const observed = progress.expected ? imageProgress(existing, progress)
+      : progress.links ? linkProgress(existing, progress) : existing;
+    if (!observed.number) return observed;
+    return result.status === "uncertain" ? { status: "reused", pr: observed.number } : result;
   }
   if (result.codex === "unacknowledged" && same(receipt?.pr, current) &&
       receipt?.comment === result.comment && receipt.acknowledged === true) {
@@ -160,12 +167,15 @@ function runTarget(input, attempt) {
   if (headRepo) target.headRepo = headRepo;
   const scope = { request, target, handoff, digest: input.digest, selection: input.selection,
     workItems: input.workItems, allowedLinks: input.allowedLinks };
-  const finish = result => structuredClone({ scope, result });
+  // Public results omit obligations after success. Keep those per target
+  // across every observation, even when the response is just "reused".
+  const progress = structuredClone(previous?.progress ?? {});
+  const finish = result => structuredClone({ scope, result, progress: result === blocked ? {} : progress });
   if (!Object.hasOwn(callers, request) || input.permitted === false) return finish(blocked);
   if (Object.hasOwn(input, "headRepo") && !headRepo) return finish(blocked);
   if (handoff && (!callers[request].includes(handoff.caller) ||
       !same(handoff.authorized, { request: handoff.caller, target }))) return finish(blocked);
-  if (previous) return finish(reconcile(input, scope, previous));
+  if (previous) return finish(reconcile(input, scope, previous, progress));
   if (request === review) {
     if (handoff && provider !== (handoff.caller === cycle ? "codex" : "both")) return finish(blocked);
     return finish(requestReviews(pr, provider, attempt));
@@ -179,7 +189,7 @@ function runTarget(input, attempt) {
     if (!input.clean && attempt("commit", target) !== head) return finish(uncertain("commit"));
     if (attempt("push", target) !== head) return finish(uncertain("push"));
   }
-  const resolved = create(input, target, attempt, azure);
+  const resolved = create(input, target, attempt, azure, progress);
   if (!resolved.number) return finish(resolved);
   if (request !== combined) {
     return finish({ pr: resolved.number, status: input.existing ? "reused" : "created" });
@@ -188,15 +198,18 @@ function runTarget(input, attempt) {
   return finish(requestReviews(resolved, "both", attempt));
 }
 
-// Keep each processed target's own scope for re-entry. Never dispatch a fresh
-// invocation to reconstruct a result that was absent from the prior run.
+// A child may have run independently before this batch. Either record is
+// sufficient for reconciliation. Disagreement cannot authorize another write.
 export function run(input, attempt) {
   const record = runTarget(input, attempt);
   if (input.request !== combined || record.result.status) return record;
-  const hasNext = input.previous ? input.previous.next : input.nextBranch;
-  if (!hasNext) return record;
-  const next = input.next && input.nextBranch
-    ? run({ ...input.next, request: combined, branch: input.nextBranch, previous: input.previous?.next }, attempt)
+  const inherited = input.previous?.next;
+  const local = input.next?.previous;
+  const previous = inherited ?? local;
+  if (!previous && (input.previous || !input.nextBranch)) return record;
+  const conflict = inherited && local && !same(inherited, local);
+  const next = input.next && input.nextBranch && !conflict
+    ? run({ ...input.next, request: combined, branch: input.nextBranch, previous }, attempt)
     : { result: blocked };
   return { ...record, next, result: { ...record.result, next: next.result } };
 }
