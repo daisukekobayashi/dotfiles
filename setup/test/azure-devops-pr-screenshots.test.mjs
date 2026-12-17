@@ -111,12 +111,15 @@ test("publish approved bytes once, wait for manual append, verify exact comparis
   assert.deepEqual(state().images.map(i => i.bytes), ["89504e470000", "89504e470001"]);
   const { markdown, status } = run("prepare");
   assert.equal(status, "pending manual append");
-  const refs = state().images.map((i, index) => "![" + (index ? "After" : "Before") + " 1](https://dev.azure.com/example/"
-    + guid(1) + "/_apis/git/repositories/" + guid(2) + "/pullRequests/17/attachments/" + i.displayName + "?api-version=7.1)");
+  const refs = state().images.map((i, index) => {
+    const role = index ? "After 1" : "Before 1";
+    return "**" + role + "**\n\n![" + role + "](https://dev.azure.com/example/" + guid(1)
+      + "/_apis/git/repositories/" + guid(2) + "/pullRequests/17/attachments/" + i.displayName + "?api-version=7.1)";
+  });
   assert.equal(markdown, "### Screenshots (" + head + ")\n\n" + refs.join("\n\n"));
   run("verify", "", /description/);
   save({ ...state(), body: body + "\n\n" + markdown });
-  assert.equal(run("verify").status, "verified");
+  assert.equal(run("verify").status, "pending rendered confirmation");
   run("verify", "links", /links changed/);
   for (const changed of [state().body.replace("Before", "After"), state().body.replace("Leave", "Lost")]) {
     const original = state();
@@ -127,6 +130,70 @@ test("publish approved bytes once, wait for manual append, verify exact comparis
   put("private-0.png", "stale");
   run("verify", "", /stale screenshot/);
   assert.equal(writes().length, 2);
+});
+
+test("one approved comparison side shows the missing role without selecting the other file", posix, t => {
+  for (const [side, omitted] of [["Before 1", "After 1"], ["After 1", "Before 1"]]) {
+    const { run, state, save, selection, writes } = fixture(t);
+    selection.images = selection.images.filter(i => i.role === side);
+    run("upload 0");
+    const { markdown, missing } = run("prepare");
+    assert.deepEqual(missing, [omitted]);
+    assert.ok(markdown.includes("**" + side + "**\n\n![" + side + "]"));
+    assert.ok(markdown.includes(omitted + " unavailable."));
+    assert.ok(markdown.indexOf("Before 1") < markdown.indexOf("After 1"));
+    save({ ...state(), body: body + "\n\n" + markdown });
+    assert.deepEqual(run("verify").missing, missing);
+    assert.equal(writes().length, 1);
+
+    const full = fixture(t);
+    full.selection.images = full.selection.images.filter(i => i.role === side);
+    const tooLong = "x".repeat(4000 - markdown.length - 1);
+    full.save({ ...full.state(), body: tooLong });
+    full.selection.descriptionHash = hash(tooLong);
+    full.run("upload 0", "", /overlong/);
+    assert.deepEqual(full.writes(), []);
+  }
+});
+
+test("literal Markdown in an open fence cannot establish rendered placement", posix, t => {
+  const { run, state, save, selection } = fixture(t);
+  const fenced = body + "\n\n~~~";
+  selection.descriptionHash = hash(fenced);
+  save({ ...state(), body: fenced });
+  selection.images = [{ ...selection.images[1], role: "Screenshot 1" }];
+  run("upload 0");
+  const { markdown, missing } = run("prepare");
+  assert.deepEqual(missing, []);
+  assert.match(markdown, /\*\*Screenshot 1\*\*/);
+  save({ ...state(), body: fenced + "\n\n" + markdown });
+  const result = run("verify");
+  assert.equal(result.status, "pending rendered confirmation");
+  assert.equal(result.bodyHash, hash(state().body));
+});
+
+test("a confirmed checklist change can reuse the original uploads only for readback", posix, t => {
+  const { run, state, save, selection, writes } = fixture(t);
+  run("upload 0");
+  const changed = body.replace("[ ]", "[x]");
+  const confirmed = " --confirmed-description " + hash(changed);
+  save({ ...state(), body: changed });
+  run("prepare", "", /description/);
+  run("upload 1" + confirmed, "", /invalid arguments/);
+  run("upload 1", "", /description/);
+  const { markdown } = run("prepare" + confirmed);
+  save({ ...state(), body: changed + "\n\n" + markdown });
+  run("verify", "", /description/);
+  assert.equal(run("verify" + confirmed).status, "pending rendered confirmation");
+  run("verify" + confirmed, "links", /links changed/);
+  run("prepare --confirmed-description " + hash(state().body), "", /duplicate/);
+  const duplicate = changed + "\n\n" + markdown.split("\n\n").find(line => line.startsWith("!["));
+  save({ ...state(), body: duplicate + "\n\n" + markdown });
+  run("verify --confirmed-description " + hash(duplicate), "", /duplicate/);
+  run("verify" + confirmed, "", /description/);
+  selection.descriptionHash = hash(changed);
+  run("verify" + confirmed, "", /uncertain/);
+  assert.equal(writes().length, 1);
 });
 
 test("unapproved, unbound, stale or unavailable inputs cannot send", posix, t => {
@@ -205,6 +272,8 @@ test("only the Work Item coordinator offers uploads and holds for verified manua
   assert.match(text, /Proactively show eligible images.*separate explicit approval per image and destination/);
   assert.match(text, /Reconcile .*all.*prior intents.*Never repeat an uncertain or successful POST/);
   assert.match(text, /Wait for placement.*both merge checks.*Stop and report/);
+  assert.match(text, /explicit user confirmation of that exact new baseline.*Never use this to resume sending/);
+  assert.match(text, /pending rendered confirmation.*Before advancing, confirm in the rendered Azure PR.*same body hash and head/);
   assert.match(text, /PAT-only authentication remains available for ordinary PR work/);
   for (const name of ["azure-devops-pr-create", "azure-devops-pr-publish"])
     assert.doesNotMatch(readFileSync(path.join(skill, "..", name, "SKILL.md"), "utf8"), /pr-screenshots\.mjs/);

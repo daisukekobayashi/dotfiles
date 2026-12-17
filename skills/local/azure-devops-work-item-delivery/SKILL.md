@@ -153,7 +153,9 @@ them. Use these fields:
 - `images` in display order, each with unique `role` (`Before 1`, `After 1`,
   `Screenshot 2`, etc.), absolute real PNG or JPEG `path`, `sha256`,
   tested `revision` (head except for Before), boolean `optional` and
-  `approved: true`. Keep pairs together. Report an omitted side explicitly.
+  `approved: true`. Keep pairs together and retain the Before or After role
+  even if only one side is approved. Omit the other file entirely. The
+  helper labels each image visibly and reports either missing side.
 
 Run `node "<script>" -- "<selection>" "<sha256>" upload <index>` once per
 approved image, starting at zero and waiting for each result. Before each
@@ -182,15 +184,35 @@ Never overwrite the description or post a substitute comment. Show only
 the addition and ask the user to append it after two newlines to the
 unchanged description. Wait for placement. Hold on overflow or conflict.
 
+If someone edits the description after upload, keep the original selection,
+pin, intents and receipts. Reconcile all uploads first. Compare the exact
+new text with the prior description, excluding only the exact recorded
+addition and its two newlines at the end if already placed. Stop for any
+unresolved change to the template, summary, links or evidence. Reject
+duplicate, partial or conflicting references. Never accept the current
+body automatically. Show the reviewed changes and get explicit user
+confirmation of that exact new baseline. Record the decision and its UTF-8
+SHA-256 privately with the original selection pin, PR and head. Only for
+`prepare` and `verify`, append `--confirmed-description <sha256>` with that
+recorded digest. Never use this to resume sending. Further changes need
+fresh reconciliation and confirmation.
+
 Run `verify` in place of `prepare` after placement, on reuse, resume,
 each published head and both merge checks. Recheck the actual approvals,
 report hash, local evidence and exact PR bindings each time. Require a
 successful result matching the recorded roles, IDs and gaps. The helper
-checks the original description plus exact addition, links, live head,
-local and remote bytes, using only the resolved attachment endpoints.
-Never fetch URLs from the description. Check that the images display in
-the PR before claiming visual confirmation. Stop and report any missing,
-stale or conflicting published evidence before advancing.
+checks the original or explicitly confirmed description plus exact addition,
+links, live head, local and remote bytes. Never fetch URLs from the description.
+
+`pending rendered confirmation` means only the references passed. For
+example, an open code fence can display literal Markdown. Before advancing,
+confirm in the rendered Azure PR that the approved images, captions and
+gaps actually appear once in the expected order. If direct inspection is
+unavailable, require the user's explicit confirmation of that rendered
+result. Recheck `verify` for the same body hash and head and record the
+confirmation against both. Reuse it only for those exact inputs and intact
+references. Stop and report missing, stale, conflicting or unconfirmed
+display. Reconcile rendering problems before continuing.
 
 ### 4. Confirm and perform the merge
 

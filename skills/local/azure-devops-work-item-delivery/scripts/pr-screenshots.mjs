@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Work Item delivery only. See SKILL.md for approval and resume requirements.
 // node pr-screenshots.mjs -- <selection.json> <sha256> upload <zero-based index>
-// node pr-screenshots.mjs -- <selection.json> <sha256> prepare|verify
+// node pr-screenshots.mjs -- <selection.json> <sha256> prepare|verify [--confirmed-description <sha256>]
 // Only upload may write to Azure. Never print provider responses or local paths.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -58,10 +58,34 @@ function readSelection(file, pin) {
   return input;
 }
 
-async function run([marker, file, pin, action, index, ...extra]) {
+// Build the same visible comparison for the capacity check and both readbacks.
+// A declined side has no entry in the approved selection, even as a placeholder.
+function comparison(head, selected, unsent = new Set()) {
+  const images = new Map(selected.map(i => [i.role, i]));
+  const roles = new Set();
+  for (const role of images.keys()) {
+    const [kind, number] = role.split(" ");
+    if (kind === "Screenshot") roles.add(role);
+    else roles.add("Before " + number).add("After " + number);
+  }
+  const missing = [];
+  const lines = ["### Screenshots (" + head + ")"];
+  for (const role of roles) {
+    if (!images.has(role) || unsent.has(role)) {
+      missing.push(role);
+      lines.push(role + " unavailable.");
+    } else {
+      lines.push("**" + role + "**", images.get(role).markdown);
+    }
+  }
+  return { markdown: lines.join("\n\n"), missing };
+}
+
+async function run([marker, file, pin, action, index, confirmed, ...extra]) {
   const upload = action === "upload";
-  check(marker === "--" && !extra.length && (upload ? /^(0|[1-9]\d*)$/.test(index)
-    : ["prepare", "verify"].includes(action) && index === undefined), "invalid arguments");
+  check(marker === "--" && !extra.length && (upload ? /^(0|[1-9]\d*)$/.test(index) && confirmed === undefined
+    : ["prepare", "verify"].includes(action) && (index === undefined ||
+      (index === "--confirmed-description" && /^[0-9a-f]{64}$/.test(confirmed)))), "invalid arguments");
   const { org, project, repo, actor, pr, source, target, head, workItems, descriptionHash, images } = readSelection(file, pin);
   check(!upload || Number(index) < images.length, "invalid screenshot index");
   const host = "https://dev.azure.com/" + org;
@@ -96,8 +120,12 @@ async function run([marker, file, pin, action, index, ...extra]) {
     return { ...i, name, route, intent, receipt: intent + ".id",
       markdown: "![" + i.role + "](" + host + route + ")" };
   });
-  const fragment = lines => "### Screenshots (" + head + ")\n\n" + lines.join("\n\n");
-  const gap = image => image.role + " unavailable (optional).";
+  function checkDescription(body, markdown, expected) {
+    check(hash(body) === expected && body.length + 2 + markdown.length <= 4000,
+      "changed or overlong description");
+    check(!body.includes("### Screenshots (" + head + ")") &&
+      selected.every(i => !body.toLowerCase().includes(i.name)), "duplicate screenshot references");
+  }
   const list = async () => {
     const { data, date } = await request(attachments + version);
     check(Array.isArray(data.value) && data.value.length === data.count && Number.isFinite(Date.parse(date)),
@@ -145,9 +173,7 @@ async function run([marker, file, pin, action, index, ...extra]) {
     }
     const bytes = snapshot(image);
     const body = await current();
-    check(hash(body) === descriptionHash && selected.every(i => !body.includes(i.name))
-      && body.length + 2 + fragment(selected.map(i => i.markdown)).length <= 4000,
-      "changed or overlong description");
+    checkDescription(body, comparison(head, selected).markdown, descriptionHash);
     // Exclusive even on a timeout. Keep this record for subsequent read-only reconciliation.
     exclusive(image.intent, { pin, date, ids: entries.map(a => a.id) });
     const { data } = await request(image.route, bytes);
@@ -160,32 +186,29 @@ async function run([marker, file, pin, action, index, ...extra]) {
   }
 
   const { entries } = await list();
-  const lines = [], published = [], missing = [];
+  const published = [], unsent = new Set();
   for (const image of selected) {
     if (!existsSync(image.intent)) {
       check(image.optional && !existsSync(image.receipt) && !matches(entries, image).length,
         "required proof missing or unexpected attachment");
-      lines.push(gap(image));
-      missing.push(image.role);
+      unsent.add(image.role);
       continue;
     }
     const id = await confirm(image, entries);
     check(!published.some(p => p.id === id), "duplicate attachment");
     published.push({ role: image.role, id });
-    lines.push(image.markdown);
   }
   check(published.length, "no verified uploads");
-  const markdown = fragment(lines);
+  const { markdown, missing } = comparison(head, selected, unsent);
   const body = await current();
+  const suffix = "\n\n" + markdown;
+  if (action === "verify") check(body.endsWith(suffix), "missing or changed description or screenshot references");
+  checkDescription(action === "verify" ? body.slice(0, -suffix.length) : body, markdown, confirmed ?? descriptionHash);
   if (action === "prepare") {
-    check(hash(body) === descriptionHash && body.length + 2 + markdown.length <= 4000,
-      "changed or overlong description");
     return { status: "pending manual append", published, missing, markdown };
   }
-  const suffix = "\n\n" + markdown;
-  check(body.endsWith(suffix) && hash(body.slice(0, -suffix.length)) === descriptionHash
-    && body.length <= 4000, "missing or changed description or screenshot references");
-  return { status: "verified", published, missing };
+  // Exact Markdown can still be inside a code block or fail to load in Azure.
+  return { status: "pending rendered confirmation", bodyHash: hash(body), published, missing };
 }
 
 try {
