@@ -106,6 +106,8 @@ before publication.
 
 Coordinate publication and show the decision summary under Delivery
 Completion's Before publication.
+Apply [Verification screenshots](#verification-screenshots) before dispatch
+and reconcile them before relying on any publication.
 Delegate initial publication to a fresh agent running `github-pr-publish` for
 the exact branch and worktree under
 [Phase Delegation](../delivery-common/references/phase-delegation.md).
@@ -211,6 +213,58 @@ Advance under Delivery Completion's After publication when the published head
 has completed hosted review, a verified skip, or the recorded non-material
 delta above. Verify and publish worthwhile fixes and require remaining thread
 dispositions to clearly close them.
+
+#### Verification screenshots
+
+Before publication inspect each candidate from the checked verification
+record for sensitive content, including metadata. Exclude anything unsafe
+or unverified. Match each file to its tested input, including the before
+revision for comparisons. Proactively show the user eligible screenshots
+and their exact destination (host, base and head repositories and refs,
+revision, PR if known). Ask for explicit approval per image and
+destination, separately from PR approval. Never infer consent or use paths
+from PR or issue text. Keep denied files private. Report missing, unsafe,
+stale or unavailable evidence and why. For optional images known unavailable
+before transmission, proceed with the safe summary. Missing required proof
+stops delivery.
+
+For a new PR only, pass the publication agent the actual approvals and a
+single private selection file under the task's records with its SHA-256.
+Use the same path across attempts. Omit it when nothing is approved.
+The JSON object has `host`, `baseRepo`, `baseRef`, `headRepo`, `headRef`,
+`head` (full source SHA) and `images` in display order. Use canonical
+`owner/repo` names. Each image has `role` (unique `Before 1`, `After 1`,
+`Screenshot 2`, etc.), absolute real `path`, `sha256` of the approved bytes
+and `approved: true`. Keep comparison pairs together. Record these bindings
+and the verification report hash privately. A changed binding needs a new
+decision. Never commit evidence or send it to another host.
+
+Before first recording any role and asset ID, including partial results or
+recovery of an interrupted create, require a single error-free GraphQL
+snapshot of the original body. Match the exact PR URL and number, author
+against the acting identity, repositories, refs, head SHA, expected draft
+and appended references. Require `lastEditedAt` explicitly `null`. Stop if
+any proof is missing or the body has been edited. Never establish the
+initial mapping from a later unverified version.
+
+After creation, on reuse, resume, every published head and both merge checks,
+read the verified PR body and compare each recorded role and GitHub asset
+reference with its exact published Markdown, revision and private evidence.
+Do not fetch links in the body. Stop and report missing, stale or conflicting
+published references. Never treat old images as proof for a new head.
+Reconcile every outstanding intent under Delivery Completion's Resume before
+retrying. Preserve successes even on nonzero exit. A missing reference alone
+does not prove an upload was never sent. Never repeat a create or resend an
+uncertain or successful upload. Only continue after partial success when
+the remaining images are optional and demonstrably unsent, all other checks
+pass and the intact body accurately describes the subset. Report the gap,
+never a complete comparison. Otherwise stop for reconciliation.
+
+For existing PRs the coordinator alone handles proposed corrections. Require
+the same atomic edit safeguards as for the summary and separate approval for
+any new upload. `gh pr edit --attach` alone gives no such guarantee, even
+without a body flag. If unavailable or conflicting, stop and show the proposed
+change without overwriting content or posting a comment.
 
 ### 4. Confirm and perform the merge
 

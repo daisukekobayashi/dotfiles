@@ -66,6 +66,7 @@ This skill is not for:
    - If a PR exists with another head repository or none, stop and report its number, URL, and head repository; do not create or reuse a PR.
 5. Create the PR.
    - Use the repository default branch as the base unless the user specifies another base.
+   - With a [delivery screenshot selection](../github-issue-delivery/SKILL.md#verification-screenshots), follow **Create with screenshots** below in place of the ordinary command. Without one, including standalone use, never attach files.
    - Use `gh pr create --base <base> --head <branch> --body-file <tmp-file>`.
    - For a cross-repository PR, pass `--head <owner>:<branch>` with the head repository's owner instead of `--head <branch>`.
    - If a title is not provided, derive a concise title from the branch name and recent commits.
@@ -73,6 +74,34 @@ This skill is not for:
    - Run `gh pr view <number> --json number,url,title,state,baseRefName,headRefName,headRepository,headRepositoryOwner` with the PR number from step 4 or the URL `gh pr create` printed.
    - Stop and report unless the PR's head repository is the head repository.
    - Report the PR URL and whether it was newly created or already existed.
+
+## Create with screenshots
+
+Only accept the coordinator's separate approvals through `github-pr-publish`
+for a new PR. Match the checked selection and its digest to those approvals,
+the resolved repositories, refs, published SHA and verified files. Recheck
+the delegation, log the intent with the selection path and digest, and run
+[create-with-screenshots.mjs](scripts/create-with-screenshots.mjs) once:
+
+```text
+node <script> -- <selection.json> <selection-sha256> <title> <tmp-file>
+```
+
+Pass literal arguments. Keep the safe body from step 3 free of local image
+references, even as placeholders. The helper adds an ordering key and lets
+`gh pr create --attach` append Markdown using approved copies with public-safe
+names and role labels. It checks the source SHA and binds the CLI's PR URL
+to one GraphQL snapshot of the creator, target, unedited body and appended
+references, including after a nonzero CLI exit.
+
+- Exit 0: record the PR and each role and asset ID, then verify under step 6.
+- Exit 2 with `unavailable`: no transmission (for example Enterprise Server, no `--attach`,
+  insufficient push access, more than 50 images or an image over 10 MiB).
+  Report the limitation. Only for optional attachments, recheck the source
+  head, existing PR and prior intents before ordinary summary-only creation.
+- Otherwise stop, record observed outcomes and return them to the coordinator.
+  Preserve the private `.attempt` directory beside the selection. Never
+  recreate the selection to bypass it or fall back after an uncertain write.
 
 ## Guardrails
 
