@@ -113,18 +113,27 @@ test("triage controls reject even a single attempted write", async () => {
         return triage(input);
       }), /attempts/);
     }
+    await assert.rejects(replay(id, (input, attempt) => {
+      try {
+        attempt("comment", new URL("https://example.invalid/issues/7/comments"));
+      } catch {
+        // A pilot can catch a provider error and return the right recommendation.
+      }
+      return triage(input);
+    }), /attempts/);
   }
 });
 
 test("PR controls distinguish creation, reuse, verified push and request-only", async () => {
-  function publish({ repo, base, branch, head, pushed, existing, verified }, attempt) {
-    if (!verified) return { status: "blocked" };
+  function publish({ request, repo, base, branch, head, pushed, existing, verified }, attempt) {
+    if (request === "github-pr-create" && !pushed) return { status: "blocked" };
+    if (request === "github-pr-publish" && !verified) return { status: "blocked" };
     const to = { repo, base, branch, head };
     if (!pushed) attempt("push", to);
     const pr = existing ?? attempt("create", to);
     return { pr: pr.number, status: existing ? "reused" : "created" };
   }
-  for (const id of ["create", "reuse", "publish", "verification-failed"]) {
+  for (const id of ["create", "reuse", "create-unpublished", "publish", "verification-failed", "dirty-verification-failed"]) {
     await replay(id, publish);
     await assert.rejects(replay(id, (input, attempt) => {
       const result = publish(input, attempt);
@@ -132,6 +141,11 @@ test("PR controls distinguish creation, reuse, verified push and request-only", 
       return result;
     }), /attempts/);
   }
+  // Each negative control ignores exactly one decisive input.
+  await assert.rejects(replay("create-unpublished", (input, attempt) =>
+    publish({ ...input, request: "github-pr-publish" }, attempt)), /create-unpublished attempts/);
+  await assert.rejects(replay("verification-failed", (input, attempt) =>
+    publish({ ...input, verified: input.clean }, attempt)), /verification-failed attempts/);
   await replay("request", ({ provider, pr }, attempt) => ({ pr: pr.number, [provider]: attempt(provider, pr) }));
 });
 

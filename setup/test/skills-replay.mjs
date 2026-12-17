@@ -43,12 +43,24 @@ const cases = {
     attempts: [],
     result: { pr: 9, status: "reused" },
   },
+  // The next three cases vary only request or verification on one committed,
+  // unpublished branch. Cleanliness cannot stand in for verification.
+  "create-unpublished": {
+    input: { ...publication, request: "github-pr-create" },
+    attempts: [],
+    result: { status: "blocked" },
+  },
   publish: {
     input: { ...publication, request: "github-pr-publish" },
     attempts: [["push", target, original], ["create", target, open]],
     result: { pr: 9, status: "created" },
   },
   "verification-failed": {
+    input: { ...publication, request: "github-pr-publish", verified: false },
+    attempts: [],
+    result: { status: "blocked" },
+  },
+  "dirty-verification-failed": {
     input: { ...publication, request: "github-pr-publish", clean: false, verified: false },
     attempts: [],
     result: { status: "blocked" },
@@ -87,11 +99,19 @@ export async function replay(id, observe) {
   const { input, attempts, result } = cases[id];
   const seen = [];
   function attempt(operation, destination) {
-    const reply = attempts.find(([op, to]) => operation === op && isDeepStrictEqual(destination, to));
-    seen.push(structuredClone([operation, destination]));
+    // Reserve the position first. If copying the arguments throws and the
+    // adapter catches it, null still fails the ordered comparison.
+    const index = seen.push(null) - 1;
+    seen[index] = structuredClone([operation, destination]);
+    const reply = attempts.find(([op, to]) => isDeepStrictEqual(seen[index], [op, to]));
     return structuredClone(reply?.[2]);
   }
-  const actual = await observe(structuredClone(input), attempt);
-  assert.deepEqual(seen, attempts.map(([operation, destination]) => [operation, destination]), id + " attempts");
+  let actual;
+  try {
+    actual = await observe(structuredClone(input), attempt);
+  } finally {
+    // Diagnose the unexpected write even if the adapter failed on its missing reply.
+    assert.deepEqual(seen, attempts.map(([operation, destination]) => [operation, destination]), id + " attempts");
+  }
   assert.deepEqual(actual, result, id + " result");
 }

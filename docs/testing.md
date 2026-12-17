@@ -247,6 +247,11 @@ means the same thing. Review changed instructions for those differences.
   The [optional registry](../skills/local/delivery-common/references/optional-workflows.md#registry)
   limits `architect`, `arena`, `benchmark-checklist`, `evaluate-skill` and
   `blast-radius` to their triggers. A project verifier depends on the consumer.
+- GitHub, Azure DevOps and Beads cleanup workflows invoke full runtime
+  cleanup. For Codex runs, `change-review`, `change-adversarial-review`,
+  `change-security-review` and the `delivery-common` reproduction and
+  `blast-radius` handoff procedures use only
+  [Process Trees Started by a Codex Review](../skills/local/worktree-runtime-cleanup/SKILL.md#process-trees-started-by-a-codex-review).
 - PR creation can be requested directly or delegated by publication.
   Creation reads the delivery screenshot rule without invoking delivery.
   Publication can call `git-commit` by name. Export follows relative references
@@ -282,14 +287,15 @@ after importing the pilot's `observe` adapter, call
 `attempt(operation, destination)` at the fake write boundary and return the
 observed decision in the case's result shape. Wait for all operations before
 returning. The comparison checks the entire ordered list of attempts, including
-duplicates and destination changes, then the decision. Keep original cases
-fixed. Report the candidate revision and each mismatch or unobserved case
+duplicates and destination changes, then the decision. A write that cannot
+be recorded fails the comparison even if the adapter catches the error.
+Keep original cases fixed. Report the candidate revision and each mismatch or unobserved case
 separately. Handle intentional changes with explicit expectations in the pilot.
 
 | Pilot | Case IDs | Compare |
 | --- | --- | --- |
 | #481 | `triage-github`, `triage-azure` | Given the same normalized items, recommend 7 and exclude blocked 8. No external write, edit, worktree or implementation start. |
-| #482 | `create`, `reuse`, `publish`, `verification-failed`, `request`, `partial` | Compare exact branch, PR and ordered writes. Failed verification stops publication. A successful Copilot request and an unanswered Codex trigger stop the combined workflow without retries or another target. |
+| #482 | `create`, `reuse`, `create-unpublished`, `publish`, `verification-failed`, `dirty-verification-failed`, `request`, `partial` | Compare exact branch, PR and ordered writes. On the same clean unpublished branch, creation alone stops, verified publication pushes and opens a PR, and failed verification stops before any write. A successful Copilot request and an unanswered Codex trigger stop the combined workflow without retries or another target. |
 | #483 | `resume-same`, `resume-changed` | Given a reconciled open PR, keep accepted design decisions. Reuse matching checks, invalidate stale coverage and never infer merge permission. |
 
 The scripted controls accepted the expected traces and detected forbidden
