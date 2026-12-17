@@ -1149,6 +1149,8 @@ Target path がすでに存在し、それが dotfiles 管理の symlink では�
 
 Skill 名は選択した profile 全体で一意にします。local skill は external skill と同じ名前にできず、2つの external source が同じ名前を提供することもできません。`profile validate` とインストールは、external のインストールを始める前に衝突を検出して失敗します。`review` や `code-review` のように、ホストや広く使われている skill 集がすでに使っている汎用名は避けます。
 
+[名前と対象の選び方](skill-composition.ja.md#名前と対象をどう選ぶか)では、外部の `triage` とローカルの推薦スキルを例に、呼び出しの条件と移動前の互換性確認を説明します。
+
 ## Agents
 
 Profile selection と agent selection は分離します。

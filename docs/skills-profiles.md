@@ -1197,6 +1197,10 @@ If a target path already exists and is not a dotfiles-managed symlink, fail inst
 
 Skill names must be unique across the selected profiles. A local skill must not share a name with an external skill, and two external sources must not provide the same name; `profile validate` and installation fail on a collision before any external install. Avoid generic names that hosts or popular skill sets already use, such as `review` or `code-review`.
 
+[Choosing a name and a target](skill-composition.md#choosing-a-name-and-a-target)
+uses the external `triage` and local recommendation skills to explain who can
+invoke them and what to check before moving a skill.
+
 ## Agents
 
 Keep profile selection separate from agent selection.

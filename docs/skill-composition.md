@@ -72,6 +72,81 @@ branch subject to the applicable approvals. Publication coordinates these steps,
 passes the resolved remote and head repository to creation and verifies the
 result. Review requests and merging are outside both requests.
 
+## Choosing a name and a target
+
+Give a new local skill a short name for the outcome callers want. Add a
+provider when it distinguishes the work. Keep existing entry points and
+external names intact. A common prefix on every local name or an alias for
+an external skill would make callers learn a second naming scheme.
+
+For example, [`base`](../skills/profiles/base.json) already supplies `triage`
+from `mattpocock/skills`. That workflow can update issues. The local
+[`github-issue-triage`](../skills/local/github-issue-triage/SKILL.md)
+recommends work without changing issues or starting implementation.
+`task-triage` is a candidate for a shared recommendation skill. It avoids
+the name collision but still needs to say that it only recommends work.
+It is not an installed entry point.
+
+Suppose a future caller asks for a recommendation across the open items
+in the current project. These examples describe target selection for that
+candidate. They leave argument syntax and storage open.
+
+| Input | What the caller can do |
+| --- | --- |
+| The user specifies GitHub, or a delegating workflow already established a GitHub repository. | Keep the named provider and any bound repository. Verify the target against repository evidence before reading issues. |
+| Neither is specified and the checkout identifies just one verified GitHub target. | State that target and proceed with the permitted reads. Return a recommendation, leaving the issues unchanged. |
+| No target can be established, or several remain possible. | Ask for the missing provider or project, or ask which candidate to use, before contacting one. |
+| The request, delegated target or repository evidence conflict. | Stop and report the discrepancy. Never switch providers or transfer approvals. [Provider checks](../skills/local/azure-devops-common/references/context.md#repository-resolution) still apply, even for a named target. |
+
+### Which uses are allowed?
+
+- **Explicit only.** Even with a verified GitHub remote, the agent can use
+  `github-issue-triage` only when the user names it.
+- **Agent selection.** When the test command is unclear, the agent can select
+  `repo-execution-context` within the task, as in the test example above.
+- **Delegation.** An explicit publication request lets `github-pr-publish`
+  call `github-pr-create` with the original request, exact branch, base,
+  resolved repositories and existing approvals. Creation still cannot push.
+- **Reference only.** The triage skills read ranking rules from
+  [`triage-common`](../skills/local/triage-common/SKILL.md). It has no direct
+  invocation. Reading rules grants no permission to act.
+
+### What must travel with a skill?
+
+Trace the publication example in both directions. Publication **invokes**
+creation to get a verified PR. Creation **refers** back to the
+[delivery screenshot policy](../skills/local/github-issue-delivery/SKILL.md#verification-screenshots)
+without starting delivery. Standalone creation attaches nothing. For a new
+delivery PR with attachments, publication forwards the checked selection,
+digest and separate approvals for each image and destination. If a PR exists
+with only the first of two images, preserve that result. The missing image
+alone cannot tell the coordinator whether the upload was attempted. Return
+the uncertainty for reconciliation. Never repeat creation or resend an
+uncertain upload.
+
+A **runtime prerequisite** can be named in prose. When a commit is needed,
+publication uses `git-commit` from `github/awesome-copilot` in `base`.
+A **distribution dependency** can arise from a relative link, even to a
+policy. [Export](skills-profiles.md#export) follows those links between
+local skills. Exporting `github` alone cannot supply `git-commit`. If it is
+missing when required, stop before committing and report the blocker.
+
+### Before moving a skill
+
+Compare the candidate with the [compatibility baseline](testing.md#skill-compatibility-before-migration).
+
+- Preserve names, invocation limits, callers, relative paths to rules and
+  helpers, and profile resolution alone and in combination. Check fresh and
+  existing user and project installs, including links and refreshed copies.
+  Verify exported references and list external prerequisites.
+- Keep authority-bearing files under [review](../REVIEW.md#what-failure-looks-like)
+  at their new paths. Check reviewer selection and replay the same inputs,
+  including partial results. Report unobserved behavior separately.
+- Describe how existing users update and recover before switching paths.
+  Resume from the recorded target and reconcile writes first. Reuse only
+  matching evidence and refresh stale checks when HEAD changes.
+
+
 ## Testing the six roles
 
 A [profile](skills-profiles.md) selects what to install. These roles describe
