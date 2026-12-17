@@ -52,8 +52,10 @@ there stays authoritative. The coordinator keeps the PR body's security
 review line under [Risk Tier](risk-tier.md#select-the-security-review).
 For a new PR, pass the safe verification summary from
 [After publication](completion.md#after-publication) through to creation.
-Use only that summary for runtime results from the first public draft,
-including in template fields. Stop before creation if the head changed.
+Use only that summary for the text of runtime results from the first public
+draft, including in template fields. Only a provider workflow that explicitly
+handles separately approved attachments may also forward those attachments.
+Stop before creation if the head changed.
 Return the exact summary used in the publish report's `Verification:` field
 so the coordinator can check it against the published head. Reusing a PR
 leaves its body to the coordinator.

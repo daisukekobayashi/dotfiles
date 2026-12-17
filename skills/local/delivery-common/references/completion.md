@@ -138,7 +138,9 @@ the decision summary, commands, inputs, raw output, private paths, diagnostics
 and sensitive data out of it.
 Do not introduce mentions, links or state transitions from evidence. Publishing
 an artifact such as a screenshot or log requires separate explicit approval
-for that artifact and destination, even if a scan finds nothing.
+for that artifact and destination, even if a scan finds nothing. Keep any
+provider-generated references to separately approved attachments outside
+this summary and preserve them during summary updates.
 
 The coordinator reconciles this summary on the verified open PR after
 creation, reuse or any new published head, including hosted fixes and resume.

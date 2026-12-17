@@ -84,11 +84,13 @@ Still stop and ask before any action outside that narrow scope, including:
    - Do not force push, delete remote branches, or rewrite history.
 8. Create or resolve the PR.
    - Use the `github-pr-create` skill for the target branch.
+   - Only for `github-issue-delivery`, forward its [screenshot selection](../github-issue-delivery/SKILL.md#verification-screenshots), digest and explicit approvals unchanged. Stop on a target or revision change. Standalone publication never discovers or attaches files.
    - Pass the push remote and the head repository `<owner>/<repo>` from step 2; that skill uses them as given and opens a PR from another repository than the base as `--head <owner>:<branch>`.
    - That skill should use a pull request template when present and a minimal generic body when no template exists.
    - That skill should apply its related issue rules: `Closes #123` for issues fully completed by the PR, and `Refs #123` for parent trackers, partial work, follow-ups, or context.
    - Reuse an existing PR when one already exists for the branch.
 9. Verify and report the result.
+   - Return any screenshot outcomes, missing roles and uncertainty in the delegated report's `Verification:` rows, separately from the exact verification summary. A partial or uncertain create goes back to the coordinator for reconciliation before any other action. Never repeat creation to recover attachments.
    - Run `gh pr view <number> --json number,url,title,state,baseRefName,headRefName` with the PR number from step 8.
    - Report the branch, commit SHA if one was created, push target, PR URL, whether the PR was new or existing, and the verification command/result.
 
