@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 // Canonical fixture keys only: owner/repo or organization/project/repo.
 function validTarget(t) {
   const length = t?.provider === "github" ? 2 : t?.provider === "azure" ? 3 : null;
@@ -21,8 +23,10 @@ function select({ provider, target, delegated }, { targets = [], azureDefault })
   if (!matches.length) return { status: targets.length ? "conflict" : "ask" };
   const first = matches[0];
   if (!matches.every((t) => same(t, first))) return { status: "ask" };
-  if (first.provider === "azure" && azureDefault && !same(azureDefault, first)) {
-    return { status: "conflict" };
+  if (first.provider === "azure") {
+    if (azureDefault && !same(azureDefault, first)) return { status: "conflict" };
+    // Delegation binds the target but cannot choose between distinct Azure remotes.
+    if (!target && targets.some((t) => t.provider === "azure" && !same(t, first))) return { status: "ask" };
   }
   return { target: first };
 }
@@ -42,12 +46,20 @@ function blockers(item, target, overview) {
   return [...ids];
 }
 
+// Root the synthetic paths at "/" and compare whole components, including the root itself.
+function areaKey(area) {
+  const path = posix.resolve("/", area);
+  return path === "/" ? path : path + "/";
+}
+
 function overlaps(paths, others) {
-  return paths.some((a) => others.some((b) => a === b || a.startsWith(b + "/") || b.startsWith(a + "/")));
+  return paths.some((a) => others.some((b) => a.startsWith(b) || b.startsWith(a)));
 }
 
 function recommend(target, overview) {
   const { candidates, core, activeAreas = [], rows } = overview;
+  const active = activeAreas.map(areaKey);
+  const coreArea = areaKey("src/" + core);
   const provisional = target.provider === "azure" && (rows == null || rows >= 1000);
   const excluded = [];
   const ready = [];
@@ -55,13 +67,13 @@ function recommend(target, overview) {
     const blockedBy = blockers(item, target, overview);
     if (blockedBy.length) excluded.push({ id: item.id, reason: "blocked", blockedBy });
     else if (item.tracker) excluded.push({ id: item.id, reason: "tracker" });
-    else ready.push(item);
+    else ready.push({ ...item, areas: item.areas?.map(areaKey) });
   }
 
   // The trial's deliver cases compare a core path with peripheral work.
   const isCore = (item) => {
     if (item.feature) return item.feature === core;
-    return !item.listOnly && (item.areas?.includes("src/" + core) ?? false);
+    return !item.listOnly && (item.areas?.includes(coreArea) ?? false);
   };
   ready.sort((a, b) => Number(isCore(b)) - Number(isCore(a)));
   const unverified = [];
@@ -69,7 +81,7 @@ function recommend(target, overview) {
   const group = [];
   for (const item of ready) {
     if (!item.areas?.length || item.listOnly) unverified.push(item.id);
-    else if (overlaps(item.areas, activeAreas)) conflicts.push(item.id);
+    else if (overlaps(item.areas, active)) conflicts.push(item.id);
     else if (group.every((other) => !overlaps(item.areas, other.areas))) group.push(item);
   }
   const next = ready[0];

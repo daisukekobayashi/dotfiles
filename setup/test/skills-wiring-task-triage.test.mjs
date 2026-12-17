@@ -50,6 +50,20 @@ test("target ambiguity or disagreement stops before any provider read", () => {
   }
 });
 
+test("only the user can choose between distinct Azure repositories", () => {
+  const other = { ...azure, repo: "example/demo/import" };
+  const context = { targets: [github, other, azure] };
+  const request = { name, provider: "azure", delegated: azure };
+  const overview = { core: "export", candidates: [] };
+  assert.deepEqual(observe(request, context, null, overview), { status: "ask" });
+  assert.deepEqual(observe({ name, delegated: azure }, context, null, overview), { status: "ask" });
+  assert.deepEqual(observe(request, { ...context, azureDefault: other }, null), { status: "conflict" });
+  assert.deepEqual(observe({ ...request, target: other }, context, null), { status: "conflict" });
+  assert.deepEqual(observe({ ...request, target: azure }, context, azure, overview).target, azure);
+  const aliases = { targets: [github, azure, { ...azure }] };
+  assert.deepEqual(observe(request, aliases, azure, overview).target, azure);
+});
+
 for (const target of [github, azure]) {
   const { provider } = target;
   test(provider + " candidate matches the fixed #478 recommendation and empty write trace", async () => {
@@ -64,6 +78,25 @@ for (const target of [github, azure]) {
       assert.deepEqual(excluded, [{ id: 8, reason: "blocked", blockedBy: [7] }]);
       return { next, reason, wave, blocked: excluded.map((item) => item.id) };
     });
+  });
+
+  test(provider + " treats the root and equivalent directory paths consistently", () => {
+    function run(first, second, activeAreas = []) {
+      return observe({ name, provider }, both, target, {
+        core: "export", activeAreas, rows: 2,
+        candidates: [{ id: 1, areas: [first] }, { id: 2, areas: [second] }],
+      });
+    }
+    for (const parent of [".", "./", "src/", "./src//"]) {
+      assert.deepEqual(run(parent, "src/tools").parallel, []);
+      assert.deepEqual(run("src/tools", parent).parallel, []);
+      assert.deepEqual(run(parent, "src/tools", ["src/tools/build.js"]).conflicts, [1, 2]);
+      assert.deepEqual(run("src/tools", "src/export", [parent]).conflicts, [2, 1]);
+    }
+    const siblings = run("src/exports", "./src//export/", ["src/exported/"]);
+    assert.equal(siblings.next, 2);
+    assert.equal(siblings.reason, "core");
+    assert.deepEqual(siblings.parallel, [[2, 1]]);
   });
 
   test(provider + " distinguishes readiness, exclusion and safe parallel work", () => {

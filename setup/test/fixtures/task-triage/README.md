@@ -35,7 +35,10 @@ expectations. They suggest the following split.
   suggestions were provisional.
 - **Invocation and effects.** An unnamed request never selected the candidate.
   Missing or ambiguous context prompted a question and contradictory evidence
-  stopped the trial. None of these paths reached a provider read. Successful
+  stopped the trial. With distinct Azure repositories, a delegated target
+  alone still prompted for the user's choice, as required by the
+  [Azure resolution rules](../../../../skills/local/azure-devops-common/references/context.md#repository-resolution).
+  None of these paths reached a provider read. Successful
   paths announced one target and read only that target. No external write,
   repository edit, worktree creation or implementation start was attempted
   through the simulated interface. The compatibility controls check that
@@ -46,8 +49,10 @@ expectations. They suggest the following split.
 Inputs are synthetic, already resolved snapshots. Repository keys are
 `owner/repo` or `organization/project/repo` with simple lowercase fixture
 names. Each snapshot supplies open items, verified incomplete local
-`blockedBy` IDs, any native links, known state meanings, and normalized
-paths for touched areas and active changes. The
+`blockedBy` IDs, any native links, known state meanings, and repository-relative
+paths for touched areas and active changes. The trial normalizes POSIX
+paths before ranking or grouping. The root (`.`) overlaps every path,
+and `src/` overlaps `src/export` while `src/exports` stays distinct. The
 [deliver lens](../../../../skills/local/triage-common/references/lenses.md)
 is sampled only where a known core feature outranks ordinary work. The
 fixture identifies it by feature or the exact `src/<core>` area. It keeps
