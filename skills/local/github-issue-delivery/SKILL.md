@@ -239,6 +239,14 @@ and `approved: true`. Keep comparison pairs together. Record these bindings
 and the verification report hash privately. A changed binding needs a new
 decision. Never commit evidence or send it to another host.
 
+Before first recording any role and asset ID, including partial results or
+recovery of an interrupted create, require a single error-free GraphQL
+snapshot of the original body. Match the exact PR URL and number, author
+against the acting identity, repositories, refs, head SHA, expected draft
+and appended references. Require `lastEditedAt` explicitly `null`. Stop if
+any proof is missing or the body has been edited. Never establish the
+initial mapping from a later unverified version.
+
 After creation, on reuse, resume, every published head and both merge checks,
 read the verified PR body and compare each recorded role and GitHub asset
 reference with its exact published Markdown, revision and private evidence.

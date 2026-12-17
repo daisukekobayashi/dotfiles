@@ -90,11 +90,12 @@ node <script> -- <selection.json> <selection-sha256> <title> <tmp-file>
 Pass literal arguments. Keep the safe body from step 3 free of local image
 references, even as placeholders. The helper adds an ordering key and lets
 `gh pr create --attach` append Markdown using approved copies with public-safe
-names and role labels. It checks the source SHA, PR identity, original body
-and appended references, including after a nonzero CLI exit.
+names and role labels. It checks the source SHA and binds the CLI's PR URL
+to one GraphQL snapshot of the creator, target, unedited body and appended
+references, including after a nonzero CLI exit.
 
 - Exit 0: record the PR and each role and asset ID, then verify under step 6.
-- Exit 2 with `unavailable`: no transmission (for example no `--attach`,
+- Exit 2 with `unavailable`: no transmission (for example Enterprise Server, no `--attach`,
   insufficient push access, more than 50 images or an image over 10 MiB).
   Report the limitation. Only for optional attachments, recheck the source
   head, existing PR and prior intents before ordinary summary-only creation.

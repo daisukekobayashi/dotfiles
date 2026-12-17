@@ -24,6 +24,34 @@ function gh(args, input) {
     env: { ...process.env, GH_PROMPT_DISABLED: "1" } });
 }
 
+// Trust the initial asset IDs only from the original, unedited PR body.
+// Reading edit history separately could miss a change between the reads.
+function originalPR(result, host, baseRepo) {
+  const url = result.stdout?.trim();
+  const prefix = "https://" + host + "/" + baseRepo + "/pull/";
+  const number = url?.slice(prefix.length);
+  check(url?.startsWith(prefix) && /^[1-9]\d*$/.test(number), "PR outcome uncertain");
+  const [owner, repo] = baseRepo.split("/");
+  const query = `query($owner:String!, $repo:String!, $number:Int!) {
+    repository(owner:$owner, name:$repo) {
+      pullRequest(number:$number) {
+        number url state viewerDidAuthor lastEditedAt body
+        baseRepository { nameWithOwner } baseRefName
+        headRepository { nameWithOwner } headRefName headRefOid
+      }
+    }
+  }`;
+  const response = gh(["api", "--hostname", host, "graphql", "-f", "query=" + query,
+    "-f", "owner=" + owner, "-f", "repo=" + repo, "-F", "number=" + number]);
+  check(response.status === 0, "PR read failed");
+  const snapshot = JSON.parse(response.stdout);
+  const pr = snapshot.data?.repository?.pullRequest;
+  check(!snapshot.errors && pr?.url === url && pr.number === Number(number)
+    && pr.state === "OPEN" && pr.viewerDidAuthor === true && pr.lastEditedAt === null,
+    "cannot confirm original PR body");
+  return pr;
+}
+
 function create([marker, file, pin, title, bodyFile, ...extra]) {
   check(marker === "--" && !extra.length && title?.trim() && bodyFile, "invalid arguments");
   const dir = dirname(file);
@@ -46,6 +74,8 @@ function create([marker, file, pin, title, bodyFile, ...extra]) {
       && /^(Before|After|Screenshot) [1-9]\d*$/.test(i.role))
     && new Set(images.map(i => i.role)).size === images.length, "invalid or unapproved selection");
   if (images.length > 50) return unavailable("more than 50 attachments");
+  // gh's attachment endpoint is unavailable on GitHub Enterprise Server.
+  if (!/^(github\.com|[a-z0-9-]+\.ghe\.com)$/i.test(host)) return unavailable("unsupported attachment host");
 
   const get = path => {
     const res = gh(["api", "--hostname", host, "--method", "GET", "repos/" + path]);
@@ -53,8 +83,7 @@ function create([marker, file, pin, title, bodyFile, ...extra]) {
     return JSON.parse(res.stdout);
   };
   const owner = headRepo.split("/")[0];
-  const pulls = () => get(baseRepo + "/pulls?state=open&head=" + encodeURIComponent(owner + ":" + headRef));
-  const before = pulls();
+  const before = get(baseRepo + "/pulls?state=open&head=" + encodeURIComponent(owner + ":" + headRef));
   check(Array.isArray(before) && !before.length, "check existing PR before creating");
   const help = gh(["pr", "create", "--help"]);
   if (help.status !== 0 || !help.stdout.includes("--attach")) return unavailable("missing --attach");
@@ -100,14 +129,10 @@ function create([marker, file, pin, title, bodyFile, ...extra]) {
 
   // A nonzero exit can still mean a PR was created. Reconcile actual state
   // without following URLs in command output or user-editable Markdown.
-  const after = pulls();
-  check(Array.isArray(after) && after.length === 1, "PR outcome uncertain");
-  const [pr] = after;
-  check(pr.state === "open" && Number.isSafeInteger(pr.number) && pr.number > 0
-    && pr.base?.repo?.full_name === baseRepo && pr.base.ref === baseRef
-    && pr.head?.repo?.full_name === headRepo && pr.head.ref === headRef && pr.head.sha === head,
+  const pr = originalPR(result, host, baseRepo);
+  check(pr.baseRepository?.nameWithOwner === baseRepo && pr.baseRefName === baseRef
+    && pr.headRepository?.nameWithOwner === headRepo && pr.headRefName === headRef && pr.headRefOid === head,
     "unexpected PR or stale head");
-  const url = "https://" + host + "/" + baseRepo + "/pull/" + pr.number;
   check(pr.body.startsWith(draft + "\n\n"), "missing screenshots or changed PR body");
   const refs = pr.body.slice(draft.length + 2).split("\n\n");
   const seen = new Set();
@@ -120,8 +145,8 @@ function create([marker, file, pin, title, bodyFile, ...extra]) {
     seen.add(id);
     return { role: roles[index], id };
   });
-  const complete = result.status === 0 && result.stdout.trim() === url && published.length === images.length;
-  console.log(JSON.stringify({ status: complete ? "complete" : "reconcile", url, head, published,
+  const complete = result.status === 0 && published.length === images.length;
+  console.log(JSON.stringify({ status: complete ? "complete" : "reconcile", url: pr.url, head, published,
     missing: roles.slice(published.length) }));
   return complete ? 0 : 1;
 }

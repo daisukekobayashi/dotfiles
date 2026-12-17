@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -25,12 +25,20 @@ require("node:child_process").spawnSync = (cmd, args, options) => {
   const reply = (value, status = 0) => ({ status, stdout: typeof value === "string" ? value : JSON.stringify(value),
     stderr: "private diagnostic" });
   if (args[0] === "api") {
+    if (args.includes("graphql")) {
+      const query = args.find(arg => arg.startsWith("query="));
+      if (!["body", "viewerDidAuthor", "lastEditedAt", "headRefOid"].every(field => query.includes(field))
+        || !args.includes("owner=org") || !args.includes("repo=app")
+        || !args.includes(mode === "wrong-url" ? "number=124" : "number=123")) throw Error();
+      return reply({ data: { repository: { pullRequest: pr } },
+        errors: mode === "graphql-error" ? [{ message: "private diagnostic" }] : undefined });
+    }
     const route = args.at(-1);
     if (route === "repos/org/app") return reply({ permissions: { push: mode !== "permission" } });
     if (route === "repos/fork/app/git/ref/heads/feat/test")
       return reply({ ref: "refs/heads/feat/test", object: { sha: (mode === "stale" ? "b" : "a").repeat(40) } });
     if (route === "repos/org/app/pulls?state=open&head=fork%3Afeat%2Ftest")
-      return reply(mode === "exists" ? [{}] : pr ? [pr] : []);
+      return reply(mode === "exists" ? [{}] : []);
     throw Error();
   }
   if (args.includes("--help")) return reply(mode === "old" ? "old version" : "--attach file");
@@ -39,14 +47,21 @@ require("node:child_process").spawnSync = (cmd, args, options) => {
   const images = files.map(([file,role]) => [role, fs.readFileSync(file,"utf8")]);
   fs.writeFileSync("request", JSON.stringify({ draft: options.input, images }));
   if (mode === "timeout") return reply("", null);
-  const refs = files.map(([,role],i) => "![" + role + "](https://github.com/user-attachments/assets/" +
-    (mode === "duplicate" ? 1 : i+1) + ")");
-  if (mode === "partial") refs.pop();
+  const base = "https://" + args[3].split("/")[0];
+  const swapped = mode.startsWith("swapped");
+  const refs = files.map(([, role], i) => "![" + role + "](" + base + "/user-attachments/assets/" +
+    (mode === "duplicate" ? 1 : swapped ? 2 - i : i + 1) + ")");
+  const partial = mode.endsWith("partial");
+  if (partial) refs.pop();
   if (mode === "foreign") refs[0] = "![Before 1](https://example.invalid/file)";
-  pr = { state: "open", number: 123, base: { repo: { full_name: "org/app" }, ref: "main" },
-    head: { repo: { full_name: "fork/app" }, ref: "feat/test", sha: (mode === "moved" ? "b" : "a").repeat(40) },
+  pr = { state: "OPEN", number: 123, url: base + "/org/app/pull/123", viewerDidAuthor: mode !== "other-author",
+    baseRepository: { nameWithOwner: "org/app" }, baseRefName: "main",
+    headRepository: { nameWithOwner: "fork/app" }, headRefName: "feat/test",
+    headRefOid: (mode === "moved" ? "b" : "a").repeat(40),
+    lastEditedAt: swapped ? "2026-01-01T00:00:00Z" : null,
     body: [mode === "edited" ? "unrelated" : options.input, ...refs].join("\n\n") };
-  return reply("https://github.com/org/app/pull/123\n", mode === "partial" ? 1 : 0);
+  if (mode === "missing-edit") delete pr.lastEditedAt;
+  return reply(mode === "wrong-url" ? base + "/org/app/pull/124" : pr.url + "\n", partial ? 1 : 0);
 };
 require("node:module").syncBuiltinESMExports();
 `;
@@ -74,7 +89,7 @@ function fixture(t) {
     assert.doesNotMatch(result.stdout + result.stderr, /private|pr-images-/);
     return result;
   }
-  return { run, read, selection };
+  return { run, read, selection, file };
 }
 
 test("one verified creation preserves the template and attaches exact approved copies in order", posix, t => {
@@ -110,11 +125,26 @@ test("no upload for denial, changed selection, stale input, existing PR, or unav
   assert.equal(read("writes"), "");
 });
 
-for (const mode of ["partial", "timeout", "foreign", "duplicate", "edited", "moved"]) {
+test("enterprise server is unavailable before any attempt, tenant cloud is supported", posix, t => {
+  const { run, read, selection, file } = fixture(t);
+  selection.host = "github.example.invalid";
+  assert.equal(run().status, 2);
+  assert.equal(existsSync(file("selection.json.attempt")), false);
+  assert.equal(read("writes"), "");
+  selection.host = "tenant.ghe.com";
+  assert.equal(run().status, 0);
+  assert.equal(JSON.parse(read("writes"))[3], "tenant.ghe.com/org/app");
+});
+
+for (const mode of ["partial", "timeout", "foreign", "duplicate", "edited", "moved",
+  "swapped", "swapped-partial", "missing-edit", "graphql-error", "other-author", "wrong-url"]) {
   test(mode + " requires reconciliation and cannot replay even if the next CLI lacks --attach", posix, t => {
     const { run, read } = fixture(t);
     const result = run(mode);
     assert.equal(result.status, 1);
+    if (["swapped", "swapped-partial", "missing-edit", "graphql-error", "other-author", "wrong-url"].includes(mode))
+      assert.match(result.stderr, /cannot confirm original PR body/);
+    if (mode !== "partial") assert.equal(result.stdout, "", "no unverified role mappings");
     if (mode === "partial") assert.deepEqual(JSON.parse(result.stdout), {
       status: "reconcile", head, url: "https://github.com/org/app/pull/123",
       published: [{ role: "Before 1", id: "1" }], missing: ["After 1"],
@@ -128,6 +158,7 @@ for (const mode of ["partial", "timeout", "foreign", "duplicate", "edited", "mov
 test("only the delivery handoff reaches the helper, with existing PRs kept separate", () => {
   const skill = name => readFileSync(path.join(skills, name, "SKILL.md"), "utf8").replace(/\s+/g, " ");
   assert.match(skill("github-issue-delivery"), /explicit approval per image.*atomic edit safeguards/);
+  assert.match(skill("github-issue-delivery"), /recovery.*lastEditedAt.*null.*Never repeat a create/);
   assert.match(skill("github-pr-publish"), /forward its .*screenshot selection.*Standalone publication never/);
   assert.match(skill("github-pr-create"), /including standalone use, never attach files.*create-with-screenshots\.mjs/);
 });
