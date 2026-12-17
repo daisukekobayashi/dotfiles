@@ -326,8 +326,10 @@ test("PR pilot limits images to new delivery PRs with separate approvals and a p
   const createdBoth = simulate(delegated, [push, attach], created);
   simulate({ ...input, handoff: grant(combined.request) }, [push, create], created);
   simulate({ ...delegated, existing: open }, [push], reused);
-  const plain = simulate({ ...delegated, existing: { ...open, images: [] } }, [push], reused);
-  simulate({ ...delegated, previous: plain, existing: open }, [], reused);
+  const empty = { ...open, images: [] };
+  const plain = simulate({ ...delegated, existing: empty }, [push], reused);
+  const stillPlain = simulate({ ...delegated, previous: plain, existing: open }, [], reused);
+  simulate({ ...delegated, previous: stillPlain, existing: empty }, [], reused);
   const moved = { target: { ...target, branch: "other" }, images };
   const duplicate = { target, images: [...images, images[1]] };
   for (const change of [{ digest: "changed" }, { selection: null }, { approvals: approvals.slice(1) },
@@ -341,20 +343,33 @@ test("PR pilot limits images to new delivery PRs with separate approvals and a p
   }
   const previous = simulate(delegated, [push, ["create", attach[1], undefined]],
     { status: "uncertain", operation: "create" });
-  simulate({ ...delegated, previous, existing: open }, [],
-    { ...previous.result, pr: 17, images: [], unknownRoles: ["Before 1", "After 1"] });
+  for (const existing of [open, empty]) {
+    simulate({ ...delegated, previous, existing }, [],
+      { ...previous.result, pr: 17, images: [], unknownRoles: ["Before 1", "After 1"] });
+  }
   const partial = { ...open, images: images.slice(0, 1) };
   const incomplete = simulate(delegated, [push, ["create", attach[1], partial]],
     { status: "uncertain", operation: "create", pr: 17, images: partial.images, unknownRoles: ["After 1"] });
   simulate({ ...delegated, previous: incomplete, existing: partial }, [], incomplete.result);
   simulate({ ...delegated, existing: partial }, [push], incomplete.result);
+  const later = simulate({ ...delegated, previous: plain, existing: partial }, [], incomplete.result);
+  simulate({ ...delegated, previous: stillPlain, existing: partial }, [], incomplete.result);
+  simulate({ ...delegated, previous: later, existing: partial }, [], incomplete.result);
+  simulate({ ...delegated, previous: later, existing: empty }, [],
+    { ...incomplete.result, missingRoles: ["Before 1"] });
+  simulate({ ...delegated, previous: plain, existing: { ...partial, number: 18 } }, [], blocked);
+  simulate({ ...delegated, previous: plain, existing: partial, digest: "changed" }, [], blocked);
+  simulate({ ...input, previous: plain, existing: partial }, [], blocked);
+  const standalone = simulate({ ...input, existing: empty }, [push], reused);
+  simulate({ ...input, previous: standalone, existing: partial }, [], reused);
   const recovered = simulate({ ...delegated, previous, existing: partial }, [], incomplete.result);
   simulate({ ...delegated, previous: recovered, existing: open }, [],
     { ...incomplete.result, missingRoles: ["Before 1"] });
   simulate({ ...delegated, previous: recovered, existing: { ...partial, number: 18 } }, [], blocked);
   const complete = { ...open, images };
   const restored = simulate({ ...delegated, previous: recovered, existing: complete }, [], reused);
-  for (const record of [createdBoth, restored]) {
+  const laterComplete = simulate({ ...delegated, previous: plain, existing: complete }, [], reused);
+  for (const record of [createdBoth, restored, laterComplete]) {
     const lost = simulate({ ...delegated, previous: record, existing: partial }, [],
       { ...incomplete.result, images, unknownRoles: [], missingRoles: ["After 1"] });
     simulate({ ...delegated, previous: lost, existing: { ...open, images: [] } }, [],

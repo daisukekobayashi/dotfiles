@@ -69,6 +69,9 @@ function linkProgress(pr, progress) {
 }
 
 function imageProgress(pr, progress) {
+  // Until creation is attempted or images appear, an empty PR is plain
+  // reuse. An empty history after either event means no confirmed images yet.
+  if (progress.images === undefined && !pr.images?.length) return pr;
   const { expected, images: prior = [] } = progress;
   const observed = expected.filter(image => pr.images?.some(found => same(found, image)));
   const images = expected.filter(image => observed.includes(image) || prior.some(found => same(found, image)));
@@ -85,8 +88,7 @@ function create(input, target, attempt, azure, progress) {
   const links = azure ? authorizedLinks(input) : [];
   const attaching = input.handoff?.caller === delivery && (selection || digest || approvals);
   if (attaching && !approved(selection, digest, approvals, target)) return blocked;
-  // A selection alone is not evidence that we tried attaching to an existing PR.
-  if (attaching && (!existing || existing.images?.length)) progress.expected = selection.images;
+  if (attaching) progress.expected = selection.images;
   if (links.length) progress.links = links;
   if (existing) {
     if (!matches(existing, target)) return blocked;
@@ -108,7 +110,10 @@ function create(input, target, attempt, azure, progress) {
 
   let destination = target;
   if (azure && links.length) destination = { ...target, links };
-  if (attaching) destination = { ...target, images: selection.images };
+  if (attaching) {
+    progress.images = [];
+    destination = { ...target, images: selection.images };
+  }
   const pr = attempt("create", destination);
   if (!matches(pr, target)) return uncertain("create");
   if (progress.expected) return imageProgress(pr, progress);
