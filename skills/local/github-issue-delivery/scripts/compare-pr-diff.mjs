@@ -98,16 +98,17 @@ function collect(expected) {
   const reviewed = get(`compare/${mergeBase}...${head}`, ".diff");
   const after = metadata();
   // git apply skips paths outside its current subdirectory, even in stats mode.
-  const raw = read("git", ["apply", "--numstat", "-z"], { cwd: root, input: diff });
-  return { before, after, diff, reviewed, local, localPatch, raw };
+  const stats = (input) => read("git", ["apply", "--numstat", "-z"], { cwd: root, input });
+  return { before, after, diff, reviewed, local, localPatch, raw: stats(diff), reviewedRaw: stats(reviewed) };
 }
 
 // numstat cannot prove that mode changes or no-newline markers survived.
-// Expand only verified index prefixes for comparison to the local patch.
-// The two GitHub responses and the digest always use the original bytes.
+// In the local unified diff, only headers start with unprefixed "index "
+// immediately after LF. Hunk lines carry a space, + or - even for such text.
+// Expanding the IDs must recover the entire local patch, including each mode.
 function matchesLocalPatch(patch, localPatch) {
   const index = /\nindex ([a-f0-9]{4,40})\.\.([a-f0-9]{4,40})(?= |\n)/g;
-  const ids = localPatch.matchAll(index);
+  const ids = localPatch.matchAll(/\nindex ([a-f0-9]{40})\.\.([a-f0-9]{40})(?= |\n)/g);
   const expanded = patch.replace(index, (_, oldId, newId) => {
     const full = ids.next().value;
     check(full && full[1].startsWith(oldId) && full[2].startsWith(newId), "index differs from local patch");
@@ -116,19 +117,22 @@ function matchesLocalPatch(patch, localPatch) {
   return expanded === localPatch;
 }
 
-function compare({ before, after, diff, reviewed, local, localPatch, raw }) {
-  check(isDeepStrictEqual(before, after), "PR changed during comparison");
-  check(diff.equals(reviewed), "diff bytes differ");
-  const patch = diff.toString("latin1");
+function verifyPatch(bytes, localPatch) {
+  const patch = bytes.toString("latin1");
   check(patch.startsWith("diff --git ") && patch.endsWith("\n")
     && !patch.includes("\0") && !/^(Binary files |GIT binary patch)/m.test(patch),
     "binary or incomplete diff");
+  check(matchesLocalPatch(patch, localPatch), "diff does not match the complete local patch");
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+function compare({ before, after, diff, reviewed, local, localPatch, raw, reviewedRaw }) {
+  check(isDeepStrictEqual(before, after), "PR changed during comparison");
   const expected = [before.changed_files, before.additions, before.deletions];
-  for (const stats of [raw, local]) {
+  for (const stats of [raw, reviewedRaw, local]) {
     check(totals(stats).every((n, i) => n === expected[i]), "diff totals differ");
   }
-  check(matchesLocalPatch(patch, localPatch), "diff does not match the complete local patch");
-  return { ...before, sha256: createHash("sha256").update(diff).digest("hex") };
+  return { ...before, sha256: verifyPatch(diff, localPatch), compareSha256: verifyPatch(reviewed, localPatch) };
 }
 
 try {
