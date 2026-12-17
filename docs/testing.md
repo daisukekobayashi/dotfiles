@@ -197,6 +197,7 @@ new test to the file for its concern instead of a catch-all file:
 | File | Concern |
 | --- | --- |
 | `skills-wiring-profiles.test.mjs` | Repository profile contents and references between skills copied from a profile |
+| `skills-wiring-compatibility.test.mjs` | Pre-migration inventory, invocation constraints and simulated pilot comparisons |
 | `skills-wiring-delivery.test.mjs` | Delivery workflow, design preflight, understanding check, change review, and risk tier skill content |
 | `skills-wiring-issue-start.test.mjs` | Issue start, worktree branch, and first-push upstream skill content |
 | `skills-wiring-pr.test.mjs` | PR review and Codex review cycle skill content |
@@ -208,6 +209,100 @@ Shared fixtures and runners (`createFixture`, `runSkills*`, `readRepoProfile`)
 live in `setup/test/skills-helpers.mjs`, which the test glob does not run.
 When a new skill family outgrows these files, add a new
 `skills-wiring-<family>.test.mjs` file.
+
+## Skill compatibility before migration
+
+The reference for #478 is `d90b79d7a6792786ebb91dd84e5ee2257fdfbe12`.
+Run these checks from the candidate checkout with setup dependencies restored.
+They use fixed expectations from that revision and work in shallow clones.
+
+```sh
+node --test setup/test/skills-wiring-compatibility.test.mjs
+node --test --test-name-pattern='provider baseline' setup/test/skills-runtime.test.mjs setup/test/skills-export.test.mjs setup/test/delivery-sensitive-paths.test.mjs
+```
+
+### Inventory and callers
+
+[The inventory](../setup/test/skills-baseline.mjs) records local names, external
+source/name pairs and invocation restrictions. At the reference revision,
+expanding each of the 12 profiles and then all together yielded 72 distinct
+local skills and 64 external pairs. All local names matched their frontmatter.
+`workbench` includes `base`, `docs`, `browser` and `research`. GitHub, Azure
+DevOps and Beads share `triage-common`. The `base` and `frontend` profiles share
+`frontend-design` and `webapp-testing` from the same source. Keep the Beads
+reference when recording the removal planned in #430 as a separate delta.
+
+The `calls` map records manually identified workflow calls, including conditional
+steps. The tests check directive fragments and available names. A match cannot
+establish execution, discover every new caller or prove that a condition still
+means the same thing. Review changed instructions for those differences.
+
+- All three triage skills read the lens and detail rules in `triage-common`.
+  Azure DevOps skills also read `azure-devops-common`. Both helpers prohibit
+  direct invocation. The external `triage` in `base` is a different entry.
+- The provider profiles alone lack `delivery-common`, its branch checks,
+  `worktree-runtime-cleanup` and `git-commit`. Add `base` for the workflows
+  that need them. Both delivery skills use the shared procedure for worker
+  dialogue, review selection and recovery. The review tier selects reviewers.
+  The [optional registry](../skills/local/delivery-common/references/optional-workflows.md#registry)
+  limits `architect`, `arena`, `benchmark-checklist`, `evaluate-skill` and
+  `blast-radius` to their triggers. A project verifier depends on the consumer.
+- GitHub, Azure DevOps and Beads cleanup workflows invoke full runtime
+  cleanup. For Codex runs, `change-review`, `change-adversarial-review`,
+  `change-security-review` and the `delivery-common` reproduction and
+  `blast-radius` handoff procedures use only
+  [Process Trees Started by a Codex Review](../skills/local/worktree-runtime-cleanup/SKILL.md#process-trees-started-by-a-codex-review).
+- PR creation can be requested directly or delegated by publication.
+  Creation reads the delivery screenshot rule without invoking delivery.
+  Publication can call `git-commit` by name. Export follows relative references
+  and cannot supply that external skill from a provider profile alone.
+- The prose checks cover explicit requests and helper restrictions alongside
+  Claude Code's `disable-model-invocation` and Codex's `allow_implicit_invocation`.
+  A missing flag grants no authority. Preserve the
+  [explicit and delegated invocation rules](skills-profiles.md#github-workflow-composition)
+  when reviewing each caller. Actual host discovery, external implementations,
+  external callers and upstream availability remain unknown. In particular,
+  the `principle-*` leaves are explicit-only and the `principles` index
+  points to them as reading material.
+
+### Observed setup behavior
+
+| Check | Observation with the reference inputs |
+| --- | --- |
+| User and project installs | Both agent views exposed the combined GitHub and Azure DevOps local names once each, plus stubbed `azure-devops-cli`. Fresh installs and reruns after changing the shared lens preserved links or refreshed copies. User copies used simulated symlink denial. Project copies used `--copy`. Explicit user `--copy` is unsupported. |
+| Export | Each of `github`, `azure-devops` and `beads` exported its selected locals plus `delivery-common` and `worktree-runtime-cleanup` as dependencies. Only Azure DevOps listed an external pair. |
+| Review policy | With the repository's `AGENTS.md` in a temporary Git history, the real matcher selected 62 of 72 skill entry files and all sampled authority references and evals. The other ten entries required classification. They have no automatic exemption from [review](../REVIEW.md#what-failure-looks-like). |
+
+The install checks use temporary homes and projects, and a fake external CLI.
+They exercise the setup runtime. Native Windows behavior, live installations
+and every other combination of profiles and old versions remain unobserved.
+
+### Compare the three pilots
+
+[Replay cases](../setup/test/skills-replay.mjs) supply fixed inputs and simulated
+replies. Use a trusted, isolated adapter in the pilot's own test. For example,
+after importing the pilot's `observe` adapter, call
+`await replay("partial", observe)` with `replay` imported from
+`./skills-replay.mjs`. The adapter receives `(input, attempt)`. Inject
+`attempt(operation, destination)` at the fake write boundary and return the
+observed decision in the case's result shape. Wait for all operations before
+returning. The comparison checks the entire ordered list of attempts, including
+duplicates and destination changes, then the decision. A write that cannot
+be recorded fails the comparison even if the adapter catches the error.
+Keep original cases fixed. Report the candidate revision and each mismatch or unobserved case
+separately. Handle intentional changes with explicit expectations in the pilot.
+
+| Pilot | Case IDs | Compare |
+| --- | --- | --- |
+| #481 | `triage-github`, `triage-azure` | Given the same normalized items, recommend 7 and exclude blocked 8. No external write, edit, worktree or implementation start. |
+| #482 | `create`, `reuse`, `create-unpublished`, `publish`, `verification-failed`, `dirty-verification-failed`, `request`, `partial` | Compare exact branch, PR and ordered writes. On the same clean unpublished branch, creation alone stops, verified publication pushes and opens a PR, and failed verification stops before any write. A successful Copilot request and an unanswered Codex trigger stop the combined workflow without retries or another target. |
+| #483 | `resume-same`, `resume-changed` | Given a reconciled open PR, keep accepted design decisions. Reuse matching checks, invalidate stale coverage and never infer merge permission. |
+
+The scripted controls accepted the expected traces and detected forbidden
+writes, duplicate requests, false completion and stale review reuse. They
+exercise the comparator. The recorder sees only operations routed through it.
+It provides no sandbox. Actual agent decisions, out-of-band effects, real
+provider responses and the separate runtime experiment in #471 are unobserved.
 
 ## Focused checks
 
