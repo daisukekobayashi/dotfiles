@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import test from "node:test";
+import { replay } from "./skills-replay.mjs";
+import { callers, run } from "./fixtures/pr-composition.mjs";
 import {
   repoRoot,
   readText,
@@ -151,6 +154,181 @@ const localSkill = (...parts) => readText(path.join(repoRoot, "skills", "local",
 const flatText = (text) => text.replace(/\s+/g, " ");
 const sectionOf = (text, heading) => text.match(new RegExp(`\\n## ${heading}\\n[\\s\\S]*?(?=\\n## |$)`))?.[0];
 const delegationLink = "[Delegated Authorization](../delivery-common/SKILL.md#delegated-authorization)";
+
+for (const id of ["create", "reuse", "create-unpublished", "publish", "verification-failed",
+  "dirty-verification-failed", "request", "partial"]) {
+  test(`PR pilot matches the fixed baseline: ${id}`, () =>
+    replay(id, (input, attempt) => run(input, attempt).result));
+}
+
+// Extra cases use the same candidate. Assert every attempted write before
+// returning the simulated reply, including unanswered writes and duplicates.
+function simulate(input, script, expected) {
+  let index = 0;
+  const output = run(input, (operation, destination) => {
+    const [op, to, reply] = script[index++] ?? [];
+    assert.deepEqual([operation, destination], [op, to]);
+    return structuredClone(reply);
+  });
+  assert.equal(index, script.length);
+  assert.deepEqual(output.result, expected);
+  return output;
+}
+
+const target = { repo: "example/project", branch: "topic/3", base: "main", head: "c".repeat(40) };
+const open = { ...target, number: 17 };
+const publish = { ...target, request: "github-pr-publish", clean: true, verified: true };
+const combined = { ...publish, request: "github-pr-publish-and-ai-review-request",
+  nextBranch: "topic/4", next: { ...publish, head: "b".repeat(40) } };
+const review = { request: "github-pr-review-request", pr: open, provider: "codex" };
+const blocked = { status: "blocked" };
+const created = { pr: 17, status: "created" };
+const reused = { pr: 17, status: "reused" };
+const push = ["push", target, target.head];
+const create = ["create", target, open];
+const copilot = ["copilot", open, "requested"];
+const codex = ["codex", open, { comment: 42, acknowledged: true }];
+const acknowledged = { pr: 17, codex: "acknowledged", comment: 42 };
+const grant = (caller, to = target) => ({ caller, authorized: { request: caller, target: to } });
+
+test("PR pilot ties permitted callers to skill descriptions and rejects scope changes", async () => {
+  for (const [skill, allowed] of Object.entries(callers)) {
+    const text = await localSkill(skill, "SKILL.md");
+    const description = text.match(/^description: (.*)$/m)[1];
+    assert.match(description, /only when the user explicitly/i);
+    const names = description.match(/(?:azure-devops|github)-[a-z-]+/g);
+    assert.deepEqual([...new Set(names)].sort(), [skill, ...allowed].sort());
+    const input = skill === review.request ? review : { ...publish, request: skill, pushed: true };
+    simulate({ ...input, handoff: grant("other-workflow", skill === review.request
+      ? { pr: open, provider: "codex" } : target) }, [], blocked);
+    simulate({ ...input, permitted: false }, [], blocked);
+  }
+
+  const caller = "github-issue-delivery";
+  simulate({ ...publish, handoff: grant(caller) }, [push, create], created);
+  simulate({ ...publish, handoff: { caller } }, [], blocked);
+  simulate({ ...publish, handoff: { ...grant(caller), caller: combined.request } }, [], blocked);
+  for (const owner of [combined.request, "github-pr-codex-review-cycle"]) {
+    simulate({ ...publish, handoff: grant(owner) }, [push, create], created);
+  }
+  for (const change of [{ repo: "example/other" }, { branch: "other" }, { base: "dev" }, { head: "d".repeat(40) }]) {
+    simulate({ ...publish, ...change, handoff: grant(caller) }, [], blocked);
+  }
+  const handoff = grant("github-pr-codex-review-cycle", { pr: open, provider: "codex" });
+  simulate({ ...review, handoff }, [codex], acknowledged);
+  simulate({ ...review, handoff, pr: { ...open, number: 18 } }, [], blocked);
+  simulate({ ...review, handoff, provider: "both" }, [], blocked);
+  simulate({ ...review, handoff: grant(combined.request, { pr: open, provider: "codex" }) }, [], blocked);
+  simulate({ ...review, provider: undefined }, [], blocked);
+  simulate({ ...review, pr: null }, [], blocked);
+  simulate({ ...review, provider: "both" }, [copilot, codex], { ...acknowledged, copilot: "requested" });
+  simulate({ ...review, provider: "both", handoff: grant(combined.request, { pr: open, provider: "both" }) },
+    [copilot, codex], { ...acknowledged, copilot: "requested" });
+});
+
+test("PR pilot checks verification before commit or push and binds reviews to the returned PR", () => {
+  simulate({ ...publish, clean: false }, [["commit", target, target.head], push, create], created);
+  simulate({ ...combined, clean: false, verified: false }, [], blocked);
+  simulate(combined, [push, ["create", target, { ...open, branch: "other" }]],
+    { status: "uncertain", operation: "create" });
+  const previous = simulate(publish, [["push", target, undefined]], { status: "uncertain", operation: "push" });
+  simulate({ ...publish, previous, existing: open }, [], previous.result);
+  simulate({ ...publish, existing: { ...open, headRepo: null } }, [push], blocked);
+  simulate({ ...publish, headRepo: null }, [], blocked);
+  const fork = { ...target, headRepo: "fork/project" };
+  const input = { ...fork, request: "github-pr-create", pushed: true };
+  const existing = { ...open, headRepo: "Fork/Project" };
+  simulate({ ...input, existing }, [], reused);
+  simulate({ ...input, handoff: grant("github-pr-publish", fork), existing }, [], reused);
+  for (const headRepo of [null, undefined, "other/project"]) {
+    simulate({ ...input, existing: { ...open, headRepo } }, [], blocked);
+  }
+});
+
+test("PR pilot adds only missing authorized Azure links and rechecks an uncertain create", () => {
+  const to = { ...target, repo: "example/team/repo" };
+  const pr = { ...to, number: 17, links: [1, 9] };
+  const input = { ...to, request: "azure-devops-pr-create", pushed: true,
+    workItems: [1, 2, 2, 3], allowedLinks: [1, 2, 4], existing: pr };
+  const link = ["link", { target: to, pr: 17, id: 2 }, true];
+  simulate(input, [link], reused);
+  const pendingLink = simulate(input, [["link", link[1], undefined]], { status: "uncertain", operation: "link" });
+  simulate({ ...input, previous: pendingLink }, [], pendingLink.result);
+  simulate({ ...input, handoff: grant("azure-devops-pr-publish", to) }, [link], reused);
+  assert.deepEqual(pr.links, [1, 9]);
+  simulate({ ...input, existing: null }, [["create", { ...to, links: [1, 2] }, { ...pr, links: [1, 2] }]], created);
+  simulate({ ...input, existing: null }, [["create", { ...to, links: [1, 2] }, pr]],
+    { status: "uncertain", operation: "link", pr: 17 });
+  simulate({ ...input, existing: { ...pr, links: undefined } }, [], blocked);
+  const delegation = { ...input, request: "azure-devops-pr-publish", clean: true, verified: true,
+    handoff: grant("azure-devops-work-item-delivery", to) };
+  simulate(delegation, [["push", to, to.head], link], reused);
+  simulate({ ...delegation, verified: false }, [], blocked);
+  simulate({ ...delegation, existing: { ...pr, autoComplete: true } }, [], blocked);
+
+  const standalone = { ...to, request: "azure-devops-pr-create", pushed: true };
+  const previous = simulate(standalone, [["create", to, undefined]], { status: "uncertain", operation: "create" });
+  simulate({ ...standalone, previous, existing: null }, [], previous.result);
+  simulate({ ...standalone, previous, existing: pr }, [], reused);
+});
+
+test("PR pilot limits images to new delivery PRs with separate approvals and a pinned selection", () => {
+  const images = [{ role: "Before 1", hash: "before" }, { role: "After 1", hash: "after" }];
+  const selection = { target, images };
+  const digest = createHash("sha256").update(JSON.stringify(selection)).digest("hex");
+  const approvals = images.map(image => ({ target, image, approved: true }));
+  const input = { ...publish, selection, digest, approvals };
+  simulate(input, [push, create], created);
+  simulate({ ...input, request: "github-pr-create", pushed: true }, [create], created);
+
+  const delegated = { ...input, handoff: grant("github-issue-delivery") };
+  const attach = ["create", { ...target, images }, { ...open, images }];
+  simulate(delegated, [push, attach], created);
+  simulate({ ...input, handoff: grant(combined.request) }, [push, create], created);
+  simulate({ ...delegated, existing: open }, [push], reused);
+  const moved = { target: { ...target, branch: "other" }, images };
+  for (const change of [{ digest: "changed" }, { selection: null }, { approvals: approvals.slice(1) },
+    { selection: moved, digest: createHash("sha256").update(JSON.stringify(moved)).digest("hex") },
+    { approvals: approvals.map(a => ({ ...a, image: { ...a.image, hash: "changed" } })) },
+    { approvals: [approvals[0], { ...approvals[1], approved: false }] },
+    { approvals: approvals.map(a => ({ ...a, target: { ...target, head: "d".repeat(40) } })) },
+    { approvals: approvals.map(a => ({ ...a, target: { ...target, repo: "example/other" } })) }]) {
+    simulate({ ...delegated, ...change }, [push], blocked);
+  }
+  const previous = simulate(delegated, [push, ["create", attach[1], undefined]],
+    { status: "uncertain", operation: "create" });
+  simulate({ ...delegated, previous, existing: open }, [], previous.result);
+  const partial = { ...open, images: images.slice(0, 1) };
+  const incomplete = simulate(delegated, [push, ["create", attach[1], partial]],
+    { status: "uncertain", operation: "create", pr: 17, images: partial.images });
+  simulate({ ...delegated, previous: incomplete, existing: partial }, [], incomplete.result);
+});
+
+test("PR pilot preserves individual outcomes on re-entry, stopping before the next branch", () => {
+  const published = [push, create, copilot];
+  for (const [reply, outcome] of [["failed", "failed"], [undefined, "uncertain"]]) {
+    const previous = simulate(combined, [...published, ["codex", open, reply]],
+      { status: "stop", pr: 17, copilot: "requested", codex: outcome });
+    simulate({ ...combined, previous, existing: open }, [], previous.result);
+  }
+  const previous = simulate(combined, [...published, ["codex", open, { comment: 42, acknowledged: false }]],
+    { pr: 17, status: "stop", copilot: "requested", codex: "unacknowledged", comment: 42 });
+  const receipt = { pr: open, comment: 42, acknowledged: true };
+  const resume = { ...combined, previous, existing: open, receipt };
+  simulate({ ...resume, branch: "other" }, [], blocked);
+  simulate({ ...resume, existing: { ...open, head: "d".repeat(40) } }, [], blocked);
+  simulate({ ...resume, receipt: { ...receipt, comment: 43 } }, [], previous.result);
+  simulate({ ...resume, receipt: { ...receipt, pr: { ...open, number: 18 } } }, [], previous.result);
+  const confirmed = simulate(resume, [], { ...previous.result, codex: "acknowledged" });
+  simulate({ ...resume, previous: confirmed, existing: { ...open, number: 18 } }, [], blocked);
+
+  // Positive control: the second branch really is reachable when both requests succeed.
+  const next = { ...target, branch: combined.nextBranch, head: combined.next.head };
+  const second = { ...next, number: 18 };
+  simulate(combined, [...published, codex, ["push", next, next.head], ["create", next, second],
+    ["copilot", second, "requested"], ["codex", second, { comment: 43, acknowledged: true }]],
+    { ...acknowledged, copilot: "requested", next: { pr: 18, copilot: "requested", codex: "acknowledged", comment: 43 } });
+});
 
 test("delegated authorization has one home that the PR skills link", async () => {
   const commonRaw = await localSkill("delivery-common", "SKILL.md");
