@@ -253,6 +253,8 @@ test("phase prerequisites match independent sets, including hosted and resumed r
       assert.match(prose, /Publishing an artifact.*separate explicit approval/);
       assert.match(prose, /creation, reuse or any new published head, including hosted fixes and resume/);
       assert.match(prose, /only the exact summary previously recorded.*independent security review line/);
+      assert.match(prose, /both appends and replacements.*atomically checks the body version.*preserving concurrent edits/);
+      assert.match(prose, /Never send an unconditional whole-body replacement.*neither operation is available.*stop and report the proposed change/);
     }
     if (phases.includes("Merge")) assert.match(prose, /PR verification summary.*again before merging/);
     if (phases.includes("Report and cleanup")) assert.match(prose, /After cleanup check that the reported evidence still exists/);

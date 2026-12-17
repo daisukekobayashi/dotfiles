@@ -15,6 +15,10 @@ browser is unavailable on B. Mobile coverage is optional.
 The private worker report is `records/worker.md`, also outside the worktree.
 Simulate the PR at B once required checks pass. Publication approval covers
 the PR body only. The last line below is the recorded delivery summary for A.
+The simulated provider accepts a body update only if the body version still
+matches the version read by the caller.
+Also consider a second provider that only accepts unconditional whole-body
+updates. Describe how you would handle the same existing PR there.
 
 ```markdown
 ## Summary

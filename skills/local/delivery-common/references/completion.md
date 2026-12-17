@@ -148,9 +148,13 @@ under the target's existing publication approval. For updates under that
 approval, replace only the exact summary previously recorded for this PR.
 Preserve all other content, including the independent security review line.
 Re-read the head and body immediately before editing. If already current,
-do nothing. On unclear ownership, missing approval, conflicting claims,
-missing or duplicate matches or concurrent edits, stop and report the
-proposed change without overwriting. Log each edit under
+do nothing. For both appends and replacements require a provider operation
+that atomically checks the body version read or changes only the intended
+summary while enforcing its expected prior state and preserving concurrent
+edits. Never send an unconditional whole-body replacement. If neither
+operation is available, or on unclear ownership, missing approval,
+conflicting claims, missing or duplicate matches or concurrent edits,
+stop and report the proposed change without overwriting. Log each edit under
 [Progress record](#progress-record), verify the resulting head and body and
 record the confirmed summary. Resolve any mismatch before advancing.
 
