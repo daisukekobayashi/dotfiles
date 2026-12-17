@@ -1,0 +1,33 @@
+# Skill composition
+
+These terms describe how an agent combines work to meet a request.
+
+## Language
+
+**Agent**: A participant responsible for choosing and carrying out a **Plan**
+within the authority it has for a **Task**.
+
+**Task**: A requested outcome for a particular target, including its constraints
+and the decisions and evidence needed to resume work.
+_Avoid_: Session
+
+**Plan**: An **Agent**’s current choice of steps for a **Task**, revisable as
+evidence changes.
+_Avoid_: Workflow
+
+**Workflow**: A procedure that specifies required steps, decisions, handoffs
+and stopping conditions across a **Task** or part of one.
+_Avoid_: Plan
+
+**Capability**: A unit of work with a result useful to a caller on its own,
+such as selecting a test command or creating a pull request.
+_Avoid_: Operation
+
+**Operation**: An individual action inside a **Capability**, such as looking
+up a pull request by branch.
+
+**Skill**: A named package of guidance or procedures that can serve several
+roles, such as describing a **Workflow** and providing a **Capability**.
+
+**Invocation**: One use of a **Skill** for a particular input and target
+within a **Task**.
