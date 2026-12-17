@@ -187,6 +187,13 @@ test("a confirmed checklist change can reuse the original uploads only for readb
   assert.equal(run("verify" + confirmed).status, "pending rendered confirmation");
   run("verify" + confirmed, "links", /links changed/);
   run("prepare --confirmed-description " + hash(state().body), "", /duplicate/);
+  // A fresh process after a second edit needs the newly reconciled baseline.
+  const revised = changed + "\nReviewer note";
+  save({ ...state(), body: revised + "\n\n" + markdown });
+  run("verify" + confirmed, "", /description/);
+  const result = run("verify --confirmed-description " + hash(revised));
+  assert.equal(result.status, "pending rendered confirmation");
+  assert.equal(result.bodyHash, hash(state().body));
   const duplicate = changed + "\n\n" + markdown.split("\n\n").find(line => line.startsWith("!["));
   save({ ...state(), body: duplicate + "\n\n" + markdown });
   run("verify --confirmed-description " + hash(duplicate), "", /duplicate/);
@@ -265,6 +272,13 @@ test("a push during upload invalidates placement and further sends", posix, t =>
   run("upload 1", "", /stale head/);
   run("prepare", "", /stale head/);
   assert.equal(writes().length, 1);
+});
+
+test("delivery retains recoverable description baselines across resume and repeated edits", () => {
+  const text = readFileSync(path.join(skill, "SKILL.md"), "utf8").replace(/\s+/g, " ");
+  assert.match(text, /Before the first upload and at every reconfirmation.*exact UTF-8 text.*immutable version.*upload <index>/);
+  assert.match(text, /untrusted data.*Never store or print sensitive text/);
+  assert.match(text, /On resume and before comparing.*latest confirmed baseline.*SHA-256.*Stop.*missing.*conflicting/);
 });
 
 test("only the Work Item coordinator offers uploads and holds for verified manual placement", () => {
