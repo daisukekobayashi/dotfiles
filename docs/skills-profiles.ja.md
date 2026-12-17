@@ -263,6 +263,13 @@ Azure DevOps の Work Item 状態遷移の提案など、追加する項目だ�
 通常のチェックを続けます。設計事前確認と検証のコミット前のキーは
 `write-phase-input-key.mjs` を使い、非公開のタスク記録に入力を保存します。
 
+プロジェクト固有のスキルの有無にかかわらず、[通常の検証](../skills/local/delivery-common/references/worker-dialogue.md#project-verification)
+では許可済みのプロジェクトのツールで変更した動作を確かめます。worker は対象の版と
+入力、操作、期待した結果と実際の結果、証拠の保存先、未確認の点とその理由を記録します。
+証拠はタスクの worktree の外で非公開のまま保管し、後片付け後も残します。
+delivery は公開した head に合わせて PR 本文の[検証結果の要約](../skills/local/delivery-common/references/completion.md#after-publication)
+を更新します。画像やログなど証拠自体の公開には別途、明示的な承認が必要です。
+
 共通の delivery ポリシーは `delivery-common` に置き、プロバイダー別 delivery
 スキルで書き直すことはずれとして扱います。両方のプロバイダーに当てはまるポリシー
 変更は `delivery-common` を1回だけ編集し、`delivery-common/SKILL.md` の担当範囲の

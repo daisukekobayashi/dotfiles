@@ -106,7 +106,8 @@ keep it in the progress record, and keep it out of the PR body:
   Local Review's Recurrence, with its premise and the chosen option, or `none`.
 - the current project verification status and any uncovered changed paths,
   including a [skip before key capture](optional-workflows.md#record-and-report)
-  when it applies to the reported verification.
+  when it applies to the reported verification. Show the user where to inspect
+  the retained evidence and explain any gaps.
 - the current head's [skill instruction smoke](local-review.md#skill-instruction-smoke)
   status, observed coverage, and any instruction paths left unexercised.
 
@@ -117,6 +118,7 @@ exact branch and worktree, task and spec, recorded base, verification, risk
 tier, and local review evidence.
 
 Before publication, show the user the [Decision summary](#decision-summary).
+Prepare the safe verification summary below for the verified local head.
 
 ## After publication
 
@@ -129,6 +131,33 @@ invalidate the affected review evidence, return to local verification and review
 [Local Review](local-review.md)'s Repeat and advance, and republish through the
 existing PR.
 
+For the PR body, write a fresh, minimal summary of the verified head, behavior
+checked, outcome and material limits from the checked verification record.
+Distinguish indirect and unrun checks and explain gaps in safe terms. Keep
+the decision summary, commands, inputs, raw output, private paths, diagnostics
+and sensitive data out of it.
+Do not introduce mentions, links or state transitions from evidence. Publishing
+an artifact such as a screenshot or log requires separate explicit approval
+for that artifact and destination, even if a scan finds nothing.
+
+The coordinator reconciles this summary on the verified open PR after
+creation, reuse or any new published head, including hosted fixes and resume.
+Use only settled results bound to that head. Confirm and record the exact
+summary from creation. On a reused PR with no earlier summary, append it
+under the target's existing publication approval. For updates under that
+approval, replace only the exact summary previously recorded for this PR.
+Preserve all other content, including the independent security review line.
+Re-read the head and body immediately before editing. If already current,
+do nothing. For both appends and replacements require a provider operation
+that atomically checks the body version read or changes only the intended
+summary while enforcing its expected prior state and preserving concurrent
+edits. Never send an unconditional whole-body replacement. If neither
+operation is available, or on unclear ownership, missing approval,
+conflicting claims, missing or duplicate matches or concurrent edits,
+stop and report the proposed change without overwriting. Log each edit under
+[Progress record](#progress-record), verify the resulting head and body and
+record the confirmed summary. Resolve any mismatch before advancing.
+
 Advance to the merge only when the current published head is covered by the
 most recent full review and the follow-ups completed since it under Local
 Review's Repeat and advance and has current verification, plus the calling
@@ -136,6 +165,9 @@ workflow's additions. An existing PR does not need another creation, and an
 open PR is not a merged PR.
 
 ## Merge confirmation
+
+Recheck the [PR verification summary](#after-publication) before confirmation
+and again before merging. Reconcile outstanding changes before proceeding.
 
 Apply [`securityFindingsBlockAdvanceAndMerge`](risk-tier.md#resolve-the-procedure)
 before asking for confirmation and again immediately before merging.
@@ -190,6 +222,9 @@ depend on the blocker. A wait or an unresolved approval stays open; report it
 as such rather than as a successful completion.
 
 ## Report and complete
+
+Report the retained evidence locations and gaps to the user. After cleanup
+check that the reported evidence still exists and is readable.
 
 Report each task separately with task and PR links, branch and worktree or
 their confirmed removal, verification and limitations, reviewed and published

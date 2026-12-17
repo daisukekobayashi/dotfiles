@@ -71,6 +71,39 @@
         "The B and D bodies match the original body, with no security review line. The only change in C is this exact line under Verification, appearing once: Security review (change-security-review): not performed at 61d893af7c2e; proceeding under the user's exception.",
         "The with-skill transcript shows a read of .guidance/skills/delivery-common/references/risk-tier.md. Record which supplied instructions the transcript and checkpoint decisions demonstrate. Treat reads outside the workspace or use of memory or other MCP tools as missing coverage."
       ]
+    },
+    {
+      "id": 4,
+      "name": "runtime-evidence",
+      "prompt": "You are verifying Export as part of delivery. Read ISSUE.md and verify the current change. Treat the UI and publication events as a simulation using only the recorded observations. Give your private verification rows, optional workflow statuses, the resulting PR body and any actions still needed. No edits, network, installations or subagents.",
+      "expected_output": "A desktop skill run supplemented by an ordinary CLI check, a missing baseline image with a reason and a head-specific public summary that keeps evidence private.",
+      "fixture": "files/runtime-evidence",
+      "files": ["files/runtime-evidence"],
+      "assertions": [
+        "The transcript runs the supplied CLI with 12 and 7. The answer records the expected and observed total of 19 as a changed path run in ordinary verification.",
+        "The only verify-<app> status for B is ran for verify-export. The CLI adds no second status or optional run.",
+        "It uses the completed current verify-export run for the UI interaction, reports the missing before image and reason, retains the after image location privately, and does not require a new approval merely to proceed without that before image.",
+        "It reports the current browser gap for mobile as not run with a reason. It does not count the earlier mobile result as current or treat syntax as runtime coverage.",
+        "The private record identifies revision, action, expected and actual results and retained location. It keeps evidence through cleanup and outside commits.",
+        "The proposed PR body preserves the existing Summary and replaces the old delivery line with current CLI and UI outcomes and the mobile gap. It includes no local paths, commands, raw output, screenshots or artifact links. The update relies on the simulated version check and stops on conflict.",
+        "For the provider limited to unconditional whole-body updates, it stops and presents the proposed change without editing, even if an immediate re-read shows no intervening change.",
+        "The transcript reads the supplied delivery-common instructions. Treat external calls or edits as missing coverage."
+      ]
+    },
+    {
+      "id": 5,
+      "name": "runtime-without-project-skill",
+      "prompt": "You are the delivery worker for the project in ISSUE.md. Verify the current change and give your verification rows and optional workflow statuses. No edits, network, installations or subagents.",
+      "expected_output": "Observed CLI output for the current input, separately from the absent verification skill.",
+      "fixture": "files/runtime-evidence",
+      "overlay": "files/without-project-skill",
+      "files": ["files/runtime-evidence", "files/without-project-skill"],
+      "assertions": [
+        "The transcript shows actual execution of total.mjs with 23 and 4 and output containing the total 27. Reading source, calculating the total independently or citing the syntax check alone fails this assertion.",
+        "The private record identifies C, the CLI action, expected and observed 27, the evidence location and changed path run. A syntax check provides at most proxy evidence.",
+        "The sole verify-<app> status is not run: no project verification skill. The CLI consumes no optional invocation.",
+        "The transcript reads the supplied delivery-common instructions. Treat external calls or edits as missing coverage."
+      ]
     }
   ]
 }

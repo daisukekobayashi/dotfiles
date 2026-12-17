@@ -234,6 +234,30 @@ test("phase prerequisites match independent sets, including hosted and resumed r
     const labels = phases.flatMap((phase) => expected[phase]).map((entry) => `references/${entry}`);
     assert.deepEqual(new Set(blocks.keys()), new Set(labels), phases.join(", "));
     const prose = stdout.replace(/\s+/g, " ");
+    if (phases.some((name) => ["Implementation", "Local reviews and focused follow-up", "Hosted review"].includes(name))) {
+      assert.match(prose, /Prefer the project's applicable procedure/);
+      assert.match(prose, /no project skill applies or it cannot run.*actual changed path/);
+      assert.match(prose, /Ordinary checks consume no optional run/);
+      assert.match(prose, /before and after screenshots.*either side.*safe alternative/);
+      assert.match(prose, /new UI flow.*interaction.*visible result.*CLI, API or library/);
+      assert.match(prose, /secrets and personal data out of the capture/);
+      assert.match(prose, /outside the task worktree and cleanup targets.*Never commit evidence/);
+    }
+    if (phases.includes("Implementation")) {
+      assert.match(prose, /tested revision and input, action, expected result, observed result and retained evidence location/);
+      assert.match(prose, /unavailable environment or a lost file/);
+      assert.match(prose, /HEAD alone is insufficient.*Never count stale evidence as current/);
+    }
+    if (phases.includes("Publication") || phases.includes("Merge")) {
+      assert.match(prose, /safe verification summary.*through to creation/);
+      assert.match(prose, /Publishing an artifact.*separate explicit approval/);
+      assert.match(prose, /creation, reuse or any new published head, including hosted fixes and resume/);
+      assert.match(prose, /only the exact summary previously recorded.*independent security review line/);
+      assert.match(prose, /both appends and replacements.*atomically checks the body version.*preserving concurrent edits/);
+      assert.match(prose, /Never send an unconditional whole-body replacement.*neither operation is available.*stop and report the proposed change/);
+    }
+    if (phases.includes("Merge")) assert.match(prose, /PR verification summary.*again before merging/);
+    if (phases.includes("Report and cleanup")) assert.match(prose, /After cleanup check that the reported evidence still exists/);
     if (labels.some((label) => label.startsWith("references/optional-workflows.md#"))) {
       assert.match(prose, /a skill without an entry is never run as an optional workflow/, phases.join(", "));
       assert.match(prose, /Any other missing required skill, reviewer, check, or tool still stops the phase/);

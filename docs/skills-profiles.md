@@ -284,6 +284,14 @@ applies, delivery reports `not run: no project verification skill` and
 continues ordinary checks. Both preflight and verification capture their
 pre-checkpoint keys using `write-phase-input-key.mjs` in private task records.
 
+With or without a project skill, [ordinary verification](../skills/local/delivery-common/references/worker-dialogue.md#project-verification)
+uses authorized project tools to exercise the change. The worker records the
+input, action, expected and observed results, retained evidence location and
+any gaps. Evidence stays private, outside the task worktree, through cleanup.
+Delivery keeps a brief [verification summary](../skills/local/delivery-common/references/completion.md#after-publication)
+in the PR body for the published head. Sharing artifacts requires separate
+explicit approval.
+
 Shared delivery policy lives in `delivery-common`; restating it in a provider
 delivery skill is drift. A policy change that applies to both providers edits
 `delivery-common` once and updates the ownership statement and the frontmatter
