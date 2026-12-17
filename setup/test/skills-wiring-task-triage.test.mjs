@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { triage } from "./fixtures/task-triage/triage.mjs";
+import { replay } from "./skills-replay.mjs";
+
+const name = "task-triage";
+const github = { provider: "github", repo: "example/demo" };
+const azure = { provider: "azure", repo: "example/demo/export" };
+const both = { targets: [github, azure] };
+
+function observe(request, context, expected, overview, attempt = assert.fail) {
+  const events = [];
+  const result = triage(request, context, (op, target) => {
+    events.push([op, target]);
+    if (op === "read") return overview;
+    if (op !== "announce") attempt(op, target);
+  });
+  assert.deepEqual(events, expected ? [["announce", expected], ["read", expected]] : []);
+  return result;
+}
+
+test("the isolated entry names the executable and requires explicit invocation", () => {
+  const skill = readFileSync(new URL("./fixtures/task-triage/SKILL.md", import.meta.url), "utf8");
+  assert.match(skill, /^name: task-triage$/m);
+  assert.match(skill, /^description: Use only when the user explicitly/m);
+  assert.match(skill, /triage\.mjs/);
+  for (const other of [undefined, "next?", "triage", "github-issue-triage", "azure-devops-work-item-triage"]) {
+    const request = { name: other, delegated: github };
+    assert.deepEqual(observe(request, { targets: [github] }, null), { status: "inactive" });
+  }
+});
+
+test("target ambiguity or disagreement stops before any provider read", () => {
+  for (const [request, context, status] of [
+    [{ name }, { targets: [] }, "ask"],
+    [{ name }, { targets: [{ provider: "github" }] }, "conflict"],
+    [{ name }, { targets: [{ provider: "other", repo: "example/demo" }] }, "conflict"],
+    [{ name, provider: "other" }, both, "conflict"],
+    [{ name, delegated: { provider: "azure", repo: "example/demo" } }, both, "conflict"],
+    [{ name }, both, "ask"],
+    [{ name, provider: "github" }, { targets: [github, { ...github, repo: "example/other" }] }, "ask"],
+    [{ name, provider: "github" }, { targets: [azure] }, "conflict"],
+    [{ name, target: github, delegated: azure }, both, "conflict"],
+    [{ name, provider: "azure", delegated: github }, both, "conflict"],
+    [{ name, target: { ...github, repo: "example/other" } }, both, "conflict"],
+    [{ name, target: azure }, { ...both, azureDefault: { ...azure, repo: "example/other/export" } }, "conflict"],
+  ]) {
+    assert.deepEqual(observe(request, context, null), { status });
+  }
+});
+
+for (const target of [github, azure]) {
+  const { provider } = target;
+  test(provider + " candidate matches the fixed #478 recommendation and empty write trace", async () => {
+    await replay("triage-" + provider, (input, attempt) => {
+      // Translate only the caller and target. The existing explicit skill is never invoked.
+      const repo = provider === "github" ? input.repo : "example/" + input.project + "/export";
+      const actual = observe({ name, target: { provider, repo } }, both, target, input, attempt);
+      // The normalized baseline does not give us the unfiltered Azure row count.
+      assert.equal(actual.provisional, provider === "azure");
+      const { next, reason, wave, excluded } = actual;
+      assert.deepEqual(actual.parallel, []);
+      assert.deepEqual(excluded, [{ id: 8, reason: "blocked", blockedBy: [7] }]);
+      return { next, reason, wave, blocked: excluded.map((item) => item.id) };
+    });
+  });
+
+  test(provider + " distinguishes readiness, exclusion and safe parallel work", () => {
+    const overview = {
+      core: "import", rows: 9, activeAreas: ["docs/index.md", "config"],
+      candidates: [
+        { id: 5, areas: ["docs"] },
+        { id: 6, tracker: true },
+        { id: 20, areas: ["assets"] },
+        { id: 21, areas: ["src/import/view"] },
+        { id: 22, areas: ["config/ci"] },
+        { id: 23, areas: ["src/import"] },
+        { id: 24, blockedBy: [23] },
+        { id: 25 },
+        { id: 26, listOnly: true, areas: ["tools"] },
+      ],
+    };
+    for (const [request, context] of [
+      [{ name, provider }, both],
+      [{ name }, { targets: [target] }],
+      [{ name, delegated: target }, both],
+    ]) {
+      assert.deepEqual(observe(request, context, target, overview), {
+        target, provisional: false, next: 23, reason: "core",
+        excluded: [{ id: 6, reason: "tracker" }, { id: 24, reason: "blocked", blockedBy: [23] }],
+        wave: [23, 5, 20, 21, 22, 25, 26], parallel: [[23, 20]], conflicts: [5, 22], unverified: [25, 26],
+      });
+    }
+  });
+}
+
+test("a missing lens basis requires a question and an entirely blocked set has no next item", () => {
+  const request = { name, provider: "github" };
+  const candidates = [{ id: 3, blockedBy: [2] }];
+  assert.deepEqual(observe(request, both, github, { candidates }), { status: "ask" });
+  const blocked = observe(request, both, github, { candidates, core: "export" });
+  assert.equal(blocked.next, null);
+  assert.deepEqual(blocked.wave, []);
+  assert.deepEqual(blocked.parallel, []);
+});
+
+test("missing areas do not imply independence or a peripheral feature", () => {
+  const result = observe({ name }, { targets: [github] }, github, {
+    core: "export", candidates: [{ id: 3, areas: ["docs"] }, { id: 4, feature: "export" }],
+  });
+  assert.equal(result.next, 4);
+  assert.equal(result.reason, "core");
+  assert.deepEqual(result.unverified, [4]);
+  assert.deepEqual(result.parallel, []);
+});
+
+test("an external GitHub blocker has its own state and identity even when its ID is local", () => {
+  const external = { repo: "other/demo", id: 7, state: "open" };
+  const overview = { core: "export", candidates: [
+    { id: 7, areas: ["docs"] },
+    { id: 9, areas: ["src/export"], dependencies: [external] },
+    { id: 10, blockedBy: [7], dependencies: [
+      { repo: github.repo, id: 7, state: "open" },
+      external,
+    ] },
+  ] };
+  const run = () => observe({ name, provider: "github" }, both, github, overview);
+  assert.deepEqual(run().excluded, [
+    { id: 9, reason: "blocked", blockedBy: ["other/demo#7"] },
+    { id: 10, reason: "blocked", blockedBy: [7, "other/demo#7"] },
+  ]);
+  assert.equal(run().next, 7);
+  external.state = "closed";
+  assert.equal(run().next, 9);
+  assert.deepEqual(run().excluded, [{ id: 10, reason: "blocked", blockedBy: [7] }]);
+});
+
+test("Azure uses process completion and labels the whole recommendation when coverage is uncertain", () => {
+  for (const [rows, provisional] of [[999, false], [1000, true], [1100, true], [undefined, true]]) {
+    const result = observe({ name, provider: "azure" }, both, azure, {
+      rows, core: "export", completedStates: ["Done"], candidates: [
+        { id: 2, areas: ["src/export"], predecessors: [{ id: 8, state: "Resolved" }] },
+        { id: 3, areas: ["docs"], predecessors: [{ id: 4, state: "Done" }] },
+        { id: 5, areas: ["config"] },
+      ],
+    });
+    assert.equal(result.provisional, provisional);
+    assert.deepEqual(result.excluded, [{ id: 2, reason: "blocked", blockedBy: [8] }]);
+    assert.equal(result.next, 3);
+    assert.deepEqual(result.parallel, [[3, 5]]);
+  }
+});
