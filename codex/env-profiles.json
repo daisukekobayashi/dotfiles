@@ -8,12 +8,13 @@
       "gpt-6-luna_max",
       "gpt-6_1-sol_max",
       "gpt-6_2-sol_xhigh",
-      "gpt-6_2-astra_medium"
+      "gpt-6_2-astra_medium",
+      "gpt-6_3-astra_medium"
     ]
   },
   "openai": {
     "defaultProfile": "gpt-6_2-sol_xhigh",
-    "profiles": ["gpt-6-luna_max", "gpt-6_1-sol_max", "gpt-6_2-sol_xhigh", "gpt-6_2-astra_medium"]
+    "profiles": ["gpt-6-luna_max", "gpt-6_1-sol_max", "gpt-6_2-sol_xhigh", "gpt-6_2-astra_medium", "gpt-6_3-astra_medium"]
   },
   "chatgpt": {
     "defaultProfile": "gpt-6_1-sol_max",
