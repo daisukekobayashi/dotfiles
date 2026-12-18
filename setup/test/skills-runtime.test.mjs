@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { external } from "./skills-baseline.mjs";
-import { local, providers } from "./skills-current.mjs";
+import { deliveryGuides, local, providers, triageGuides } from "./skills-current.mjs";
 import {
   repoRoot,
   skillsRuntime,
@@ -61,7 +61,7 @@ test("profile validate rejects skill name collisions", async () => {
 
 for (const selection of [providers, ["base", ...providers]]) {
   for (const [scope, mode] of [["user", "link"], ["user", "copy"], ["project", "link"], ["project", "copy"]]) {
-    test(`provider baseline: fresh and refreshed ${scope} ${mode} installs (${selection})`, async (t) => {
+    test(`provider baseline: install, refresh and restore ${scope} ${mode} (${selection})`, async (t) => {
       const fixture = await createFixture();
       t.after(fixture.cleanup);
       const names = [...new Set(selection.flatMap((p) => local[p]))];
@@ -75,12 +75,21 @@ for (const selection of [providers, ["base", ...providers]]) {
       const install = copy && scope === "user" ? runSkillsWithSymlinkError : runSkills;
       const root = scope === "user" ? fixture.home : fixture.project;
       const source = path.join(fixture.dotfiles, "skills/local");
-      const guides = ["lenses", "detail-reads", "parallel-work"].map((name) => `triage-common/references/${name}.md`);
-      if (selection.includes("base")) guides.push("delivery-common/references/worktree-preparation.md");
+      const guides = selection.includes("base") ? [...triageGuides, ...deliveryGuides] : triageGuides;
       const externals = selection.flatMap((profile) => Object.values(external[profile] ?? {}).flat());
-      for (const round of ["fresh", "refresh"]) {
-        if (round === "refresh") {
-          for (const guide of guides) await writeFile(path.join(source, guide), "\nUpdated guide.\n", { flag: "a" });
+      const update = "\nUpdated guide.\n";
+      for (const round of ["fresh", "refresh", "restore"]) {
+        if (round !== "fresh") {
+          for (const guide of guides) {
+            const original = await readText(path.join(repoRoot, "skills/local", guide));
+            const current = round === "refresh" ? original + update : original;
+            const previous = round === "refresh" ? original : original + update;
+            await writeFile(path.join(source, guide), current);
+            for (const agent of [".agents", ".claude"]) {
+              const installed = await readText(path.join(root, agent, "skills", guide));
+              assert.equal(installed, copy ? previous : current, `${round} before setup: ${guide}`);
+            }
+          }
         }
         const result = install(args, fixture, { cwd: fixture.project });
         assert.equal(result.status, 0, result.stderr || result.stdout);

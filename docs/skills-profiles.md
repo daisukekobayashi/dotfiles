@@ -78,6 +78,22 @@ For Codex user skills, keep using `$HOME/.agents/skills` because that is the pat
 
 User-scope regeneration preserves externally synchronized skills under `synced/`; profile-managed skills are regenerated from the selected profiles. `synced` and `anthropic-skills` are reserved names in any letter case: a profile that declares either as a local or external skill fails `profile validate` and installation in every scope with `Invalid or reserved skill name: <name>`, and an install that produces a top-level entry with either name, in any letter case, fails with `skill entry collision in user staging: <entry> (<source>, reserved name)` without replacing the user view, or with `skill entry collision in project install: <entry> (<source>, reserved name)` and restores the project.
 
+## Updating and rolling back local skills
+
+Before updating dotfiles, record the current commit and your setup command.
+Save local edits separately. Setup replaces selected copies and reports the
+backup path for edited project copies.
+
+1. Update the same checkout. Links to existing local skills follow source
+   changes immediately. For copies or a changed selection, rerun setup in each
+   affected project or user installation. Keep the same scope, profiles,
+   agents and copy options, omitting the retired `beads` profile. If it was
+   your only profile, choose a supported profile before rerunning setup.
+2. To roll back, restore the previous revision in that checkout. For copies
+   or a changed selection, rerun the original command. Check that installed
+   skills and shared references match the chosen revision. Restoring dotfiles
+   alone does not pin external skills or restore local edits.
+
 ## Dotfiles Layout
 
 Target layout:
