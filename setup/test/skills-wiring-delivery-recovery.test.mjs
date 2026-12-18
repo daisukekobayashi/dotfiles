@@ -125,9 +125,9 @@ for (const target of [github, azure]) {
     const preview = { scope, body: input.pr.body, method: "squash" };
     const commentId = n => provider === "github" ? n : { thread: n, comment: 1 };
     const id = commentId(22);
-    const comment = { preview, actor: "bot", id, created: 10 };
+    const comment = { target, body: preview.body, actor: "bot", id, created: 10 };
     const prior = { ...comment, id: commentId(21) };
-    input.pr.comments = [{ ...prior, preview: { ...preview, body: "Earlier discussion" } }];
+    input.pr.comments = [{ ...prior, body: "Earlier discussion" }];
     input.record.postAndMerge = preview;
     const writes = [];
     const attempt = (...args) => writes.push(structuredClone(args));
@@ -137,13 +137,13 @@ for (const target of [github, azure]) {
     assert.equal(decide(input, attempt).next, "merge confirmation");
     input.user = { postAndMerge: preview };
     const sent = decide(input, attempt);
-    assert.deepEqual(writes, [["post", { preview, actor: "bot", time: 10, known: [prior.id] }]]);
+    assert.deepEqual(writes, [["post", { scope, body: preview.body, actor: "bot", time: 10, known: [prior.id] }]]);
     input.record.intent = structuredClone(sent.intent);
     input.resumed = true;
     input.pr.comments = [prior, { ...comment, id: commentId(24), created: 9 },
       { ...comment, id: commentId(25), actor: "another" },
-      { ...comment, id: commentId(26), preview: { ...preview, body: "other" } },
-      { ...comment, id: commentId(27), preview: { ...preview, scope: { ...scope, target: { ...target, pr: 10 } } } }];
+      { ...comment, id: commentId(26), body: "other" },
+      { ...comment, id: commentId(27), target: { ...target, pr: 10 } }];
     assert.equal(decide(input, attempt).next, "reconcile");
     input.pr.comments.push(comment);
     const found = decide(input, attempt);
@@ -151,9 +151,20 @@ for (const target of [github, azure]) {
     assert.equal(found.next, "merge checks");
     input.user = {};
     assert.equal(decide(input, attempt).next, "merge confirmation");
-    input.pr.comments.push({ ...comment, id: commentId(23) });
+    // Extra method metadata cannot disambiguate two identical posts.
+    input.pr.comments.push({ ...comment, id: commentId(23), method: "merge" });
     assert.equal(decide(input, attempt).next, "reconcile");
     input.pr.comments = [comment];
+    const known = { ...input, record: { ...input.record, outcome: id },
+      pr: { ...input.pr, method: "merge" }, user: { postAndMerge: preview } };
+    const reconfirm = decide(known, attempt);
+    assert.deepEqual(reconfirm.outcome, id);
+    assert.equal(reconfirm.next, "merge confirmation");
+    known.user.postAndMerge = { ...preview, method: "merge" };
+    assert.equal(decide(known, attempt).next, "merge checks");
+    known.pr.body = "Updated review";
+    assert.equal(decide(known, attempt).next, "edit confirmation");
+
     input.rating.tiers.push(low(changed));
     input.local.head = input.pr.head = changed;
     assert.equal(decide(input, attempt).next, "reconcile");

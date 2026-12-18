@@ -6,7 +6,7 @@ import { resolve } from "../../../skills/local/delivery-common/scripts/resolve-t
 const stop = { next: "reconcile" };
 
 function posted(intent, receipt, comments) {
-  const matches = comments.filter(c => same(c.preview, intent.preview) &&
+  const matches = comments.filter(c => same(c.target, intent.scope.target) && c.body === intent.body &&
     c.actor === intent.actor && (receipt
       ? same(c.id, receipt)
       : c.created >= intent.time && !intent.known.some(id => same(id, c.id))));
@@ -25,8 +25,8 @@ export function decide({ target, local, pr, record, rating, resumed, user = {}, 
   if (intent) {
     // A known receipt pins the comment to recheck, even after another push.
     // A missing receipt requires unique attribution on the original head.
-    if (!same(intent.preview.scope.target, target) ||
-        (!record.outcome && intent.preview.scope.head !== scope.head)) return stop;
+    if (!same(intent.scope.target, target) ||
+        (!record.outcome && intent.scope.head !== scope.head)) return stop;
     outcome = posted(intent, record.outcome, pr.comments);
     if (!outcome) return stop;
   }
@@ -55,11 +55,14 @@ export function decide({ target, local, pr, record, rating, resumed, user = {}, 
   if (!reuseVerification) return { ...decision, next: "verify" };
   if (pending.length) return { ...decision, next: "review" };
   if (!pr.ready) return { ...decision, next: "wait for provider" };
+  if (intent && (intent.scope.head !== scope.head || intent.body !== pr.body)) {
+    return { ...decision, next: "edit confirmation" };
+  }
+  // The merge method binds the user's decision. It is absent from the post.
   const preview = { scope, body: pr.body, method: pr.method };
-  if (intent && !same(intent.preview, preview)) return { ...decision, next: "edit confirmation" };
   if (!same(user.postAndMerge, preview)) return { ...decision, next: "merge confirmation" };
   if (intent) return { ...decision, next: "merge checks" };
-  const post = { preview, actor: pr.actor, time: pr.time, known: pr.comments.map(c => c.id) };
+  const post = { scope, body: pr.body, actor: pr.actor, time: pr.time, known: pr.comments.map(c => c.id) };
   attempt("post", post);
   return { ...decision, next: "verify post", intent: post };
 }

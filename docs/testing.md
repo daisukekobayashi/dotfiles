@@ -324,10 +324,12 @@ for GitHub and Azure DevOps.
   one-time security exception and required separate cleanup confirmation
   after a combined approval. A completed PR went to completion checks.
 - **Interrupted comment.** The simulated PR review record was posted once.
-  With no receipt, only a unique match for the same head, target, preview,
+  With no receipt, only a unique match for the same head, target, exact body,
   actor, provider time bound and previously unseen ID recovered the post.
   Missing or ambiguous evidence and head drift stopped recovery. A known
   receipt pinned the original comment for an approved edit after another push.
+  Changing only the merge method required fresh approval without a comment
+  edit. Method metadata could not distinguish identical posts.
 - **Limits and rollback.** Inputs assume normalized PR identities, provider
   checks, eligible comments (including Azure thread context), verified
   evidence and resolved user decisions. The tests exercise the adapter and
