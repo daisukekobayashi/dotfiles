@@ -147,7 +147,7 @@ test("PR create opens a fork PR with the head owner and reuses only its own head
   assert.match(resolve, /On exit 0, line 1 is `<remote>` and line 2 is the head repository `<owner>\/<repo>`\./, "head repository from the shared script");
   assert.doesNotMatch(resolve, /normalized as above/, "user-named remote URL normalization moved into the script");
   assert.match(handoff, /Pass the push remote and the head repository `<owner>\/<repo>` from step 2/);
-  assert.match(report, /`gh pr view <number> --json number,url,title,state,baseRefName,headRefName`/);
+  assert.match(report, /`gh pr view <number> --json number,url,title,state,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner`/);
 });
 
 const localSkill = (...parts) => readText(path.join(repoRoot, "skills", "local", ...parts));
@@ -476,18 +476,56 @@ test("delegated authorization has one home that the PR skills link", async () =>
   }
 });
 
-test("sequential target processing has one home per provider", async () => {
-  const publish = flatText(await localSkill("github-pr-publish", "SKILL.md"));
-  assert.match(publish, /1\. Resolve targets\. - Identify each branch or worktree requested by the user\. - If no target is specified, use the current worktree and branch\. - For multiple targets, process them sequentially and stop on the first failure\./);
+test("both publication workflows follow the same ordered checks before writing", async () => {
+  const link = "[PR publication](../delivery-common/references/pr-publication.md)";
+  const shared = await localSkill("delivery-common", "references", "pr-publication.md");
+  const steps = (text) => {
+    assert.deepEqual([...text.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1])), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    return text.split(/^\d+\. /m).map(flatText);
+  };
+  const rules = steps(shared);
+  assert.match(rules[1], /current worktree and branch.*sequentially.*stop on the first failure/);
+  assert.match(rules[2], /step 2.*default branch/);
+  assert.match(rules[3], /git status --short --branch.*git diff --stat.*git diff --check.*stop/);
+  assert.match(rules[4], /step 2's safe branch name check.*existing PR's base before using it in any command/);
+  assert.match(rules[4], /no commits ahead.*no requested changes.*stop/);
+  assert.match(rules[5], /successful.*current conversation.*after the latest changes.*required verification command/);
+  assert.match(rules[5], /stop before staging, committing, pushing or creating a PR/);
+  assert.match(rules[6], /Skip.*no requested changes.*preserve unrelated staged changes and stop.*stage only the requested work/);
+  assert.match(rules[7], /git rev-parse HEAD.*upstream pre-check.*explicit refspec push.*post-check.*stop/);
+  assert.match(rules[8], /create or reuse.*verified push/);
+  assert.match(rules[9], /repository.*branch.*base.*head SHA/);
+  assert.match(flatText(shared), /partial or uncertain.*reconcile.*Do not repeat/i);
+
+  for (const provider of ["github", "azure-devops"]) {
+    const publish = await localSkill(provider + "-pr-publish", "SKILL.md");
+    const entry = steps(sectionOf(publish, "Workflow"));
+    assert.ok(entry[0].includes("Follow " + link), provider);
+    assert.match(entry[1], /Resolve and process targets under step 1 of PR publication/);
+    assert.doesNotMatch(publish, /sequentially|first failure|git diff --check|successful verification log/);
+    assert.match(entry[6], /Use the `git-commit` skill/);
+    assert.match(entry[7], /<push-script> pre .*git push -u .*<push-script> post /);
+    assert.ok(entry[8].includes("`" + provider + "-pr-create`"));
+    const create = await localSkill(provider + "-pr-create", "SKILL.md");
+    assert.match(create, /Do not commit, push/);
+    assert.ok(!create.includes(link));
+    if (provider === "azure-devops") {
+      assert.match(entry[5], /active PR.*auto-complete.*hold publication.*explicit decision.*Do not silently disable it/);
+      assert.match(entry[8], /Work Item IDs, completion scope, and the user's state-transition intent/);
+      assert.match(entry[9], /az repos pr show/);
+    } else {
+      assert.match(entry[8], /screenshot selection.*digest and explicit approvals unchanged/);
+      assert.match(entry[9], /screenshot outcomes, missing roles and uncertainty/);
+    }
+  }
+});
+
+test("combined GitHub workflows still enter publication at step 1 for all targets", async () => {
   for (const name of ["github-pr-codex-review-cycle", "github-pr-publish-and-ai-review-request"]) {
     const text = flatText(await localSkill(name, "SKILL.md"));
     assert.match(text, /Resolve and process targets under `github-pr-publish` step 1, across/, name);
     assert.doesNotMatch(text, /sequentially|first failure|If no target is specified/, `${name} restates target processing`);
   }
-  const azureRaw = await localSkill("azure-devops-pr-publish", "SKILL.md");
-  const azureStep = flatText(azureRaw.match(/\n1\. Resolve targets[\s\S]*?(?=\n2\. )/)?.[0] ?? "");
-  assert.match(azureStep, /For multiple targets, process them sequentially and stop on the first failure\./);
-  assert.doesNotMatch(flatText(sectionOf(azureRaw, "Guardrails") ?? ""), /later targets/);
 });
 
 test("an acknowledgement is not a completed review has one home", async () => {
