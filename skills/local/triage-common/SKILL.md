@@ -1,6 +1,6 @@
 ---
 name: triage-common
-description: Shared ranking lenses and detail-read rules for the GitHub, Azure DevOps, and Beads triage skills. Do not invoke directly.
+description: Shared ranking lenses and detail-read rules for the GitHub and Azure DevOps triage skills. Do not invoke directly.
 disable-model-invocation: true
 ---
 

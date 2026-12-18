@@ -214,12 +214,22 @@ When a new skill family outgrows these files, add a new
 
 The reference for #478 is `d90b79d7a6792786ebb91dd84e5ee2257fdfbe12`.
 Run these checks from the candidate checkout with setup dependencies restored.
-They use fixed expectations from that revision and work in shallow clones.
+They apply [recorded changes](../setup/test/skills-current.mjs) to fixed
+expectations from that revision and work in shallow clones.
 
 ```sh
 node --test setup/test/skills-wiring-compatibility.test.mjs
 node --test --test-name-pattern='provider baseline' setup/test/skills-runtime.test.mjs setup/test/skills-export.test.mjs setup/test/delivery-sensitive-paths.test.mjs
 ```
+
+### Changes since the reference
+
+In #430, the `beads` profile and its four exclusive skills were removed.
+The current checks expect 11 profiles, 68 local skills and the same 64
+external pairs. They check that resolving or exporting `beads` fails and
+that GitHub and Azure DevOps still include `triage-common`. The review
+policy now selects 58 of 68 entry files. The same ten need classification.
+The inventory and observations below describe the original revision.
 
 ### Inventory and callers
 
@@ -229,8 +239,7 @@ expanding each of the 12 profiles and then all together yielded 72 distinct
 local skills and 64 external pairs. All local names matched their frontmatter.
 `workbench` includes `base`, `docs`, `browser` and `research`. GitHub, Azure
 DevOps and Beads share `triage-common`. The `base` and `frontend` profiles share
-`frontend-design` and `webapp-testing` from the same source. Keep the Beads
-reference when recording the removal planned in #430 as a separate delta.
+`frontend-design` and `webapp-testing` from the same source.
 
 The `calls` map records manually identified workflow calls, including conditional
 steps. The tests check directive fragments and available names. A match cannot

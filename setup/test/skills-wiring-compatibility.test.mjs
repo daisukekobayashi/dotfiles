@@ -6,7 +6,8 @@ import { parse } from "yaml";
 import { resolveProfiles } from "../skill-profiles.js";
 import { repoRoot } from "./skills-helpers.mjs";
 import { replay } from "./skills-replay.mjs";
-import { calls, disabled, explicit, external, indirectOnly, local, noImplicit, optional } from "./skills-baseline.mjs";
+import { disabled, explicit, external, indirectOnly, noImplicit, optional } from "./skills-baseline.mjs";
+import { calls, local, providers, removedProfile } from "./skills-current.mjs";
 
 const profiles = [...new Set([...Object.keys(local), ...Object.keys(external), "workbench"])].sort();
 const directory = path.join(repoRoot, "skills/local");
@@ -14,11 +15,18 @@ const names = [...new Set(Object.values(local).flat())].sort();
 const resolve = (selected) => resolveProfiles(repoRoot, selected, ["codex", "claude-code"], "validate");
 const pairs = (entries) => entries.flatMap(({ source, skills }) => skills.map((name) => source + "/" + name)).sort();
 
-test("pre-migration inventory reconciles profile expansion, overlaps and source/name pairs", () => {
-  assert.equal(profiles.length, 12);
+test("#430 removes only the Beads profile and its four exclusive skills", () => {
+  assert.throws(() => resolve(["beads"]), /unknown profile beads/);
+  assert.deepEqual(removedProfile.filter((name) => !existsSync(path.join(directory, name))).sort(), [
+    "beads-issue-create", "beads-issue-triage", "beads-issue-worktree", "beads-merge-cleanup",
+  ]);
+});
+
+test("current inventory reconciles profile expansion, overlaps and source/name pairs", () => {
+  assert.equal(profiles.length, 11);
   const files = readdirSync(path.join(repoRoot, "skills/profiles")).filter((file) => file.endsWith(".json"));
   assert.deepEqual(files.sort(), profiles.map((p) => p + ".json").sort());
-  assert.equal(names.length, 72);
+  assert.equal(names.length, 68);
   assert.deepEqual(readdirSync(directory).filter((name) => existsSync(path.join(directory, name, "SKILL.md"))).sort(), names);
   const expectedPairs = new Set();
   for (const profile of profiles) {
@@ -86,7 +94,7 @@ test("named workflow calls retain their invocation sites", () => {
 });
 
 test("provider-only installs expose the known gaps and base supplies named prerequisites", () => {
-  for (const provider of ["github", "azure-devops", "beads"]) {
+  for (const provider of providers) {
     const alone = resolve([provider]).local.map(({ name }) => name);
     assert.ok(alone.includes("triage-common"));
     assert.ok(!alone.includes("delivery-common"));

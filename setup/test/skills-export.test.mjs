@@ -7,7 +7,7 @@ import test from "node:test";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { repoRoot, skillsRuntime, createFixture } from "./skills-helpers.mjs";
-import { local } from "./skills-baseline.mjs";
+import { local, providers } from "./skills-current.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -167,7 +167,7 @@ test("exported Compose volume cleanup loads its bundled YAML runtime", () =>
 
 // A provider export follows concrete relative references. Named delivery
 // prerequisites such as design-preflight-with-docs still need the base profile.
-for (const provider of ["github", "azure-devops", "beads"]) {
+for (const provider of providers) {
   test(`provider baseline: ${provider} export closes over shared scripts and cleanup`, () =>
     withFixture(async (fixture) => {
       await cp(path.join(repoRoot, "skills"), path.join(fixture.dotfiles, "skills"), {
@@ -187,6 +187,15 @@ for (const provider of ["github", "azure-devops", "beads"]) {
       }
     }));
 }
+
+test("provider baseline: the retired Beads profile cannot be exported", () =>
+  withFixture(async (fixture) => {
+    await useRepositorySources(fixture);
+    const result = runExport(["--profile", "beads", "--out", fixture.out], fixture);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /unknown profile beads/);
+    assert.equal(existsSync(fixture.out), false);
+  }));
 
 test("export resolves profiles and writes skills, rules, README, and manifest", () =>
   withFixture(async (fixture) => {
@@ -620,7 +629,7 @@ async function useRepositorySources(fixture) {
 test("repository bundles resolve every ../ link inside the bundle", () =>
   withFixture(async (fixture) => {
     await useRepositorySources(fixture);
-    for (const profiles of ["base,github", "github", "azure-devops", "base,beads", "base"]) {
+    for (const profiles of ["base,github", "github", "azure-devops", "base"]) {
       const out = path.join(fixture.outParent, profiles.replace(/,/g, "-"));
       const result = runExport(["--profile", profiles, "--out", out], fixture);
       assertOk(result);

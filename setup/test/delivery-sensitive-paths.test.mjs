@@ -5,7 +5,7 @@ import { devNull, tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { repoRoot } from "./skills-helpers.mjs";
-import { local } from "./skills-baseline.mjs";
+import { local } from "./skills-current.mjs";
 
 const scripts = path.join(repoRoot, "skills/local/delivery-common/scripts");
 const policy = "## Delivery sensitive paths\n";
