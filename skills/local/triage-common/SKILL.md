@@ -1,12 +1,14 @@
 ---
 name: triage-common
-description: Shared ranking, detail reads and parallel work rules for GitHub and Azure DevOps triage. Do not invoke directly.
+description: Shared readiness checks for GitHub and Azure DevOps Start and triage, plus ranking, detail reads and parallel work rules for triage. Do not invoke directly.
 disable-model-invocation: true
 ---
 
 # Triage Common
 
-This is a helper skill for the triage skills. Do not use it directly.
+Triage and Start share the [readiness check](references/readiness.md).
+It returns evidence for a decision. Only the caller chooses what to do next.
+Do not use this skill directly.
 
 Triage skills read `references/lenses.md` to choose the ranking lens and to
 rank actionable items under it.

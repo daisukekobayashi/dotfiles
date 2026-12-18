@@ -21,6 +21,33 @@ const withoutCheckRuns = (text) => text.replace(/`node <script> -- [^`]*`/g, "")
 const upstreamRead = /`git config --get-all branch\.<branch>\.remote` and `git config --get-all branch\.<branch>\.merge`[^.]*?ref\. No output means no upstream\. With more than one value for either key, stop and report/;
 const preparation = "../delivery-common/references/worktree-preparation.md";
 
+test("isolated capability trials reuse installed rules and stop before the next operation", async () => {
+  const trial = (name) => readText(path.join(repoRoot, "setup/test/fixtures", name, "SKILL.md")).then(flat);
+  const readiness = await trial("task-readiness");
+  assert.match(readiness, /Never contact a provider, change files, start work/);
+  assert.match(readiness, /triage-common\/references\/readiness\.md/);
+  const workspace = await trial("prepare-workspace");
+  assert.match(workspace, /explicit request.*Recheck .*task-readiness\/SKILL\.md.*safe branch name check/);
+  assert.match(workspace, /worktree-preparation\.md.*upstream check.*Never run setup, tests, workers/);
+  const guide = flat(await readText(path.join(repoRoot, "skills/local/triage-common/references/readiness.md")));
+  assert.match(guide, /union of text and native blockers.*repository and number.*project's completed states/);
+  assert.match(guide, /recheck the target.*blocker states and active changes/);
+  assert.match(guide, /parallel-work\.md#conflicts/);
+});
+
+test("both starts check every item's readiness before choosing a branch", async () => {
+  for (const name of ["github-issue-start", "azure-devops-work-item-start"]) {
+    const skill = await readText(path.join(repoRoot, "skills/local", name, "SKILL.md"));
+    const workflow = skill.split("## Workflow\n")[1].split("\n## ")[0];
+    const steps = workflow.split(/^\d+\. /m).map(flat);
+    assert.ok(steps[3].includes("[Readiness](../triage-common/references/readiness.md)"), name);
+    assert.match(steps[3], /Stop before step 4.*even for one/i, name);
+    assert.match(steps[5], /Worktree Preparation.*implement/i, name);
+    assert.match(steps[6], /entire requested set.*before creating.*worktree/i, name);
+    assert.match(steps[6], /Dispatch one worker per/, name);
+  }
+});
+
 test("start skills require the same worktree checks before setup, including on reuse", async () => {
   for (const start of ["github-issue-start", "azure-devops-work-item-start"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", start, "SKILL.md"));
@@ -52,6 +79,8 @@ test("shared preparation checks the base, creates without tracking and checks co
   assert.match(check, /no upstream or the same-named branch on the publication remote/);
   assert.match(check, /base or its local branch \(remote `\.`\).*`git branch --unset-upstream <branch>`/);
   assert.match(check, /Stop and report any other upstream/);
+  assert.match(check, /Return the target, owner, actual path and branch, base ref and commit, upstream/);
+  assert.match(check, /caller owns setup, baseline checks and worker dispatch/);
 });
 
 test("start skills restrict branch names to shell-safe characters", async () => {

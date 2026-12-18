@@ -53,9 +53,8 @@ before step 1.
    - Read milestones and labels as core feature sources, alongside the docs from step 3.
    - Read severity from severity-like labels (for example `severity:high`, `critical`) and priority from priority-like labels (for example `P1`, `priority:high`); read regressions and release blockers from labels, milestones, and the body.
 7. Identify parallel work candidates.
-   - For each other worktree that may overlap candidates, combine the paths
-     from `git -C <path> diff --name-only <default-branch>...HEAD` and
-     `git -C <path> status --short` even when the diff is empty.
+   - Use [Readiness](../triage-common/references/readiness.md) with the
+     default branch as base for worktree comparisons.
    - Apply [Parallel Work](../triage-common/references/parallel-work.md)
      using the issue classifications, touched areas, open PRs and worktrees.
 8. Recommend the next step without starting work.

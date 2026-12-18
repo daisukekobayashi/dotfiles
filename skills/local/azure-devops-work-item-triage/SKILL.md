@@ -104,9 +104,8 @@ before step 1.
      `Microsoft.VSTS.Common.Priority`; read regressions and release blockers
      from tags, iteration paths, and the description.
 8. Identify safe parallel candidates.
-   - For each other worktree that may overlap candidates, combine the paths
-     from `git -C <path> diff --name-only <default-branch>...HEAD` and
-     `git -C <path> status --short` even when the diff is empty.
+   - Use [Readiness](../triage-common/references/readiness.md) with the
+     default branch as base for worktree comparisons.
    - Apply [Parallel Work](../triage-common/references/parallel-work.md)
      using the Work Item classifications, touched areas, open PRs and worktrees.
      Explain unverified items on the current wave line.

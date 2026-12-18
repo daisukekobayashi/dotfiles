@@ -1,8 +1,8 @@
 # Worktree preparation
 
-Use the calling start skill's target, safe branch name check and approval
-limits. Use available worktree tools or Git directly. No separate worktree
-skill is required.
+Use the caller's verified target, safe branch name check, base selection
+rules and approval limits. Stop if any prerequisite is missing. Use available
+worktree tools or Git directly.
 
 1. Inspect `git status --short` and `git worktree list --porcelain` before
    changing state. Reuse a worktree only when its branch, changes and
@@ -43,6 +43,8 @@ skill is required.
    such as a differently named branch or another remote. It may back an
    existing PR.
 
-Keep unrelated changes in their original workspace. Obtain required approval
-before removing worktrees or branches during cleanup. Return to the start
-skill for setup and the baseline check.
+Return the target, owner, actual path and branch, base ref and commit,
+upstream and whether the workspace was created or reused. On failure,
+report any resources left in place. The caller owns setup, baseline checks
+and worker dispatch. Keep unrelated changes in their original workspace.
+Obtain required approval before removing worktrees or branches during cleanup.

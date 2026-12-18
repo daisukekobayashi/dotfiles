@@ -252,7 +252,7 @@ share the same preparation decisions, as shown below.
 | `create-formal-verification-skill`, `maintain-formal-verification-skill`, `statechart` | Named | The creator and maintainer use project storage rules from `create-verification-skill`. Generated TLA+ procedures must name `statechart` for every result. If it is not installed, read the checker’s own output. `statechart` also explains Lean proofs. |
 | `worktree-runtime-cleanup` | Named, delegated | Tooling for confirmed runtime resources, called in full by both cleanup workflows. Codex and Claude Code restrict implicit use. |
 | `delivery-common` | Reference | Own shared workflow rules, checks and recovery. The caller retains its target and approvals. Review and repro rules also reference runtime cleanup. |
-| `azure-devops-common`, `triage-common` | Reference | Azure target resolution and cross-provider ranking respectively. Neither accepts a direct request. |
+| `azure-devops-common`, `triage-common` | Reference | Azure target resolution and shared readiness and ranking rules respectively. Neither accepts a direct request. |
 | `github-issue-create`, `azure-devops-work-item-create` | Task | Provider workflows preview issues or work items. Creation requires confirmation. |
 | `github-issue-review`, `azure-devops-work-item-review`, `github-pr-review`, `azure-devops-pr-review` | Named | Read-only judgments about scope before implementation or changes before merge. No posting. |
 | `github-issue-triage`, `azure-devops-work-item-triage` | Named | Read-only recommendations use `triage-common` for ranking, detail reads and parallel groups. |
@@ -302,6 +302,11 @@ alone authorizes no call or write.
 | `karpathy/nanochat` | `read-arxiv-paper` | Paper reading. |
 
 ### Updating start workflows
+
+Start and triage share [readiness checks](../skills/local/triage-common/references/readiness.md).
+An item can be ready on its own while its overlap with other work is unknown.
+Triage can list that item provisionally. A parallel start requires a verified
+group before creating the first worktree.
 
 Both start skills use [worktree preparation](../skills/local/delivery-common/references/worktree-preparation.md)
 for ownership, base, creation and upstream decisions. For example, both stop

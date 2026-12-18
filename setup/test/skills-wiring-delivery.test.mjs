@@ -1311,7 +1311,7 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
   // Standalone start keeps the plugin route; every CLI read names the resolved host and target, so GH_HOST or GH_REPO cannot redirect it.
   const start = flat(await read("github-issue-start", "SKILL.md"));
   assert.match(start, /Resolve the current repo and its host from local git context/);
-  assert.match(start, /Fetch each issue once from the repository resolved in step 1, with the GitHub plugin or `gh issue view <number> --repo <host>\/<owner>\/<repo> --json number,title,body,state,url`/);
+  assert.match(start, /Fetch each issue once from the repository resolved in step 1, with the GitHub plugin or `gh issue view <number> --repo <host>\/<owner>\/<repo> --json number,title,body,state,url,updatedAt`/);
   assert.match(flat(await read("azure-devops-work-item-start", "SKILL.md")), /Fetch each Work Item once from the organization resolved in step 1 with `az boards work-item show --id <id> --org <org-url> --expand all`/);
 });
 

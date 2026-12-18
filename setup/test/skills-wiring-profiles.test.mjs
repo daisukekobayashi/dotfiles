@@ -445,7 +445,7 @@ test("both triage workflows check dirty worktrees and apply the shared parallel 
   assert.match(rules, /Exclude ordering dependencies/);
   for (const [, triage] of triageSkills) {
     const skill = await readText(path.join(root, triage, "SKILL.md"));
-    assert.match(skill, /`git -C <path> diff --name-only <default-branch>\.\.\.HEAD` and\s+`git -C <path> status --short` even when the diff is empty\./, triage);
+    assert.ok(skill.includes("[Readiness](../triage-common/references/readiness.md)"), triage);
     assert.ok(skill.includes("- Apply [Parallel Work](../triage-common/references/parallel-work.md)"), triage);
     assert.doesNotMatch(skill, /Build the current wave|Within the current wave, group/, triage);
   }

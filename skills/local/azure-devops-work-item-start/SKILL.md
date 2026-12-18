@@ -26,8 +26,9 @@ exact target, and existing approvals to the worker; a brief alone grants none.
 1. Resolve the current Azure DevOps organization, project, repository, and parse
    every Work Item ID in the prompt.
 2. Fetch each Work Item once from the organization resolved in step 1 with
-   `az boards work-item show --id <id> --org <org-url> --expand all`, and hand off the dependencies and touched areas collected below so later
-   phases need not fetch it again.
+   `az boards work-item show --id <id> --org <org-url> --expand all`.
+   Verify the project and hand off the item ID, revision, dependencies and
+   touched areas so later phases need not fetch an unchanged item again.
    - Collect dependencies from `Predecessor` relations and from
      `Blocked by #<id>` lines in the description.
    - Collect each Work Item's `Touched Areas` section when present. When it is
@@ -55,6 +56,12 @@ exact target, and existing approvals to the worker; a brief alone grants none.
    - blocked or dependent on another Work Item or PR, including any item with
      a blocker that is not in a completed state under the project's process
    - ambiguous and needing clarification
+
+   Apply [Readiness](../triage-common/references/readiness.md) to each Work Item.
+   For multiple items assess the group against the intended base as well.
+   Stop before step 4 if any is not directly actionable or the check
+   is unavailable, even for one Work Item. Report the reasons and any safe subset.
+
 4. For each directly actionable Work Item, choose a branch name:
    - format: `type/<id>-<slug>`
    - use `fix` for bugs, `feat` for user-facing behavior, and `chore` for
@@ -76,15 +83,10 @@ exact target, and existing approvals to the worker; a brief alone grants none.
    - Follow **Worktree Preparation** below, then implement in that worktree, or
      in its worker when a delivery brief dispatches one.
 6. If multiple Work Items were provided:
-   - Stop before creating worktrees unless the set is safe to parallelize.
-   - Treat items as safe only when their touched areas do not overlap,
-     including shared resources such as schemas, config, migrations,
-     lockfiles, or public interfaces; they have no ordering dependency; and
-     they do not require the same schema, config, workflow, or policy
-     decision.
-   - Also treat overlap between an item's touched areas and an open PR's
-     changed files as a conflict with in-flight work. When stopping, report
-     the overlapping areas.
+   - Require a verified, conflict-free Readiness result for the entire requested
+     set before creating any worktree.
+     On conflict or uncertainty, stop and report the overlapping areas or
+     missing comparisons.
    - Follow **Worktree Preparation** for each safe Work Item, keeping one branch
      and worktree per item with separate worker ownership.
    - Dispatch one worker per item/worktree within host capacity. Give it the

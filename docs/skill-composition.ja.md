@@ -213,7 +213,7 @@ GitHub と Azure DevOps は引き続き `triage-common` を共有します。
 | `create-formal-verification-skill`, `maintain-formal-verification-skill`, `statechart` | Named | 形式検証の作成・保守は `create-verification-skill` の保管規則を使う。生成する TLA+ の手順には、すべての結果を `statechart` で読むよう名前を明記する。未導入なら検査器の出力を直接読む。`statechart` は Lean の証明も説明する。 |
 | `worktree-runtime-cleanup` | Named, delegated | 確認済みの実行時リソースを片付ける。両サービスの後片付けが手順全体を使う。Codex と Claude Code では暗黙の利用を制限。 |
 | `delivery-common` | Reference | 共通手順、検査、復旧を管理。対象と承認は呼び出し元が保持。レビューと再現の規則は実行時の後片付けも参照。 |
-| `azure-devops-common`, `triage-common` | Reference | それぞれ Azure の対象解決と両サービスの順位付けを担当。直接呼び出せない。 |
+| `azure-devops-common`, `triage-common` | Reference | それぞれ Azure の対象解決と両サービスの着手判断・順位付けを担当。直接呼び出せない。 |
 | `github-issue-create`, `azure-devops-work-item-create` | Task | 各サービスで Issue か Work Item をプレビューし、確認後に作成。 |
 | `github-issue-review`, `azure-devops-work-item-review`, `github-pr-review`, `azure-devops-pr-review` | Named | 実装前の範囲やマージ前の変更を読み取り専用で判断。投稿しない。 |
 | `github-issue-triage`, `azure-devops-work-item-triage` | Named | `triage-common` の順位付け、詳細取得、並行グループの規則で読み取り専用の推薦を行う。 |
@@ -261,6 +261,10 @@ GitHub と Azure DevOps は引き続き `triage-common` を共有します。
 | `karpathy/nanochat` | `read-arxiv-paper` | 論文読解。 |
 
 ### 開始手順を更新するとき
+
+開始手順と Triage は[着手可否の判断](../skills/local/triage-common/references/readiness.md)を共有します。
+単独では着手できても他の作業との重複が未確認の項目は、Triage では暫定候補として示せます。
+並行で開始するときは、最初の worktree を作る前に依頼された組全体を確認します。
 
 両方の開始手順は、所有者、ベース、作成、upstream の判断に[共通の準備手順](../skills/local/delivery-common/references/worktree-preparation.md)を使います。
 たとえば想定外の upstream は追跡先の ref がなくても停止します。

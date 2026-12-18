@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { triage } from "./fixtures/task-triage/triage.mjs";
-import { createFixture } from "./skills-helpers.mjs";
+import { createFixture, repoRoot } from "./skills-helpers.mjs";
 import { replay } from "./skills-replay.mjs";
 
 const name = "task-triage";
@@ -132,27 +132,48 @@ for (const target of [github, azure]) {
   });
 }
 
-test("an uncommitted file alone prevents parallel work without shrinking the wave", async (t) => {
+test("readiness sees local changes even with hidden untracked files and an empty committed diff", async (t) => {
   const fixture = await createFixture();
   t.after(fixture.cleanup);
-  const file = "schema.sql";
-  await writeFile(path.join(fixture.project, file), "-- pending change\n");
-  const status = execFileSync("git", ["-C", fixture.project, "status", "--short"], {
-    env: fixture.env, encoding: "utf8", timeout: 10000,
+  const git = (...args) => execFileSync("git", ["-C", fixture.project, ...args], {
+    env: { ...fixture.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(fixture.home, ".gitconfig") },
+    encoding: "utf8", timeout: 10000,
   });
-  // The fixture has no commits and exactly one untracked file.
-  assert.equal(status.trim(), "?? " + file);
+  const guide = readFileSync(path.join(repoRoot, "skills/local/triage-common/references/readiness.md"), "utf8");
+  const diff = ["diff", "--name-only", "--no-renames", "-z", "<base>...HEAD", "--"];
+  const status = ["status", "--porcelain=v1", "--no-renames", "--untracked-files=all", "-z"];
+  for (const args of [diff, status]) assert.ok(guide.includes("git -C <path> " + args.join(" ")));
+  const commit = () => git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "Fixture");
+  const write = (file) => writeFile(path.join(fixture.project, file), "example\n");
+  await write("original.txt");
+  git("add", "original.txt");
+  commit();
+  const base = git("rev-parse", "HEAD").trim();
+  const committed = () => git(...diff.map((arg) => arg.replace("<base>", base)));
+  git("config", "status.showUntrackedFiles", "no");
+  const file = "new folder/schema file.sql";
+  await mkdir(path.join(fixture.project, "new folder"));
+  await write(file);
+  assert.equal(committed(), "");
+  assert.equal(git("status", "--short"), "");
+  const record = git(...status);
+  assert.equal(record, "?? " + file + "\0");
   for (const target of [github, azure]) {
     const run = (activeAreas) => observe({ name, target }, both, target, {
       core: "import", rows: 2, activeAreas,
       candidates: [{ id: 23, areas: ["src/import"] }, { id: 20, areas: [file] }],
     });
     assert.deepEqual(run([]).parallel, [[23, 20]]);
-    const dirty = run([status.trim().slice(3)]);
+    const dirty = run([record.slice(3, -1)]);
     assert.deepEqual(dirty.wave, [23, 20]);
     assert.deepEqual(dirty.conflicts, [20]);
     assert.deepEqual(dirty.parallel, []);
   }
+  git("mv", "original.txt", "moved.txt");
+  assert.deepEqual(git(...status).split("\0").filter(Boolean).sort(),
+    ["?? " + file, "A  moved.txt", "D  original.txt"]);
+  commit();
+  assert.deepEqual(committed().split("\0").filter(Boolean).sort(), ["moved.txt", "original.txt"]);
 });
 
 test("a missing lens basis requires a question and an entirely blocked set has no next item", () => {

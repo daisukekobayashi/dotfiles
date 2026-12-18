@@ -82,6 +82,8 @@ test("provider baseline: base policy selects authority-bearing skills, reference
   ]);
   const references = [
     ...deliveryGuides,
+    "triage-common/references/readiness.md",
+    "triage-common/references/parallel-work.md",
     "delivery-common/references/risk-tier.md", "azure-devops-common/references/context.md",
     "azure-devops-work-item-delivery/references/merge-and-state.md",
     "github-pr-review-request/references/codex.md", "github-pr-review-request/references/copilot.md",
