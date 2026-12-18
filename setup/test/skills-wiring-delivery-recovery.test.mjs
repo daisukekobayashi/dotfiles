@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { decide } from "./fixtures/delivery-recovery.mjs";
+import { run as publish } from "./fixtures/pr-composition.mjs";
 import { replay } from "./skills-replay.mjs";
 
 const original = "a".repeat(40);
@@ -43,6 +44,30 @@ test("the candidate matches both #478 decisions and empty write traces", async (
 for (const target of [github, azure]) {
   const { provider } = target;
   const scope = { target, head: original };
+
+  test(provider + " resumes across publication without repeating a push or PR creation", () => {
+    const { repo, base, branch } = target;
+    const source = { repo, base, branch, head: original };
+    const caller = provider === "github" ? "github-issue-delivery" : "azure-devops-work-item-delivery";
+    const request = provider === "github" ? "github-pr-publish" : "azure-devops-pr-publish";
+    const handoff = { caller, authorized: { request: caller, target: source } };
+    const before = { ...source, request, clean: true, verified: false, handoff };
+    assert.equal(publish(before, assert.fail).result.status, "blocked");
+    const ready = { ...before, verified: true };
+    const writes = [];
+    const previous = publish(ready, (op, destination) => {
+      writes.push([op, destination]);
+      return op === "push" ? original : undefined;
+    });
+    assert.deepEqual(writes, [["push", source], ["create", source]]);
+    assert.equal(previous.result.status, "uncertain");
+    const existing = { ...source, number: target.pr };
+    const recovered = publish({ ...ready, previous, existing }, assert.fail);
+    assert.deepEqual(recovered.result, { status: "reused", pr: target.pr });
+    const after = run({ ...target, pr: recovered.result.pr }, existing.head);
+    after.record.phase = "publish";
+    assert.equal(decide(after, assert.fail).next, "merge confirmation");
+  });
 
   test(provider + " rechecks evidence and review requirements with or without interruption", () => {
     for (const resumed of [false, true]) {
@@ -118,6 +143,31 @@ for (const target of [github, azure]) {
     assert.equal(decide(merged, assert.fail).next, "cleanup checks");
     merged.resumed = true;
     assert.equal(decide(merged, assert.fail).next, "cleanup confirmation");
+  });
+
+  test(provider + " reconciles a pending review edit by original ID without another write", () => {
+    const input = run(target);
+    const id = provider === "github" ? 22 : { thread: 22, comment: 1 };
+    const other = provider === "github" ? 23 : { thread: 23, comment: 1 };
+    const edit = { scope, actor: "bot", id, before: "Earlier review", body: input.pr.body };
+    input.record.intent = { scope, actor: edit.actor, body: edit.before };
+    input.record.outcome = id;
+    input.record.edit = edit;
+    const updated = { target, actor: edit.actor, id, body: edit.body, created: 1 };
+    for (const comments of [[], [{ ...updated, id: other }], [{ ...updated, actor: "another" }],
+      [{ ...updated, target: { ...target, pr: 10 } }], [{ ...updated, body: edit.before }],
+      [{ ...updated, body: "Concurrent edit" }], [updated, updated]]) {
+      input.pr.comments = comments;
+      assert.equal(decide(input, assert.fail).next, "reconcile");
+    }
+    input.pr.comments = [{ ...updated, id: other }, updated];
+    const confirmed = decide(input, assert.fail);
+    assert.deepEqual(confirmed.outcome, id);
+    assert.equal(confirmed.next, "merge confirmation");
+    input.record.edit = { ...edit, id: other };
+    assert.equal(decide(input, assert.fail).next, "reconcile");
+    input.record.edit = { ...edit, scope: { target, head: changed } };
+    assert.equal(decide(input, assert.fail).next, "reconcile");
   });
 
   test(provider + " recovers only the unique PR comment after a lost receipt and never reposts", () => {

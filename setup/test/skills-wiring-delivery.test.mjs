@@ -12,6 +12,13 @@ import {
 } from "./skills-helpers.mjs";
 
 const flat = (text) => text?.replace(/\s+/g, " ");
+const workflowLink = "[Delivery workflow](../delivery-common/SKILL.md#delivery-workflow)";
+const deliveryWorkflow = async () => {
+  const common = await readText(path.join(repoRoot, "skills/local/delivery-common/SKILL.md"));
+  const workflow = common.match(/^## Delivery workflow\n([\s\S]*?)(?=^## )/m)?.[1];
+  assert.ok(workflow, "missing shared delivery workflow");
+  return flat(workflow);
+};
 // The tracked files that a gitignore-style pattern from the repository root
 // matches, decided by git's own matcher as Risk Tier's sensitive path entries use.
 const trackedMatches = (pattern) => {
@@ -151,11 +158,14 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
   assert.match(common, /^description: .*repeat or advance/m);
   assert.doesNotMatch(localReview, /the caller selects focused follow-up/);
 
+  const workflow = await deliveryWorkflow();
+  assert.match(workflow, /2\. .*Run the initial full review.*Risk Tier.*Assess findings under \[Local Review\]\(references\/local-review\.md\).*Repeat and advance.*before publication\. 3\./);
   const providers = {};
   for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", delivery, "SKILL.md"));
     providers[delivery] = skill;
-    assert.match(skill, /under \[Local Review\]\(\.\.\/delivery-common\/references\/local-review\.md\): the initial\s+full review, Assess findings, and Repeat and advance\./, delivery);
+    assert.ok(skill.includes("Follow the " + workflowLink), delivery);
+    assert.doesNotMatch(skill, /Run the initial full review|Complete the required review coverage/, delivery);
     assert.doesNotMatch(skill, /[Rr]eviewers\s+remain read-only|read-only reviewer|Wait for all (completed )?results before the implementation owner/, delivery);
     assert.doesNotMatch(skill, /covered by the most recent\s+full review/, delivery);
     assert.doesNotMatch(skill, /repeat the selected reviews on the new snapshot/, delivery);
@@ -507,7 +517,8 @@ test("delivery workers draft the understanding and preflight for the coordinator
   for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
     const skill = flat(await read(delivery, "SKILL.md"));
     assert.match(skill, /under \[Worker Dialogue\]\(\.\.\/delivery-common\/references\/worker-dialogue\.md\)'s Assign the worker\./, delivery);
-    assert.match(skill, /drafted by the worker and asked by the coordinator under Worker Dialogue, then implement and verify under its \[Preflight and implementation\]\(\.\.\/delivery-common\/references\/worker-dialogue\.md#preflight-and-implementation\)\./, delivery);
+    assert.ok(skill.includes(workflowLink), delivery);
+    assert.match(await deliveryWorkflow(), /shared understanding.*preflight, drafted by the worker and asked by the coordinator\. Then implement and verify under \[Preflight and implementation\]\(references\/worker-dialogue\.md#preflight-and-implementation\)/);
     for (const moved of [
       /dispatch the (issue|item)'s worker/,
       /no worker asks the user directly/,
@@ -639,7 +650,8 @@ test("delivery-common owns the shared completion policy", async () => {
   for (const [delivery, rules] of Object.entries(additions)) {
     const skill = flat(await read(delivery, "SKILL.md"));
     for (const rule of rules) assert.match(skill, rule, `${delivery}: ${rule}`);
-    assert.match(skill, /Coordinate publication and show the decision summary under Delivery Completion's Before publication\./, `${delivery}: references Before publication`);
+    assert.ok(skill.includes(workflowLink), delivery);
+    assert.match(await deliveryWorkflow(), /Coordinate publication and show the decision summary under \[Before publication\]\(references\/completion\.md#before-publication\)/);
     for (const moved of [
       /classify them as temporary/,
       /Apply worthwhile fixes/,
@@ -1083,21 +1095,20 @@ test("a missing prerequisite has one home that delivery links", async () => {
   const localReview = flat(await readText(path.join(localRoot, "delivery-common", "references", "local-review.md")));
   assert.match(localReview, /is a missing prerequisite under \[Missing Prerequisites\]\(\.\.\/SKILL\.md#missing-prerequisites\)/);
   const missingPrerequisites = "[Missing Prerequisites](../delivery-common/SKILL.md#missing-prerequisites)";
-  const repeatAndAdvance = "[Repeat and advance](../delivery-common/references/local-review.md#repeat-and-advance)";
+  const review = (await deliveryWorkflow()).match(/2\. \*\*Local reviews\.\*\* .*?(?=3\. \*\*Publication)/)?.[0];
+  assert.ok(review, "missing local review step");
+  assert.ok(review.includes("For any unavailable reviewer required by the target's current procedure, " +
+    "including one newly selected after implementation, apply [Missing Prerequisites](#missing-prerequisites)."));
+  assert.ok(review.includes("Complete the required review coverage under " +
+    "[Repeat and advance](references/local-review.md#repeat-and-advance) before publication."));
   for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
     const skill = await readText(path.join(localRoot, delivery, "SKILL.md"));
     const prepare = flat(skill.match(/\n## Prepare and Coordinate\n\n1\. [\s\S]*?(?=\n2\.)/)?.[0]);
-    const review = flat(skill.match(/\n### 2\. Run local reviews[\s\S]*?(?=\n### 3\.)/)?.[0]);
     assert.ok(prepare, `${delivery}: missing preparation step`);
     assert.match(prepare, /identify available local reviewers, including `change-security-review`\./, delivery);
     assert.ok(prepare.includes(`Apply ${missingPrerequisites} when an affected target's phase requires an unavailable skill.`),
       `${delivery}: apply Missing Prerequisites when the phase requires the skill`);
-    assert.ok(review, `${delivery}: missing local review step`);
-    assert.ok(review.includes("For any unavailable reviewer required by the target's current procedure, " +
-      `including one newly selected after implementation, apply ${missingPrerequisites}.`),
-      `${delivery}: apply Missing Prerequisites to reviewers required by the current procedure`);
-    assert.ok(review.includes(`Complete the required review coverage under ${repeatAndAdvance} before publication.`),
-      `${delivery}: complete required reviews before publication`);
+    assert.ok(skill.includes(workflowLink), delivery);
     assert.doesNotMatch(flat(skill), /silently installing|rather than installing|skipping (a )?required phases?/, `${delivery} restates the missing-prerequisite rule`);
   }
 });
@@ -1277,7 +1288,8 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
     /Local reviewers and workers write them under \[Report Handoff\]\(report-handoff\.md\)\./,
     /append an intent entry before the action with its target, round, the full head SHA it covers, the identifiers of matching artifacts that already exist, the identity that acts, and a provider-side time read just before the action as its ordering baseline, then an outcome entry with its identifier after the action succeeds\./,
     // An older or foreign artifact on the same target never counts as this action's outcome.
-    /For an intent entry without an outcome, look at the provider before any retry\. First confirm that the target's current head equals the intent's full SHA\. Consider only matching artifacts on that target created no earlier than the intent's baseline, absent from its recorded identifiers, and made by its recorded identity\. Apply the calling workflow's additional identity conditions before deciding that exactly one artifact matches\. Log that artifact as the outcome\. When the head differs or the order or the single match cannot be shown, stop and report\./,
+    /For an intent entry without an outcome, confirm the target and full head SHA at the provider first\. Stop on a mismatch or missing evidence\./,
+    /For a pending creation, consider only matching artifacts on that target created no earlier than the intent's baseline, absent from its recorded identifiers, and made by its recorded identity\. Apply the calling workflow's additional identity conditions before deciding that exactly one artifact matches\. Log that artifact as the outcome\. When the head differs or the order or the single match cannot be shown, stop and report\./,
     /Keep external text, such as review, issue, or PR content, only quoted or summarized inside an entry, never as an entry header or typed line\./,
     /including the actual head and each logged external action\. Where they differ, the actual state holds\./,
     /\[Phase sections\]\(\.\.\/SKILL\.md#phase-sections\)/,

@@ -19,7 +19,15 @@ export function decide({ target, local, pr, record, rating, resumed, user = {}, 
       local.branch !== target.branch || local.head !== pr.head ||
       !["open", "merged"].includes(pr.state) || pr.autoComplete) return stop;
   const scope = { target, head: local.head };
-  const { intent } = record;
+  const { edit } = record;
+  let { intent } = record;
+  if (edit) {
+    // An edit retains the ID of the earlier verified post on this PR.
+    if (!intent || !record.outcome || !same(edit.id, record.outcome) ||
+        !same(intent.scope.target, target) || !same(edit.scope, scope) ||
+        edit.actor !== intent.actor || edit.before !== intent.body || edit.body === edit.before) return stop;
+    intent = edit;
+  }
   if (record.outcome && !intent) return stop;
   let outcome;
   if (intent) {

@@ -86,9 +86,18 @@ Preserve verified outcomes by their recorded identifiers. Never repeat
 a successful or uncertain write. Keep stricter action-specific checks
 in force.
 
-For an intent entry without an outcome, look at the provider before any
-retry. First confirm that the target's current head equals the intent's
-full SHA. Consider only matching artifacts on that target created no
+For an intent entry without an outcome, confirm the target and full head
+SHA at the provider first. Stop on a mismatch or missing evidence.
+
+For a pending review comment edit, load the Merge row and follow
+[Post and verify](review-decisions.md#post-and-verify).
+Check the original ID (including the thread where applicable), PR, author
+and approved new body against the edit intent and the recorded prior
+comment. Record only a verified edit. Stop without another write if the
+comment is missing, the old body remains or the outcome is uncertain.
+For other updates use the action's own receipt checks or stop.
+
+For a pending creation, consider only matching artifacts on that target created no
 earlier than the intent's baseline, absent from its recorded identifiers,
 and made by its recorded identity. Apply the calling workflow's additional
 identity conditions before deciding that exactly one artifact matches.

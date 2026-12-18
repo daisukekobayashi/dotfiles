@@ -50,6 +50,53 @@ additions, the calling workflow lists its provider-specific items next to its
 link. Return the completed results, review scope, reviewed snapshot, and tier
 to that caller.
 
+## Delivery workflow
+
+The coordinator follows one sequence per target. The provider supplies
+the operations for each step. Read the applicable [Phase sections](#phase-sections)
+before acting. Selecting a phase grants no authority to run it. Keep each
+target's [progress record](references/completion.md#progress-record) and
+approvals separate.
+
+On interruption, apply [Resume](references/completion.md#resume) first.
+Resume the earliest incomplete phase, including a pending delegation.
+Reconcile outstanding writes before selecting a new action. Reuse a verified
+publication only while its target and revision still match, then run the
+checks after publication. A merged PR goes directly to the provider's
+merged-record and completion checks.
+
+1. **Preflight and implementation.** After the start skill assigns the worker,
+   follow Worker Dialogue for shared understanding and the provider's
+   preflight, drafted by the worker and asked by the coordinator. Then
+   implement and verify under [Preflight and implementation](references/worker-dialogue.md#preflight-and-implementation).
+2. **Local reviews.** Run the initial full review with the reviewers the
+   [Risk Tier](references/risk-tier.md#tier-procedure) selects. Assess findings
+   under [Local Review](references/local-review.md). For any unavailable
+   reviewer required by the target's current procedure, including one newly
+   selected after implementation, apply [Missing Prerequisites](#missing-prerequisites).
+   Complete the required review coverage under
+   [Repeat and advance](references/local-review.md#repeat-and-advance)
+   before publication.
+3. **Publication.** Coordinate publication and show the decision summary under
+   [Before publication](references/completion.md#before-publication).
+   For a new publication, delegate the provider's step 3 call under
+   [Phase Delegation](references/phase-delegation.md). The publisher
+   follows [PR publication](references/pr-publication.md).
+   Independently read the remote source head, check the report and apply
+   [After publication](references/completion.md#after-publication) on creation,
+   reuse and resume. Return changed heads to verification and review.
+   Apply the provider's attachment and review requirements at the points
+   specified by that provider.
+4. **Merge.** Check the provider's gates and present the review record and
+   [merge confirmation](references/completion.md#merge-confirmation). Require
+   approval for the exact comment and merge. Verify the posted record before
+   merging. Follow the provider's rules for head checks and completion.
+5. **Cleanup and completion.** Verify the actual merge and its review record
+   before delegating cleanup with the merge evidence. Require separate
+   confirmation unless a combined approval still covers the exact targets.
+   Verify cleanup and task closure independently under
+   [Report and complete](references/completion.md#report-and-complete).
+
 ## Phase sections
 
 Before acting in a phase, read the sections in its row below, each from its
