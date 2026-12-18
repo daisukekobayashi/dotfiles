@@ -210,7 +210,7 @@ GitHub と Azure DevOps は引き続き `triage-common` を共有します。
 | `benchmark-checklist`, `evaluate-skill` | Named, delivery | 数値の原則に照らして計測を確認するか、評価ケースでスキルを比較する。デリバリーでは性能の主張、または Medium 以上のスキル・指示変更がそれぞれの条件。 |
 | `verification-audit`, `worktree-build-warmup` | Named | リポジトリの単発監査とビルド再利用のための保守手順。それぞれプロジェクトの証拠に基づいて変更する。 |
 | `create-verification-skill`, `maintain-verification-skill` | Named | 作成側の検証契約と検証の原則に従い、プロジェクト向け検証手順を作成・更新。 |
-| `create-formal-verification-skill`, `maintain-formal-verification-skill`, `statechart` | Named | 形式検証の作成・保守は `create-verification-skill` の保管規則を使う。TLA+ の手順は結果の説明に `statechart` を指定できる。Lean の証明も説明できる。 |
+| `create-formal-verification-skill`, `maintain-formal-verification-skill`, `statechart` | Named | 形式検証の作成・保守は `create-verification-skill` の保管規則を使う。生成する TLA+ の手順には、すべての結果を `statechart` で読むよう名前を明記する。未導入なら検査器の出力を直接読む。`statechart` は Lean の証明も説明する。 |
 | `worktree-runtime-cleanup` | Named, delegated | 確認済みの実行時リソースを片付ける。両サービスの後片付けが手順全体を使う。Codex と Claude Code では暗黙の利用を制限。 |
 | `delivery-common` | Reference | 共通手順、検査、復旧を管理。対象と承認は呼び出し元が保持。レビューと再現の規則は実行時の後片付けも参照。 |
 | `azure-devops-common`, `triage-common` | Reference | それぞれ Azure の対象解決と両サービスの順位付けを担当。直接呼び出せない。 |

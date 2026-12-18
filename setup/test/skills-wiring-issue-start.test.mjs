@@ -28,6 +28,9 @@ test("start skills require the same worktree checks before setup, including on r
     assert.ok(prep, `${start}: missing Worktree Preparation`);
     assert.ok(prep.includes(`follow [Worktree preparation](${preparation}) through the upstream check, including on reuse.`));
     assert.match(prep, /Stop before any worktree or branch change if the procedure is unavailable\..*safe branch name check from step 4 and its approval limits\..*1\. Read .*setup.*2\. Run the smallest relevant documented baseline check before editing/);
+    const documented = /For both new and reused worktrees, if the user has not specified a base, only a documented repository convention qualifies in step 2 of the shared procedure\./;
+    if (start === "github-issue-start") assert.match(prep, documented);
+    else assert.doesNotMatch(prep, /documented repository convention/);
     assert.doesNotMatch(skill, /git worktree add|git config --get|git branch --unset-upstream|@\{upstream\}|%\(upstream/, start);
   }
 });
@@ -38,7 +41,8 @@ test("shared preparation checks the base, creates without tracking and checks co
   assert.match(steps[1], /`git status --short` and `git worktree list --porcelain`.*ownership match the task and no other worker is using it/);
   assert.match(steps[1], /reused branch[^.]*safe branch name.*before running any command with it/);
   assert.match(steps[1], /For reuse, resolve its base as in step 2 and check its upstream as in step 5\./);
-  assert.match(steps[2], /^Resolve the base.*Record the chosen base ref and commit\. For an existing worktree go to step 5\./);
+  assert.match(steps[2], /^Resolve the base from the user's request or repository convention\. Otherwise inspect the default branch and local branch state\./);
+  assert.match(steps[2], /Ask only if the intended base remains ambiguous\..*Record the chosen base ref and commit\. For an existing worktree go to step 5\./);
   assert.match(steps[3], /Check for path and branch collisions/);
   assert.match(steps[4], /actual target path is ignored with `git check-ignore`/);
   const check = steps[5];

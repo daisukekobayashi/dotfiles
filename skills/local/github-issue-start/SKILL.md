@@ -56,7 +56,9 @@ and existing approvals to the worker; a brief alone grants none.
 For each eligible target, follow [Worktree preparation](../delivery-common/references/worktree-preparation.md)
 through the upstream check, including on reuse. Stop before any worktree or
 branch change if the procedure is unavailable. Apply this skill's safe branch
-name check from step 4 and its approval limits.
+name check from step 4 and its approval limits. For both new and reused
+worktrees, if the user has not specified a base, only a documented repository
+convention qualifies in step 2 of the shared procedure.
 
 1. Read the instructions in the selected worktree and run its documented setup. If commands are unclear, use `repo-execution-context`. Do not infer an install command solely from a manifest filename. Restore dependencies only as permitted by repository rules, using existing manifests and lockfiles without modifying them.
 2. Run the smallest relevant documented baseline check before editing. Report the command and result, including existing failures or unavailable checks; do not claim a clean baseline when verification was blocked. Include the worktree path, branch, and base commit in the handoff.
