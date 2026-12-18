@@ -7,7 +7,7 @@ import test from "node:test";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { repoRoot, skillsRuntime, createFixture } from "./skills-helpers.mjs";
-import { local, providers } from "./skills-current.mjs";
+import { deliveryGuides, local, providers, triageGuides } from "./skills-current.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -182,17 +182,10 @@ for (const provider of providers) {
       assert.deepEqual(manifest.external, provider === "azure-devops"
         ? [{ source: "github/awesome-copilot", skills: ["azure-devops-cli"] }] : []);
       assert.deepEqual((await readdir(path.join(fixture.out, "skills"))).sort(), [...selected, ...added].sort());
-      for (const name of [...selected, ...added]) {
-        assert.ok(existsSync(path.join(fixture.out, "skills", name, "SKILL.md")), name);
-      }
-      const triage = selected.find((name) => name.endsWith("-triage"));
-      const start = selected.find((name) => name.endsWith("-start"));
-      for (const file of [
-        `${triage}/SKILL.md`, "triage-common/references/parallel-work.md", "triage-common/references/detail-reads.md",
-        `${start}/SKILL.md`, "delivery-common/references/worktree-preparation.md",
-      ]) {
+      const entries = [...selected, ...added].map((name) => name + "/SKILL.md");
+      for (const file of [...entries, ...triageGuides, ...deliveryGuides]) {
         assert.equal(await readFile(path.join(fixture.out, "skills", file), "utf8"),
-          await readFile(path.join(repoRoot, "skills/local", file), "utf8"));
+          await readFile(path.join(repoRoot, "skills/local", file), "utf8"), file);
       }
     }));
 }

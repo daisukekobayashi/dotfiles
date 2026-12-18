@@ -78,6 +78,26 @@ User profile を変更した場合は、profile の組み合わせごとに別 v
 
 Codex の user skill は、OpenAI の Codex skills docs に合わせて `$HOME/.agents/skills` を使います。`skills` CLI 側の global Codex path が異なる場合でも、それには依存しません。
 
+## 自作スキルの更新とロールバック
+
+dotfiles の更新前に、現在のコミットとセットアップ時のコマンドを控え、
+ローカルの編集は別に保存します。プロジェクトのセットアップは選択したコピーを
+置き換え、編集済みの管理コピーについてはバックアップ先を表示します。
+
+1. 同じチェックアウトを更新します。既存の自作スキルへのリンクには変更がすぐ
+   反映されます。コピーの場合や選択内容が変わる場合は、導入先のプロジェクト
+   ごと、またはユーザー環境でセットアップを再実行します。前回と同じ scope、
+   profile、agent、コピー設定を使い、廃止された `beads` は外します。
+   `beads` だけを使っていた場合は、再実行前に利用可能な profile を選びます。
+2. 元に戻すには、同じチェックアウトを以前のコミットに戻します。コピーの場合や
+   選択内容を変えた場合は、元のコマンドを再実行します。dotfiles を戻すだけでは、
+   外部スキルの版は固定されず、ローカルの編集も復元されません。
+3. 更新後もロールバック後も、管理コピーを使う[名前付きの Claude 環境](claude-environments.md#refresh)
+   ごとに dotfiles から `./setup.sh claude --env NAME` を実行します。ユーザー用の
+   スキル設定だけでは、選択したスキルの既存コピーは更新されません。ローカルだけの編集は
+   残ります。競合したら編集内容を退避し、差分を調整してから再実行します。
+   各導入先でスキルと共有の参照先が選んだ版に対応することを確認します。
+
 ## Dotfiles Layout
 
 目標の layout:
@@ -1129,7 +1149,7 @@ Windows で symbolic link の権限がなく Node が project のリンクを作
 
 `--copy` (`.\setup.ps1` では `-Copy`) を付けると、どの platform でも、リンクや昇格を試さずに最初から project の local skill をコピーとしてインストールします。`--scope project` でのみ使え、user scope では `--copy is supported only for project scope` で失敗します。`.\setup.ps1 skills -Copy` の user scope では、PowerShell 側で user scope のリンクをコピーにします。各実行はその実行のフラグに従います。`--copy` 付きで実行すると既存の project のリンクをコピーに置き換え、その後 `--copy` なしで実行すると再びリンクを作ります。
 
-各コピーは通常のディレクトリで、隣にソースと内容を記録した `.dotfiles-copy-<name>.json` marker を置きます。コピーはソースの編集に追従しないため、更新するには setup を再実行します。選択した他の entry と同様に、コピーも実行ごとに置き換わり、ローカルの編集は backup にだけ残ります。
+各コピーは通常のディレクトリで、隣にソースと内容を記録した `.dotfiles-copy-<name>.json` marker を置きます。コピーはソースの編集に追従しません。更新手順は[自作スキルの更新とロールバック](#自作スキルの更新とロールバック)を参照してください。
 
 Target path がすでに存在し、それが dotfiles 管理の symlink ではない場合は、上書きせずエラーにします。local skill は external のインストールより優先しません。インストールが local skill と同じ名前のエントリを生成した場合は `skill entry collision in user staging: <entry> (<source>, local)` または `skill entry collision in project install: <entry> (<source>, local)` で失敗し、user view を入れ替えず、project を復元します。
 

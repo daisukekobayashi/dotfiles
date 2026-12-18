@@ -231,6 +231,41 @@ that GitHub and Azure DevOps still include `triage-common`. The review
 policy now selects 58 of 68 entry files. The same ten need classification.
 The inventory and observations below describe the original revision.
 
+### Verify the integrated skills
+
+Record the current main and candidate commit IDs. Compare the candidate with
+both main and the #478 revision above. Check `git diff --stat` and read the
+changed instructions for differences in invocation, approvals, review
+selection and recovery. Recheck affected evidence if either tip changes.
+
+At `8aacc17`, main (`a489177`) already included Beads retirement, Azure DevOps
+screenshot publication (#486), GitHub diff comparison changes (#489) and Codex
+model profile changes (#493, #494). The migration shares triage, worktree
+preparation, PR publication and delivery rules across GitHub and Azure DevOps.
+It keeps the same skill profiles and setup runtime as that main revision.
+
+Run the two checks above, then all three pilots and the routine gates.
+
+```sh
+node --test setup/test/skills-wiring-task-triage.test.mjs setup/test/skills-wiring-pr.test.mjs setup/test/skills-wiring-delivery-recovery.test.mjs
+scripts/check.sh
+```
+
+The provider tests run setup in temporary homes and projects with a fake
+external CLI. They change and restore shared guides in one checkout. Before
+each rerun, links follow the source and copies retain the previous content.
+After setup both agent views must match the source. The export tests compare
+entry files and shared guides, and the policy test checks the delivery
+references against the base rules.
+
+For a cross-revision check, use the same isolated project fixture and run
+`--scope project --profile base,github` on main, the candidate and main again.
+Repeat with `--copy`. Replace the source tree between steps so removed files
+do not survive. Check both agent views for the expected link or copy and the
+contents or absence of `parallel-work.md`, `pr-publication.md` and
+`worktree-preparation.md`. Record untested environments and blockers separately
+from observed setup results, static wiring and simulated pilot decisions.
+
 ### Inventory and callers
 
 [The inventory](../setup/test/skills-baseline.mjs) records local names, external
