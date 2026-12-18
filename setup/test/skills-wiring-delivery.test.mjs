@@ -176,9 +176,11 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
     "delivery checks the published head before dispatching the hosted cycle");
   assert.match(github, /base and head repositories\/refs match the reviewed target/);
   assert.match(github, /Accept: application\/vnd\.github\.diff.*GET \/repos\/\{owner\}\/\{repo\}\/pulls\/\{number\}.*compare\/\{reviewed-merge-base\}\.\.\.\{published-head\}/);
-  assert.match(github, /Require successful reads and byte-for-byte equality/);
-  assert.match(github, /totals from the raw diff .* must match the unrestricted local diff .* and the PR's/);
-  assert.match(github, /On retargeting, different diff bytes, binary, omitted, truncated or otherwise unconfirmed content, or missing family coverage, send to the designated reviewer/);
+  assert.match(github, /Require both reads to succeed\. Compare each response independently with the complete local patch/);
+  assert.match(github, /byte-for-byte equality except for the lengths of verified object ID prefixes on file header `index` lines/);
+  assert.match(github, /totals from each raw diff .* must match the unrestricted local diff .* and the PR's/);
+  assert.match(github, /On retargeting, a patch mismatch, binary, omitted, truncated or otherwise unconfirmed content, or missing family coverage, send to the designated reviewer/);
+  assert.match(github, /for a skip record .* both raw response digests and totals/);
   assert.match(github, /For a request bind it to the next hosted round/);
   assert.match(github, /recheck the current PR comparison, head, evidence and always-hosted instruction before relying on this decision/);
   assert.match(github, /Resume an existing trigger intent, review, fix or Writeback through its recorded cycle/);
