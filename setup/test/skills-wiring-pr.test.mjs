@@ -226,6 +226,26 @@ test("PR pilot ties permitted callers to skill descriptions and rejects scope ch
     [copilot, codex], { ...acknowledged, copilot: "requested" });
 });
 
+for (const provider of ["github", "azure-devops"]) {
+  test(provider + " checks the existing PR base before any publication write", () => {
+    const existing = { ...open, links: [] };
+    const input = { ...publish, request: provider + "-pr-publish", existing };
+    const caller = provider === "github" ? "github-issue-delivery" : "azure-devops-work-item-delivery";
+    for (const clean of [true, false]) {
+      for (const base of ["release", "Main", undefined]) {
+        const conflict = { ...input, clean, existing: { ...existing, base } };
+        simulate(conflict, [], blocked);
+        simulate({ ...conflict, handoff: grant(caller) }, [], blocked);
+      }
+    }
+    simulate(input, [push], reused);
+    const release = { ...target, base: "release" };
+    simulate({ ...input, base: undefined, existing: { ...existing, base: release.base } },
+      [["push", release, release.head]], reused);
+    simulate({ ...input, base: undefined, defaultBase: "main", existing: null }, [push, create], created);
+  });
+}
+
 test("PR pilot checks verification before commit or push and binds reviews to the returned PR", () => {
   simulate({ ...publish, clean: false }, [["commit", target, target.head], push, create], created);
   simulate({ ...combined, clean: false, verified: false }, [], blocked);
@@ -488,6 +508,7 @@ test("both publication workflows follow the same ordered checks before writing",
   assert.match(rules[2], /step 2.*default branch/);
   assert.match(rules[3], /git status --short --branch.*git diff --stat.*git diff --check.*stop/);
   assert.match(rules[4], /step 2's safe branch name check.*existing PR's base before using it in any command/);
+  assert.match(rules[4], /explicit or delegated base.*exactly.*stop before staging, committing or pushing/);
   assert.match(rules[4], /no commits ahead.*no requested changes.*stop/);
   assert.match(rules[5], /successful.*current conversation.*after the latest changes.*required verification command/);
   assert.match(rules[5], /stop before staging, committing, pushing or creating a PR/);
@@ -502,6 +523,7 @@ test("both publication workflows follow the same ordered checks before writing",
     const entry = steps(sectionOf(publish, "Workflow"));
     assert.ok(entry[0].includes("Follow " + link), provider);
     assert.match(entry[1], /Resolve and process targets under step 1 of PR publication/);
+    assert.match(entry[4], /step 4 of PR publication/);
     assert.doesNotMatch(publish, /sequentially|first failure|git diff --check|successful verification log/);
     assert.match(entry[6], /Use the `git-commit` skill/);
     assert.match(entry[7], /<push-script> pre .*git push -u .*<push-script> post /);

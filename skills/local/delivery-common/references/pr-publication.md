@@ -16,9 +16,16 @@ Direct PR creation never enters this workflow or authorizes a commit or push.
    branch is available locally. Separate requested work from unrelated
    changes, including staged files. Check modified and untracked paths for
    secrets, credentials and local-only configuration. Never stage them.
-4. Determine the PR base as defined in the provider's step 7. Apply step 2's
-   safe branch name check to an existing PR's base before using it in any
-   command. Check the commits against that base and the requested changes
+4. Look up open PRs for the resolved source repository and branch
+   without filtering by the requested base. Stop if the lookup fails or
+   matches multiple PRs. Apply step 2's safe branch
+   name check to an existing PR's base before using it in any command.
+   An explicit or delegated base must match that base exactly. If the
+   existing base is missing, ambiguous or different, stop before staging,
+   committing or pushing and report the conflict. With no requested base,
+   keep the existing PR's base. With no existing PR, use the requested
+   base or the default branch. Keep this choice through steps 7–9.
+   Check the commits against that base and the requested changes
    in the worktree. With no commits ahead and no requested changes, stop
    and report that there is nothing to publish.
 5. Reuse a successful verification log from the current conversation only

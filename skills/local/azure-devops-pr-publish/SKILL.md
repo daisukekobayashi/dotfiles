@@ -78,14 +78,15 @@ Stop if the shared procedure is unavailable.
      exit 3, stop and ask the user to name the remote, listing the candidates
      it reports; stop and report any other status.
 3. Inspect local state under the shared procedure.
-4. Check for publishable work against the target defined in step 7.
+4. Resolve the target and check for publishable work under step 4 of PR publication.
 5. Confirm verification under the shared procedure.
    - Before committing or pushing, inspect any matching active PR for enabled auto-complete.
      If enabled, hold publication for an explicit decision: a push could merge
      the PR before separate merge approval. Do not silently disable it.
 6. Use the `git-commit` skill when a commit is needed.
 7. Push the branch.
-   - `<remote>` is the push remote resolved in step 2. The PR base branch
+   - `<remote>` is the push remote resolved in step 2. Use only the target
+     checked in step 4. The PR base branch
      is the existing PR's target, otherwise the target
      `azure-devops-pr-create` uses: the default branch unless the user
      specifies another target.
