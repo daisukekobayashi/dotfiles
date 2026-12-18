@@ -53,21 +53,15 @@ and existing approvals to the worker; a brief alone grants none.
 
 ## Worktree Preparation
 
-Use the available worktree tools or ordinary Git commands directly; no separate
-worktree skill is required.
+For each eligible target, follow [Worktree preparation](../delivery-common/references/worktree-preparation.md)
+through the upstream check, including on reuse. Stop before any worktree or
+branch change if the procedure is unavailable. Apply this skill's safe branch
+name check from step 4 and its approval limits. For both new and reused
+worktrees, if the user has not specified a base, only a documented repository
+convention qualifies in step 2 of the shared procedure.
 
-1. Inspect `git status --short` and `git worktree list --porcelain` before changing state. Reuse an existing worktree only when its branch, changes, and ownership match this issue and no other worker is using it. Being in a linked worktree alone does not establish that it belongs to this issue. When reusing one, resolve its base as in step 2 and check its upstream as in step 5. Stop at a reused branch that is not a safe branch name, as in Workflow step 4.
-2. Resolve the base, and for a new workspace its starting commit, from the user's requested base or the repository's documented convention. If neither identifies a base, inspect the default branch and local branch state; ask only if the intended base remains ambiguous. Do not silently branch from another issue's branch or assume a local ref is current. Record the chosen base ref and commit.
-3. Prefer an available native worktree tool when it supports the required base and dedicated issue branch; otherwise plan to use Git directly. For manual creation, choose the location by explicit user preference, then repository instructions or an established worktree directory, then `.worktrees/` at the repository root. Check for path and branch collisions; do not overwrite, force checkout, or repurpose another issue's workspace.
-4. Before creating a project-local worktree, verify the actual target path is ignored with `git check-ignore`. If it is not, resolve the ignore configuration under the repository's change and approval rules before creation. Do not automatically commit an ignore change. External worktree locations do not need this check.
-5. Follow applicable approval rules, honoring authorization already given for this issue's worktree, then create it with the selected tool or `git worktree add --no-track -b <branch> <path> <base>`. Verify the resulting path and branch; a detached workspace still needs an issue branch before implementation. Read the upstream with `git config --get-all branch.<branch>.remote` and `git config --get-all branch.<branch>.merge`, which work without a remote-tracking ref; no output means no upstream, and more than one value for either key means stop and report. Keep no upstream or the same-named branch on the publication remote; publication sets it on first push. If the upstream is the base or its local branch (remote `.`), remove it with `git branch --unset-upstream <branch>`. Stop and report any other upstream, such as a differently named branch or another remote; it may back an existing PR.
-6. Read the instructions in the selected worktree and run its documented setup. If commands are unclear, use `repo-execution-context`. Do not infer an install command solely from a manifest filename. Restore dependencies only as permitted by repository rules, using existing manifests and lockfiles without modifying them.
-7. Run the smallest relevant documented baseline check before editing. Report the command and result, including existing failures or unavailable checks; do not claim a clean baseline when verification was blocked. Include the worktree path, branch, and base commit in the handoff.
-
-If workspace creation fails, diagnose and report it; do not silently switch to
-implementation in the original checkout. Keep unrelated changes in their
-original workspace, and obtain required approval before removing worktrees or
-branches during cleanup.
+1. Read the instructions in the selected worktree and run its documented setup. If commands are unclear, use `repo-execution-context`. Do not infer an install command solely from a manifest filename. Restore dependencies only as permitted by repository rules, using existing manifests and lockfiles without modifying them.
+2. Run the smallest relevant documented baseline check before editing. Report the command and result, including existing failures or unavailable checks; do not claim a clean baseline when verification was blocked. Include the worktree path, branch, and base commit in the handoff.
 
 ## Parallel Worker Rules
 

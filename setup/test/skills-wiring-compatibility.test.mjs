@@ -44,6 +44,35 @@ test("current inventory reconciles profile expansion, overlaps and source/name p
   assert.deepEqual(all.local.map(({ name }) => name), names);
 });
 
+test("both composition guides account for each local entry and external pair once", () => {
+  const expected = pairs(resolve(profiles).external);
+  for (const guide of ["skill-composition.md", "skill-composition.ja.md"]) {
+    const text = readFileSync(path.join(repoRoot, "docs", guide), "utf8");
+    const rows = (header) => {
+      const table = text.split(`| ${header} |`)[1]?.split("\n\n")[0];
+      assert.ok(table, `${guide}: missing ${header}`);
+      return table.split("\n").slice(2).map((row) => {
+        const cells = row.split("|").slice(1, -1).map((cell) => cell.trim());
+        assert.ok(cells.length === 3 && cells.every(Boolean), row);
+        return cells;
+      });
+    };
+    const codes = (cell) => cell.split(", ").map((item) => {
+      assert.match(item, /^`[a-z0-9-]+`$/);
+      return item.slice(1, -1);
+    });
+    const ja = guide.endsWith(".ja.md");
+    const entries = rows(ja ? "ローカルの項目" : "Local entries");
+    const sources = rows(ja ? "取得元" : "Source");
+    assert.deepEqual(entries.flatMap(([cell]) => codes(cell)).sort(), names, guide);
+    const listed = sources.map(([source, skills]) => {
+      assert.match(source, /^`[a-z0-9-]+\/[a-z0-9-]+`$/);
+      return { source: source.slice(1, -1), skills: codes(skills) };
+    });
+    assert.deepEqual(pairs(listed), expected, guide);
+  }
+});
+
 test("local names and invocation restrictions match the baseline on both hosts", () => {
   for (const name of names) {
     const body = readFileSync(path.join(directory, name, "SKILL.md"), "utf8");
