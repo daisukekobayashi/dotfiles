@@ -304,6 +304,38 @@ exercise the comparator. The recorder sees only operations routed through it.
 It provides no sandbox. Actual agent decisions, out-of-band effects, real
 provider responses and the separate runtime experiment in #471 are unobserved.
 
+### Delivery recovery pilot (#483)
+
+Run `node --test setup/test/skills-wiring-delivery-recovery.test.mjs`. The
+[test adapter](../setup/test/fixtures/delivery-recovery.mjs) starts from a
+fixed publication. Both GitHub cases above matched the reference decisions
+and empty write traces. The additional cases use independent expectations
+for GitHub and Azure DevOps.
+
+- **Handoff.** Keep provider, repository, task, PR, source and base refs
+  together. Carry settled design, checked verification and review heads by
+  role, tier history and action history for that target. Supply current local
+  and provider observations and applicable user approvals independently.
+- **Recovery.** With or without interruption, matching evidence led to merge
+  confirmation. A changed head preserved design but returned to verification.
+  The [tier resolver](../skills/local/delivery-common/scripts/resolve-tier-procedure.mjs)
+  selected adversarial and security review in addition to normal review for
+  the new Medium, sensitive change. Even on the same head, resuming voided the
+  one-time security exception and required separate cleanup confirmation
+  after a combined approval. A completed PR went to completion checks.
+- **Interrupted comment.** The simulated PR review record was posted once.
+  With no receipt, only a unique match for the same head, target, preview,
+  actor, provider time bound and previously unseen ID recovered the post.
+  Missing or ambiguous evidence and head drift stopped recovery. A known
+  receipt pinned the original comment for an approved edit after another push.
+- **Limits and rollback.** Inputs assume normalized PR identities, provider
+  checks, eligible comments (including Azure thread context), verified
+  evidence and resolved user decisions. The tests exercise the adapter and
+  tier selection. They omit live APIs, agents, actual persistence, races,
+  focused reviews, round budgets, merge execution and cleanup execution.
+  Remove the adapter, its test and this section to roll back. The reference
+  cases, installed workflows and delivery records are unchanged.
+
 ## Focused checks
 
 Claude setup and picker checks use temporary homes and fake Claude executables;
