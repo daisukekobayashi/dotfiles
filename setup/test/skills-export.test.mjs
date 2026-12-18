@@ -186,7 +186,11 @@ for (const provider of providers) {
         assert.ok(existsSync(path.join(fixture.out, "skills", name, "SKILL.md")), name);
       }
       const triage = selected.find((name) => name.endsWith("-triage"));
-      for (const file of [`${triage}/SKILL.md`, "triage-common/references/parallel-work.md", "triage-common/references/detail-reads.md"]) {
+      const start = selected.find((name) => name.endsWith("-start"));
+      for (const file of [
+        `${triage}/SKILL.md`, "triage-common/references/parallel-work.md", "triage-common/references/detail-reads.md",
+        `${start}/SKILL.md`, "delivery-common/references/worktree-preparation.md",
+      ]) {
         assert.equal(await readFile(path.join(fixture.out, "skills", file), "utf8"),
           await readFile(path.join(repoRoot, "skills/local", file), "utf8"));
       }

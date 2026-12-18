@@ -117,52 +117,18 @@ exact target, and existing approvals to the worker; a brief alone grants none.
 
 ## Worktree Preparation
 
-Use available worktree tools or Git directly; no separate worktree skill is required.
+For each eligible target, follow [Worktree preparation](../delivery-common/references/worktree-preparation.md)
+through the upstream check, including on reuse. Stop before any worktree or
+branch change if the procedure is unavailable. Apply this skill's safe branch
+name check from step 4 and its approval limits.
 
-1. Inspect `git status --short` and `git worktree list --porcelain` before changing
-   state. Reuse a worktree only when its branch, changes, and ownership match this
-   Work Item and no other worker is using it. When reusing one, resolve its
-   base as in step 2 and check its upstream as in step 5. Stop at a reused
-   branch that is not a safe branch name, as in Workflow step 4.
-2. Resolve the base from the user's request or repository convention. Otherwise
-   inspect the default branch and local branch state, asking only if the intended
-   base remains ambiguous. Do not assume a local ref is current or silently branch
-   from another Work Item's branch. Record the chosen base ref and commit.
-3. Prefer an available native worktree tool that supports the required base and
-   dedicated branch; otherwise use Git. For manual creation, choose the location
-   by user preference, then repository instructions or an established worktree
-   directory, then `.worktrees/` at the repository root. Check path and branch
-   collisions without overwriting or repurposing another item's workspace.
-4. Before project-local creation, verify the actual target path with
-   `git check-ignore`. Resolve missing ignore configuration under repository change
-   and approval rules before creation; do not automatically commit that change.
-   External locations do not need this check.
-5. Follow applicable approval rules, honoring existing authorization for this
-   Work Item's worktree, then use the selected tool or
-   `git worktree add --no-track -b <branch> <path> <base>`. Verify the resulting path
-   and branch; a detached workspace needs a dedicated Work Item branch before
-   implementation. Read the upstream with
-   `git config --get-all branch.<branch>.remote` and
-   `git config --get-all branch.<branch>.merge`, which work without a
-   remote-tracking ref; no output means no upstream, and more than one value
-   for either key means stop and report. Keep no upstream or the
-   same-named branch on the publication remote; publication sets it on first
-   push. If the upstream is the base or its local branch (remote `.`), remove
-   it with
-   `git branch --unset-upstream <branch>`. Stop and report any other upstream,
-   such as a differently named branch or another remote; it may back an
-   existing PR.
-6. Read instructions in the selected worktree and use documented setup commands.
+1. Read instructions in the selected worktree and use documented setup commands.
    Use `repo-execution-context` when commands are unclear. Do not
    infer install commands solely from manifest filenames. Restore dependencies
    only as repository rules permit, without modifying manifests or lockfiles.
-7. Run the smallest relevant documented baseline check before editing. Report
+2. Run the smallest relevant documented baseline check before editing. Report
    existing failures or unavailable checks without claiming a clean baseline.
    Include the path, branch, base commit, and check result in each worker handoff.
-
-If creation fails, diagnose and report it; do not silently implement in the
-original checkout. Preserve unrelated changes in their original workspace and
-obtain required approval before removing worktrees or branches during cleanup.
 
 ## Guardrails
 

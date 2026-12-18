@@ -81,6 +81,7 @@ test("provider baseline: base policy selects authority-bearing skills, reference
     "principle-subtract-before-you-add", "principle-type-system-discipline",
   ]);
   const references = [
+    "delivery-common/references/worktree-preparation.md",
     "delivery-common/references/risk-tier.md", "azure-devops-common/references/context.md",
     "azure-devops-work-item-delivery/references/merge-and-state.md",
     "github-pr-review-request/references/codex.md", "github-pr-review-request/references/copilot.md",

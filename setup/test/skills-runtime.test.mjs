@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { external } from "./skills-baseline.mjs";
 import { local, providers } from "./skills-current.mjs";
 import {
   repoRoot,
@@ -58,23 +59,25 @@ test("profile validate rejects skill name collisions", async () => {
   }
 });
 
-for (const scope of ["user", "project"]) {
-  for (const mode of ["link", "copy"]) {
-    test(`provider baseline: fresh and refreshed ${scope} ${mode} installs`, async (t) => {
+for (const selection of [providers, ["base", ...providers]]) {
+  for (const [scope, mode] of [["user", "link"], ["user", "copy"], ["project", "link"], ["project", "copy"]]) {
+    test(`provider baseline: fresh and refreshed ${scope} ${mode} installs (${selection})`, async (t) => {
       const fixture = await createFixture();
       t.after(fixture.cleanup);
-      const names = [...new Set(providers.flatMap((p) => local[p]))];
-      const files = [...providers.map((p) => `profiles/${p}.json`), ...names.map((name) => "local/" + name)];
+      const names = [...new Set(selection.flatMap((p) => local[p]))];
+      const files = [...selection.map((p) => `profiles/${p}.json`), ...names.map((name) => "local/" + name)];
       for (const file of files) {
         await cp(path.join(repoRoot, "skills", file), path.join(fixture.dotfiles, "skills", file), { recursive: true });
       }
-      const args = ["--scope", scope, "--profile", providers.join(",")];
+      const args = ["--scope", scope, "--profile", selection.join(",")];
       const copy = mode === "copy";
       if (copy && scope === "project") args.push("--copy");
       const install = copy && scope === "user" ? runSkillsWithSymlinkError : runSkills;
       const root = scope === "user" ? fixture.home : fixture.project;
       const source = path.join(fixture.dotfiles, "skills/local");
       const guides = ["lenses", "detail-reads", "parallel-work"].map((name) => `triage-common/references/${name}.md`);
+      if (selection.includes("base")) guides.push("delivery-common/references/worktree-preparation.md");
+      const externals = selection.flatMap((profile) => Object.values(external[profile] ?? {}).flat());
       for (const round of ["fresh", "refresh"]) {
         if (round === "refresh") {
           for (const guide of guides) await writeFile(path.join(source, guide), "\nUpdated guide.\n", { flag: "a" });
@@ -85,7 +88,7 @@ for (const scope of ["user", "project"]) {
         for (const agent of [".agents", ".claude"]) {
           const view = path.join(root, agent, "skills");
           const entries = (await readdir(view)).filter((entry) => !entry.startsWith("."));
-          assert.deepEqual(entries.sort(), [...names, "azure-devops-cli"].sort());
+          assert.deepEqual(entries.sort(), [...names, ...externals].sort());
           for (const name of names) {
             const target = path.join(view, name);
             assert.equal((await lstat(target)).isSymbolicLink(), !copy, name);
