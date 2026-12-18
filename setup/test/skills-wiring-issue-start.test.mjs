@@ -21,7 +21,7 @@ const withoutCheckRuns = (text) => text.replace(/`node <script> -- [^`]*`/g, "")
 const upstreamRead = /`git config --get-all branch\.<branch>\.remote` and `git config --get-all branch\.<branch>\.merge`[^.]*?no output means no upstream[^.]*?more than one value for either key[^.]*?stop and report/;
 
 test("start skills create worktree branches without tracking the base", async () => {
-  for (const start of ["github-issue-start", "azure-devops-work-item-start", "beads-issue-worktree"]) {
+  for (const start of ["github-issue-start", "azure-devops-work-item-start"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", start, "SKILL.md"));
     const prep = skill.match(/\n## Worktree Preparation\n[\s\S]*?(?=\n## )/)?.[0];
 
@@ -45,13 +45,10 @@ test("start skills create worktree branches without tracking the base", async ()
     assert.match(check, /base or its local branch \(remote `\.`\)[\s\S]*`git branch --unset-upstream <branch>`/, `${start}: unset base upstream`);
     assert.match(check, /Stop and report any other upstream/, `${start}: report other upstream`);
   }
-
-  const beads = await readText(path.join(repoRoot, "skills", "local", "beads-issue-worktree", "SKILL.md"));
-  assert.match(beads, /`bd worktree create`[\s\S]*?Verify[^\n]*on either path/, "beads: bd path checked too");
 });
 
 test("start skills restrict branch names to shell-safe characters", async () => {
-  for (const start of ["github-issue-start", "azure-devops-work-item-start", "beads-issue-worktree"]) {
+  for (const start of ["github-issue-start", "azure-devops-work-item-start"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", start, "SKILL.md"));
     const workflow = flat(skill.match(/\n## Workflow\n[\s\S]*?(?=\n## )/)?.[0]);
     const prep = skill.match(/\n## Worktree Preparation\n[\s\S]*?(?=\n## )/)?.[0];
@@ -151,7 +148,6 @@ test("PR create and cleanup skills check the branch name in step 1", async () =>
     "azure-devops-pr-create",
     "github-worktree-cleanup",
     "azure-devops-worktree-cleanup",
-    "beads-merge-cleanup",
   ]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", name, "SKILL.md"));
     const step1 = flat(skill.match(/^1\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
@@ -226,8 +222,6 @@ test("skills state the safe branch name rule only through the shared script", as
     "azure-devops-work-item-delivery",
     "azure-devops-work-item-start",
     "azure-devops-worktree-cleanup",
-    "beads-issue-worktree",
-    "beads-merge-cleanup",
     "github-issue-delivery",
     "github-issue-start",
     "github-pr-codex-review-cycle",

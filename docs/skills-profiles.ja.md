@@ -23,7 +23,6 @@ Git リポジトリ内のどこから実行しても、`git rev-parse --show-top
 ```sh
 ~/.dotfiles/setup.sh skills --scope project --profile office
 ~/.dotfiles/setup.sh skills --scope project --profile base,github --agent codex
-~/.dotfiles/setup.sh skills --scope project --profile base,beads
 ~/.dotfiles/setup.sh skills --scope project --profile base,azure-devops
 ~/.dotfiles/setup.sh skills --scope project --profile workbench
 ~/.dotfiles/setup.sh skills --scope project --profile base --copy
@@ -95,7 +94,6 @@ skills/
     office.json
     azure.json
     azure-devops.json
-    beads.json
     frontend.json
     browser.json
     data.json
@@ -305,9 +303,9 @@ pstack の原則と任意の pstack workflow を共有 delivery ポリシーに�
 
 複数のワークフロースキルで繰り返す確認は、`skills/local/delivery-common/scripts/`
 にスクリプトとして1つだけ置き、呼び出す各手順はそのスクリプトを実行する1行で
-ルールを示します。この場所は `base` に含まれ、PR、クリーンアップ、Beads など
+ルールを示します。この場所は `base` に含まれ、PR やクリーンアップなど
 delivery 以外のスキルも使うため、スクリプトを呼ぶスキルを含む profile には
-`base` が必要です。`base,github`、`base,azure-devops`、`base,beads` を使います。
+`base` が必要です。`base,github` または `base,azure-devops` を使います。
 
 - スクリプトは Node の `.mjs` にします。setup がすでに `node` を必須としている
   macOS、Linux、Windows で動きます。
@@ -330,12 +328,12 @@ stderr に出力）です。それ以外の終了コードは、`node` がスク
 の非 0 を報告することがあるため（PowerShell は 1 を報告します）、安全でない場合
 に処理を分ける呼び出し側は、stderr が1行以上の `unsafe branch name:` の行だけ
 からなる非 0 の終了も安全でないと扱います。両プロバイダーの start、delivery、PR、Codex
-レビューサイクル、クリーンアップの各スキルと、Beads の worktree とマージクリーンアップ
-のスキルはブランチを確認し、PR の作成と公開のスキルはベースまたはターゲットの
+レビューサイクル、クリーンアップの各スキルはブランチを確認し、
+PR の作成と公開のスキルはベースまたはターゲットの
 ブランチも確認します。`azure-devops-work-item-start` は、名前がその ASCII の
 範囲外のとき、終了コード 3 のとき、stderr が1行以上の `unsafe branch name:` の
 行だけからなる非 0 の終了のときだけ open PR の比較を飛ばし、それ以外の失敗では
-止まります。worktree のパス、bead ID、head owner（`github-pr-create` が独自のルールで確認）、PR の作成と公開以外
+止まります。worktree のパス、head owner（`github-pr-create` が独自のルールで確認）、PR の作成と公開以外
 のスキルのベースブランチは、このスクリプトの対象外です。
 `tests/check_branch_name.bats` がスクリプトをテストします。
 
@@ -395,7 +393,7 @@ PR がマージ済み（Azure DevOps
 
 ### Triage レンズ
 
-`github-issue-triage`、`azure-devops-work-item-triage`、`beads-issue-triage`
+`github-issue-triage` と `azure-devops-work-item-triage`
 は、呼び出し時に `lens=<name>` で渡すレンズで着手可能な項目を順位付けします。
 `deliver`(既定)は長期的な基盤を損なわずにコア機能を優先し、`stabilize` は
 重大度、ユーザー影響、リグレッション、リリースブロッカーを優先します。記録した
@@ -414,11 +412,11 @@ PR がマージ済み（Azure DevOps
 各レンズのルール、レポートの行です。基盤、契約、ポリシーを決める項目の順位は
 レンズが決めます。各プロバイダーの triage スキルは、プロバイダー上でシグナルを
 どこから読むか(GitHub ではラベルとマイルストーン、Azure DevOps では Severity と
-Priority フィールド、Beads では bead の `priority`)だけを持ち、ルールを書き直さず
+Priority フィールド)だけを持ち、ルールを書き直さず
 `triage-common` にリンクします。重大度のシグナルがないときは優先度のシグナルを
 重大度として扱い、どちらもないときは本文から推定して推定と明記します。
 
-`triage-common` は `base` ではなく `github`、`azure-devops`、`beads` の各 profile
+`triage-common` は `base` ではなく `github` と `azure-devops` の各 profile
 に入れます。これでプロバイダー profile 単体でも triage スキルが動き
 ([単体で動く読み取り系スキル](#単体で動く読み取り系スキル)を参照)、profile を
 組み合わせたときは重複が除かれます。`base` が `mattpocock/skills` から `triage`
@@ -451,8 +449,8 @@ triage スキルは、まず一覧のデータですべての open な項目を�
 各プロバイダー profile の読み取り系スキルは、`base` なしでその profile だけを
 入れても動きます。`github` の `github-issue-triage`、`github-issue-create`、
 `github-issue-review`、`azure-devops` の `azure-devops-work-item-triage`、
-`azure-devops-work-item-create`、`azure-devops-work-item-review`、`beads` の
-`beads-issue-triage`、`beads-issue-create` です。これらは issue や Work Item を
+`azure-devops-work-item-create`、`azure-devops-work-item-review` です。
+これらは issue や Work Item を
 作ることはあっても push や PR の作成はしないため、[共有スクリプト](#共有スクリプト)
 も `base` の他のスキルも必要としません。
 
@@ -814,18 +812,6 @@ GitHub workflow skill:
 - [Triage レンズ](#triage-レンズ) 用の `triage-common`
 
 Azure DevOps provider profile では, GitHub の `issue` skill に相当するものを `work-item` skill として扱います.
-
-### `beads`
-
-Beads workflow skill:
-
-- `beads-issue-create`
-- `beads-issue-triage`
-- `triage-common`
-- `beads-issue-worktree`
-- `beads-merge-cleanup`
-
-`bd`/Beads で作業を追跡するリポジトリでは `base,beads` を使います.
 
 ### `workbench`
 

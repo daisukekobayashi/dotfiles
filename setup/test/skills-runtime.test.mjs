@@ -357,10 +357,10 @@ done
 `,
   });
   try {
-    await mkdir(path.join(fixture.project, ".agents", "skills", "beads-generated"), { recursive: true });
-    await mkdir(path.join(fixture.project, ".claude", "skills", "beads-generated"), { recursive: true });
-    await writeFile(path.join(fixture.project, ".agents", "skills", "beads-generated", "SKILL.md"), "codex beads\n");
-    await writeFile(path.join(fixture.project, ".claude", "skills", "beads-generated", "SKILL.md"), "claude beads\n");
+    await mkdir(path.join(fixture.project, ".agents", "skills", "unmanaged-skill"), { recursive: true });
+    await mkdir(path.join(fixture.project, ".claude", "skills", "unmanaged-skill"), { recursive: true });
+    await writeFile(path.join(fixture.project, ".agents", "skills", "unmanaged-skill", "SKILL.md"), "codex unmanaged\n");
+    await writeFile(path.join(fixture.project, ".claude", "skills", "unmanaged-skill", "SKILL.md"), "claude unmanaged\n");
 
     const result = runSkills(
       ["--scope", "project", "--profile", "office", "--agent", "codex", "--agent", "claude-code"],
@@ -369,8 +369,8 @@ done
     );
 
     assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.equal(await readText(path.join(fixture.project, ".agents", "skills", "beads-generated", "SKILL.md")), "codex beads\n");
-    assert.equal(await readText(path.join(fixture.project, ".claude", "skills", "beads-generated", "SKILL.md")), "claude beads\n");
+    assert.equal(await readText(path.join(fixture.project, ".agents", "skills", "unmanaged-skill", "SKILL.md")), "codex unmanaged\n");
+    assert.equal(await readText(path.join(fixture.project, ".claude", "skills", "unmanaged-skill", "SKILL.md")), "claude unmanaged\n");
     assert.equal(existsSync(path.join(fixture.project, ".agents", "skills", "docx")), true);
     assert.equal(existsSync(path.join(fixture.project, ".claude", "skills", "docx")), true);
   } finally {
