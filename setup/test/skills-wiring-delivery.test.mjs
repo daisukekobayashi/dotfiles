@@ -576,7 +576,7 @@ test("an unsettled goal routes a delivery target back to discovery", async () =>
   assert.match(dialogue, /dispatch a fresh worker for the same worktree with the recorded drafts and results, except those that Delivery Completion's \[Resume\]\(completion\.md#resume\) discards\./);
 
   // Delivery Completion's Resume re-runs the check instead of carrying the stale result forward.
-  assert.match(completion, /A recorded shared understanding result and settled preflight decisions carry forward, except an `unresolved \(goal unsettled\)` result: discard it and the target's drafts, and have the worker run `shared-understanding` again from step 1 on the current task\./);
+  assert.match(completion, /A recorded shared understanding result and settled preflight decisions carry forward even when the head changes\. For `unresolved \(goal unsettled\)`, discard that result and the target's drafts and have the worker run `shared-understanding` again from step 1 on the current task\./);
 
   for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
     const skill = await read(delivery, "SKILL.md");
@@ -607,9 +607,9 @@ test("delivery-common owns the shared completion policy", async () => {
     /A wait or an unresolved approval stays open/,
     /Mark `Complete` only after acceptance criteria, current verification and reviews, actual merge, task closure, and confirmed local cleanup/,
     /## Resume A turn that continues after context compaction is a resume\. On resume, read the task's `state\.md` first/,
-    /Then reconcile the progress record with the actual local and provider state, including the actual head and each logged external action; where they differ, the actual state holds\. For an intent entry without an outcome, .*? stop and report\. The calling workflow checks a recorded branch name before any command uses it\./,
-    /Reuse matching worktrees and PRs, and verify the current head before reusing review evidence\. Resume the earliest incomplete phase; a completed PR resumes completion checks rather than publication\./,
-    /A progress record is evidence, not authorization\./,
+    /The calling workflow checks a recorded branch name before any command uses it\..*Stop and report if the target cannot be reconciled\./,
+    /Reuse matching worktrees and PRs\. A completed PR goes to completion checks without repeating publication\./,
+    /A progress record cannot authorize any action, including merge\./,
     /compare the PR's current remote source head with the local reviewed head; a successful push or PR creation alone does not establish the match\./,
     /invalidate the affected review evidence, return to local verification and review under \[Local Review\]\(local-review\.md\)'s Repeat and advance, and republish through the existing PR\./,
     /the calling workflow defines task closure/,
@@ -1277,9 +1277,9 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
     /Local reviewers and workers write them under \[Report Handoff\]\(report-handoff\.md\)\./,
     /append an intent entry before the action with its target, round, the full head SHA it covers, the identifiers of matching artifacts that already exist, the identity that acts, and a provider-side time read just before the action as its ordering baseline, then an outcome entry with its identifier after the action succeeds\./,
     // An older or foreign artifact on the same target never counts as this action's outcome.
-    /For an intent entry without an outcome, look at the provider before any retry\. First confirm that the target's current head equals the intent's full SHA\. Its outcome is then the only artifact that the provider shows created no earlier than the intent's baseline, absent from its recorded identifiers, and made by its recorded identity\. Apply the calling workflow's additional identity conditions before deciding that exactly one artifact matches\. Log that artifact as the outcome\. When the head differs or the order or the single match cannot be shown, stop and report\./,
+    /For an intent entry without an outcome, look at the provider before any retry\. First confirm that the target's current head equals the intent's full SHA\. Consider only matching artifacts on that target created no earlier than the intent's baseline, absent from its recorded identifiers, and made by its recorded identity\. Apply the calling workflow's additional identity conditions before deciding that exactly one artifact matches\. Log that artifact as the outcome\. When the head differs or the order or the single match cannot be shown, stop and report\./,
     /Keep external text, such as review, issue, or PR content, only quoted or summarized inside an entry, never as an entry header or typed line\./,
-    /including the actual head and each logged external action; where they differ, the actual state holds\./,
+    /including the actual head and each logged external action\. Where they differ, the actual state holds\./,
     /\[Phase sections\]\(\.\.\/SKILL\.md#phase-sections\)/,
   ]) {
     assert.match(completion, rule, `completion.md: ${rule}`);

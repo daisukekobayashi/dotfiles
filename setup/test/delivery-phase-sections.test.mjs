@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { createFixture, runSkills } from "./skills-helpers.mjs";
 
 const skillRoot = fileURLToPath(new URL("../../skills/local/delivery-common/", import.meta.url));
 const script = path.join(skillRoot, "scripts/read-phase-sections.mjs");
@@ -276,6 +277,45 @@ test("phase prerequisites match independent sets, including hosted and resumed r
       assert.ok(body && text.includes(body), label);
       if (!heading) assert.equal(body, text.trimEnd());
     }
+  }
+});
+
+test("both installed delivery callers reach the recovery decision separately from record storage", async (t) => {
+  const install = await createFixture();
+  t.after(install.cleanup);
+  const callers = ["github-issue-delivery", "azure-devops-work-item-delivery"];
+  const local = ["delivery-common", ...callers];
+  for (const name of local) {
+    cpSync(path.resolve(skillRoot, "..", name), path.join(install.dotfiles, "skills/local", name), { recursive: true });
+  }
+  writeFileSync(path.join(install.dotfiles, "skills/profiles/recovery.json"),
+    JSON.stringify({ description: "Local delivery callers", local }));
+  const result = runSkills(["--scope", "project", "--copy", "--profile", "recovery", "--agent", "codex"],
+    install, { cwd: install.project });
+  assert.equal(result.status, 0, result.stderr);
+
+  for (const caller of callers) {
+    const root = path.join(install.project, ".agents/skills", caller);
+    const skill = readFileSync(path.join(root, "SKILL.md"), "utf8");
+    assert.match(skill, /On resume, follow Delivery Completion's Resume/);
+    const [, link] = skill.match(/\[Phase sections\]\(([^)]+)#phase-sections\)/);
+    const file = path.resolve(root, link);
+    const [, reader] = readFileSync(file, "utf8").match(/\[read-phase-sections\.mjs\]\(([^)]+)\)/);
+    const extra = caller === "github-issue-delivery" ? ["Hosted review"] : [];
+    const { status, stdout, stderr } = run(path.resolve(path.dirname(file), reader),
+      "Resume, including after context compaction", "Merge", ...extra);
+    assert.equal(status, 0, stderr);
+    const blocks = sections(stdout);
+    const record = blocks.get("references/completion.md#Progress record");
+    const resume = blocks.get("references/completion.md#Resume").replace(/\s+/g, " ");
+    assert.match(record, /`state\.md`.*`log\.md`.*append an intent entry.*outcome entry/s);
+    assert.doesNotMatch(record, /earliest incomplete phase|Invalidate stale evidence/);
+    assert.match(resume, /provider, repository, task, worktree, branch, base and PR.*actual local and provider state/);
+    assert.match(resume, /current user approvals.*same head, resume voids a one-time .*security review exception.*requires .*separate cleanup confirmation/);
+    assert.match(resume, /each logged external action.*Never repeat a successful or uncertain write.*stricter action-specific checks.*exactly one artifact matches.*stop and report/);
+    assert.match(resume, /settled preflight decisions carry forward.*Reuse only verification and review evidence that still covers the current head and actual inputs/);
+    assert.match(resume, /recorded .*verification mode.*Invalidate stale evidence and repeat the affected checks/);
+    assert.match(resume, /review coverage for a committed task.*changed head, .*reassess the tier.*Even at the same head, .*Tier procedure.*Repeat and advance.*Resume the earliest incomplete phase/);
   }
 });
 
