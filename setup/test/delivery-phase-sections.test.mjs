@@ -280,11 +280,11 @@ test("phase prerequisites match independent sets, including hosted and resumed r
   }
 });
 
-test("both installed delivery callers reach the recovery decision separately from record storage", async (t) => {
+test("installed delivery callers share the workflow and resume before and after publication", async (t) => {
   const install = await createFixture();
   t.after(install.cleanup);
   const callers = ["github-issue-delivery", "azure-devops-work-item-delivery"];
-  const local = ["delivery-common", ...callers];
+  const local = ["delivery-common", ...callers, "github-pr-publish", "azure-devops-pr-publish"];
   for (const name of local) {
     cpSync(path.resolve(skillRoot, "..", name), path.join(install.dotfiles, "skills/local", name), { recursive: true });
   }
@@ -300,7 +300,26 @@ test("both installed delivery callers reach the recovery decision separately fro
     assert.match(skill, /On resume, follow Delivery Completion's Resume/);
     const [, link] = skill.match(/\[Phase sections\]\(([^)]+)#phase-sections\)/);
     const file = path.resolve(root, link);
-    const [, reader] = readFileSync(file, "utf8").match(/\[read-phase-sections\.mjs\]\(([^)]+)\)/);
+    const common = readFileSync(file, "utf8");
+    const [, reader] = common.match(/\[read-phase-sections\.mjs\]\(([^)]+)\)/);
+    const [, workflow] = skill.match(/\[Delivery workflow\]\(([^)]+)#delivery-workflow\)/);
+    assert.equal(path.resolve(root, workflow), file);
+    const sequence = common.match(/^## Delivery workflow\n([\s\S]*?)(?=^## )/m)[1];
+    assert.match(sequence.replace(/\s+/g, " "), /Resume.*earliest incomplete phase.*verified publication.*merged PR/);
+    assert.deepEqual([...sequence.matchAll(/^(\d+)\. /gm)].map(m => m[1]), ["1", "2", "3", "4", "5"]);
+    const publisher = caller === "github-issue-delivery" ? "github-pr-publish" : "azure-devops-pr-publish";
+    assert.ok(skill.includes("`" + publisher + "`"));
+    const publish = readFileSync(path.resolve(root, "..", publisher, "SKILL.md"), "utf8");
+    const [, reference] = publish.match(/\[PR publication\]\(([^)]+)\)/);
+    const [, shared] = sequence.match(/\[PR publication\]\(([^)]+)\)/);
+    const policy = path.resolve(path.dirname(file), shared);
+    assert.equal(path.resolve(root, "..", publisher, reference), policy);
+    assert.match(readFileSync(policy, "utf8"), /Do not\s+repeat a successful or uncertain write/);
+    const before = run(path.resolve(path.dirname(file), reader), "Resume, including after context compaction", "Publication");
+    assert.equal(before.status, 0, before.stderr);
+    for (const name of ["Resume", "Before publication", "After publication"]) {
+      assert.ok(sections(before.stdout).has("references/completion.md#" + name), name);
+    }
     const extra = caller === "github-issue-delivery" ? ["Hosted review"] : [];
     const { status, stdout, stderr } = run(path.resolve(path.dirname(file), reader),
       "Resume, including after context compaction", "Merge", ...extra);
@@ -313,6 +332,8 @@ test("both installed delivery callers reach the recovery decision separately fro
     assert.match(resume, /provider, repository, task, worktree, branch, base and PR.*actual local and provider state/);
     assert.match(resume, /current user approvals.*same head, resume voids a one-time .*security review exception.*requires .*separate cleanup confirmation/);
     assert.match(resume, /each logged external action.*Never repeat a successful or uncertain write.*stricter action-specific checks.*exactly one artifact matches.*stop and report/);
+    assert.match(resume, /pending review comment edit.*original ID.*approved new body.*pending creation/);
+    assert.match(blocks.get("references/review-decisions.md"), /## Post and verify\b.*reconcile the edit\s+against that ID and its current body/s);
     assert.match(resume, /settled preflight decisions carry forward.*Reuse only verification and review evidence that still covers the current head and actual inputs/);
     assert.match(resume, /recorded .*verification mode.*Invalidate stale evidence and repeat the affected checks/);
     assert.match(resume, /review coverage for a committed task.*changed head, .*reassess the tier.*Even at the same head, .*Tier procedure.*Repeat and advance.*Resume the earliest incomplete phase/);
