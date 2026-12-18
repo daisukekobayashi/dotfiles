@@ -313,6 +313,22 @@ exercise the comparator. The recorder sees only operations routed through it.
 It provides no sandbox. Actual agent decisions, out-of-band effects, real
 provider responses and the separate runtime experiment in #471 are unobserved.
 
+### Shared parallel selection (#496)
+
+Run `node --test setup/test/skills-wiring-profiles.test.mjs setup/test/skills-wiring-task-triage.test.mjs`
+and the provider baseline checks above. The wiring tests follow both
+triage entries to [Parallel Work](../skills/local/triage-common/references/parallel-work.md)
+and check the instructions for inspecting other worktrees. The setup tests
+check the entries and shared rules after installation, refresh and export.
+
+The #481 simulation still expects #23 and #20 to run together while #25
+and #26 remain unverified. In a separate case, a real `git status --short`
+reports one untracked file in a temporary repository. Supplying its path
+to the simulation as #20's only conflict keeps both items in the wave and
+removes the parallel group. These checks do not exercise an agent collecting
+live provider or worktree data, interpreting the instructions or detecting
+ordering dependencies across disjoint files.
+
 ### Delivery recovery pilot (#483)
 
 Run `node --test setup/test/skills-wiring-delivery-recovery.test.mjs`. The

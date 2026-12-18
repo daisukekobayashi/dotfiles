@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 import { triage } from "./fixtures/task-triage/triage.mjs";
+import { createFixture } from "./skills-helpers.mjs";
 import { replay } from "./skills-replay.mjs";
 
 const name = "task-triage";
@@ -127,6 +131,29 @@ for (const target of [github, azure]) {
     }
   });
 }
+
+test("an uncommitted file alone prevents parallel work without shrinking the wave", async (t) => {
+  const fixture = await createFixture();
+  t.after(fixture.cleanup);
+  const file = "schema.sql";
+  await writeFile(path.join(fixture.project, file), "-- pending change\n");
+  const status = execFileSync("git", ["-C", fixture.project, "status", "--short"], {
+    env: fixture.env, encoding: "utf8", timeout: 10000,
+  });
+  // The fixture has no commits and exactly one untracked file.
+  assert.equal(status.trim(), "?? " + file);
+  for (const target of [github, azure]) {
+    const run = (activeAreas) => observe({ name, target }, both, target, {
+      core: "import", rows: 2, activeAreas,
+      candidates: [{ id: 23, areas: ["src/import"] }, { id: 20, areas: [file] }],
+    });
+    assert.deepEqual(run([]).parallel, [[23, 20]]);
+    const dirty = run([status.trim().slice(3)]);
+    assert.deepEqual(dirty.wave, [23, 20]);
+    assert.deepEqual(dirty.conflicts, [20]);
+    assert.deepEqual(dirty.parallel, []);
+  }
+});
 
 test("a missing lens basis requires a question and an entirely blocked set has no next item", () => {
   const request = { name, provider: "github" };

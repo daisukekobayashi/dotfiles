@@ -53,14 +53,11 @@ before step 1.
    - Read milestones and labels as core feature sources, alongside the docs from step 3.
    - Read severity from severity-like labels (for example `severity:high`, `critical`) and priority from priority-like labels (for example `P1`, `priority:high`); read regressions and release blockers from labels, milestones, and the body.
 7. Identify parallel work candidates.
-   - Build the current wave from every actionable issue with no open blockers, including issues provisionally placed as actionable from list data only.
-   - Report the complete wave even when no safe parallel group can be named. Mark current-wave issues whose touched areas were not checked as unverified for parallel work.
-   - Within the current wave, group issues as parallel only when their touched areas do not overlap, including shared resources such as schemas, config, migrations, lockfiles, or public interfaces.
-   - Also check each candidate's touched areas against the changed files of open PRs, and flag overlaps as conflicts with in-flight work.
-   - For other worktrees that may overlap candidates, list changed files with `git -C <path> diff --name-only <default-branch>...HEAD` and `git -C <path> status --short`, and flag overlaps the same way. Skip worktrees with no changes.
-   - When an issue has no `Touched Areas` section, infer its likely areas from the body and repository, and label them as inferred.
-   - Do not recommend parallel work when one issue defines policy, schema, or workflow behavior that another issue depends on.
-   - Mention likely conflict areas such as shared config modules, schemas, migrations, job orchestration, or the same UI files.
+   - For each other worktree that may overlap candidates, combine the paths
+     from `git -C <path> diff --name-only <default-branch>...HEAD` and
+     `git -C <path> status --short` even when the diff is empty.
+   - Apply [Parallel Work](../triage-common/references/parallel-work.md)
+     using the issue classifications, touched areas, open PRs and worktrees.
 8. Recommend the next step without starting work.
    - Give exactly one best next issue.
    - If useful, suggest the follow-up command, for example `$github-issue-start #23`.

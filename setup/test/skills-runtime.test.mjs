@@ -74,9 +74,11 @@ for (const scope of ["user", "project"]) {
       const install = copy && scope === "user" ? runSkillsWithSymlinkError : runSkills;
       const root = scope === "user" ? fixture.home : fixture.project;
       const source = path.join(fixture.dotfiles, "skills/local");
-      const guide = "triage-common/references/lenses.md";
+      const guides = ["lenses", "detail-reads", "parallel-work"].map((name) => `triage-common/references/${name}.md`);
       for (const round of ["fresh", "refresh"]) {
-        if (round === "refresh") await writeFile(path.join(source, guide), "Updated lens.\n");
+        if (round === "refresh") {
+          for (const guide of guides) await writeFile(path.join(source, guide), "\nUpdated guide.\n", { flag: "a" });
+        }
         const result = install(args, fixture, { cwd: fixture.project });
         assert.equal(result.status, 0, result.stderr || result.stdout);
         assert.match(await readText(fixture.log), /skills add github\/awesome-copilot .*--skill azure-devops-cli/);
@@ -89,7 +91,9 @@ for (const scope of ["user", "project"]) {
             assert.equal((await lstat(target)).isSymbolicLink(), !copy, name);
             assert.equal(await readText(path.join(target, "SKILL.md")), await readText(path.join(source, name, "SKILL.md")));
           }
-          assert.equal(await readText(path.join(view, guide)), await readText(path.join(source, guide)));
+          for (const guide of guides) {
+            assert.equal(await readText(path.join(view, guide)), await readText(path.join(source, guide)));
+          }
         }
       }
     });

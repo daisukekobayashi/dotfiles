@@ -425,12 +425,29 @@ test("triage skills rank through the shared lenses without restating them", asyn
     assert.match(skill, /\*\*Current State\*\*\n- Lens: <lens>\n- Basis: <the lens's report basis>\n/, triage);
     assert.match(skill, /If product intent or the lens basis is unclear/, triage);
     assert.match(skill, /\n\d\. Classify (?:each open issue|Work Items)/, `${triage} lost its classification step`);
-    assert.match(skill, /- Build the current wave(?::| from every) actionable\b/, `${triage} lost its parallel wave step`);
     assert.doesNotMatch(
       skill,
       /unblock later work|Prefer unblocking work|moderate blast radius|thin vertical|Deferred foundation|Valid lenses|policy-setting/,
       `${triage} restates ranking rules owned by triage-common`,
     );
+  }
+});
+
+test("both triage workflows check dirty worktrees and apply the shared parallel rules", async () => {
+  const root = path.join(repoRoot, "skills", "local");
+  const rules = (await readText(path.join(root, "triage-common/references/parallel-work.md"))).replace(/\s+/g, " ");
+  assert.match(rules, /every actionable item with no outstanding blockers in the current wave, including provisional placements/);
+  assert.match(rules, /Mark list-only items and items whose areas remain unchecked as unverified/);
+  assert.match(rules, /Group only verified items in both the current wave and the \[detail band\]/);
+  assert.match(rules, /open PRs and other worktrees, including uncommitted changes\. Leave affected items out/);
+  assert.match(rules, /comparison is unavailable, mark the item unverified/);
+  assert.match(rules, /Require disjoint touched areas\..*shared resources/);
+  assert.match(rules, /Exclude ordering dependencies/);
+  for (const [, triage] of triageSkills) {
+    const skill = await readText(path.join(root, triage, "SKILL.md"));
+    assert.match(skill, /`git -C <path> diff --name-only <default-branch>\.\.\.HEAD` and\s+`git -C <path> status --short` even when the diff is empty\./, triage);
+    assert.ok(skill.includes("- Apply [Parallel Work](../triage-common/references/parallel-work.md)"), triage);
+    assert.doesNotMatch(skill, /Build the current wave|Within the current wave, group/, triage);
   }
 });
 
@@ -444,7 +461,6 @@ test("triage skills read item text only for the shared detail band", async () =>
   assert.match(detailReads, /- any open item natively blocked by a band item, because a lens can rank a\s+blocker by the work it unblocks;/);
   assert.match(detailReads, /The band is\s+complete when a pass adds no item\./);
   assert.match(detailReads, /Whenever a read changes an item's\s+class, severity, or core-path standing, re-place it together with the items\s+that block it/);
-  assert.match(detailReads, /List other current-wave items as unverified for parallel work\./);
   assert.match(detailReads, /never on how\s+a project writes its item descriptions/);
 
   const reportLine = /- Local branch\/state: <short note>\n- Detail reads: <[^>]+ read in full>; list only: <[^>]+ placed from list data, or "none">\n/;

@@ -35,6 +35,8 @@ band**:
   such as a title that names it a follow-up of another open item.
 
 Request only the text and state; the list already gave the other fields.
+If a band item lacks a `Touched Areas` section, infer likely areas from its
+text and the repository and label them as inferred.
 
 A detail read can move an item or change a signal its blockers inherit, for
 example when a `Blocked by` line names an open item, a comment says the item
@@ -45,9 +47,6 @@ that block it, natively or by text, because their rank can follow from what
 they unblock. Then extend the band down the overview order until it again
 holds the next item, its parallel items, and the next wave. The band is
 complete when a pass adds no item.
-
-Name parallel groups only among band items, whose touched areas were read.
-List other current-wave items as unverified for parallel work.
 
 Items outside the band keep their overview placement. A dependency or
 severity written only in such an item's text stays unread, and can change a

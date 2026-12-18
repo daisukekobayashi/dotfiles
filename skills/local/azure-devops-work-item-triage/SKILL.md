@@ -104,20 +104,12 @@ before step 1.
      `Microsoft.VSTS.Common.Priority`; read regressions and release blockers
      from tags, iteration paths, and the description.
 8. Identify safe parallel candidates.
-   - Build the current wave: actionable Work Items with no incomplete
-     blockers.
-   - Within the current wave, group items as parallel only when their touched
-     areas do not overlap, including shared resources such as schemas, config,
-     migrations, lockfiles, or public interfaces.
-   - Flag overlaps between candidates and open PR changes as conflicts with
-     in-flight work.
-   - For other worktrees that may overlap candidates, list changed files with
-     `git -C <path> diff --name-only <default-branch>...HEAD` and
-     `git -C <path> status --short`, and flag overlaps the same way. Skip
-     worktrees with no changes.
-   - When a Work Item has no `Touched Areas` section, infer its likely areas
-     from the description and repository, and label them as inferred.
-   - Do not group items with an ordering dependency.
+   - For each other worktree that may overlap candidates, combine the paths
+     from `git -C <path> diff --name-only <default-branch>...HEAD` and
+     `git -C <path> status --short` even when the diff is empty.
+   - Apply [Parallel Work](../triage-common/references/parallel-work.md)
+     using the Work Item classifications, touched areas, open PRs and worktrees.
+     Explain unverified items on the current wave line.
 
 ## Output Format
 
