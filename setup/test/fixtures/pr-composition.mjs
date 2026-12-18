@@ -167,7 +167,10 @@ function reconcile(input, scope, previous, progress) {
 }
 
 function runTarget(input, attempt) {
-  const { request, repo, base, branch, head, headRepo, pr, provider, handoff, previous } = input;
+  const { request, repo, branch, head, headRepo, pr, provider, handoff, previous } = input;
+  const publishing = Object.hasOwn(callers, request) && request !== review && !request.endsWith("-create");
+  const fallback = input.existing ? input.existing.base : input.defaultBase;
+  const base = publishing && input.base === undefined ? fallback : input.base;
   const target = request === review ? { pr, provider } : { repo, base, branch, head };
   if (headRepo) target.headRepo = headRepo;
   const scope = { request, target, handoff, digest: input.digest, selection: input.selection,
@@ -190,6 +193,7 @@ function runTarget(input, attempt) {
   if (request.endsWith("-create")) {
     if (!input.pushed) return finish(blocked);
   } else {
+    if (!base || (input.existing && input.existing.base !== base)) return finish(blocked);
     if (input.verified !== true || (azure && input.existing?.autoComplete)) return finish(blocked);
     if (!input.clean && attempt("commit", target) !== head) return finish(uncertain("commit"));
     if (attempt("push", target) !== head) return finish(uncertain("push"));

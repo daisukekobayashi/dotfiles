@@ -38,9 +38,11 @@ Still stop and ask before:
 
 ## Workflow
 
-1. Resolve targets from the user request. If none is specified, use the current
-   worktree and branch. For multiple targets, process them sequentially and
-   stop on the first failure.
+Follow [PR publication](../delivery-common/references/pr-publication.md)
+in order, using the Azure DevOps instructions at the corresponding steps.
+Stop if the shared procedure is unavailable.
+
+1. Resolve and process targets under step 1 of PR publication.
 2. Resolve Azure DevOps organization, project, repository, default branch, and
    current branch for each target.
    - Stop and report the branch unless it is a **safe branch name** before
@@ -75,25 +77,16 @@ Still stop and ask before:
      shapes from the common context. On exit 0, its output is `<remote>`. On
      exit 3, stop and ask the user to name the remote, listing the candidates
      it reports; stop and report any other status.
-3. Inspect local state:
-   - `git status --short --branch`
-   - `git diff --stat`
-   - `git diff --check`
-   - `git log --oneline <default-branch>..HEAD` when available
-4. Stop if there is no publishable work.
-5. Confirm recent verification.
-   - Use a successful verification log from the current conversation only if it
-     happened after the latest changes.
-   - Otherwise determine and run the repository's required verification command.
-   - Stop if verification fails.
-   - Before pushing, inspect any matching active PR for enabled auto-complete.
+3. Inspect local state under the shared procedure.
+4. Resolve the target and check for publishable work under step 4 of PR publication.
+5. Confirm verification under the shared procedure.
+   - Before committing or pushing, inspect any matching active PR for enabled auto-complete.
      If enabled, hold publication for an explicit decision: a push could merge
      the PR before separate merge approval. Do not silently disable it.
-6. Commit when needed.
-   - Use the `git-commit` skill.
-   - Stage only files belonging to the requested work.
+6. Use the `git-commit` skill when a commit is needed.
 7. Push the branch.
-   - `<remote>` is the push remote resolved in step 2. The PR base branch
+   - `<remote>` is the push remote resolved in step 2. Use only the target
+     checked in step 4. The PR base branch
      is the existing PR's target, otherwise the target
      `azure-devops-pr-create` uses: the default branch unless the user
      specifies another target.
@@ -110,8 +103,9 @@ Still stop and ask before:
 8. Use `azure-devops-pr-create` to create or resolve the PR.
    - Pass along the actual publication request, exact target, existing approvals,
      known Work Item IDs, completion scope, and the user's state-transition intent.
-9. Verify with `az repos pr show` and report branch, commit, push target, PR URL,
-   and verification result.
+9. Verify the PR with `az repos pr show`, including the source commit.
+   Check the authorized Work Item links and report any missing or uncertain
+   links separately from the PR outcome.
 
 ## Guardrails
 
