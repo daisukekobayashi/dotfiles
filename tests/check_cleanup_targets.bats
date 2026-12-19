@@ -1563,41 +1563,74 @@ assert_no_resume_authorization() {
   [ -d "${worktree}" ]
 }
 
-@test "worktree removal resume issues fresh GitHub authorization from the original confirmation" {
+# Compare fresh and interrupted runs on separate disposable repos. Provider
+# facts and runtime listings are fixtures. All Git effects are local and real.
+standalone_cleanup_effects() {
+  local provider="$1" mode="$2" manifest="${state}/confirmed.json" registrations
+  local -a args comparison
   prepare_removed_worktree
-  confirm_removed_worktree
-  compare "${state}/confirmed.json" --after-stop
+  if [ "${provider}" = github ]; then
+    mapfile -t args < <(facts)
+  else
+    git remote set-url origin git@ssh.dev.azure.com:v3/org/project/repo
+    args=(--azure org project repo --branch feat/1-x --pr-state completed --pr-head "${head}"
+      --cross-repo false --default-branch main --protected false --open-prs 0)
+  fi
+  check manifest "${args[@]}" --worktree "${worktree}" --out "${manifest}"
+  [ "${status}" -eq 0 ]
+  capture_manifest_digest
+  comparison=("${args[@]}" --worktree "${worktree}" --confirmed "${manifest}" --confirmed-sha256 "${manifest_digest}")
+  check compare "${comparison[@]}"
+  [ "${status}" -eq 0 ]
+  check compare "${comparison[@]}" --after-stop
   [ "${status}" -eq 0 ]
   git worktree remove "${worktree}"
+  [ ! -e "${worktree}" ]
+  registrations="$(git worktree list --porcelain)"
+  [[ "${registrations}" != *"worktree ${worktree}"* ]]
 
-  compare "${state}/confirmed.json" --after-stop
-  [ "${status}" -eq 2 ]
-  [ -z "${output}" ]
-
-  compare_removed_worktree "${state}/confirmed.json"
-  [ "${status}" -eq 0 ]
-  [[ "${output}" == *"worktree already removed"$'\t'"${worktree}"* ]]
+  if [ "${mode}" = resume ]; then
+    check compare "${comparison[@]}" --after-stop
+    [ "${status}" -eq 2 ]
+    [ -z "${output}" ]
+    check compare "${comparison[@]}" --after-worktree-removal
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"worktree already removed"$'\t'"${worktree}"* ]]
+  fi
   [ "$(printf '%s\n' "${output}" | grep -xcF "local"$'\t'"feat/1-x"$'\t'"${head}")" -eq 1 ]
   [ "$(printf '%s\n' "${output}" | grep -xcF "lease"$'\t'"origin"$'\t'"${head}")" -eq 1 ]
   [ "$(git rev-parse refs/heads/feat/1-x)" = "${head}" ]
+  check local "${args[@]}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = $'proposed\t'"${head}" ]
+  git branch -q -D feat/1-x
+  check local "${args[@]}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = absent ]
+  check remote "${args[@]}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = $'proposed\torigin\t'"${head}" ]
+  git push -q --force-with-lease="refs/heads/feat/1-x:${head}" "${FAKE_REMOTE}" :refs/heads/feat/1-x
+  check remote "${args[@]}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = $'absent\torigin' ]
+  [ "$(git --git-dir="${FAKE_REMOTE}" for-each-ref --format='%(refname)' refs/heads)" = refs/heads/main ]
+}
+
+@test "fresh standalone cleanup removes only the GitHub fixture targets" {
+  standalone_cleanup_effects github fresh
+}
+
+@test "worktree removal resume issues fresh GitHub authorization from the original confirmation" {
+  standalone_cleanup_effects github resume
+}
+
+@test "fresh standalone cleanup removes only the Azure DevOps fixture targets" {
+  standalone_cleanup_effects azure fresh
 }
 
 @test "worktree removal resume issues the same authorization for Azure DevOps" {
-  prepare_removed_worktree
-  git remote set-url origin git@ssh.dev.azure.com:v3/org/project/repo
-  local -a args=(--azure org project repo --branch feat/1-x --pr-state completed --pr-head "${head}"
-    --cross-repo false --default-branch main --protected false --open-prs 0)
-  check manifest "${args[@]}" --worktree "${worktree}" --out "${state}/confirmed.json"
-  [ "${status}" -eq 0 ]
-  capture_manifest_digest
-  git worktree remove "${worktree}"
-
-  check compare "${args[@]}" --worktree "${worktree}" --confirmed "${state}/confirmed.json" \
-    --after-worktree-removal --confirmed-sha256 "${manifest_digest}"
-  [ "${status}" -eq 0 ]
-  [[ "${output}" == *"worktree already removed"$'\t'"${worktree}"* ]]
-  [ "$(printf '%s\n' "${output}" | grep -xcF "local"$'\t'"feat/1-x"$'\t'"${head}")" -eq 1 ]
-  [ "$(printf '%s\n' "${output}" | grep -xcF "lease"$'\t'"origin"$'\t'"${head}")" -eq 1 ]
+  standalone_cleanup_effects azure resume
 }
 
 @test "worktree removal resume holds an unconfirmed path and a recreated filesystem entry" {

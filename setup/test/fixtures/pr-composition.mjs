@@ -177,8 +177,11 @@ function runTarget(input, attempt) {
   const base = publishing && input.base === undefined ? fallback : input.base;
   const target = request === review ? { pr, provider } : { repo, base, branch, head };
   if (headRepo) target.headRepo = headRepo;
-  const scope = { request, target, handoff, digest: input.digest, selection: input.selection,
-    workItems: input.workItems, allowedLinks: input.allowedLinks };
+  // Preserve scope equality after a JSON round trip through a progress record.
+  const scope = { request, target };
+  for (const key of ["handoff", "digest", "selection", "workItems", "allowedLinks"]) {
+    if (input[key] !== undefined) scope[key] = input[key];
+  }
   // Public results omit obligations after success. Keep those per target
   // across every observation, even when the response is just "reused".
   const progress = structuredClone(previous?.progress ?? {});
@@ -187,7 +190,12 @@ function runTarget(input, attempt) {
   if (Object.hasOwn(input, "headRepo") && !headRepo) return finish(blocked);
   if (handoff && (!callers[request].includes(handoff.caller) ||
       !same(handoff.authorized, { request: handoff.caller, target }))) return finish(blocked);
-  if (previous) return finish(reconcile(input, scope, previous, progress));
+  // A PR alone is not a push receipt. Only an independent source readback
+  // permits continuing at creation, subject to the same publication checks.
+  const resumePush = publishing && previous?.result.operation === "push" &&
+    previous.result.status === "uncertain" && same(previous.scope, scope) &&
+    same(input.remoteTip, { repo: headRepo ?? repo, branch, head });
+  if (previous && !resumePush) return finish(reconcile(input, scope, previous, progress));
   if (request === review) {
     if (handoff && provider !== (handoff.caller === cycle ? "codex" : "both")) return finish(blocked);
     return finish(requestReviews(pr, provider, attempt));
@@ -202,8 +210,18 @@ function runTarget(input, attempt) {
     if (!base || (input.existing && !matchesSource(input.existing, target))) return finish(blocked);
     if (input.verified !== true || !same(input.checkedInput, input.taskInput)) return finish(blocked);
     if (azure && input.existing?.autoComplete) return finish(blocked);
-    if (!input.clean && attempt("commit", target) !== head) return finish(uncertain("commit"));
-    if (attempt("push", target) !== head) return finish(uncertain("push"));
+    if (resumePush) {
+      if (!input.clean || input.afterPush === undefined ||
+          progress.beforePush !== (input.existing?.number ?? null) ||
+          (azure && input.afterPush?.autoComplete)) return finish(blocked);
+      progress.confirmedPush = input.remoteTip;
+    } else {
+      if (!input.clean && attempt("commit", target) !== head) return finish(uncertain("commit"));
+      if (attempt("push", target) !== head) {
+        progress.beforePush = input.existing?.number ?? null;
+        return finish(uncertain("push"));
+      }
+    }
   }
   // The pre-push lookup identifies the PR, not its new head. A fresh
   // observation can override the unchanged fixture, including with null.
