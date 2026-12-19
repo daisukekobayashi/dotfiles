@@ -152,20 +152,29 @@ for (const target of [github, azure]) {
     const existing = provider === "github" ? { ...pr, head: changed } : null;
     const input = { ...source, existing, request, verified: true, clean: true, nextBranch: "topic/8",
       next: { ...source, verified: true, clean: true } };
-    // The push really lands in a disposable bare repo. Lose its response.
-    const interrupted = publish(input, (op, destination) => {
-      log({ op, destination });
+    // Interrupt after the real local push, before the pilot can return a result.
+    const interrupted = new Error("lost push receipt");
+    assert.throws(() => publish(input, (op, destination, intent) => {
       assert.equal(op, "push");
+      log({ op, destination, ...intent });
       git("push", "-q", remote, head + ":" + ref);
-    });
-    assert.deepEqual(history(), [{ op: "push", destination: source }]);
-    assert.deepEqual(interrupted.result, { status: "uncertain", operation: "push" });
-    log(interrupted);
+      throw interrupted;
+    }), interrupted);
+    const push = { op: "push", destination: source, scope: { request, target: source },
+      progress: { beforePush: existing?.number ?? null } };
+    assert.deepEqual(history(), [push]);
     const previous = history().at(-1);
     const [sha, name] = git("ls-remote", "--heads", remote, ref).split("\t");
     assert.deepEqual([sha, name], [head, ref]);
     const tip = { repo, branch, head: sha };
     const resume = { ...input, previous, afterPush: existing ? pr : null };
+    for (const incomplete of [{ op: "push", destination: source }, { ...previous, scope: undefined },
+      { ...previous, progress: {} }, { ...previous, op: undefined }, { ...previous, destination: undefined }]) {
+      const held = publish({ ...resume, previous: incomplete, remoteTip: tip }, assert.fail);
+      assert.equal(held.result.status, "blocked");
+      const saved = JSON.parse(JSON.stringify(held));
+      assert.equal(publish({ ...resume, previous: saved, remoteTip: tip }, assert.fail).result.status, "blocked");
+    }
     for (const observation of [{}, { afterPush: pr }, { remoteTip: [tip, tip] },
       { remoteTip: { ...tip, head: changed } }, { remoteTip: { ...tip, repo: "other" } },
       { remoteTip: { ...tip, branch: "other" } }, { remoteTip: tip, verified: false },
@@ -188,13 +197,45 @@ for (const target of [github, azure]) {
       : { pr: target.pr, status: "created" };
     assert.deepEqual(resumed.result, expected);
     log(resumed);
-    const reread = publish({ ...input, previous: history().at(-1), existing: pr }, assert.fail);
+    const reread = publish({ ...input, previous: history().at(-1), existing: pr, remoteTip: tip, afterPush: pr }, assert.fail);
     assert.deepEqual(reread.result, expected);
     assert.deepEqual(reread.progress.confirmedPush, tip);
-    const attempts = [{ op: "push", destination: source }];
+    const attempts = [push];
     if (provider === "github") attempts.push({ op: "copilot", destination: pr }, { op: "codex", destination: pr });
     else attempts.push({ op: "create", destination: source });
     assert.deepEqual(history().filter(entry => entry.op), attempts);
+  });
+
+  test(provider + " resumes a confirmed push after the original PR catches up", posix, t => {
+    const { log, history, head } = workspace(t, target);
+    const { repo, branch, base } = target;
+    const source = { repo, branch, base, head };
+    const request = provider === "github" ? "github-pr-publish" : "azure-devops-pr-publish";
+    const pr = { ...source, number: target.pr, links: [] };
+    const existing = { ...pr, head: changed };
+    const input = { ...source, request, existing, clean: true, verified: true };
+    const remoteTip = { repo, branch, head };
+    const attempts = [];
+    const interrupted = publish(input, (op, destination) => { attempts.push([op, destination]); });
+    assert.deepEqual(interrupted.result, { status: "uncertain", operation: "push" });
+    log(interrupted);
+    const held = publish({ ...input, previous: history().at(-1), remoteTip, afterPush: existing }, assert.fail);
+    assert.equal(held.result.status, "blocked");
+    log(held);
+    const previous = history().at(-1);
+    assert.equal(previous.progress.beforePush, pr.number);
+    assert.deepEqual(previous.progress.confirmedPush, remoteTip);
+    const retry = { ...input, previous, remoteTip, afterPush: pr };
+    for (const drift of [{ remoteTip: undefined }, { remoteTip: { ...remoteTip, head: changed } },
+      { afterPush: undefined }, { afterPush: { ...pr, number: 10 } }, { verified: false }, { base: "other" },
+      { previous: { ...previous, progress: { ...previous.progress, beforePush: undefined } } },
+      { previous: { ...previous, progress: { ...previous.progress, confirmedPush: undefined } } }]) {
+      assert.equal(publish({ ...retry, ...drift }, assert.fail).result.status, "blocked");
+    }
+    const resumed = publish(retry, assert.fail);
+    assert.deepEqual(resumed.result, { pr: pr.number, status: "reused" });
+    assert.deepEqual(resumed.progress.confirmedPush, remoteTip);
+    assert.deepEqual(attempts, [["push", source]]);
   });
 
   test(provider + " resumes across publication without repeating a push or PR creation", () => {
