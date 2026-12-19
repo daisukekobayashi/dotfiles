@@ -86,6 +86,8 @@ before step 1.
      when both branches are available as local or remote-tracking refs. Do not
      fetch or check out branches only for this.
 6. Classify Work Items:
+   - Apply [Readiness](../triage-common/references/readiness.md) to each
+     Work Item using the available evidence before ranking.
    - parent/tracking item
    - directly actionable implementation item
    - blocked by another Work Item or PR. Treat an item as blocked while any
@@ -104,8 +106,8 @@ before step 1.
      `Microsoft.VSTS.Common.Priority`; read regressions and release blockers
      from tags, iteration paths, and the description.
 8. Identify safe parallel candidates.
-   - Use [Readiness](../triage-common/references/readiness.md) with the
-     default branch as base for worktree comparisons.
+   - Assess the group under Readiness with the default branch as base for
+     worktree comparisons.
    - Apply [Parallel Work](../triage-common/references/parallel-work.md)
      using the Work Item classifications, touched areas, open PRs and worktrees.
      Explain unverified items on the current wave line.

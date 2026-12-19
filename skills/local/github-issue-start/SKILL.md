@@ -21,7 +21,7 @@ and existing approvals to the worker; a brief alone grants none.
 
 ## Workflow
 
-1. Resolve the current repo and its host from local git context and parse every `#<issue>` in the prompt.
+1. Resolve the current repo and its host from local git context and parse every `#<issue>` in the prompt. Stop before fetching if the requested target conflicts with that context.
 2. Fetch each issue once from the repository resolved in step 1, with the GitHub plugin or `gh issue view <number> --repo <host>/<owner>/<repo> --json number,title,body,state,url,updatedAt`. Hand off the URL, update time, dependencies and touched areas so later phases need not fetch an unchanged body again.
    - Collect dependencies from `Blocked by #<n>` lines in each body and from GitHub's native relationships with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by`. If the relationship API is unavailable or fails, use the body lines alone and say so.
    - Collect each issue's `Touched Areas` section when present. When it is absent, infer likely areas from the body and repository, and label them as inferred.
@@ -67,7 +67,7 @@ worktrees, if the user has not specified a base, only a documented repository
 convention qualifies in step 2 of the shared procedure.
 
 1. Read the instructions in the selected worktree and run its documented setup. If commands are unclear, use `repo-execution-context`. Do not infer an install command solely from a manifest filename. Restore dependencies only as permitted by repository rules, using existing manifests and lockfiles without modifying them.
-2. Run the smallest relevant documented baseline check before editing. Report the command and result, including existing failures or unavailable checks; do not claim a clean baseline when verification was blocked. Include the worktree path, branch, and base commit in the handoff.
+2. Run the smallest relevant documented baseline check before editing. Report the command and result, including unavailable checks, without claiming an unverified pass. If the baseline fails, stop without repair, implementation or worker dispatch. Include the worktree path, branch, and base commit in the handoff.
 
 ## Parallel Worker Rules
 

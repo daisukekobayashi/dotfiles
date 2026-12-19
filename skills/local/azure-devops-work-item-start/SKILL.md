@@ -24,7 +24,8 @@ exact target, and existing approvals to the worker; a brief alone grants none.
 ## Workflow
 
 1. Resolve the current Azure DevOps organization, project, repository, and parse
-   every Work Item ID in the prompt.
+   every Work Item ID in the prompt. Stop before fetching if the requested
+   target conflicts with that context.
 2. Fetch each Work Item once from the organization resolved in step 1 with
    `az boards work-item show --id <id> --org <org-url> --expand all`.
    Verify the project and hand off the item ID, revision, dependencies and
@@ -129,7 +130,9 @@ name check from step 4 and its approval limits.
    infer install commands solely from manifest filenames. Restore dependencies
    only as repository rules permit, without modifying manifests or lockfiles.
 2. Run the smallest relevant documented baseline check before editing. Report
-   existing failures or unavailable checks without claiming a clean baseline.
+   the command and result, including unavailable checks, without claiming an
+   unverified pass. If the baseline fails, stop without repair, implementation
+   or worker dispatch.
    Include the path, branch, base commit, and check result in each worker handoff.
 
 ## Guardrails

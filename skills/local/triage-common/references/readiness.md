@@ -1,15 +1,18 @@
 # Readiness
 
-Use the caller's resolved target and observations. Return a decision for
-each item and, when requested, a separate assessment of the group. This check
-does not rank items, create worktrees or start workers.
+Use the caller's resolved target and observations. Stop and report a mismatch
+between the request, repository context and supplied evidence. Ask if the
+target is ambiguous. Return a decision for each item and, when requested,
+a separate assessment of the group. This read-only check never selects a
+workflow, ranks items, changes files or starts work.
 
 ## One item
 
 Keep the provider, repository, project when applicable, item ID and revision
-with the evidence. Report a closed issue or completed Work Item separately
-and exclude it from actionable work. Use the union of text and native blockers. Report any
-disagreement. Keep GitHub dependencies keyed by repository and number.
+(GitHub update time or Azure revision, if known) with the evidence. Exclude
+closed issues and completed Work Items and report them separately.
+Use the union of text and native blockers. Report any disagreement.
+Keep GitHub dependencies keyed by repository and number.
 For Azure, interpret predecessor states using the project's completed states.
 Keep the caller's fallback on a failed read and identify the missing source.
 Report a known incomplete dependency as blocked, and a dependency whose
@@ -22,9 +25,15 @@ an item already being implemented from an unrelated change to a shared file.
 Keep provisional list evidence provisional. A missing path comparison can
 prevent parallel work even when the item could be handled alone.
 
-When a later request depends on an earlier result, recheck the target and
-facts that can invalidate it, including blocker states and active changes.
-Do not transfer an earlier decision to another item or use it as approval.
+When a later request depends on an earlier result, recheck the target,
+dependency links, blocker states and active changes even at the same item
+revision. Keep still-valid evidence and revise affected decisions before
+acting. An earlier decision grants no approval.
+
+For advice only, use the touched areas and project instructions to identify
+the requested checks. If scope changes, revisit verification and review
+advice against the new paths. Return commands or recommendations without
+running tests, launching reviews or invoking explicit-only workflows.
 
 ## Group
 

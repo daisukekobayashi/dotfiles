@@ -53,8 +53,10 @@ to check the [test map](testing.md#where-to-add-setup-tests) and recommend
 root after the [documented setup](../AGENTS.md#verification). That answers
 the question without running a test.
 If the user also asks for execution, the agent can reuse the choice
-while its basis holds. If the change now concerns installation, it revisits
-the map and considers `skills-runtime.test.mjs`.
+while its basis holds. If the scope moves from documentation to installation
+code, it revisits the map for `skills-runtime.test.mjs` and checks the
+base revision's sensitive paths when recommending reviews. Advice alone
+does not launch tests or reviews.
 
 ### The same PR capability in two plans
 
@@ -306,13 +308,22 @@ alone authorizes no call or write.
 Start and triage share [readiness checks](../skills/local/triage-common/references/readiness.md).
 An item can be ready on its own while its overlap with other work is unknown.
 Triage can list that item provisionally. A parallel start requires a verified
-group before creating the first worktree.
+group before creating the first worktree. Even at the same item revision,
+a new blocker or an overlapping uncommitted change can invalidate a plan.
+Recheck these facts before reusing a decision. Report any missing sources.
 
 Both start skills use [worktree preparation](../skills/local/delivery-common/references/worktree-preparation.md)
 for ownership, base, creation and upstream decisions. For example, both stop
 on an unexpected upstream even if the tracking ref is missing. Each keeps
 its own dependency lookup, open PR checks, approvals, setup and worker
 handoff. A triage recommendation cannot start work.
+
+For example, a request to prepare a workspace alone ends with the target,
+owner, path, branch, base ref and commit, upstream and whether the workspace
+was created or reused. Repeat requests check the same evidence before
+reuse. Start continues through setup and the baseline check. A failing
+baseline stops Start before repair or implementation. Delivery keeps its
+worker handoff and preflight order.
 
 Use `base,github` or `base,azure-devops`. A provider-only install lacks
 `delivery-common`. An export includes it by relative reference but may

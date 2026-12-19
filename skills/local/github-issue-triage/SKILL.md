@@ -42,6 +42,8 @@ before step 1.
    - Collect each band issue's `Touched Areas` section when present.
    - For open PRs that may overlap with band issues, list changed files with `gh pr view <number> --json files --jq '.files[].path'`.
 5. Classify each open issue.
+   - Apply [Readiness](../triage-common/references/readiness.md) to each
+     issue using the available evidence before ranking.
    - Parent tracker or milestone issue.
    - Directly actionable implementation issue.
    - Blocked by another issue or PR. Treat an issue as blocked while any of its blocking issues is still open, whether the dependency came from a `Blocked by #<n>` line or a native relationship.
@@ -53,12 +55,12 @@ before step 1.
    - Read milestones and labels as core feature sources, alongside the docs from step 3.
    - Read severity from severity-like labels (for example `severity:high`, `critical`) and priority from priority-like labels (for example `P1`, `priority:high`); read regressions and release blockers from labels, milestones, and the body.
 7. Identify parallel work candidates.
-   - Use [Readiness](../triage-common/references/readiness.md) with the
-     default branch as base for worktree comparisons.
+   - Assess the group under Readiness with the default branch as base for
+     worktree comparisons.
    - Apply [Parallel Work](../triage-common/references/parallel-work.md)
      using the issue classifications, touched areas, open PRs and worktrees.
 8. Recommend the next step without starting work.
-   - Give exactly one best next issue.
+   - Give one best next issue if any is actionable. Otherwise report why none is ready.
    - If useful, suggest the follow-up command, for example `$github-issue-start #23`.
 
 ## Output Format

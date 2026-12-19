@@ -1,8 +1,9 @@
 # Worktree preparation
 
 Use the caller's verified target, safe branch name check, base selection
-rules and approval limits. Stop if any prerequisite is missing. Use available
-worktree tools or Git directly.
+rules and approval limits. Stop if any prerequisite is missing. Recheck
+readiness before creating or reusing a workspace when relying on an earlier
+decision. Use available worktree tools or Git directly.
 
 1. Inspect `git status --short` and `git worktree list --porcelain` before
    changing state. Reuse a worktree only when its branch, changes and
@@ -45,6 +46,8 @@ worktree tools or Git directly.
 
 Return the target, owner, actual path and branch, base ref and commit,
 upstream and whether the workspace was created or reused. On failure,
-report any resources left in place. The caller owns setup, baseline checks
-and worker dispatch. Keep unrelated changes in their original workspace.
+report any resources left in place. For a workspace-only request, stop here
+before setup, tests, worker dispatch or implementation. The caller owns setup,
+baseline checks and worker dispatch. Keep unrelated changes in their original
+workspace.
 Obtain required approval before removing worktrees or branches during cleanup.

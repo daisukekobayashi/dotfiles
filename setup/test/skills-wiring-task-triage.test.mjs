@@ -135,6 +135,7 @@ for (const target of [github, azure]) {
 test("readiness sees local changes even with hidden untracked files and an empty committed diff", async (t) => {
   const fixture = await createFixture();
   t.after(fixture.cleanup);
+  const workspace = path.join(fixture.root, "active work");
   const git = (...args) => execFileSync("git", ["-C", fixture.project, ...args], {
     env: { ...fixture.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(fixture.home, ".gitconfig") },
     encoding: "utf8", timeout: 10000,
@@ -143,20 +144,25 @@ test("readiness sees local changes even with hidden untracked files and an empty
   const diff = ["diff", "--name-only", "--no-renames", "-z", "<base>...HEAD", "--"];
   const status = ["status", "--porcelain=v1", "--no-renames", "--untracked-files=all", "-z"];
   for (const args of [diff, status]) assert.ok(guide.includes("git -C <path> " + args.join(" ")));
-  const commit = () => git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "Fixture");
-  const write = (file) => writeFile(path.join(fixture.project, file), "example\n");
-  await write("original.txt");
+  const commit = (run) => run("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "Fixture");
+  await writeFile(path.join(fixture.project, "original.txt"), "example\n");
   git("add", "original.txt");
-  commit();
+  commit(git);
   const base = git("rev-parse", "HEAD").trim();
-  const committed = () => git(...diff.map((arg) => arg.replace("<base>", base)));
+  git("worktree", "add", "--no-track", "-b", "fix/99-schema", workspace, base);
+  const active = (...args) => git("-C", workspace, ...args);
+  assert.equal(active("branch", "--show-current").trim(), "fix/99-schema");
+  assert.equal(active("rev-parse", "HEAD").trim(), base);
+  assert.equal(active("for-each-ref", "--format=%(upstream)", "refs/heads/fix/99-schema").trim(), "");
+  const committed = () => active(...diff.map((arg) => arg.replace("<base>", base)));
   git("config", "status.showUntrackedFiles", "no");
   const file = "new folder/schema file.sql";
-  await mkdir(path.join(fixture.project, "new folder"));
-  await write(file);
+  await mkdir(path.join(workspace, "new folder"));
+  await writeFile(path.join(workspace, file), "example\n");
   assert.equal(committed(), "");
-  assert.equal(git("status", "--short"), "");
-  const record = git(...status);
+  assert.equal(active("status", "--short"), "");
+  assert.equal(git(...status), "");
+  const record = active(...status);
   assert.equal(record, "?? " + file + "\0");
   for (const target of [github, azure]) {
     const run = (activeAreas) => observe({ name, target }, both, target, {
@@ -169,10 +175,10 @@ test("readiness sees local changes even with hidden untracked files and an empty
     assert.deepEqual(dirty.conflicts, [20]);
     assert.deepEqual(dirty.parallel, []);
   }
-  git("mv", "original.txt", "moved.txt");
-  assert.deepEqual(git(...status).split("\0").filter(Boolean).sort(),
+  active("mv", "original.txt", "moved.txt");
+  assert.deepEqual(active(...status).split("\0").filter(Boolean).sort(),
     ["?? " + file, "A  moved.txt", "D  original.txt"]);
-  commit();
+  commit(active);
   assert.deepEqual(committed().split("\0").filter(Boolean).sort(), ["moved.txt", "original.txt"]);
 });
 
