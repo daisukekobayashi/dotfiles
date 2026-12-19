@@ -165,17 +165,45 @@ review, and it decides whether a new request is needed and defines its
 material-delta test. A rise after preflight keeps the completed preflight;
 return a newly exposed design decision to the coordinator as a question.
 
+### Review requirements
+
+Return the requirements for one change without dispatching reviewers.
+Recheck the caller's [workspace evidence](worktree-preparation.md),
+including ownership and upstream, against the current target. Report
+provider, repository and task, worktree and branch, comparison base ref
+and SHA, merge-base, head SHA and scope. Distinguish the committed diff
+from staged, unstaged and new task files. Flag missing evidence. Stop on
+a conflicting identity. Never substitute a newer base or another workspace.
+
+For a verified committed target with sufficient inputs, use
+[Resolve the procedure](#resolve-the-procedure).
+Return the applied tier, selected reviewers, any full or focused reviews
+still due and the inputs that remain unknown. Distinguish a required role
+from [evidence of coverage](completion.md#reusable-evidence).
+Use only verified history. A missing record cannot establish zero rounds,
+no findings or a fresh start. For incomplete inputs or local changes,
+report what the [ratings](#rate-the-dimensions) and
+[base policy](#sensitive-paths) support as provisional advice, including
+the likely reviewers and reasons. Identify which requirements need
+a commit, history or classification to resolve.
+Never credit working-tree changes to a committed review.
+
+For advice alone, use permitted reads and existing evidence. Leave
+progress and round counts unchanged. Report missing inputs and stop
+before any writes, reviewer calls or delivery actions.
+
 ### Resolve the procedure
 
 For each committed head in both providers, run
 [`match-sensitive-paths.mjs`](../scripts/match-sensitive-paths.mjs) from the
 task repository with `--base <recorded-sha> --state <working-v1.json>`.
-Use its header for the input and evidence formats. On exit 3 inspect the
-pending versions and base sources, record each classification and reason
-privately and rerun with `--classifications <evidence.json>`, even if another
-path matched. On other failures stop and reconcile. Only on exit 0 adopt
+Use its header for the input and evidence formats. On exit 3 report the
+pending versions and base sources. In delivery, inspect them, record each
+classification and reason privately and rerun with
+`--classifications <evidence.json>`, even if another path matched.
+On other failures stop and reconcile. Only on exit 0 adopt
 the returned `state` for `taskDiffSensitive` and focused `deltaSensitive`.
-Record the scope, matched paths and ignored entries. On resume verify the
+Include the scope, matched paths and ignored entries. On resume verify the
 scope and replay any missing evidence at the original heads. Reconcile
 conflicts before proceeding and preserve prior reviews and counts.
 
@@ -184,8 +212,14 @@ table, the security reviewer, and the round counts is
 [`resolve-tier-procedure.mjs`](../scripts/resolve-tier-procedure.mjs), resolved
 from this skill's directory; its output is authoritative. The procedure never
 lightens: the script applies the heaviest tier recorded in this delivery.
+Pass the verified v1 state with `node <script> -- -` on stdin or use a
+checked state file. Report an unknown result with its named inputs and
+an invalid input or failed run as unresolved. Never infer a pass.
 
-The coordinator keeps the script's input, the state file its header defines, in
+### Apply the procedure in delivery
+
+Record the scope, matched paths and ignored entries. The coordinator keeps
+the script's input, the state file its header defines, in
 the task's private records under the [Report path](report-handoff.md#report-path)
 rules, with the user's local and hosted round limits and approved extensions
 from the user's own messages. Count a material security finding as open until a

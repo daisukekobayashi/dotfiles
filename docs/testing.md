@@ -402,6 +402,24 @@ for GitHub and Azure DevOps.
   Remove the adapter, its test and this section to roll back. The reference
   cases, installed workflows and delivery records are unchanged.
 
+For #509 the same test also asks the tier resolver for the required roles
+without a PR, checks unknown history and compares local edits at a fixed
+HEAD. The adapter takes a checked history and normalized task inputs.
+It models a verified local edit as awaiting a checkpoint. Only the
+committed change retains its review. Run
+`node --test setup/test/delivery-phase-input.test.mjs setup/test/delivery-phase-sections.test.mjs`
+for real input capture and installed guide selection.
+
+Check agent behavior separately in disposable repositories with controlled
+provider replies. Compare main, the previous integration candidate and the
+proposed revision with equivalent inputs for both providers. Record the
+revision, host, model, profiles, selected entries, attempts, results and
+stopping point. Keep free selection separate from explicit requests.
+Compare advice only, implementation and local review with stale CLI output,
+resuming with unchanged or changed inputs, and explicit delivery after a
+clarification. Check the trace against the requested target, including
+missing actions and extra attempts. Report missing observations separately.
+
 ## Focused checks
 
 Claude setup and picker checks use temporary homes and fake Claude executables;

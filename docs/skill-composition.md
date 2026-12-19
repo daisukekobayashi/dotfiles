@@ -55,8 +55,21 @@ the question without running a test.
 If the user also asks for execution, the agent can reuse the choice
 while its basis holds. If the scope moves from documentation to installation
 code, it revisits the map for `skills-runtime.test.mjs` and checks the
-base revision's sensitive paths when recommending reviews. Advice alone
-does not launch tests or reviews.
+base revision's sensitive paths when recommending reviews.
+
+### Asking about reviews
+
+For a specific change, consult [Review requirements](../skills/local/delivery-common/references/risk-tier.md#review-requirements)
+to report the comparison base, target, required reviews and unknowns.
+Advice alone starts no tests, reviews or delivery. A request to implement
+and run `$change-review` ends before publication. If the CLI still prints
+the old value after a successful build, report the failed output check.
+
+Suppose the author then edits a task file without committing it.
+[Reusable evidence](../skills/local/delivery-common/references/completion.md#reusable-evidence)
+keeps the agreed design and review of the committed change. The edited
+file needs fresh verification. On explicit delivery resume, a one-time
+security review exception expires even if HEAD has not moved.
 
 ### The same PR capability in two plans
 
@@ -146,7 +159,10 @@ Compare the candidate with the [compatibility baseline](testing.md#skill-compati
   including partial results. Report unobserved behavior separately.
 - Describe how existing users update and recover before switching paths.
   Resume from the recorded target and reconcile writes first. Reuse only
-  matching evidence and refresh stale checks when HEAD changes.
+  matching evidence and refresh stale checks when HEAD or local inputs
+  change. To roll back review guidance, restore the callers and shared
+  guides together from the previous revision. Keep the progress record
+  and recheck the actual inputs before continuing.
 
 
 ## Testing the six roles

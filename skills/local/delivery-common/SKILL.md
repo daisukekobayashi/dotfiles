@@ -1,9 +1,23 @@
 ---
 name: delivery-common
-description: Shared worker dialogue, verification, and completion for GitHub issue and Azure DevOps Work Item delivery. Read when delivery dispatches, has workers draft the shared understanding and design preflight for the coordinator to ask, verifies implementation or fixes, classifies checks, retains runtime evidence, summarizes verification in the PR body, sets risk tier, requires normal, adversarial, and security reviews, selects focused follow-up on a commit, decides if local reviews repeat or advance, records progress, resumes delivery, checks the published head, prepares merge confirmation, delegates publication, hosted review, and cleanup calls to agents, stops at a bound or a missing prerequisite, runs or reports an optional workflow, explains a claimed performance number before reporting it, handles an agent that went idle waiting on a background job, or reports completion and follow-up candidates. Also states the delegated authorization rule that the PR, review request, and delivery skills link.
+description: Shared worker dialogue, verification and completion for GitHub and Azure DevOps. Read for review requirements or reusable evidence without starting delivery, or when delivery dispatches, has workers draft the shared understanding and design preflight for the coordinator to ask, verifies fixes, classifies checks, keeps evidence, summarizes PR verification, sets risk tier, selects normal, adversarial, security or focused reviews, decides if local reviews repeat or advance, records progress, resumes delivery, checks the published head, prepares merge confirmation, delegates publication, hosted review, and cleanup calls to agents, stops at a bound or a missing prerequisite, runs or reports an optional workflow, explains a claimed performance number before reporting it, handles an agent that went idle waiting on a background job, or reports completion and follow-up candidates. Also states the delegated authorization rule that the PR, review request, and delivery skills link.
 ---
 
 # Delivery Common
+
+For advice, consult [Review requirements](references/risk-tier.md#review-requirements)
+and [Reusable evidence](references/completion.md#reusable-evidence) as needed.
+Use only permitted reads, including when following links. Report unknowns
+where checking would require a write. Return the assessment and stop.
+Do not update progress, start reviewers or enter the delivery workflow.
+
+For implementation and local review only, check the changed behavior
+within the request. For example, compare the built CLI's actual output with
+the expected result. A successful build with stale output fails that check.
+Report any unobserved behavior. Naming a required reviewer does not invoke
+it. Outside delivery, use a `change-*` review skill only if the user
+explicitly invokes it. Report any remaining requirements and stop
+before publication. Only a full delivery request selects the sequence below.
 
 Use [Worker Dialogue](references/worker-dialogue.md) for worker dispatch through
 the start skill and for each target's shared understanding, design preflight,
