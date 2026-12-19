@@ -7,7 +7,9 @@ description: Shared worker dialogue, verification and completion for GitHub and 
 
 For advice, consult [Review requirements](references/risk-tier.md#review-requirements)
 and [Reusable evidence](references/completion.md#reusable-evidence) as needed.
-Use only permitted reads, including when following links. Report unknowns
+Use linked rules as criteria only. Do not carry out their workflow steps
+or write even temporary files. Use the read-only tier resolver only with
+the checked inputs described under Review requirements. Report unknowns
 where checking would require a write. Return the assessment and stop.
 Do not update progress, start reviewers or enter the delivery workflow.
 

@@ -109,7 +109,10 @@ the single match cannot be shown, stop and report.
 For the [verified target](#establish-the-target-and-authority), return the
 settled decisions, what each check or review still covers and any gaps.
 An assessment alone changes no records, launches no tests or reviews and
-grants no approval. Treat advice as distinct from verified progress.
+grants no approval. For advice alone, use linked rules as criteria only.
+Do not run workflow steps, capture input keys, classify paths or replay
+evidence. Report anything that cannot be confirmed by permitted reads
+as unknown.
 
 - A recorded shared understanding result and settled preflight decisions
   carry forward even when the head changes. For `unresolved (goal unsettled)`,
@@ -119,18 +122,19 @@ grants no approval. Treat advice as distinct from verified progress.
   [handoff](report-handoff.md#check-a-handoff), using the recorded
   [verification mode](report-handoff.md#classified-verification) for
   implementation and fixes. Compare the tested input with the current
-  artifact, including staged, unstaged and new task files. Use the
-  [verification input key](optional-workflows.md#keys) when available
-  and permitted, checking the current task file list for additions too.
+  artifact, including staged, unstaged and new task files. Check the
+  current task file list for additions too. Only in delivery, capture
+  a fresh [verification input key](optional-workflows.md#keys) for
+  comparison when available and permitted.
   If the input changed or cannot be established, mark affected checks
   stale or unknown. A matching HEAD alone cannot establish this link.
 - Keep valid coverage of the committed diff separate from any local task
   changes. Even verified local edits still need a checkpoint and review
   before delivery can advance. Identify unrelated changes separately.
-- When assessing review coverage for a committed task, load Local reviews
-  and focused follow-up for a changed head, then
-  [reassess the tier](risk-tier.md#set-and-update-the-tier). Even at the
-  same head, compare [Review requirements](risk-tier.md#review-requirements)
+- When assessing review coverage for a committed task in delivery, load
+  Local reviews and focused follow-up for a changed head, then
+  [reassess the tier](risk-tier.md#set-and-update-the-tier).
+- Even at the same head, compare [Review requirements](risk-tier.md#review-requirements)
   under the current [Tier procedure](risk-tier.md#tier-procedure) with
   verified full reviews and intervening deltas. Use
   [Repeat and advance](local-review.md#repeat-and-advance) to decide which
