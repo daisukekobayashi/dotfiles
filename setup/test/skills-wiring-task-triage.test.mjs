@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { triage } from "./fixtures/task-triage/triage.mjs";
@@ -214,7 +214,8 @@ for (const role of ["start", "triage"]) {
     const diff = ["diff", "--name-only", "--no-renames", "-z", "<target-id>...<source-id>", "--"];
     assert.match(skill, /source and target.*az repos ref list.*exact ref name.*authorized repository.*fork/);
     assert.match(skill, /GIT_NO_LAZY_FETCH=1.*GIT_NO_REPLACE_OBJECTS=1.*git show-ref/);
-    assert.match(skill, /git show-ref.*Only if both full commit IDs match their respective live `objectId` values, run `git diff/);
+    assert.match(skill, /git show-ref.*Only if both full commit IDs match their respective live `objectId` values and the \[local history check\]/);
+    assert.match(skill, /readiness\.md#local-history\) passes \(non-shallow and no grafts\), run `git diff/);
     assert.ok(skill.includes("git " + diff.join(" ")));
     assert.doesNotMatch(skill, /<target>\.\.\.<source>/);
     assert.match(skill, /missing, ambiguous or stale.*failed or incomplete.*unverified.*parallel.*Do not fetch or check out/);
@@ -240,6 +241,75 @@ for (const role of ["start", "triage"]) {
     assert.equal(matched(), false, "missing target");
   });
 }
+
+test("a shallow history or grafts can hide a deletion with matching PR and worktree endpoints", async (t) => {
+  const fixture = await createFixture();
+  t.after(fixture.cleanup);
+  const env = { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1", GIT_OPTIONAL_LOCKS: "0", GIT_GRAFT_FILE: undefined };
+  const git = fixtureGit(fixture, env);
+  const makeCommit = (name, tree, ...parents) => git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+    "commit-tree", tree, "-m", name, ...parents.flatMap(id => ["-p", id])).trim();
+  const empty = git("write-tree").trim();
+  const root = makeCommit("A", empty);
+  await writeFile(path.join(fixture.project, "shared.sql"), "example\n");
+  git("add", "shared.sql");
+  const shared = git("write-tree").trim();
+  const base = makeCommit("B adds shared.sql", shared, root);
+  const boundary = makeCommit("D", shared, base);
+  const target = makeCommit("T", shared, boundary, root);
+  const source = makeCommit("S deletes shared.sql", empty, base);
+  await writeFile(path.join(fixture.project, "other.txt"), "example\n");
+  git("add", "other.txt");
+  const disjoint = makeCommit("other change", git("write-tree").trim(), base);
+  git("update-ref", "HEAD", source);
+  const paths = (tip, run = git) => run("diff", "--name-only", "--no-renames", "-z", target + "..." + tip, "--");
+  const shallow = () => git("rev-parse", "--is-shallow-repository").trim();
+  assert.equal(shallow(), "false");
+  assert.equal(git("merge-base", target, source).trim(), base);
+  assert.equal(paths(source), "shared.sql\0");
+  assert.equal(paths("HEAD"), "shared.sql\0");
+  assert.equal(paths(disjoint), "other.txt\0");
+  assert.equal(paths(base), "");
+
+  // Cut T -> D -> B at D. T and S still reach A, which predates shared.sql.
+  const shallowFile = path.join(fixture.project, ".git/shallow");
+  await writeFile(shallowFile, boundary + "\n");
+  assert.equal(shallow(), "true");
+  assert.equal(git("merge-base", target, source).trim(), root);
+  assert.equal(paths(source), "");
+  assert.equal(paths("HEAD"), "");
+  // The staged paths are still visible independently of committed history.
+  assert.deepEqual(git("status", "--porcelain=v1", "--no-renames", "--untracked-files=all", "-z").split("\0"),
+    ["A  other.txt", "A  shared.sql", ""]);
+
+  // The same parentless D as a graft hides B without a shallow boundary or warning.
+  const linked = path.join(fixture.root, "linked work");
+  git("worktree", "add", "--detach", "--no-checkout", linked, source);
+  git("config", "advice.graftFileDeprecated", "false");
+  const grafts = path.join(fixture.project, ".git/info/grafts");
+  await rename(shallowFile, grafts);
+  const graftStat = (directory, run) => lstat(path.resolve(directory, run("rev-parse", "--git-path", "info/grafts").slice(0, -1)));
+  async function checkGraft(directory, run) {
+    assert.ok((await graftStat(directory, run)).isFile());
+    assert.equal(run("rev-parse", "--is-shallow-repository").trim(), "false");
+    assert.equal(run("merge-base", target, source).trim(), root);
+    assert.equal(paths(source, run), "");
+    assert.equal(paths("HEAD", run), "");
+  }
+  await checkGraft(fixture.project, git);
+  await checkGraft(linked, (...args) => git("-C", linked, ...args));
+  const override = "custom grafts";
+  await rename(grafts, path.join(linked, override));
+  await assert.rejects(graftStat(fixture.project, git), { code: "ENOENT" });
+  assert.equal(paths(source), "shared.sql\0");
+  await checkGraft(linked, fixtureGit({ ...fixture, project: linked }, { ...env, GIT_GRAFT_FILE: override }));
+
+  const guide = readFileSync(path.join(repoRoot, "skills/local/triage-common/references/readiness.md"), "utf8").replace(/\s+/g, " ");
+  assert.match(guide, /## Local history.*GIT_NO_LAZY_FETCH=1.*GIT_NO_REPLACE_OBJECTS=1.*GIT_OPTIONAL_LOCKS=0/);
+  assert.match(guide, /git -C <path> rev-parse --is-shallow-repository.*Skip the diff unless .*succeeds and returns exactly `false`.*unverified/);
+  assert.match(guide, /git -C <path> rev-parse --git-path info\/grafts.*GIT_GRAFT_FILE.*shared.*relative.*<path>.*lstat.*Skip the diff unless .*confirmed absent.*ENOENT.*unverified/);
+  assert.match(guide, /passing .*#local-history\).*<base>\.\.\.HEAD.*Even if the diff is skipped.*git -C <path> status/);
+});
 
 test("readiness sees local changes even with hidden untracked files and an empty committed diff", async (t) => {
   const fixture = await createFixture();

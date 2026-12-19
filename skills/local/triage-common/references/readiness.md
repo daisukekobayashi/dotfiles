@@ -76,18 +76,41 @@ one idle workspace for an otherwise actionable item, it remains actionable
 for reuse only. Require Start's worktree preparation checks and stop if
 reuse cannot be verified.
 
+## Local history
+
+For local PR and worktree comparisons set `GIT_NO_LAZY_FETCH=1`,
+`GIT_NO_REPLACE_OBJECTS=1` and `GIT_OPTIONAL_LOCKS=0`. Never fetch, check
+out branches or change a workspace to complete a comparison.
+
+A shallow boundary or a graft can hide a nearer merge base even when both
+commit IDs match and the diff succeeds. Before each three-dot diff, check
+the repository or worktree that will supply it, using the same environment.
+
+- Run `git -C <path> rev-parse --is-shallow-repository`. Skip the diff unless
+  it succeeds and returns exactly `false`.
+- Run `git -C <path> rev-parse --git-path info/grafts` to account for
+  `GIT_GRAFT_FILE` and linked worktrees' shared metadata. Resolve a relative
+  result against `<path>`. Check only metadata with `lstat` or equivalent.
+  Never read or display the contents. Skip the diff unless the command
+  succeeds, the path is unambiguous and the file is confirmed absent
+  (`ENOENT`).
+
+For a skipped diff, ambiguous merge base or other uncertainty about history,
+report the gap and mark that comparison unverified for parallel work.
+Keep independent provider evidence and local changes. A missing path
+comparison alone does not block a single item.
+
 ## Group
 
 Only assess a group when the caller is comparing items for parallel work.
 Use the caller's open PR evidence and `git worktree list --porcelain`.
-For each potentially overlapping worktree, compare the committed paths
-against the relevant base and collect local changes even on an empty diff.
-Use a verified full base commit ID and pass each worktree path as one argument.
+For each potentially overlapping worktree, pass its path as one argument.
 
-```text
-git -C <path> diff --name-only --no-renames -z <base>...HEAD --
-git -C <path> status --porcelain=v1 --no-renames --untracked-files=all -z
-```
+- Only with a verified full base commit ID and a passing
+  [local history check](#local-history), compare committed paths with
+  `git -C <path> diff --name-only --no-renames -z <base>...HEAD --`.
+- Even if the diff is skipped, fails or is empty, collect local changes with
+  `git -C <path> status --porcelain=v1 --no-renames --untracked-files=all -z`.
 
 Read NUL-delimited paths. Strip only the two status columns and following
 space from each status record. Keep both sides of renames, including staged
