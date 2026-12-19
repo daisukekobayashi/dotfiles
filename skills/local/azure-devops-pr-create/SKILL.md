@@ -30,8 +30,12 @@ the exact target is the branch and target branch, for PR creation or update.
      name into this or any command only when it uses solely ASCII letters,
      digits, `/`, `.`, `_`, and `-`; any other name is not safe, without running
      the check.
-   - Stop and report the target branch, the default branch unless the user
-     specifies another target, unless it is a **safe branch name** before
+   - For direct creation use the default branch unless the user specifies
+     another target. For delegated creation use the target selected by
+     `azure-devops-pr-publish`, including an existing PR's non-default target.
+     Stop if the handoff is missing either repository or ref, the full
+     pushed SHA or the prior PR lookup result (number or confirmed absence).
+   - Stop and report the target branch unless it is a **safe branch name** before
      running any command with it: run `node <script> -- '<target>'` with the
      script above, and continue only on exit 0. Write a name into this or any
      command only when it uses solely ASCII letters, digits, `/`, `.`, `_`, and
@@ -40,8 +44,9 @@ the exact target is the branch and target branch, for PR creation or update.
    - Stop if the current branch is the default branch.
    - Read the exact remote branch and its full SHA in that repository.
      If unpublished, ambiguous or unverifiable, stop before creation.
-     Require the delegated source, target and pushed SHA to match when
-     supplied. For direct creation use only the published contents.
+     For delegated creation match both repositories and refs and the
+     full pushed SHA against Azure DevOps. Stop on any discrepancy before
+     writing. For direct creation use only the published contents.
 2. Find an optional PR template:
    - `docs/agents/azure-devops-pr-template.md`
    - `.azuredevops/PULL_REQUEST_TEMPLATE.md`
@@ -62,7 +67,8 @@ the exact target is the branch and target branch, for PR creation or update.
      previously identified for this request. After an uncertain create,
      search again and reconcile without repeating the write.
    - If one exists, verify the active PR, repository, refs and published
-     SHA with `az repos pr show`. Check its Work Item links. Preserve
+     SHA with `az repos pr show`. Match any existing PR number from
+     publication before linking or reuse. Check its Work Item links. Preserve
      existing content and unrelated links. Stop if the link lookup fails.
      Add only missing authorized
      links after reconciling earlier attempts. Never repeat a successful

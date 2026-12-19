@@ -136,7 +136,7 @@ test("publish skills check the upstream with the push target script around a vis
 
     assert.ok(push, `${publish}: missing push step`);
     assert.match(push, /`<remote>` is the [^.]*remote resolved under \*\*Resolve the target\*\*\./, `${publish}: remote binding`);
-    assert.match(push, /PR base branch is the existing PR's (base|target), otherwise[^.]*default branch unless the user specifies another/, `${publish}: base definition`);
+    assert.match(push, /Use only the (base|target) selected during PR lookup/, `${publish}: base definition`);
     const pre = push.indexOf("`node <push-script> pre --branch '<branch>' --remote '<remote>' --base '<");
     const run = push.indexOf("`git push -u <remote> <branch>:refs/heads/<branch>`");
     const post = push.indexOf("`node <push-script> post --branch '<branch>' --remote '<remote>'`");
@@ -234,8 +234,8 @@ test("azure-devops-work-item-start skips comparing an open PR with an unsafe bra
 
 test("PR create and publish skills check base and target names with the same script", async () => {
   for (const [name, subject, arg] of [
-    ["github-pr-create", "the base branch, the default branch unless the user specifies another base,", "base"],
-    ["azure-devops-pr-create", "the target branch, the default branch unless the user specifies another target,", "target"],
+    ["github-pr-create", "the base branch", "base"],
+    ["azure-devops-pr-create", "the target branch", "target"],
   ]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", name, "SKILL.md"));
     const step1 = flat(skill.match(/^1\. [\s\S]*?(?=\n\d\. )/m)?.[0]);

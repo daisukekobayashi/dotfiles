@@ -34,7 +34,10 @@ This skill is not for:
      creation or reuse to that skill; do not maintain a second publication workflow.
    - Apply its approval model to the requested publication; delegated calls
      follow [Delegated Authorization](../delivery-common/SKILL.md#delegated-authorization).
-   - Capture the repositories, refs, full published head, push target, PR number/URL and verification result.
+   - Capture both repositories and refs, full published head, push target,
+     PR number/URL, creation or reuse and verification result. Recheck
+     that open PR's repositories, refs and head against GitHub. Stop on
+     missing evidence or drift before requesting review.
    - If publication fails, is incomplete or is blocked, report known
      outcomes and stop before requesting review or moving to another target.
 3. Use `github-pr-review-request` with provider `both` for that exact PR.

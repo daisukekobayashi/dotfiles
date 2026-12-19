@@ -254,6 +254,32 @@ for (const provider of ["github", "azure-devops"]) {
   });
 }
 
+for (const provider of ["github", "azure-devops"]) {
+  test(provider + " preserves the original PR across a head update and stops on drift", () => {
+    const fork = provider === "github" ? { headRepo: "fork/project" } : {};
+    const release = { ...target, ...fork, base: "release" };
+    const current = { ...release, number: 17, links: [] };
+    const input = { ...publish, ...fork, request: provider + "-pr-publish", base: undefined,
+      defaultBase: "main", existing: { ...current, head: "a".repeat(40) },
+      workItems: [7], allowedLinks: [7] };
+    const sent = ["push", release, release.head];
+    const links = provider === "github" ? [] : [["link", { target: release, pr: 17, id: 7 }, true]];
+    simulate({ ...input, afterPush: current }, [sent, ...links], reused);
+    for (const afterPush of [null, input.existing, { ...current, number: 18 },
+      { ...current, base: "main" }, { ...current, headRepo: "other/project" }]) {
+      simulate({ ...input, afterPush }, [sent], blocked);
+    }
+    const request = provider + "-pr-create";
+    const direct = { ...release, request, pushed: true, existing: current };
+    simulate(direct, [], reused);
+    for (const key of ["repo", "branch", "base", "head", ...Object.keys(fork)]) {
+      const incomplete = { ...release };
+      delete incomplete[key];
+      simulate({ ...direct, handoff: grant(input.request, incomplete) }, [], blocked);
+    }
+  });
+}
+
 test("PR pilot checks verification before commit or push and binds reviews to the returned PR", () => {
   simulate({ ...publish, clean: false }, [["commit", target, target.head], push, create], created);
   simulate({ ...combined, clean: false, verified: false }, [], blocked);
@@ -535,12 +561,14 @@ test("both publication workflows follow the same ordered checks before writing",
   assert.match(rules[2], /git status --short --branch.*git diff --stat.*git diff --check.*stop/);
   assert.match(rules[3], /without filtering.*confirm the identity.*safe branch name check.*existing PR's base before using it in any command/);
   assert.match(rules[3], /explicit or delegated base.*exactly.*stop before staging, committing or pushing/);
+  assert.match(rules[3], /With no requested base, keep the existing PR's base.*With no existing PR, use the requested base or the default branch/);
   assert.match(rules[3], /no commits ahead.*no requested changes.*stop/);
   assert.match(rules[4], /successful.*current conversation.*after the latest changes.*staged, unstaged and new task files.*completion.md#reusable-evidence.*required verification command/);
   assert.match(rules[4], /stop before staging, committing, pushing or creating a PR.*\*\*Publication hold\*\*.*authority/);
   assert.match(rules[5], /Skip.*no requested changes.*preserve unrelated staged changes and stop.*before committing.*Use the `git-commit` skill to stage only the requested work/);
   assert.match(rules[6], /git rev-parse HEAD.*\*\*Push the branch\*\*.*upstream pre-check.*explicit refspec push.*post-check.*stop/);
-  assert.match(rules[7], /\*\*Create or reuse the PR\*\*.*create or reuse.*verified push.*full pushed SHA, any existing PR number/);
+  assert.match(rules[7], /\*\*Create or reuse the PR\*\*.*create or reuse.*verified push.*source and base repositories and refs.*full pushed SHA, any existing PR number or explicit absence/);
+  assert.match(rules[8], /both repositories and refs.*push target.*PR number and URL.*creation or reuse.*verification/);
   assert.match(rules[8], /\*\*Confirm the PR\*\*.*repositories.*branch.*base.*head SHA.*PR number against any existing match/);
   assert.match(flatText(sectionOf(shared, "Interrupted publication")), /partial or uncertain.*confirmed, failed, unknown and unattempted.*reconcile.*Do not repeat/i);
 
@@ -559,6 +587,10 @@ test("both publication workflows follow the same ordered checks before writing",
     assert.match(create, /Do not commit, push/);
     assert.match(flatText(create), /exact remote branch and its full SHA.*unpublished, ambiguous or unverifiable, stop before creation.*failed lookup.*missing or changed PR.*uncertain create.*Only after confirmed absence/);
     assert.ok(!create.includes(link));
+    const context = flatText(create.split("1. Resolve repository context.")[1].split("2. Find")[0]);
+    assert.match(context, /For direct creation.*default branch.*For delegated creation.*selected by.*-pr-publish.*Stop.*missing.*safe branch name/);
+    assert.match(context, /match.*repositories and refs.*full pushed SHA/);
+    assert.match(flatText(create), /existing PR number.*before (?:reuse|linking)/);
     if (provider === "azure-devops") {
       assert.match(action(workflow, "Publication hold"), /active PR.*auto-complete.*unknown, stop.*hold publication.*explicit decision.*Do not silently disable it/);
       assert.match(handoff, /Work Item IDs, completion scope, and the user's state-transition intent/);
@@ -580,6 +612,9 @@ test("combined GitHub workflows use the shared target order throughout", async (
 
 test("review requests and follow-up preserve independent effects", async () => {
   const combined = flatText(await localSkill("github-pr-publish-and-ai-review-request", "SKILL.md"));
+  const publication = flatText(sectionOf(await localSkill("github-pr-publish", "SKILL.md"), "Output Format"));
+  assert.match(publication, /Source:.*head repository.*branch.*Base:.*base repository.*base.*Published head:.*full SHA.*Push:.*remote.*PR:.*number.*url.*created or reused.*Verification:/);
+  assert.match(combined, /Capture.*creation or reuse.*Recheck.*GitHub.*before requesting review/);
   assert.match(combined, /On resume.*publication and recipient history.*before writing.*unless publication is already confirmed.*prior recipient outcomes.*unknown.*stop before moving to another target/);
   const request = flatText(await localSkill("github-pr-review-request", "SKILL.md"));
   assert.match(request, /reconcile each selected recipient.*before any write.*unknown and stop on re-entry.*Do not repeat successful or uncertain writes.*fresh `both` request/);

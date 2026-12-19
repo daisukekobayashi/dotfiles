@@ -64,7 +64,8 @@ Before resuming any target, including one previously run on its own, apply
    reuse.
 7. Use **Create or reuse the PR** to create or reuse a matching PR only
    after the verified push. Pass the source and base repositories and refs,
-   full pushed SHA, any existing PR number, prior outcomes and provider inputs
+   full pushed SHA, any existing PR number or explicit absence from the
+   lookup, prior outcomes and provider inputs
    under [Delegated Authorization](../SKILL.md#delegated-authorization).
 8. Read back the new or existing PR with **Confirm the PR**. Check its open
    state, repositories, source branch, base and head SHA against the publication target. Check the PR

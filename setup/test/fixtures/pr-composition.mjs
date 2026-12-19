@@ -205,10 +205,14 @@ function runTarget(input, attempt) {
     if (!input.clean && attempt("commit", target) !== head) return finish(uncertain("commit"));
     if (attempt("push", target) !== head) return finish(uncertain("push"));
   }
-  const resolved = create(input, target, attempt, azure, progress);
+  // The pre-push lookup identifies the PR, not its new head. A fresh
+  // observation can override the unchanged fixture, including with null.
+  const existing = publishing && Object.hasOwn(input, "afterPush") ? input.afterPush : input.existing;
+  if (input.existing && input.existing.number !== existing?.number) return finish(blocked);
+  const resolved = create({ ...input, existing }, target, attempt, azure, progress);
   if (!resolved.number) return finish(resolved);
   if (request !== combined) {
-    return finish({ pr: resolved.number, status: input.existing ? "reused" : "created" });
+    return finish({ pr: resolved.number, status: existing ? "reused" : "created" });
   }
 
   return finish(requestReviews(resolved, "both", attempt));
