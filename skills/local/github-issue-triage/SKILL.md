@@ -30,8 +30,8 @@ before step 1.
    - List open issues with `gh issue list --state open --limit 100 --json number,title,labels,milestone,assignees,updatedAt,createdAt,url`.
    - List open pull requests with `gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName,labels,updatedAt,url`.
    - Read each open issue's native blockers with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by --jq '.[] | {repository: (.repository_url | sub("^.*/repos/"; "")), number, state}'` and its children with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/sub_issues --jq '.[] | {repository: (.repository_url | sub("^.*/repos/"; "")), number, state}'`.
-   - Treat a related issue whose `repository` differs from `<owner>/<repo>` as external: it blocks by its own state, and never joins a local issue with the same number.
-   - If a relationship API is unavailable or fails, rely on `Blocked by #<n>` lines from detail reads and mention that native relationships could not be read.
+   - Use each related issue's own repository, number and state. Keep external issues separate from local issues with the same number.
+   - If the blocker API fails, use `Blocked by #<n>` lines from detail reads. Report missing sources and keep successful reads, including children.
 3. Read local repository guidance before ranking.
    - Check project instructions such as `AGENTS.md`.
    - Check product or roadmap docs if present, commonly `README.md`, `docs/*.md`, `WORKFLOW.md`, or milestone docs.
@@ -42,6 +42,8 @@ before step 1.
    - Collect each band issue's `Touched Areas` section when present.
    - For open PRs that may overlap with band issues, list changed files with `gh pr view <number> --json files --jq '.files[].path'`.
 5. Classify each open issue.
+   - Apply [Readiness](../triage-common/references/readiness.md) to each
+     issue using the available evidence before ranking.
    - Parent tracker or milestone issue.
    - Directly actionable implementation issue.
    - Blocked by another issue or PR. Treat an issue as blocked while any of its blocking issues is still open, whether the dependency came from a `Blocked by #<n>` line or a native relationship.
@@ -53,13 +55,12 @@ before step 1.
    - Read milestones and labels as core feature sources, alongside the docs from step 3.
    - Read severity from severity-like labels (for example `severity:high`, `critical`) and priority from priority-like labels (for example `P1`, `priority:high`); read regressions and release blockers from labels, milestones, and the body.
 7. Identify parallel work candidates.
-   - For each other worktree that may overlap candidates, combine the paths
-     from `git -C <path> diff --name-only <default-branch>...HEAD` and
-     `git -C <path> status --short` even when the diff is empty.
+   - Assess the group under Readiness with the default branch as base for
+     worktree comparisons.
    - Apply [Parallel Work](../triage-common/references/parallel-work.md)
      using the issue classifications, touched areas, open PRs and worktrees.
 8. Recommend the next step without starting work.
-   - Give exactly one best next issue.
+   - Give one best next issue if any is actionable. Otherwise report why none is ready.
    - If useful, suggest the follow-up command, for example `$github-issue-start #23`.
 
 ## Output Format

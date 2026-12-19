@@ -58,7 +58,8 @@ before step 1.
      which keeps its `Predecessor`, child, and parent links and its artifact
      links, such as linked pull requests. Take each linked Work Item's state
      from the query results, or else from
-     `az boards work-item show --id <linked-id> --expand none --fields System.State --query 'fields."System.State"'`.
+     `az boards work-item show --id <linked-id> --org <org-url> --expand none --fields System.TeamProject,System.State`.
+     Verify the project before interpreting a linked state.
 3. Fetch open PRs with `az repos pr list`.
 4. Read local repository guidance such as `AGENTS.md`, `README.md`,
    `docs/*.md`, and roadmap docs when present.
@@ -86,6 +87,8 @@ before step 1.
      when both branches are available as local or remote-tracking refs. Do not
      fetch or check out branches only for this.
 6. Classify Work Items:
+   - Apply [Readiness](../triage-common/references/readiness.md) to each
+     Work Item using the available evidence before ranking.
    - parent/tracking item
    - directly actionable implementation item
    - blocked by another Work Item or PR. Treat an item as blocked while any
@@ -104,9 +107,8 @@ before step 1.
      `Microsoft.VSTS.Common.Priority`; read regressions and release blockers
      from tags, iteration paths, and the description.
 8. Identify safe parallel candidates.
-   - For each other worktree that may overlap candidates, combine the paths
-     from `git -C <path> diff --name-only <default-branch>...HEAD` and
-     `git -C <path> status --short` even when the diff is empty.
+   - Assess the group under Readiness with the default branch as base for
+     worktree comparisons.
    - Apply [Parallel Work](../triage-common/references/parallel-work.md)
      using the Work Item classifications, touched areas, open PRs and worktrees.
      Explain unverified items on the current wave line.

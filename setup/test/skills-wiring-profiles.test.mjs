@@ -445,7 +445,8 @@ test("both triage workflows check dirty worktrees and apply the shared parallel 
   assert.match(rules, /Exclude ordering dependencies/);
   for (const [, triage] of triageSkills) {
     const skill = await readText(path.join(root, triage, "SKILL.md"));
-    assert.match(skill, /`git -C <path> diff --name-only <default-branch>\.\.\.HEAD` and\s+`git -C <path> status --short` even when the diff is empty\./, triage);
+    const classification = skill.split(/^\d+\. Classify /m)[1]?.split(/^\d+\. Rank /m)[0];
+    assert.ok(classification?.includes("[Readiness](../triage-common/references/readiness.md)"), triage);
     assert.ok(skill.includes("- Apply [Parallel Work](../triage-common/references/parallel-work.md)"), triage);
     assert.doesNotMatch(skill, /Build the current wave|Within the current wave, group/, triage);
   }
@@ -484,7 +485,8 @@ test("triage skills read item text only for the shared detail band", async () =>
   assert.match(azure, /--expand relations --query "relations\[\?rel=='System\.LinkTypes\.Dependency-Reverse'/);
   assert.match(azure, /`az boards work-item show --id <id> --expand none --fields System\.State,System\.Description,Microsoft\.VSTS\.TCM\.ReproSteps,Microsoft\.VSTS\.Common\.AcceptanceCriteria,System\.CommentCount`,/);
   assert.doesNotMatch(azure, /work-item show --id <[a-z-]+> --fields/, "azure --fields without --expand none conflicts with the default expansion");
-  assert.match(azure, /rel=='System\.LinkTypes\.Hierarchy-Reverse' \|\| rel=='ArtifactLink'/);
+  assert.match(azure, /rel=='System\.LinkTypes\.Hierarchy-Forward' \|\| rel=='System\.LinkTypes\.Hierarchy-Reverse' \|\| rel=='ArtifactLink'/);
+  assert.match(azure, /--id <linked-id> --org <org-url> --expand none --fields System\.TeamProject,System\.State/);
   assert.match(azure, /az devops invoke --area wit --resource comments [^`]*--api-version 7\.1-preview --query/);
   assert.doesNotMatch(azure, /--api-version \d+\.\d+-preview\.\d/, "az devops invoke cannot parse a resource version");
   assert.match(

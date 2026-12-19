@@ -357,10 +357,14 @@ and check the instructions for inspecting other worktrees. The setup tests
 check the entries and shared rules after installation, refresh and export.
 
 The #481 simulation still expects #23 and #20 to run together while #25
-and #26 remain unverified. In a separate case, a real `git status --short`
-reports one untracked file in a temporary repository. Supplying its path
-to the simulation as #20's only conflict keeps both items in the wave and
-removes the parallel group. These checks do not exercise an agent collecting
+and #26 remain unverified. In a separate case, a linked worktree for #99
+hides an untracked file from `git status --short`. The
+[readiness check](../skills/local/triage-common/references/readiness.md)
+uses `--untracked-files=all` to find it even with an empty committed diff.
+Supplying that path as #20's only conflict keeps both items in the simulated
+wave and removes the parallel group. After both branches advance, the test
+checks that the original base remains an ancestor of both tips.
+These checks do not exercise an agent collecting
 live provider or worktree data, interpreting the instructions or detecting
 ordering dependencies across disjoint files.
 

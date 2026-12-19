@@ -53,8 +53,10 @@ to check the [test map](testing.md#where-to-add-setup-tests) and recommend
 root after the [documented setup](../AGENTS.md#verification). That answers
 the question without running a test.
 If the user also asks for execution, the agent can reuse the choice
-while its basis holds. If the change now concerns installation, it revisits
-the map and considers `skills-runtime.test.mjs`.
+while its basis holds. If the scope moves from documentation to installation
+code, it revisits the map for `skills-runtime.test.mjs` and checks the
+base revision's sensitive paths when recommending reviews. Advice alone
+does not launch tests or reviews.
 
 ### The same PR capability in two plans
 
@@ -252,7 +254,7 @@ share the same preparation decisions, as shown below.
 | `create-formal-verification-skill`, `maintain-formal-verification-skill`, `statechart` | Named | The creator and maintainer use project storage rules from `create-verification-skill`. Generated TLA+ procedures must name `statechart` for every result. If it is not installed, read the checker’s own output. `statechart` also explains Lean proofs. |
 | `worktree-runtime-cleanup` | Named, delegated | Tooling for confirmed runtime resources, called in full by both cleanup workflows. Codex and Claude Code restrict implicit use. |
 | `delivery-common` | Reference | Own shared workflow rules, checks and recovery. The caller retains its target and approvals. Review and repro rules also reference runtime cleanup. |
-| `azure-devops-common`, `triage-common` | Reference | Azure target resolution and cross-provider ranking respectively. Neither accepts a direct request. |
+| `azure-devops-common`, `triage-common` | Reference | Azure target resolution and shared readiness and ranking rules respectively. Neither accepts a direct request. |
 | `github-issue-create`, `azure-devops-work-item-create` | Task | Provider workflows preview issues or work items. Creation requires confirmation. |
 | `github-issue-review`, `azure-devops-work-item-review`, `github-pr-review`, `azure-devops-pr-review` | Named | Read-only judgments about scope before implementation or changes before merge. No posting. |
 | `github-issue-triage`, `azure-devops-work-item-triage` | Named | Read-only recommendations use `triage-common` for ranking, detail reads and parallel groups. |
@@ -303,11 +305,25 @@ alone authorizes no call or write.
 
 ### Updating start workflows
 
+Start and triage share [readiness checks](../skills/local/triage-common/references/readiness.md).
+An item can be ready on its own while its overlap with other work is unknown.
+Triage can list that item provisionally. A parallel start requires a verified
+group before creating the first worktree. Even at the same item revision,
+a new blocker or an overlapping uncommitted change can invalidate a plan.
+Recheck these facts before reusing a decision. Report any missing sources.
+
 Both start skills use [worktree preparation](../skills/local/delivery-common/references/worktree-preparation.md)
 for ownership, base, creation and upstream decisions. For example, both stop
 on an unexpected upstream even if the tracking ref is missing. Each keeps
 its own dependency lookup, open PR checks, approvals, setup and worker
 handoff. A triage recommendation cannot start work.
+
+For example, a request to prepare a workspace alone ends with the target,
+owner, path, branch, base ref and commit, upstream and whether the workspace
+was created or reused. Repeat requests check the same evidence before
+reuse. Start continues through setup and the baseline check. A failing
+baseline stops Start before repair or implementation. Delivery keeps its
+worker handoff and preflight order.
 
 Use `base,github` or `base,azure-devops`. A provider-only install lacks
 `delivery-common`. An export includes it by relative reference but may

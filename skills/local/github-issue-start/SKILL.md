@@ -21,16 +21,23 @@ and existing approvals to the worker; a brief alone grants none.
 
 ## Workflow
 
-1. Resolve the current repo and its host from local git context and parse every `#<issue>` in the prompt.
-2. Fetch each issue once from the repository resolved in step 1, with the GitHub plugin or `gh issue view <number> --repo <host>/<owner>/<repo> --json number,title,body,state,url`, and hand off the dependencies and touched areas collected below so later phases need not fetch the body again.
-   - Collect dependencies from `Blocked by #<n>` lines in each body and from GitHub's native relationships with `gh api repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by`. If the relationship API is unavailable or fails, use the body lines alone and say so.
+1. Resolve the current repo and its host from local git context and parse every `#<issue>` in the prompt. Stop before fetching if the requested target conflicts with that context.
+2. Fetch each issue once from the repository resolved in step 1, with the GitHub plugin or `gh issue view <number> --repo <host>/<owner>/<repo> --json number,title,body,state,url,updatedAt`. Hand off the URL, update time, dependencies and touched areas so later phases need not fetch an unchanged body again.
+   - Collect dependencies from `Blocked by #<n>` lines in each body and from `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by`. If the blocker API fails, use the body lines and report the gap.
+   - Separately read children with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/sub_issues`. Hand off each relationship's kind, repository, number and state. Keep successful reads if another source fails.
    - Collect each issue's `Touched Areas` section when present. When it is absent, infer likely areas from the body and repository, and label them as inferred.
-   - When multiple issues were provided, list open PRs and fetch changed files with `gh pr view <number> --json files` for PRs that may overlap with the requested issues.
+   - When multiple issues were provided, list open PRs and fetch changed files with `gh pr view <number> --repo <host>/<owner>/<repo> --json files` for PRs that may overlap with the requested issues.
 3. Summarize each issue in 1-2 lines and classify it:
    - directly actionable implementation work
    - parent/tracking issue
    - blocked or dependent on another issue/PR, including any issue with an open blocking issue
    - ambiguous and needing user clarification
+
+   Apply [Readiness](../triage-common/references/readiness.md) to each issue.
+   For multiple issues assess the group against the intended base as well.
+   Stop before step 4 if any is not directly actionable or the check
+   is unavailable, even for one issue. Report the reasons and any safe subset.
+
 4. For each directly actionable issue, choose a branch name:
    - format: `type/<id>-<slug>`
    - use a conventional-commit-style branch prefix such as `fix`, `feat`, or `chore`
@@ -42,10 +49,10 @@ and existing approvals to the worker; a brief alone grants none.
    - Continue implementation in that worktree, or in its worker when a delivery brief dispatches one.
    - Report the issue summary, branch name, worktree path, baseline check result, and next implementation step.
 6. If multiple issues were provided:
-   - Decide whether the issues are safe to run in parallel before creating worktrees.
-   - Treat issues as safe to parallelize only when their touched areas do not overlap, including shared resources such as schemas, config, migrations, lockfiles, or public interfaces; they have no ordering dependency; and they do not require the same schema/config/workflow decisions.
-   - Also treat overlap between a requested issue's touched areas and an open PR's changed files as a conflict with in-flight work.
-   - If any issue is blocked, ambiguous, a parent tracker, or likely to conflict with another requested issue or open PR, stop before creating worktrees. Report the unsafe grouping and the overlapping areas, and recommend a sequential order or a smaller safe parallel subset.
+   - Require a verified, conflict-free Readiness result for the entire requested
+     set before creating any worktree. On conflict or uncertainty, stop, report
+     overlapping areas or missing comparisons and recommend a sequential order
+     or a smaller verified group.
    - For every safe issue, follow **Worktree Preparation** separately, keeping one branch/worktree per issue.
    - Dispatch one worker per issue/worktree. Each worker owns only its assigned worktree and issue scope.
    - Continue coordinating the workers in parallel, then review and integrate their results when they finish.
@@ -61,7 +68,7 @@ worktrees, if the user has not specified a base, only a documented repository
 convention qualifies in step 2 of the shared procedure.
 
 1. Read the instructions in the selected worktree and run its documented setup. If commands are unclear, use `repo-execution-context`. Do not infer an install command solely from a manifest filename. Restore dependencies only as permitted by repository rules, using existing manifests and lockfiles without modifying them.
-2. Run the smallest relevant documented baseline check before editing. Report the command and result, including existing failures or unavailable checks; do not claim a clean baseline when verification was blocked. Include the worktree path, branch, and base commit in the handoff.
+2. Run the smallest relevant documented baseline check before editing. Report the command and result, including unavailable checks, without claiming an unverified pass. If the baseline fails, stop without repair, implementation or worker dispatch. Include the worktree path, branch, and base commit in the handoff.
 
 ## Parallel Worker Rules
 
