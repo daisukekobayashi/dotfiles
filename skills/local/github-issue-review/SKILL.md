@@ -42,12 +42,16 @@ closing, or commenting on issues. It is not for starting implementation.
    - Use `gh issue view` and `gh pr view` for linked items. Use read-only
      `gh api` queries only when the regular `gh` commands do not expose needed
      relationship data.
-   - Do not traverse links found inside the linked items.
+   - Read native blockers with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by`
+     and children with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/sub_issues`.
+     Keep repository, number and state. Include `Blocked by #<n>` lines
+     from the body even if the blocker API fails. Report missing sources.
+   - Do not follow external links or traverse links found inside the linked items.
 4. Check for duplicate or already-active work.
-   - List open PRs with
-     `gh pr list --state open --limit 100 --json number,title,headRefName,baseRefName,labels,updatedAt,url,body`.
-   - Look for PRs that reference the issue number or URL, implement the same
-     title, or cover the same files or behavior.
+   - List open PRs with `gh pr list --repo <host>/<owner>/<repo> --state open --limit 100 --json number,title,headRefName,body,url,closingIssuesReferences`.
+     Check implementation claims and linked issues against the resolved repository.
+     If the limit is reached, increase it until coverage is complete or report the gap.
+   - Inspect `git worktree list --porcelain` using the default branch as comparison base.
 5. Read the local codebase.
    - Use `rg` and `rg --files` first.
    - Inspect repository docs and likely implementation areas named by the issue.
@@ -55,12 +59,11 @@ closing, or commenting on issues. It is not for starting implementation.
      architecture, needs schema or config decisions, or has a larger blast
      radius than the issue describes.
    - Do not edit files.
-6. Apply the readiness gate.
-   - Mark the issue ready only when acceptance criteria are verifiable and the
-     scope boundary and dependencies are clear.
-   - If the issue is broad, ambiguous, missing acceptance criteria, blocked, or
-     dependent on unresolved design choices, prefer "needs revision", "split",
-     or "hold" over "ready".
+6. Assess whether acceptance criteria are verifiable and scope, design
+   decisions and dependencies are clear. Recommend revision or splitting
+   for gaps. Separately apply [Readiness](../triage-common/references/readiness.md)
+   to this issue. Give "Ready to implement" only for a sound specification
+   and an actionable issue. Hold a well-specified issue that cannot start.
 7. For large issues, review by risk.
    - Build a quick risk map from the requested behavior, touched subsystems,
      dependency chain, and existing code.
@@ -74,7 +77,8 @@ Respond in the user's language. Use this structure:
 ```markdown
 **Verdict**
 - Ready to implement | Needs revision before implementation | Split before implementation | Hold
-- <one-sentence reason>
+- Specification: <quality and reason>
+- Start now: <classification, reasons and missing evidence>
 
 **Critical Gaps**
 - <missing acceptance criteria, ambiguous behavior, dependency, or "None found">
@@ -113,5 +117,3 @@ linked GitHub objects, repository docs, or local code references.
 - Do not assume cross-repository context.
 - Do not invent requirements. Unknowns should become open questions or suggested
   issue revisions.
-- Do not treat a parent tracking issue as implementation-ready unless its
-  actionable child scope is already explicit and complete.

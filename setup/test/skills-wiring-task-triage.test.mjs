@@ -132,6 +132,50 @@ for (const target of [github, azure]) {
   });
 }
 
+test("review, triage and Start use the same one-item and group decisions", () => {
+  const root = path.join(repoRoot, "skills/local");
+  const guide = path.join(root, "triage-common/references/readiness.md");
+  for (const prefix of ["github-issue", "azure-devops-work-item"]) {
+    for (const role of ["review", "triage", "start"]) {
+      const dir = path.join(root, prefix + "-" + role);
+      const skill = readFileSync(path.join(dir, "SKILL.md"), "utf8").replace(/\s+/g, " ");
+      const link = skill.match(/\[Readiness\]\(([^)]+)\)/);
+      assert.ok(link, dir);
+      assert.equal(path.resolve(dir, link[1]), guide);
+      const reads = skill.slice(0, link.index);
+      assert.match(reads, /git worktree list --porcelain/);
+      if (prefix === "github-issue") {
+        assert.match(reads, /dependencies\/blocked_by.*sub_issues/);
+        assert.match(reads, /gh pr list .*--state open .*closingIssuesReferences/);
+      } else {
+        assert.match(reads, /Hierarchy-Forward.*System\.TeamProject,System\.State/);
+        assert.match(reads, /az repos pr list .*--status active .*artifact links.*truncated description.*az repos pr show/);
+      }
+      if (role === "review") {
+        assert.match(skill, /explicitly invokes.*read-only.*one-hop/i);
+        assert.match(skill, /Specification: .*Start now: .*missing evidence/);
+        assert.doesNotMatch(skill, /implementation-ready unless/);
+      }
+    }
+  }
+
+  // Read the decision table in the shipped instructions, not the isolated triage trial.
+  const rules = readFileSync(guide, "utf8");
+  const rows = rules.split("\n").filter(line => line.startsWith("| ")).slice(2);
+  assert.deepEqual(rows.map(row => row.split("|").slice(1, -1).map(cell => cell.trim())), [
+    ["No change after rechecking", "Actionable", "Assess the group"],
+    ["Open PR implements this task", "Already represented", "Exclude"],
+    ["Another worker implements this task", "In progress", "Exclude"],
+    ["New incomplete blocker", "Blocked", "Exclude"],
+    ["Active child", "Tracker", "Exclude"],
+    ["Unknown child state", "Unresolved", "Exclude"],
+    ["Incomplete PR or worktree list, or uncertain task match", "Unresolved", "Exclude"],
+    ["Unrelated work touches a shared file", "Actionable", "Conflict"],
+    ["Only the path comparison is missing", "Actionable", "Unverified"],
+  ]);
+  assert.match(rules.replace(/\s+/g, " "), /hold Start before any workspace change.*Never create a second workspace.*reuse only/);
+});
+
 test("readiness sees local changes even with hidden untracked files and an empty committed diff", async (t) => {
   const fixture = await createFixture();
   t.after(fixture.cleanup);

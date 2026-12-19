@@ -26,7 +26,12 @@ and existing approvals to the worker; a brief alone grants none.
    - Collect dependencies from `Blocked by #<n>` lines in each body and from `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by`. If the blocker API fails, use the body lines and report the gap.
    - Separately read children with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/sub_issues`. Hand off each relationship's kind, repository, number and state. Keep successful reads if another source fails.
    - Collect each issue's `Touched Areas` section when present. When it is absent, infer likely areas from the body and repository, and label them as inferred.
-   - When multiple issues were provided, list open PRs and fetch changed files with `gh pr view <number> --repo <host>/<owner>/<repo> --json files` for PRs that may overlap with the requested issues.
+   - Resolve each text blocker's current state with `gh issue view <n> --repo <host>/<owner>/<repo> --json number,state` unless already known from this read.
+   - Even for one issue, check active work with `git worktree list --porcelain` and fresh PR data.
+   - List open PRs with `gh pr list --repo <host>/<owner>/<repo> --state open --limit 100 --json number,title,headRefName,body,url,closingIssuesReferences`.
+     Check implementation claims and linked issues against the resolved repository.
+     If the limit is reached, increase it until coverage is complete or report the gap.
+   - For potential overlaps, compare `gh pr view <number> --repo <host>/<owner>/<repo> --json files,changedFiles` and flag incomplete file lists.
 3. Summarize each issue in 1-2 lines and classify it:
    - directly actionable implementation work
    - parent/tracking issue
@@ -34,7 +39,8 @@ and existing approvals to the worker; a brief alone grants none.
    - ambiguous and needing user clarification
 
    Apply [Readiness](../triage-common/references/readiness.md) to each issue.
-   For multiple issues assess the group against the intended base as well.
+   Use the intended base for local comparisons. For multiple issues assess
+   the group as well. Report active work, unresolved checks and reuse candidates.
    Stop before step 4 if any is not directly actionable or the check
    is unavailable, even for one issue. Report the reasons and any safe subset.
 

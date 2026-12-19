@@ -25,20 +25,29 @@ DevOps target.
 
 1. Resolve repository context with `git status --short --branch`, git remotes,
    and `az devops configure --list`.
-2. Fetch the Work Item with `az boards work-item show --id <id> --expand all`.
-3. Inspect one-hop related Work Items and pull requests when relations are
-   present and same-project.
+2. Fetch the Work Item with `az boards work-item show --id <id> --org <org-url> --expand all`.
+   Verify its project and retain its revision.
+3. Inspect one-hop related Work Items and pull requests in this project only.
+   Include `Predecessor` relations, `Blocked by #<id>` lines in the description
+   and `System.LinkTypes.Hierarchy-Forward` children. Read linked states with
+   `az boards work-item show --id <linked-id> --org <org-url> --expand none --fields System.TeamProject,System.State`.
+   Verify the project before interpreting states. Report missing sources.
 4. Check for duplicate or already-active work.
    - Query active Work Items with relevant title terms when useful.
-   - List open PRs with `az repos pr list` and look for linked Work Items,
-     matching branches, or overlapping titles.
+   - List active PRs with `az repos pr list --org <org-url> --project <project> --repository <repo> --status active --top 100 --skip <offset>`.
+     Page from zero through the last result. Match PR descriptions and source
+     branches with the Work Item's pull request artifact links in this repository.
+     Before ruling out a match on a possibly truncated description, read
+     the full PR with `az repos pr show --org <org-url> --id <pr-id>`. If
+     required evidence is missing, report the match as unresolved.
+   - Inspect `git worktree list --porcelain` using the default branch as comparison base.
 5. Read local repository guidance and likely implementation areas with `rg` and
    `rg --files`.
-6. Apply the readiness gate.
-   - Ready only when acceptance criteria, scope boundary, and dependencies are
-     clear and verifiable.
-   - Prefer "needs revision", "split", or "hold" for broad, ambiguous, blocked,
-     or policy-setting Work Items.
+6. Assess whether acceptance criteria are verifiable and scope, policy
+   decisions and dependencies are clear. Recommend revision or splitting
+   for gaps. Separately apply [Readiness](../triage-common/references/readiness.md)
+   to this Work Item. Give "Ready to implement" only for a sound specification
+   and an actionable Work Item. Hold a well-specified item that cannot start.
 
 ## Output Format
 
@@ -47,7 +56,8 @@ Respond in the user's language:
 ```markdown
 **Verdict**
 - Ready to implement | Needs revision before implementation | Split before implementation | Hold
-- <one-sentence reason>
+- Specification: <quality and reason>
+- Start now: <classification, reasons and missing evidence>
 
 **Critical Gaps**
 - <missing acceptance criteria, ambiguity, dependency, or "None found">

@@ -22,9 +22,8 @@ before step 1.
 
 1. Resolve the current Azure DevOps organization, project, repository, branch,
    and dirty state.
-   - List other worktrees with `git worktree list --porcelain`, and map each to
-     a Work Item ID when its branch or path names one; report the rest as
-     unmapped.
+   - List all worktrees with `git worktree list --porcelain`. Use branch or path
+     hints to check possible matches against the default branch. Report unmapped worktrees.
 2. Fetch the overview data.
    - Prefer repository or project guidance when it defines the query. Keep any
      CLI output options it specifies, including a `--query` filter, and triage
@@ -60,7 +59,12 @@ before step 1.
      from the query results, or else from
      `az boards work-item show --id <linked-id> --org <org-url> --expand none --fields System.TeamProject,System.State`.
      Verify the project before interpreting a linked state.
-3. Fetch open PRs with `az repos pr list`.
+3. List active PRs with `az repos pr list --org <org-url> --project <project> --repository <repo> --status active --top 100 --skip <offset>`.
+   Page from zero through the last result. Match PR descriptions and source
+   branches with the Work Item's pull request artifact links in this repository.
+   Before ruling out a match on a possibly truncated description, read
+   the full PR with `az repos pr show --org <org-url> --id <pr-id>`. If
+   required evidence is missing, report the match as unresolved.
 4. Read local repository guidance such as `AGENTS.md`, `README.md`,
    `docs/*.md`, and roadmap docs when present.
 5. Read details under [Detail Reads](../triage-common/references/detail-reads.md).
@@ -80,7 +84,8 @@ before step 1.
      such as `-preview.4`. If the comments request fails, report that item's
      comments as unread and keep it in the band.
    - Collect dependencies from `Predecessor` relations and from
-     `Blocked by #<id>` lines in the description.
+     `Blocked by #<id>` lines in the description. Resolve missing blocker
+     states as in step 2.
    - Collect each band item's `Touched Areas` section when present.
    - Once the band is complete, for PRs that may overlap with band items,
      compare changed files with `git diff --name-only <target>...<source>`
@@ -120,7 +125,8 @@ before step 1.
 - Lens: <lens>
 - Basis: <the lens's report basis>
 - Candidate Work Items: <count with a completeness warning when applicable>
-- Open PRs: <count>
+- Open PRs: <count and coverage gaps>
+- Exclusions: <trackers, blockers, active work, unresolved items and missing sources>
 - Active worktrees: <count, mapped Work Items>
 - Local branch/state: <short note>
 - Detail reads: <Work Items read in full>; list only: <Work Items placed from list data, or "none">
