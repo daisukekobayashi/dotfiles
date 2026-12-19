@@ -15,7 +15,17 @@ decision. Use available worktree tools or Git directly.
    Otherwise inspect the default branch and local branch state. Ask only
    if the intended base remains ambiguous. Do not silently branch from
    another task's branch or assume a local ref is current. Record the
-   chosen base ref and commit. For an existing worktree go to step 5.
+   chosen base ref and commit.
+
+   Before any upstream change on reuse, verify the original base ref and
+   commit from this workspace's preparation result or creation history.
+   Require the same ref and verify that the original commit is an ancestor
+   of both the worktree HEAD and the current base tip with
+   `git merge-base --is-ancestor` on verified full commit IDs. This allows
+   the same ref to advance. An explicitly pinned base commit must
+   match the original. A common ancestor alone does not establish the
+   original base. On missing or conflicting evidence, stop without changing
+   the workspace or upstream. For verified reuse go to step 5.
 3. Prefer a native worktree tool when it supports the required base and
    dedicated task branch. Otherwise use Git directly. For manual creation,
    choose the location by user preference, then repository instructions or an
@@ -45,7 +55,8 @@ decision. Use available worktree tools or Git directly.
    existing PR.
 
 Return the target, owner, actual path and branch, base ref and commit,
-upstream and whether the workspace was created or reused. On failure,
+upstream and whether the workspace was created or reused. Report the
+original base separately from the current tip when it has advanced. On failure,
 report any resources left in place. For a workspace-only request, stop here
 before setup, tests, worker dispatch or implementation. The caller owns setup,
 baseline checks and worker dispatch. Keep unrelated changes in their original

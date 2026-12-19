@@ -180,6 +180,18 @@ test("readiness sees local changes even with hidden untracked files and an empty
     ["?? " + file, "A  moved.txt", "D  original.txt"]);
   commit(active);
   assert.deepEqual(committed().split("\0").filter(Boolean).sort(), ["moved.txt", "original.txt"]);
+
+  // Both branches advance independently. The original base still fits both,
+  // but the new base tip was never the workspace's starting commit.
+  await writeFile(path.join(fixture.project, "base.txt"), "advance\n");
+  git("add", "base.txt");
+  commit(git);
+  const tip = git("rev-parse", "HEAD").trim();
+  const head = active("rev-parse", "HEAD").trim();
+  git("merge-base", "--is-ancestor", base, tip);
+  git("merge-base", "--is-ancestor", base, head);
+  assert.throws(() => git("merge-base", "--is-ancestor", tip, head), { status: 1 });
+  assert.throws(() => git("merge-base", "--is-ancestor", head, tip), { status: 1 });
 });
 
 test("a missing lens basis requires a question and an entirely blocked set has no next item", () => {

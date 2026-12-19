@@ -23,7 +23,8 @@ and existing approvals to the worker; a brief alone grants none.
 
 1. Resolve the current repo and its host from local git context and parse every `#<issue>` in the prompt. Stop before fetching if the requested target conflicts with that context.
 2. Fetch each issue once from the repository resolved in step 1, with the GitHub plugin or `gh issue view <number> --repo <host>/<owner>/<repo> --json number,title,body,state,url,updatedAt`. Hand off the URL, update time, dependencies and touched areas so later phases need not fetch an unchanged body again.
-   - Collect dependencies from `Blocked by #<n>` lines in each body and from GitHub's native relationships with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by`. If the relationship API is unavailable or fails, use the body lines alone and say so.
+   - Collect dependencies from `Blocked by #<n>` lines in each body and from `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by`. If the blocker API fails, use the body lines and report the gap.
+   - Separately read children with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/sub_issues`. Hand off each relationship's kind, repository, number and state. Keep successful reads if another source fails.
    - Collect each issue's `Touched Areas` section when present. When it is absent, infer likely areas from the body and repository, and label them as inferred.
    - When multiple issues were provided, list open PRs and fetch changed files with `gh pr view <number> --repo <host>/<owner>/<repo> --json files` for PRs that may overlap with the requested issues.
 3. Summarize each issue in 1-2 lines and classify it:

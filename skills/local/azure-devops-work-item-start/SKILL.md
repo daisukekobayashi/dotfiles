@@ -32,6 +32,10 @@ exact target, and existing approvals to the worker; a brief alone grants none.
    touched areas so later phases need not fetch an unchanged item again.
    - Collect dependencies from `Predecessor` relations and from
      `Blocked by #<id>` lines in the description.
+   - Collect children from `System.LinkTypes.Hierarchy-Forward` relations.
+     For each child and blocker, reuse a current result or read
+     `az boards work-item show --id <linked-id> --org <org-url> --expand none --fields System.TeamProject,System.State`.
+     Verify the project and hand off each link's kind, ID and state.
    - Collect each Work Item's `Touched Areas` section when present. When it is
      absent, infer likely areas from the description and repository, and label
      them as inferred.

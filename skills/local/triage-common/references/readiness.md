@@ -12,12 +12,19 @@ Keep the provider, repository, project when applicable, item ID and revision
 (GitHub update time or Azure revision, if known) with the evidence. Exclude
 closed issues and completed Work Items and report them separately.
 Use the union of text and native blockers. Report any disagreement.
-Keep GitHub dependencies keyed by repository and number.
-For Azure, interpret predecessor states using the project's completed states.
+Keep GitHub blockers and children keyed by repository and number.
+For Azure, interpret predecessor and child states using the project's
+completed states.
 Keep the caller's fallback on a failed read and identify the missing source.
 Report a known incomplete dependency as blocked, and a dependency whose
-state cannot be established as unresolved. Identify trackers and ambiguous
-requests separately. Neither a tracker nor an unresolved item is ready.
+state cannot be established as unresolved.
+
+An open GitHub child or incomplete Azure child makes its parent a tracker
+even when the text says nothing about children. Keep this separate from
+blockers. If the child list is unavailable or incomplete, or a child's state is unknown,
+retain known exclusions and mark an otherwise actionable item unresolved.
+Identify ambiguous requests separately. Neither a tracker nor an unresolved
+item is ready.
 
 Report the classification and its reasons, outstanding dependencies, touched
 areas (declared, inferred or unknown), and any conflicting work. Distinguish
@@ -26,8 +33,8 @@ Keep provisional list evidence provisional. A missing path comparison can
 prevent parallel work even when the item could be handled alone.
 
 When a later request depends on an earlier result, recheck the target,
-dependency links, blocker states and active changes even at the same item
-revision. Keep still-valid evidence and revise affected decisions before
+dependency and child links, their states and active changes even at the same
+item revision. Keep still-valid evidence and revise affected decisions before
 acting. An earlier decision grants no approval.
 
 For advice only, use the touched areas and project instructions to identify

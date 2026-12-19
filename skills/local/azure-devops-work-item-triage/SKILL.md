@@ -58,7 +58,8 @@ before step 1.
      which keeps its `Predecessor`, child, and parent links and its artifact
      links, such as linked pull requests. Take each linked Work Item's state
      from the query results, or else from
-     `az boards work-item show --id <linked-id> --expand none --fields System.State --query 'fields."System.State"'`.
+     `az boards work-item show --id <linked-id> --org <org-url> --expand none --fields System.TeamProject,System.State`.
+     Verify the project before interpreting a linked state.
 3. Fetch open PRs with `az repos pr list`.
 4. Read local repository guidance such as `AGENTS.md`, `README.md`,
    `docs/*.md`, and roadmap docs when present.
