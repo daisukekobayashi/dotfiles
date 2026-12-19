@@ -327,6 +327,9 @@ Triage can list that item provisionally. A parallel start requires a verified
 group before creating the first worktree. Even at the same item revision,
 a new blocker or an overlapping uncommitted change can invalidate a plan.
 Recheck these facts before reusing a decision. Report any missing sources.
+For test advice, a new blocker can leave the command valid. Explain the
+blocker and give the command for later without running it. Revisit the
+command if the affected files change.
 
 Both start skills use [worktree preparation](../skills/local/delivery-common/references/worktree-preparation.md)
 for ownership, base, creation and upstream decisions. For example, both stop
@@ -337,9 +340,11 @@ handoff. A triage recommendation cannot start work.
 For example, a request to prepare a workspace alone ends with the target,
 owner, path, branch, base ref and commit, upstream and whether the workspace
 was created or reused. Repeat requests check the same evidence before
-reuse. Start continues through setup and the baseline check. A failing
-baseline stops Start before repair or implementation. Delivery keeps its
-worker handoff and preflight order.
+reuse. A request through the baseline includes setup and reports the check
+result. Even on success it ends before editing or assigning a worker. A
+failed or unavailable baseline stops work without repair. Direct Start
+without an earlier limit implements eligible work after a passing baseline.
+Delivery keeps its worker handoff and preflight order.
 
 Use `base,github` or `base,azure-devops`. A provider-only install lacks
 `delivery-common`. An export includes it by relative reference but may

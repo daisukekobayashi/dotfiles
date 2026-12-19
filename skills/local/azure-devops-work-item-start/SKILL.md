@@ -1,16 +1,15 @@
 ---
 name: azure-devops-work-item-start
-description: Use when the user wants to start implementation from one or more Azure DevOps Work Item IDs in the current repository.
+description: Start implementation from one or more Azure DevOps Work Item IDs in the current repository. For readiness or test advice, workspace preparation or baseline checks alone, use only the steps through the requested result.
 ---
 
 # Azure DevOps Work Item Start
 
 ## Scope
 
-Start Azure DevOps Work Item work from the current repository by creating
-isolated worktrees. A single directly actionable Work Item gets one branch and
-worktree. Multiple Work Items get separate worktrees only when they are safe to
-parallelize.
+Direct Start includes implementation unless the user sets an earlier stop.
+Use one isolated branch and worktree per eligible Work Item when preparing or
+starting work. Run Work Items in parallel only after verifying independence.
 
 Read `../azure-devops-common/references/context.md` before fetching Work Items.
 
@@ -71,6 +70,8 @@ exact target, and existing approvals to the worker; a brief alone grants none.
    Apply [Readiness](../triage-common/references/readiness.md) to each Work Item.
    Use the intended base for local comparisons. For multiple items assess
    the group as well. Report active work, unresolved checks and reuse candidates.
+   For readiness or advice only, return the requested findings and commands
+   here, even when blocked. Do not invoke triage or prepare a workspace.
    Stop before step 4 if any is not directly actionable or the check
    is unavailable, even for one Work Item. Report the reasons and any safe subset.
 
@@ -92,15 +93,16 @@ exact target, and existing approvals to the worker; a brief alone grants none.
      is a safe branch name; otherwise, including when the check cannot run, stop
      and report it before running any command with it.
 5. If exactly one Work Item was provided:
-   - Follow **Worktree Preparation** below, then implement in that worktree, or
-     in its worker when a delivery brief dispatches one.
+   - Follow **Worktree Preparation** below through the requested result.
+   - If the request includes implementation and the baseline passes,
+     implement in that worktree or follow the delivery brief's worker handoff.
 6. If multiple Work Items were provided:
    - Require a verified, conflict-free Readiness result for the entire requested
      set before creating any worktree.
      On conflict or uncertainty, stop and report the overlapping areas or
      missing comparisons.
-   - Follow **Worktree Preparation** for each safe Work Item, keeping one branch
-     and worktree per item with separate worker ownership.
+   - For every safe Work Item, follow **Worktree Preparation** through the requested
+     result. Continue only for implementation after all baselines pass.
    - Dispatch one worker per item/worktree within host capacity. Give it the
      Work Item/spec, assigned branch/path, base and baseline, repository rules,
      implementation brief, its touched areas marked as declared or inferred,
@@ -126,8 +128,8 @@ exact target, and existing approvals to the worker; a brief alone grants none.
      Return only the report path and its completion.
    - A worker runs checks under
      [Foreground Checks](../delivery-common/SKILL.md#foreground-checks).
-7. Report each Work Item summary, branch, worktree path, base commit, baseline
-   command/result, worker assignment when applicable, and next implementation step.
+7. Report each Work Item summary and preparation result. Include any worker
+   assignments and the next implementation step only when implementing.
 
 ## Worktree Preparation
 
@@ -136,14 +138,16 @@ through the upstream check, including on reuse. Stop before any worktree or
 branch change if the procedure is unavailable. Apply this skill's safe branch
 name check from step 4 and its approval limits.
 
+For workspace only, return the verified preparation result before setup.
+
 1. Read instructions in the selected worktree and use documented setup commands.
    Use `repo-execution-context` when commands are unclear. Do not
    infer install commands solely from manifest filenames. Restore dependencies
    only as repository rules permit, without modifying manifests or lockfiles.
 2. Run the smallest relevant documented baseline check before editing. Report
-   the command and result, including unavailable checks, without claiming an
-   unverified pass. If the baseline fails, stop without repair, implementation
-   or worker dispatch.
+   the command and result without claiming an unverified pass. If the baseline fails
+   or is unavailable, stop without repair, implementation or worker dispatch.
+   For baseline only, return even on success without edits or worker dispatch.
    Include the path, branch, base commit, and check result in each worker handoff.
 
 ## Guardrails
