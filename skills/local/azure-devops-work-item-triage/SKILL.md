@@ -60,8 +60,11 @@ before step 1.
      `az boards work-item show --id <linked-id> --org <org-url> --expand none --fields System.TeamProject,System.State`.
      Verify the project before interpreting a linked state.
 3. List active PRs with `az repos pr list --org <org-url> --project <project> --repository <repo> --status active --top 100 --skip <offset>`.
-   Page from zero through the last result. Match PR descriptions and source
-   branches with the Work Item's pull request artifact links in this repository.
+   Page from zero through the last result. Do not request PR paths until
+   both commit IDs match their respective live refs in step 5.
+   Never diff branch names or batch the diff with those checks.
+   Match PR descriptions and source branches with the Work Item's pull
+   request artifact links in this repository.
    Before ruling out a match on a possibly truncated description, read
    the full PR with `az repos pr show --org <org-url> --id <pr-id>`. If
    required evidence is missing, report the match as unresolved.
@@ -87,10 +90,19 @@ before step 1.
      `Blocked by #<id>` lines in the description. Resolve missing blocker
      states as in step 2.
    - Collect each band item's `Touched Areas` section when present.
-   - Once the band is complete, for PRs that may overlap with band items,
-     compare changed files with `git diff --name-only <target>...<source>`
-     when both branches are available as local or remote-tracking refs. Do not
-     fetch or check out branches only for this.
+   - Once the band is complete, for each PR that may overlap with band items,
+     read its current source and target with `az repos ref list`. Match each
+     exact ref name in its own authorized repository, including for forks.
+     Never substitute a same-named branch or the last merge calculation.
+     For these local reads set `GIT_NO_LAZY_FETCH=1` and `GIT_NO_REPLACE_OBJECTS=1`.
+     Match each to a local or remote-tracking ref in `git show-ref` without
+     putting branch names in commands. Only if both full commit IDs match
+     their respective live `objectId` values, run
+     `git diff --name-only --no-renames -z <target-id>...<source-id> --`
+     with those IDs and read NUL-delimited paths.
+     For missing, ambiguous or stale refs or IDs, or a failed
+     or incomplete diff, report the comparison as unverified for parallel
+     work only. Do not fetch or check out branches for this comparison.
 6. Classify Work Items:
    - Apply [Readiness](../triage-common/references/readiness.md) to each
      Work Item using the available evidence before ranking.
