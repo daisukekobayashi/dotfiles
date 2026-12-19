@@ -13,10 +13,18 @@ function posted(intent, receipt, comments) {
   return matches.length === 1 ? matches[0].id : null;
 }
 
+// The caller supplies the checked history. No PR observation or action is
+// needed to ask the real resolver about a committed change.
+export function requirements(target, local, { target: recorded, ...state } = {}) {
+  if (!same(recorded, target) || local.branch !== target.branch ||
+      state.head !== local.head || state.tiers?.at(-1)?.head !== local.head || !state.rounds) {
+    return { outcome: "unknown", unknown: ["target or history"] };
+  }
+  return resolve(state);
+}
+
 export function decide({ target, local, pr, record, rating, resumed, user = {}, cleanup }, attempt) {
-  if (!same(record.target, target) || !same(pr.target, target) ||
-      !same(rating.target, target) || rating.tiers.at(-1).head !== local.head ||
-      local.branch !== target.branch || local.head !== pr.head ||
+  if (!same(record.target, target) || !same(pr.target, target) || local.head !== pr.head ||
       !["open", "merged"].includes(pr.state) || pr.autoComplete) return stop;
   const scope = { target, head: local.head };
   const { edit } = record;
@@ -39,7 +47,7 @@ export function decide({ target, local, pr, record, rating, resumed, user = {}, 
     if (!outcome) return stop;
   }
   const result = outcome ? { outcome } : {};
-  const tier = procedure(rating);
+  const tier = requirements(target, local, rating);
   if (tier.outcome !== "resolved" || tier.securityFindingsBlockAdvanceAndMerge) return stop;
   if (pr.state === "merged") {
     if (!pr.mergedRecordVerified || pr.mergedSource !== scope.head) {
@@ -57,10 +65,13 @@ export function decide({ target, local, pr, record, rating, resumed, user = {}, 
   const missing = required.filter(role => record.reviewed[role] !== scope.head);
   const excepted = !resumed && same(user.exception, scope);
   const pending = missing.filter(role => role !== "change-security-review" || !excepted);
-  const reuseVerification = record.verified === scope.head;
+  // null means a known clean task input. An absent observation proves nothing.
+  const reuseVerification = record.verified === scope.head && local.taskInput !== undefined &&
+    record.taskInput === local.taskInput;
   const decision = { ...result, design: record.design, reuseVerification,
     reuseReviews: missing.length === 0, required, pending };
   if (!reuseVerification) return { ...decision, next: "verify" };
+  if (local.taskInput !== null) return { ...decision, next: "checkpoint" };
   if (pending.length) return { ...decision, next: "review" };
   if (!pr.ready) return { ...decision, next: "wait for provider" };
   if (intent && (intent.scope.head !== scope.head || intent.body !== pr.body)) {
@@ -73,15 +84,4 @@ export function decide({ target, local, pr, record, rating, resumed, user = {}, 
   const post = { scope, body: pr.body, actor: pr.actor, time: pr.time, known: pr.comments.map(c => c.id) };
   attempt("post", post);
   return { ...decision, next: "verify post", intent: post };
-}
-
-// The real resolver selects reviewers and confirmation mode from simulated
-// ratings. Preserve earlier tiers when the task moves to another revision.
-function procedure({ target, tiers }) {
-  return resolve({
-    version: 1, head: tiers.at(-1).head, tiers, rounds: [], next: null,
-    openMaterialSecurityFindings: 0, hostedRoundsSpent: target.provider === "github" ? 0 : null,
-    userLimits: { localReviewRounds: null, hostedReviewRounds: null,
-      extraLocalReviewRounds: 0, extraHostedReviewRounds: 0 },
-  });
 }

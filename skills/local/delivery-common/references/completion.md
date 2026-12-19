@@ -104,28 +104,58 @@ identity conditions before deciding that exactly one artifact matches.
 Log that artifact as the outcome. When the head differs or the order or
 the single match cannot be shown, stop and report.
 
-### Choose the next phase
+### Reusable evidence
 
-- Reuse matching worktrees and PRs. A completed PR goes to completion
-  checks without repeating publication.
+For the [verified target](#establish-the-target-and-authority), return the
+settled decisions, what each check or review still covers and any gaps.
+An assessment alone changes no records, launches no tests or reviews and
+grants no approval. For advice alone, use linked rules as criteria only.
+Do not run workflow steps, capture input keys, classify paths or replay
+evidence. Report anything that cannot be confirmed by permitted reads
+as unknown.
+
 - A recorded shared understanding result and settled preflight decisions
   carry forward even when the head changes. For `unresolved (goal unsettled)`,
-  discard that result and the target's drafts and have the worker run
-  `shared-understanding` again from step 1 on the current task.
+  neither that result nor its drafts carry forward.
 - Reuse only verification and review evidence that still covers the current
-  head and actual inputs. Check each implementation or fix report in its
-  recorded [verification mode](report-handoff.md#classified-verification).
-  Invalidate stale evidence and repeat the affected checks.
-- When assessing review coverage for a committed task, load Local reviews
-  and focused follow-up for a changed head, then
-  [reassess the tier](risk-tier.md#set-and-update-the-tier). Even at the
-  same head, check which reviewers are required under the current
-  [Tier procedure](risk-tier.md#tier-procedure). Apply
+  head and actual inputs. Check the assignment and hash of each
+  [handoff](report-handoff.md#check-a-handoff), using the recorded
+  [verification mode](report-handoff.md#classified-verification) for
+  implementation and fixes. Compare the tested input with the current
+  artifact, including staged, unstaged and new task files. Check the
+  current task file list for additions too. Only in delivery, capture
+  a fresh [verification input key](optional-workflows.md#keys) for
+  comparison when available and permitted.
+  If the input changed or cannot be established, mark affected checks
+  stale or unknown. A matching HEAD alone cannot establish this link.
+- Keep valid coverage of the committed diff separate from any local task
+  changes. Even verified local edits still need a checkpoint and review
+  before delivery can advance. Identify unrelated changes separately.
+- When assessing review coverage for a committed task in delivery, load
+  Local reviews and focused follow-up for a changed head, then
+  [reassess the tier](risk-tier.md#set-and-update-the-tier).
+- Even at the same head, compare [Review requirements](risk-tier.md#review-requirements)
+  under the current [Tier procedure](risk-tier.md#tier-procedure) with
+  verified full reviews and intervening deltas. Use
   [Repeat and advance](local-review.md#repeat-and-advance) to decide which
-  reviews still cover this head and which are owed.
+  reviews still cover this head and which are owed. Check expiring
+  [approvals and exceptions](#establish-the-target-and-authority)
+  independently of evidence reuse.
 
-Resume the earliest incomplete phase. Load its row before acting and keep
-any unmet prerequisite or pending approval open under [Bounds](#bounds).
+### Choose the next phase
+
+Reuse matching worktrees and PRs. A completed PR goes to completion
+checks without repeating publication. Otherwise use
+[Reusable evidence](#reusable-evidence). For `unresolved (goal unsettled)`,
+discard that result and the target's drafts and have the worker run
+`shared-understanding` again from step 1 on the current task.
+For an outstanding clarification, pass the answer through the required
+worker or [delegated handoff](phase-delegation.md#resume-a-delegated-phase).
+An answer settles only the question asked.
+
+Resume the earliest incomplete phase. Load its row before acting.
+Invalidate stale evidence and repeat the affected checks. Keep any unmet
+prerequisite or pending approval open under [Bounds](#bounds).
 
 ## Decision summary
 

@@ -587,7 +587,8 @@ test("an unsettled goal routes a delivery target back to discovery", async () =>
   assert.match(dialogue, /dispatch a fresh worker for the same worktree with the recorded drafts and results, except those that Delivery Completion's \[Resume\]\(completion\.md#resume\) discards\./);
 
   // Delivery Completion's Resume re-runs the check instead of carrying the stale result forward.
-  assert.match(completion, /A recorded shared understanding result and settled preflight decisions carry forward even when the head changes\. For `unresolved \(goal unsettled\)`, discard that result and the target's drafts and have the worker run `shared-understanding` again from step 1 on the current task\./);
+  assert.match(completion, /A recorded shared understanding result and settled preflight decisions carry forward even when the head changes\. For `unresolved \(goal unsettled\)`, neither that result nor its drafts carry forward\./);
+  assert.match(completion, /For `unresolved \(goal unsettled\)`, discard that result and the target's drafts and have the worker run `shared-understanding` again from step 1 on the current task\./);
 
   for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
     const skill = await read(delivery, "SKILL.md");

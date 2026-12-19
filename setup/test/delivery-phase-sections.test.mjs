@@ -301,6 +301,9 @@ test("installed delivery callers share the workflow and resume before and after 
     const [, link] = skill.match(/\[Phase sections\]\(([^)]+)#phase-sections\)/);
     const file = path.resolve(root, link);
     const common = readFileSync(file, "utf8");
+    for (const [guide, anchor] of [["risk-tier", "review-requirements"], ["completion", "reusable-evidence"]]) {
+      assert.ok(common.includes(`(references/${guide}.md#${anchor})`));
+    }
     const [, reader] = common.match(/\[read-phase-sections\.mjs\]\(([^)]+)\)/);
     const [, workflow] = skill.match(/\[Delivery workflow\]\(([^)]+)#delivery-workflow\)/);
     assert.equal(path.resolve(root, workflow), file);
@@ -327,6 +330,15 @@ test("installed delivery callers share the workflow and resume before and after 
     const blocks = sections(stdout);
     const record = blocks.get("references/completion.md#Progress record");
     const resume = blocks.get("references/completion.md#Resume").replace(/\s+/g, " ");
+    const tier = blocks.get("references/risk-tier.md#Tier procedure").replace(/\s+/g, " ");
+    const [advice, delivery] = tier.split("### Apply the procedure in delivery");
+    assert.match(advice, /### Review requirements .*comparison base ref and SHA.*verified history.*### Resolve the procedure .*resolve-tier-procedure\.mjs/);
+    assert.match(advice, /Never run the sensitive path matcher for advice.*prior matcher result.*base SHA, head SHA and previous reviewed SHA.*verified current v1 state/);
+    assert.match(advice, /missing or stale evidence.*affected requirements unknown/);
+    assert.doesNotMatch(advice, /match-sensitive-paths\.mjs|--classifications/);
+    assert.match(delivery, /each committed head.*match-sensitive-paths\.mjs.*--classifications.*replay any missing evidence/);
+    assert.match(resume, /### Reusable evidence .*Do not run workflow steps, capture input keys, classify paths or replay evidence.*Only in delivery, capture a fresh/);
+    assert.match(resume, /### Reusable evidence .*staged, unstaged and new task files.*Review requirements.*### Choose the next phase .*delegated handoff/);
     assert.match(record, /`state\.md`.*`log\.md`.*append an intent entry.*outcome entry/s);
     assert.doesNotMatch(record, /earliest incomplete phase|Invalidate stale evidence/);
     assert.match(resume, /provider, repository, task, worktree, branch, base and PR.*actual local and provider state/);

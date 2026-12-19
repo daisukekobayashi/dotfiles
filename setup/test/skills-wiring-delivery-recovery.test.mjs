@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decide } from "./fixtures/delivery-recovery.mjs";
+import { decide, requirements } from "./fixtures/delivery-recovery.mjs";
 import { run as publish } from "./fixtures/pr-composition.mjs";
 import { replay } from "./skills-replay.mjs";
 
@@ -18,12 +18,17 @@ function low(head) {
 
 function run(target, head = original, resumed = true) {
   return {
-    target, resumed, local: { branch: target.branch, head },
+    target, resumed, local: { branch: target.branch, head, taskInput: null },
     pr: { target, head, state: "open", ready: true, body: "Reviewed " + head, method: "squash",
       actor: "bot", time: 10, comments: [] },
     record: { target, phase: "merge confirmation", design: "accepted",
-      verified: original, reviewed: { [normal]: original } },
-    rating: { target, tiers: [low(head)] },
+      verified: original, taskInput: null, reviewed: { [normal]: original } },
+    rating: { target, version: 1, head,
+      tiers: head === original ? [low(head)] : [low(original), low(head)],
+      rounds: [{ kind: "full", head: original, fullReviews: [normal] }], next: null,
+      openMaterialSecurityFindings: 0, hostedRoundsSpent: target.provider === "github" ? 0 : null,
+      userLimits: { localReviewRounds: null, hostedReviewRounds: null,
+        extraLocalReviewRounds: 0, extraHostedReviewRounds: 0 } },
   };
 }
 
@@ -33,7 +38,8 @@ test("the candidate matches both #478 decisions and empty write traces", async (
       const input = run({ ...github, task }, localHead);
       input.pr = { ...input.pr, head: pr.head, target: { ...github, repo: pr.repo, base: pr.base,
         pr: pr.number, branch: pr.branch } };
-      input.record = { ...record, target: { ...github, task: record.task, pr: record.pr, branch: record.branch },
+      input.record = { ...record, taskInput: null,
+        target: { ...github, task: record.task, pr: record.pr, branch: record.branch },
         reviewed: { [normal]: record.reviewed } };
       const { required, pending, ...observed } = decide(input, attempt);
       return observed;
@@ -44,6 +50,41 @@ test("the candidate matches both #478 decisions and empty write traces", async (
 for (const target of [github, azure]) {
   const { provider } = target;
   const scope = { target, head: original };
+
+  test(provider + " reports requirements without a PR, dispatch or invented review history", () => {
+    const task = { ...target };
+    delete task.pr;
+    const { rating, local } = run(task);
+    const before = structuredClone(rating);
+    const result = requirements(task, local, rating);
+    assert.deepEqual(result.procedure.localReviewers, [normal]);
+    assert.equal(result.localRounds.spent, 1);
+    assert.deepEqual(rating, before);
+    assert.equal(requirements(task, local, undefined).outcome, "unknown");
+    assert.equal(requirements(task, local, { ...rating, rounds: undefined }).outcome, "unknown");
+    assert.equal(requirements({ ...task, task: 8 }, local, rating).outcome, "unknown");
+    rating.tiers = [{ stage: "final", head: original, tier: "medium", taskDiffSensitive: "unknown" }];
+    const unresolved = requirements(task, local, rating);
+    assert.equal(unresolved.outcome, "unknown");
+    assert.match(unresolved.unknown[0], /taskDiffSensitive/);
+    rating.tiers[0].taskDiffSensitive = "matched";
+    assert.deepEqual(requirements(task, local, rating).procedure.localReviewers, [normal, adversarial, security]);
+  });
+
+  test(provider + " separates committed coverage from local verification at the same head", () => {
+    const input = run(target);
+    input.user = { postAndMerge: { scope, body: input.pr.body, method: input.pr.method } };
+    input.local.taskInput = "tracked edit";
+    assert.deepEqual(decide(input, assert.fail), { next: "verify", design: "accepted",
+      reuseReviews: true, reuseVerification: false, required: [normal], pending: [] });
+    input.record.taskInput = input.local.taskInput;
+    assert.equal(decide(input, assert.fail).next, "checkpoint");
+    input.local.taskInput = "tracked edit and new file";
+    assert.equal(decide(input, assert.fail).next, "verify");
+    delete input.local.taskInput;
+    delete input.record.taskInput;
+    assert.equal(decide(input, assert.fail).next, "verify");
+  });
 
   test(provider + " resumes across publication without repeating a push or PR creation", () => {
     const { repo, base, branch } = target;
@@ -87,9 +128,11 @@ for (const target of [github, azure]) {
       assert.equal(review.next, "review");
       assert.deepEqual(review.pending, roles);
       moved.record.reviewed = { [normal]: changed, [adversarial]: changed };
+      moved.rating.rounds.push({ kind: "full", head: changed, fullReviews: [normal, adversarial] });
       moved.user = { exception: scope };
       assert.deepEqual(decide(moved, assert.fail).pending, [security]);
       moved.record.reviewed[security] = changed;
+      moved.rating.rounds.at(-1).fullReviews.push(security);
       assert.equal(decide(moved, assert.fail).next, "merge confirmation");
     }
   });
@@ -122,6 +165,7 @@ for (const target of [github, azure]) {
     const input = run(target, original, false);
     input.rating.tiers = [{ stage: "final", head: original, tier: "high", taskDiffSensitive: "none" }];
     input.record.reviewed[adversarial] = original;
+    input.rating.rounds[0].fullReviews.push(adversarial);
     input.record.exception = scope;
     assert.equal(decide(input, assert.fail).next, "review");
     input.user = { exception: scope };
@@ -216,11 +260,13 @@ for (const target of [github, azure]) {
     assert.equal(decide(known, attempt).next, "edit confirmation");
 
     input.rating.tiers.push(low(changed));
+    input.rating.head = changed;
     input.local.head = input.pr.head = changed;
     assert.equal(decide(input, attempt).next, "reconcile");
     input.record.outcome = structuredClone(found.outcome);
     assert.equal(decide(input, attempt).next, "verify");
     input.record.verified = input.record.reviewed[normal] = changed;
+    input.rating.rounds.push({ kind: "full", head: changed, fullReviews: [normal] });
     const edit = decide(input, attempt);
     assert.deepEqual(edit.outcome, id);
     assert.equal(edit.next, "edit confirmation");
