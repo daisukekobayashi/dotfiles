@@ -56,7 +56,7 @@ in order. Stop if the shared procedure is unavailable.
 
 ### Push the branch
 
-- `<remote>` is the push remote resolved under **Resolve the target**. Use only the base selected during PR lookup. The PR base branch is the existing PR's base, otherwise the base `github-pr-create` uses: the default branch unless the user specifies another base.
+- `<remote>` is the push remote resolved under **Resolve the target**. Use only the base selected during PR lookup.
 - Before the push, run `node <push-script> pre --branch '<branch>' --remote '<remote>' --base '<base>'` with the PR base branch and the script from **Resolve the target**; stop and report an existing PR's base that does not use solely ASCII letters, digits, `/`, `.`, `_`, and `-`. Continue only on exit 0, and report the note it prints when the push replaces a PR base upstream. On exit 3, stop and report the upstream it names; it may back an existing PR.
 - Push with `git push -u <remote> <branch>:refs/heads/<branch>`.
 - After the push, run `node <push-script> post --branch '<branch>' --remote '<remote>'`; stop and report unless it exits 0.
@@ -81,15 +81,16 @@ For a confirmed publication use this structure:
 
 ```markdown
 **Published**
-- Branch: `<branch>`
+- Source: `<host>/<head repository>@<branch>`
+- Base: `<host>/<base repository>@<base>`
 - Published head: `<full SHA>`
 - Commit: `<sha>` or "No new commit needed"
 - Push: `<remote>/<branch>`
-- PR: <url>
+- PR: #<number> <url> (created or reused)
 - Verification: `<command>` passed
 
 **Notes**
-- <any skipped files, existing PR reuse, or follow-up needed>
+- <any skipped files or follow-up needed>
 ```
 
 For multiple targets, repeat the same fields per target.

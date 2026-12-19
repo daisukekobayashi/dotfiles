@@ -87,10 +87,7 @@ the PR before separate merge approval. Do not silently disable it.
 
 ### Push the branch
 
-- `<remote>` is the push remote resolved under **Resolve the target**. Use only the target selected during PR lookup. The PR base branch
-  is the existing PR's target, otherwise the target
-  `azure-devops-pr-create` uses: the default branch unless the user
-  specifies another target.
+- `<remote>` is the push remote resolved under **Resolve the target**. Use only the target selected during PR lookup.
 - Before the push, run `node <push-script> pre --branch '<branch>' --remote
   '<remote>' --base '<target>'` with the PR base branch and the script from
   **Resolve the target**; stop and report an existing PR's target that does not use solely

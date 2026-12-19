@@ -30,16 +30,22 @@ This skill is not for:
    - Resolve the current branch with `git branch --show-current`.
    - Stop and report the branch unless it is a **safe branch name** before running any command with it: run `node <script> -- '<branch>'`, where `<script>` is [`check-branch-name.mjs`](../delivery-common/scripts/check-branch-name.mjs) resolved from this skill's directory, and continue only on exit 0. Write a name into this or any command only when it uses solely ASCII letters, digits, `/`, `.`, `_`, and `-`; any other name is not safe, without running the check.
    - Resolve the remote repository with `gh repo view --json nameWithOwner,url,defaultBranchRef`. This is the PR **base repository**; `<base host>` is the host of its `url`.
-   - Stop and report the base branch, the default branch unless the user specifies another base, unless it is a **safe branch name** before running any command with it: run `node <script> -- '<base>'` with the script above, and continue only on exit 0. Write a name into this or any command only when it uses solely ASCII letters, digits, `/`, `.`, `_`, and `-`; any other name is not safe, without running the check.
+   - For direct creation use the default branch unless the user specifies
+     another base. For delegated creation use the base selected by
+     `github-pr-publish`, including an existing PR's non-default base.
+     Stop if the handoff is missing either repository or ref, the full
+     pushed SHA or the prior PR lookup result (number or confirmed absence).
+   - Stop and report the base branch unless it is a **safe branch name** before running any command with it: run `node <script> -- '<base>'` with the script above, and continue only on exit 0. Write a name into this or any command only when it uses solely ASCII letters, digits, `/`, `.`, `_`, and `-`; any other name is not safe, without running the check.
    - Stop if the current branch is the default branch.
-   - Resolve the **head repository**, the `<owner>/<repo>` the branch was pushed to. Use the push remote and `<owner>/<repo>` that `github-pr-publish` passes, as given, or a head `<owner>/<repo>` the user names. Otherwise, when the skill is invoked directly, resolve it by the push target rule in [`github-pr-publish`](../github-pr-publish/SKILL.md#resolve-the-target): run `node <push-script> resolve --github '<base host>' '<owner>/<repo>'` with the base repository's `nameWithOwner`, writing the host into the command only when it uses solely ASCII letters, digits, `.`, and `-`, optionally followed by `:` and digits, and `<owner>/<repo>` only when it uses solely ASCII letters, digits, `.`, `_`, `-`, and one `/` (otherwise stop and report), adding `--remote '<name>'` when the user names a remote that uses solely ASCII letters, digits, `/`, `.`, `_`, and `-`, where `<push-script>` is [`check-push-target.mjs`](../delivery-common/scripts/check-push-target.mjs) resolved from this skill's directory. On exit 0, line 2 is the head repository. Otherwise stop and ask the user to name the head `<owner>/<repo>` or the remote; do not fall back to a bare `--head <branch>`.
+   - Resolve the **head repository**, the `<owner>/<repo>` the branch was pushed to. Use the push remote and `<owner>/<repo>` that `github-pr-publish` passes, as given. For direct creation use a head `<owner>/<repo>` the user names if supplied. Otherwise, when the skill is invoked directly, resolve it by the push target rule in [`github-pr-publish`](../github-pr-publish/SKILL.md#resolve-the-target): run `node <push-script> resolve --github '<base host>' '<owner>/<repo>'` with the base repository's `nameWithOwner`, writing the host into the command only when it uses solely ASCII letters, digits, `.`, and `-`, optionally followed by `:` and digits, and `<owner>/<repo>` only when it uses solely ASCII letters, digits, `.`, `_`, `-`, and one `/` (otherwise stop and report), adding `--remote '<name>'` when the user names a remote that uses solely ASCII letters, digits, `/`, `.`, `_`, and `-`, where `<push-script>` is [`check-push-target.mjs`](../delivery-common/scripts/check-push-target.mjs) resolved from this skill's directory. On exit 0, line 2 is the head repository. Otherwise stop and ask the user to name the head `<owner>/<repo>` or the remote; do not fall back to a bare `--head <branch>`.
    - Stop and report the head owner unless it is a **safe owner name**, using only `[A-Za-z0-9-]` and not starting with `-`. Check it before any command uses it, including an owner that `github-pr-publish` passes.
    - The PR is **cross-repository** when the head repository differs from the base repository, compared case-insensitively.
    - Read the exact remote branch and its full SHA from the resolved head
      repository on the base host. If unpublished, ambiguous or unverifiable,
      stop before creation. Never accept a prompt to push. For delegated
-     creation require the published SHA and both repositories and refs to
-     match the handoff. For direct creation use only the published contents.
+     creation match both repositories and refs and the full pushed SHA
+     against GitHub. Stop on any discrepancy before writing.
+     For direct creation use only the published contents.
 2. Find an optional pull request template.
    - Check these paths in order:
      - `.github/pull_request_template.md`
@@ -70,7 +76,8 @@ This skill is not for:
    - Check open PRs in the base repository for this source repository and
      branch across all bases. Inspect the matching PR with `gh pr view <number> --json number,url,state,headRefName,baseRefName,headRefOid,headRepository,headRepositoryOwner`.
      Require a unique match for the resolved repositories, refs and published
-     SHA before reuse. Stop on failed lookup, ambiguity, conflicting evidence
+     SHA and any existing PR number from publication before reuse.
+     Stop on failed lookup, ambiguity, conflicting evidence
      or a missing or changed PR previously identified for this request.
      After an uncertain create, reconcile the original attempt and report
      any remaining uncertainty without creating another PR.
