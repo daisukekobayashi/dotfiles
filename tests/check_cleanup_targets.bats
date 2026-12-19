@@ -1530,6 +1530,39 @@ assert_no_resume_authorization() {
   [ -z "${output}" ]
 }
 
+@test "the approved digest binds fresh, interrupted and final comparisons before removal" {
+  prepare_removed_worktree
+  confirm_removed_worktree
+  local file="${state}/confirmed.json" mode
+  local -a options
+  cp "${file}" "${state}/changed.json"
+  printf '\n' >>"${state}/changed.json"
+  for mode in fresh --resume-stop --after-stop; do
+    options=(--confirmed-sha256 "${manifest_digest}")
+    if [ "${mode}" != fresh ]; then options+=("${mode}"); fi
+    compare "${file}" "${options[@]}"
+    [ "${status}" -eq 0 ]
+    [[ "${output}" == *"local"$'\t'"feat/1-x"$'\t'"${head}"* ]]
+    [[ "${output}" == *"lease"$'\t'"origin"$'\t'"${head}"* ]]
+
+    compare "${state}/changed.json" "${options[@]}"
+    [ "${status}" -eq 2 ]
+    [ -z "${output}" ]
+    [[ "${stderr}" == *"does not match the original SHA-256"* ]]
+  done
+}
+
+@test "a new resource after approval blocks even a digest-matched resume" {
+  prepare_removed_worktree
+  confirm_removed_worktree
+  printf 'wt\t%s\trunning\n' "${worktree}" >"${FAKE_DOCKER_PS}"
+  compare "${state}/confirmed.json" --resume-stop --confirmed-sha256 "${manifest_digest}"
+  assert_no_resume_authorization
+  [[ "${stderr}" == *"new or changed compose project wt"* ]]
+  [ "$(git rev-parse refs/heads/feat/1-x)" = "${head}" ]
+  [ -d "${worktree}" ]
+}
+
 @test "worktree removal resume issues fresh GitHub authorization from the original confirmation" {
   prepare_removed_worktree
   confirm_removed_worktree

@@ -61,7 +61,10 @@ so the coordinator can check it against the published head. Reusing a PR
 leaves its body to the coordinator.
 For the preview and the cleanup, it also assigns
 the manifest path: the report path with `.manifest.json` in place of `.md`,
-which the cleanup skill creates as a new file. Include
+which the cleanup skill creates as a new file. Pass the verified
+publication target (host, PR, repositories, refs and source SHA) and,
+for execution, the verified merge evidence. With the approval, give the
+agent the recorded manifest hash for every comparison. Include
 [Foreground Checks](../SKILL.md#foreground-checks): a wait for a hosted review
 polls in foreground commands with a time bound, and reaching the component
 skill's waiting bound is a blocker.

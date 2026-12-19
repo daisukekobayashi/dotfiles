@@ -1,6 +1,6 @@
 ---
 name: azure-devops-worktree-cleanup
-description: Use when the user says Azure DevOps work is already merged or complete and wants to safely clean up the local feature branch and worktree.
+description: Inspect Azure DevOps worktree cleanup targets without removing them, or clean up a completed PR branch and its worktree after confirmation.
 ---
 
 # Azure DevOps Worktree Cleanup
@@ -15,18 +15,16 @@ Read `../azure-devops-common/references/context.md` before checking PR status.
 
 ## Workflow
 
+Read [Worktree cleanup](../delivery-common/references/worktree-cleanup.md)
+first. If unavailable, stop. On interruption apply its **Interruption** rules
+before any other step. For inspection only, follow **Inspection** and return
+the inventory even if merge evidence is unavailable. Never stop or delete
+anything on that path. For delivery's pre-merge preview use only
+[Caller preview](#caller-preview). For execution use the steps below.
+
 1. Resolve the cleanup target.
-   - To resume a standalone cleanup interrupted after `git worktree remove`
-     and before step 8, recover the original branch, exact PR, confirmed
-     manifest, and explicit confirmation. Use a surviving checkout of the
-     same local repository and the original runtime environment. Use that
-     branch as the target and look up that exact PR in step 5. Recover the
-     exact SHA-256 included with the targets in the original trusted
-     confirmation. Use the original confirmed path. Never compute the
-     expected digest from the file on resume or read it from storage beside
-     the manifest. If the original context, confirmation, or digest cannot
-     be established, stop and report the reason.
-   - Prefer an explicitly named branch.
+   - Use the original target on standalone recovery. Otherwise prefer an
+     explicitly named branch.
    - Otherwise use the current feature branch.
    - If the current branch is the default branch and no target is specified,
      stop and ask for the branch.
@@ -49,7 +47,7 @@ Read `../azure-devops-common/references/context.md` before checking PR status.
    commit, or completion is unclear, stop and explain why cleanup is unsafe.
 5. Run the **remote branch deletion check**. Look up the PR for this branch
    (the PR id from the caller's merge evidence when given) with
-   `az repos pr show --id <id> --query "{status: status, sourceRefName: sourceRefName, lastMergeSourceCommit: {commitId: lastMergeSourceCommit.commitId}, repository: {id: repository.id}, forkSource: forkSource}"`,
+   `az repos pr show --id <id> --query "{pullRequestId: pullRequestId, targetRefName: targetRefName, status: status, sourceRefName: sourceRefName, lastMergeSourceCommit: {commitId: lastMergeSourceCommit.commitId}, repository: {id: repository.id}, forkSource: forkSource}"`,
    the default branch with `az repos show --repository '<repo>' --query defaultBranch`,
    whether the branch has branch policies with
    `az repos policy list --repository-id <repo id> --branch refs/heads/<branch>`,
@@ -90,106 +88,9 @@ Read `../azure-devops-common/references/context.md` before checking PR status.
    resolved from this skill's directory. Exit 0 proposes deleting the remote
    branch or reports it absent; exit 3 keeps it, so report the reason and
    continue without it; any other status stops the whole cleanup.
-6. Build the **cleanup target manifest** and require explicit confirmation of
-   it: run
-   `node <cleanup-script> manifest <facts> --worktree '<path>' --out '<file>'`
-   (`--no-worktree` when there is none), adding `--temp '<path>'` for each
-   run-owned temporary file `../worktree-runtime-cleanup/SKILL.md` identifies,
-   with `<file>` a new path in agent-work storage or `/tmp` outside the
-   worktree, and show the targets it prints, including any `unverified` section; any non-zero
-   status stops the cleanup. Under a caller's combined confirmation, skip this
-   build: the Caller preview manifest is the confirmed manifest. A caller's
-   combined confirmation from Caller preview counts only when the user gave it
-   in their own message and explicitly accepted these resources, and they match
-   the preview as Caller preview defines; otherwise show them and ask again.
-   For standalone cleanup, include the exact `manifest sha256` value from the
-   manifest command's output with the targets in the original confirmation
-   request. Obtain explicit confirmation of that set. Retain the value in
-   the original trusted confirmation context, without writing it to a
-   separate file. For the manifest, create a private directory with
-   `mktemp -d` and choose a canonical absolute path outside the worktree.
-   Keep the mode-600 manifest at that path in private storage to protect its
-   inventory. For post-removal standalone resume, skip rebuilding and
-   reconfirming only when the original confirmation and its digest are
-   available. Use the original file in step 7.
-7. Remove the local worktree first when one exists. If you are inside it, change
-   to a safe location before removal.
-   - For the post-removal standalone resume, use the fresh step 5 facts and
-     the original confirmed worktree path, manifest, and digest. Run
-     `node <cleanup-script> compare <facts> --worktree '<confirmed canonical path>' --confirmed '<file>' --after-worktree-removal --confirmed-sha256 '<original digest>'`
-     with the same `--temp` targets. The compare verifies the original SHA-256
-     before using the manifest. It checks that the path and Git registration
-     are gone, and requires verifiable runtime listings at confirmation and
-     now. It checks for remaining processes, Compose projects
-     or volumes due for removal, and other changes before issuing branch
-     authorization. Exit 0 continues directly to step 8 using the new compare
-     output. On any non-zero exit, stop and report the exact reason. Keep the
-     original manifest and the evidence that the compare found. Do not
-     restart at step 6 with `--no-worktree` or use an earlier compare's
-     output. Investigate the reported condition. Any separate cleanup needs
-     an accurate inventory of the remaining targets and fresh confirmation
-     for those targets. On the post-removal path, skip the runtime stop and
-     worktree removal. For an interrupted cleanup dispatched by a delivery
-     workflow, return to the caller for its reconfirmation procedure.
-   - On a fresh cleanup, where no part of the confirmed runtime stop has run,
-     before any removal, run `node <cleanup-script> compare <facts> <targets>
-     --confirmed '<file>'` with step 5's facts, the same `--worktree` or
-     `--no-worktree` and `--temp` targets as the confirmed manifest, and that
-     manifest. Exit 0 continues; exit 3 means the targets changed, so remove
-     nothing and confirm the new targets at step 6; any other status stops the
-     cleanup.
-   - On a resumed cleanup, where any part of the confirmed runtime stop already
-     ran, skip that strict compare: before any further stop or removal, run the
-     same compare with `--resume-stop` and the same exit handling. This permits
-     outstanding, still-eligible confirmed volume removals.
-   - Before removal, follow `../worktree-runtime-cleanup/SKILL.md` for the
-     worktree path and pass it the same confirmed manifest, after that compare.
-     Report an unavailable runtime cleanup file. For each runtime selected for
-     shutdown, require the post-stop check to confirm it stopped, including on
-     resume. If a selected stop remains unverified, including when these
-     instructions are unavailable, keep the worktree, report each outstanding
-     stop and end cleanup. Intentionally retained runtimes require no stop result.
-   - Once every selected stop is verified or no stop was required, run the same
-     compare with `--after-stop` right before `git worktree remove`. It expects
-     confirmed processes, Compose projects, and temporary paths that the stop
-     removed, once a fresh check shows each process exited and each project
-     left none of the volumes it
-     should delete and no new one, and prints each as `stopped as confirmed`;
-     exit 3 on any other difference means remove nothing and confirm the new
-     targets at step 6, and any other status stops the cleanup. The last
-     compare's `local` and `lease` lines decide steps 8 and 9: use each only
-     when that compare exited 0 and printed exactly one such line, and the
-     `local` line only when it names the step 1 branch. Confirmed volume removals must be complete. Volumes
-     listed for retention may remain. A legacy inventory-only manifest needs
-     a fresh preview and confirmation at step 6. A confirmed process gone from the listing holds while any process
-     has its PID, even a reused one, and a listing that cannot run holds when it
-     was listed at confirmation, while one already unverified then stays
-     unverified and continues. A confirmed target still listed unchanged passes:
-     a failed stop is caught by the survivor check of
-     `../worktree-runtime-cleanup/SKILL.md`, and a process that returns to the
-     worktree after that check and before removal is an accepted residual. A
-     fresh confirmation at step 6 re-lists the worktree's processes and
-     continues, and a process that has left the worktree is no longer listed
-     there, an accepted residual.
-8. Delete the local branch after the worktree is removed, only with compare's
-   `local <branch> <sha>` line; without that line, delete none. Immediately
-   before deleting, run `node <cleanup-script> local <facts>` with step 5's
-   facts: continue only on exit 0 with `proposed <sha>` at that SHA; exit 3
-   means the branch moved, another spelling of its name is in use, which git's
-   exact-name guards miss on a case-insensitive ref store, or it is otherwise
-   not deletable, so keep it and report the reason; any other status stops the
-   cleanup. Then run `git branch -D <branch>`, which refuses a branch that any
-   checkout still uses (checked out, rebasing including with `--update-refs`, or
-   bisecting) and removes the branch's configuration with it. If it refuses,
-   keep the branch and report the reason; never fall back to `git update-ref`.
-   Never use `git branch -d`, which judges against the local default branch and
-   refuses a squash merge. A commit that lands on the branch between the recheck
-   and `git branch -D` is not detected, the same window `git branch -d` leaves.
-9. Delete the confirmed remote branch last, conditioned on the SHA in compare's
-   `lease <remote> <sha>` line; without that line, delete none:
-   `git push --force-with-lease=refs/heads/<branch>:<sha> <remote> :refs/heads/<branch>`.
-   If the lease is rejected, keep the branch and report that it changed.
-10. Summarize what was removed and what remains.
+6. Follow [Confirmation and execution](../delivery-common/references/worktree-cleanup.md#confirmation-and-execution)
+   through step 10. Before removal, follow `../worktree-runtime-cleanup/SKILL.md`
+   for the confirmed worktree only at the point step 7 specifies.
 
 ## Caller preview
 
