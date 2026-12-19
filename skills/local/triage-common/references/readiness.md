@@ -27,10 +27,9 @@ Identify ambiguous requests separately. Neither a tracker nor an unresolved
 item is ready.
 
 Report the classification and its reasons, outstanding dependencies, touched
-areas (declared, inferred or unknown), and any conflicting work. Distinguish
-an item already being implemented from an unrelated change to a shared file.
-Keep provisional list evidence provisional. A missing path comparison can
-prevent parallel work even when the item could be handled alone.
+areas (declared, inferred or unknown), conflicting work and missing evidence.
+Keep provisional list evidence provisional. Specification quality is a
+separate judgment. Review can find a clear specification for a tracker.
 
 When a later request depends on an earlier result, recheck the target,
 dependency and child links, their states and active changes even at the same
@@ -41,6 +40,39 @@ For advice only, use the touched areas and project instructions to identify
 the requested checks. If scope changes, revisit verification and review
 advice against the new paths. Return commands or recommendations without
 running tests, launching reviews or invoking explicit-only workflows.
+
+## Active work
+
+Check open PRs and local worktrees, including the current one, for each item
+before recommending or starting it. Match the exact target and requested
+behavior against implementation links, PR descriptions and worktree changes.
+A mention, similar title, branch name or shared path alone is only a lead.
+Inspect plausible matches, including committed and local changes using the
+commands below. Include worktrees with no task ID in their names. Keep
+confirmed matches even if a file comparison fails.
+
+Apply these results to an otherwise actionable item, even if its revision
+is unchanged. Retain all known exclusions when more than one applies.
+
+| Current evidence | One item | Parallel work |
+| --- | --- | --- |
+| No change after rechecking | Actionable | Assess the group |
+| Open PR implements this task | Already represented | Exclude |
+| Another worker implements this task | In progress | Exclude |
+| New incomplete blocker | Blocked | Exclude |
+| Active child | Tracker | Exclude |
+| Unknown child state | Unresolved | Exclude |
+| Incomplete PR or worktree list, or uncertain task match | Unresolved | Exclude |
+| Unrelated work touches a shared file | Actionable | Conflict |
+| Only the path comparison is missing | Actionable | Unverified |
+
+An unavailable or truncated list cannot establish absence. Report the gap
+and hold Start before any workspace change if duplicate work remains possible.
+Never create a second workspace for the same task. Report multiple matching
+workspaces as unresolved. When the only match is
+one idle workspace for an otherwise actionable item, it remains actionable
+for reuse only. Require Start's worktree preparation checks and stop if
+reuse cannot be verified.
 
 ## Group
 

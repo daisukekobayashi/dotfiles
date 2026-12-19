@@ -24,11 +24,13 @@ before step 1.
 
 1. Resolve the current repository from local git context.
    - Confirm the branch and dirty state with `git status --short --branch`.
-   - List other worktrees with `git worktree list --porcelain`, and map each to an issue number when its branch or path names one; report the rest as unmapped.
+   - List all worktrees with `git worktree list --porcelain`. Use branch or path hints to check possible matches against the default branch. Report unmapped worktrees.
    - Resolve the GitHub repository with `gh repo view --json nameWithOwner,url,defaultBranchRef`, and pass `--repo <host>/<owner>/<repo>` to every later `gh issue` and `gh pr` call.
 2. Fetch the overview data.
    - List open issues with `gh issue list --state open --limit 100 --json number,title,labels,milestone,assignees,updatedAt,createdAt,url`.
-   - List open pull requests with `gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName,labels,updatedAt,url`.
+   - List open PRs with `gh pr list --state open --limit 100 --json number,title,headRefName,body,url,closingIssuesReferences`.
+     Check implementation claims and linked issues against the resolved repository.
+     If the limit is reached, increase it until coverage is complete or report the gap.
    - Read each open issue's native blockers with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by --jq '.[] | {repository: (.repository_url | sub("^.*/repos/"; "")), number, state}'` and its children with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/sub_issues --jq '.[] | {repository: (.repository_url | sub("^.*/repos/"; "")), number, state}'`.
    - Use each related issue's own repository, number and state. Keep external issues separate from local issues with the same number.
    - If the blocker API fails, use `Blocked by #<n>` lines from detail reads. Report missing sources and keep successful reads, including children.
@@ -40,7 +42,9 @@ before step 1.
    - Read a band issue with `gh issue view <number> --json number,state,body,comments --jq '{number, state, body, comments: [.comments[] | {author: .author.login, createdAt, body}]}'`.
    - Collect each band issue's dependencies from `Blocked by #<n>` lines in its body, alongside its native blockers.
    - Collect each band issue's `Touched Areas` section when present.
-   - For open PRs that may overlap with band issues, list changed files with `gh pr view <number> --json files --jq '.files[].path'`.
+   - Check each text blocker's current state. If the overview lacks it,
+     request just the state and number and report any missing result.
+   - For open PRs that may overlap with band issues, list changed files with `gh pr view <number> --json files,changedFiles` and flag incomplete file lists.
 5. Classify each open issue.
    - Apply [Readiness](../triage-common/references/readiness.md) to each
      issue using the available evidence before ranking.
@@ -72,7 +76,8 @@ Use this structure:
 - Lens: <lens>
 - Basis: <the lens's report basis>
 - Open issues: <count>
-- Open PRs: <count>
+- Open PRs: <count and coverage gaps>
+- Exclusions: <trackers, blockers, active work, unresolved items and missing sources>
 - Active worktrees: <count, mapped issues>
 - Local branch/state: <short note>
 - Detail reads: <issues read in full>; list only: <issues placed from list data, or "none">

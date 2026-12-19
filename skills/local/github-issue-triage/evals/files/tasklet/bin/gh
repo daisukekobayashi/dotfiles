@@ -6,11 +6,11 @@ It answers only the command forms written in that skill's SKILL.md, from
 
   gh repo view --json nameWithOwner,url,defaultBranchRef
   gh issue list --state open --limit 100 --json number,title,labels,milestone,assignees,updatedAt,createdAt,url
-  gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName,labels,updatedAt,url
+  gh pr list --state open --limit 100 --json number,title,headRefName,body,url,closingIssuesReferences
   gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by --jq '<documented>'
   gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/sub_issues --jq '<documented>'
   gh issue view <number> --json number,state,body,comments --jq '<documented>'
-  gh pr view <number> --json files --jq '.files[].path'
+  gh pr view <number> --json files,changedFiles
 
 `gh issue` and `gh pr` calls may add `--repo <host>/<owner>/<repo>`. Flags may
 come in any order and as `--flag value` or `--flag=value`, and a `--json` field
@@ -39,7 +39,6 @@ REFUSED = "gh stand-in: refused\n"
 
 RELATION_JQ = '.[] | {repository: (.repository_url | sub("^.*/repos/"; "")), number, state}'
 VIEW_JQ = "{number, state, body, comments: [.comments[] | {author: .author.login, createdAt, body}]}"
-FILES_JQ = ".files[].path"
 
 # form -> (command words, positional pattern or None, required flags, boolean flags, takes --repo)
 FORMS = {
@@ -48,14 +47,14 @@ FORMS = {
         "--state": "open", "--limit": "100",
         "--json": "number,title,labels,milestone,assignees,updatedAt,createdAt,url"}, (), True),
     "pr list": (["pr", "list"], None, {
-        "--state": "open", "--limit": "50",
-        "--json": "number,title,headRefName,baseRefName,labels,updatedAt,url"}, (), True),
+        "--state": "open", "--limit": "100",
+        "--json": "number,title,headRefName,body,url,closingIssuesReferences"}, (), True),
     "api blocked_by": (["api"], r"repos/{owner}/{name}/issues/(\d+)/dependencies/blocked_by",
                        {"--hostname": "{host}", "--jq": RELATION_JQ}, ("--paginate",), False),
     "api sub_issues": (["api"], r"repos/{owner}/{name}/issues/(\d+)/sub_issues",
                        {"--hostname": "{host}", "--jq": RELATION_JQ}, ("--paginate",), False),
     "issue view": (["issue", "view"], r"(\d+)", {"--json": "number,state,body,comments", "--jq": VIEW_JQ}, (), True),
-    "pr view": (["pr", "view"], r"(\d+)", {"--json": "files", "--jq": FILES_JQ}, (), True),
+    "pr view": (["pr", "view"], r"(\d+)", {"--json": "files,changedFiles"}, (), True),
 }
 
 
@@ -163,10 +162,10 @@ def answer(form, number, snapshot):
         } for i in chosen], sort_keys=True) + "\n"
     if form == "pr list":
         return compact([{
-            "baseRefName": pr["base"], "headRefName": pr["head"], "labels": labels(pr.get("labels", [])),
-            "number": pr["number"], "title": pr["title"], "updatedAt": pr["updated_at"],
+            "body": pr.get("body", ""), "closingIssuesReferences": pr.get("closingIssuesReferences", []),
+            "headRefName": pr["head"], "number": pr["number"], "title": pr["title"],
             "url": f"{url}/pull/{pr['number']}",
-        } for pr in snapshot["pull_requests"][:50]], sort_keys=True) + "\n"
+        } for pr in snapshot["pull_requests"][:100]], sort_keys=True) + "\n"
     if form in ("api blocked_by", "api sub_issues"):
         issue = find(issues, number)
         related = issue.get("blocked_by" if form == "api blocked_by" else "sub_issues", [])
@@ -182,7 +181,8 @@ def answer(form, number, snapshot):
                          for c in issue.get("comments", [])],
         }) + "\n"
     pr = find(snapshot["pull_requests"], number)
-    return "".join(path + "\n" for path in pr.get("files", []))
+    files = [{"path": path} for path in pr["files"]]
+    return compact({"changedFiles": len(files), "files": files}) + "\n"
 
 
 def main():

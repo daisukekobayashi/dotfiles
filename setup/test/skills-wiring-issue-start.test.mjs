@@ -46,13 +46,18 @@ test("both starts check every item's readiness before choosing a branch", async 
     const workflow = skill.split("## Workflow\n")[1].split("\n## ")[0];
     const steps = workflow.split(/^\d+\. /m).map(flat);
     assert.match(steps[1], /Stop before fetching if the requested target conflicts/, name);
+    assert.match(steps[2], /Even for one .*git worktree list --porcelain.*fresh PR data/, name);
+    assert.doesNotMatch(steps[2], /When multiple .*list (open|active) PRs/i, name);
+    assert.doesNotMatch(workflow, /github-issue-review|azure-devops-work-item-review/, name);
     if (name === "github-issue-start") {
+      assert.match(steps[2], /gh pr list .*--state open .*closingIssuesReferences.*report the gap/);
       for (const relation of ["dependencies/blocked_by", "sub_issues"]) {
         assert.ok(steps[2].includes("gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/" + relation), relation);
       }
       assert.match(steps[2], /blocker API fails, use the body lines.*kind, repository, number and state.*Keep successful reads/);
     } else {
       assert.match(steps[2], /System\.LinkTypes\.Hierarchy-Forward.*child and blocker.*--org <org-url> --expand none --fields System\.TeamProject,System\.State/);
+      assert.match(steps[2], /az repos pr list .*--repository <repo> --status active .*--skip .*artifact links/);
     }
     assert.ok(steps[3].includes("[Readiness](../triage-common/references/readiness.md)"), name);
     assert.match(steps[3], /Stop before step 4.*even for one/i, name);

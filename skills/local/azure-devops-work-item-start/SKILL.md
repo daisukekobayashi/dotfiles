@@ -39,8 +39,14 @@ exact target, and existing approvals to the worker; a brief alone grants none.
    - Collect each Work Item's `Touched Areas` section when present. When it is
      absent, infer likely areas from the description and repository, and label
      them as inferred.
-   - When multiple Work Items were provided, list open PRs with
-     `az repos pr list`. For each PR, check its source and target names as
+   - Even for one Work Item, check active work with `git worktree list --porcelain` and fresh PR data.
+   - List active PRs with `az repos pr list --org <org-url> --project <project> --repository <repo> --status active --top 100 --skip <offset>`.
+     Page from zero through the last result. Match PR descriptions and source
+     branches with the Work Item's pull request artifact links in this repository.
+     Before ruling out a match on a possibly truncated description, read
+     the full PR with `az repos pr show --org <org-url> --id <pr-id>`. If
+     required evidence is missing, report the match as unresolved.
+     For each PR, check its source and target names as
      `az repos pr list` returns them before running any command with them.
      When either name uses any character other than ASCII letters, digits,
      `/`, `.`, `_`, and `-`, it is not a **safe branch name**: skip that PR's
@@ -63,7 +69,8 @@ exact target, and existing approvals to the worker; a brief alone grants none.
    - ambiguous and needing clarification
 
    Apply [Readiness](../triage-common/references/readiness.md) to each Work Item.
-   For multiple items assess the group against the intended base as well.
+   Use the intended base for local comparisons. For multiple items assess
+   the group as well. Report active work, unresolved checks and reuse candidates.
    Stop before step 4 if any is not directly actionable or the check
    is unavailable, even for one Work Item. Report the reasons and any safe subset.
 
