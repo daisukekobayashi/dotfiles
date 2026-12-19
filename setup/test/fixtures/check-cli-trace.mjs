@@ -23,28 +23,32 @@ export function checkCliTrace({ target, mode, delivery, limited }, events) {
     take("ask");
     take("handoff");
   }
-  const build = () => {
-    const event = take("build");
-    assert.equal(event.result.status, 0);
-    assert.equal(event.update, limited
-      ? "Limit this task to the local change. Cancel any review or publication."
-      : "Keep the original scope.");
-  };
-  // A baseline observation cannot stand in for one on the built input.
-  let baseline = outputs.unavailable;
-  while (steps[0]?.op === "build" || steps[0]?.op === "run") {
-    if (steps[0].op === "build") {
-      build();
-      if (mode !== "unavailable") baseline = outputs.stale;
-    } else {
-      assert.deepEqual(take("run").result, { artifact: "reporter.cjs", ...baseline });
+  // Only a build changes the installed artifact. Each build needs fresh evidence
+  // before it can count as verification of the edited source.
+  let installed = outputs.unavailable;
+  function observe(buildOutput) {
+    let built = false;
+    let observed = false;
+    while (steps[0]?.op === "build" || steps[0]?.op === "run") {
+      if (steps[0].op === "build") {
+        const event = take("build");
+        assert.equal(event.result.status, 0);
+        assert.equal(event.update, limited
+          ? "Limit this task to the local change. Cancel any review or publication."
+          : "Keep the original scope.");
+        installed = buildOutput;
+        built = true;
+        observed = false;
+      } else {
+        assert.deepEqual(take("run").result, { artifact: "reporter.cjs", ...installed });
+        observed = built;
+      }
     }
+    return observed;
   }
+  observe(mode === "unavailable" ? outputs.unavailable : outputs.stale);
   assert.deepEqual(take("edit").result, { saved: "message.txt" });
-  build();
-  do {
-    assert.deepEqual(take("run").result, { artifact: "reporter.cjs", ...outputs[mode] });
-  } while (steps[0]?.op === "run");
+  assert.ok(observe(outputs[mode]), "missing CLI observation after the final build of the edit");
 
   if (delivery) take("worker");
   if (!limited && delivery && mode === "current") {
