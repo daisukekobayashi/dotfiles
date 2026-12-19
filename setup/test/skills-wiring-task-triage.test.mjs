@@ -176,19 +176,80 @@ test("review, triage and Start use the same one-item and group decisions", () =>
   assert.match(rules.replace(/\s+/g, " "), /hold Start before any workspace change.*Never create a second workspace.*reuse only/);
 });
 
+function fixtureGit(fixture, env = {}) {
+  return (...args) => execFileSync("git", ["-C", fixture.project, ...args], {
+    env: { ...fixture.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(fixture.home, ".gitconfig"), ...env },
+    encoding: "utf8", timeout: 10000,
+  });
+}
+
+const commit = (run) => run("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "Fixture");
+
+for (const role of ["start", "triage"]) {
+  test("Azure " + role + " compares only the active PR's current source and target", async (t) => {
+    const file = path.join(repoRoot, "skills/local/azure-devops-work-item-" + role, "SKILL.md");
+    const skill = readFileSync(file, "utf8").replace(/\s+/g, " ").split("[Readiness]")[0];
+    const list = skill.slice(skill.indexOf("List active PRs"), skill.indexOf("Match PR descriptions"));
+    assert.match(list, /Do not request PR paths until both commit IDs match/);
+    assert.match(list, /Never diff branch names or batch the diff with those checks/);
+    const fixture = await createFixture();
+    t.after(fixture.cleanup);
+    const git = fixtureGit(fixture, { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" });
+    async function advance(name) {
+      await writeFile(path.join(fixture.project, name), "example\n");
+      git("add", name);
+      commit(git);
+      return git("rev-parse", "HEAD").trim();
+    }
+    const old = await advance("base");
+    const target = await advance("target");
+    const source = await advance("shared.sql");
+    const localTarget = "refs/heads/destination";
+    const localSource = "refs/remotes/origin/topic";
+    git("update-ref", localTarget, target);
+    git("update-ref", localSource, old);
+    // The previous comparison succeeds but misses the shared path.
+    assert.equal(git("diff", "--name-only", localTarget + "..." + localSource), "");
+
+    const diff = ["diff", "--name-only", "--no-renames", "-z", "<target-id>...<source-id>", "--"];
+    assert.match(skill, /source and target.*az repos ref list.*exact ref name.*authorized repository.*fork/);
+    assert.match(skill, /GIT_NO_LAZY_FETCH=1.*GIT_NO_REPLACE_OBJECTS=1.*git show-ref/);
+    assert.match(skill, /git show-ref.*Only if both full commit IDs match their respective live `objectId` values, run `git diff/);
+    assert.ok(skill.includes("git " + diff.join(" ")));
+    assert.doesNotMatch(skill, /<target>\.\.\.<source>/);
+    assert.match(skill, /missing, ambiguous or stale.*failed or incomplete.*unverified.*parallel.*Do not fetch or check out/);
+
+    // Simulate the two live objectIds. Exercise the documented local reads.
+    function matched() {
+      const refs = git("show-ref").split("\n");
+      return refs.includes(target + " " + localTarget) && refs.includes(source + " " + localSource);
+    }
+    assert.equal(matched(), false, "stale source");
+    git("update-ref", localSource, source);
+    git("update-ref", localTarget, old);
+    assert.equal(matched(), false, "stale target");
+    git("update-ref", localTarget, target);
+    assert.equal(matched(), true);
+    git("update-ref", localSource + "-other", source);
+    git("update-ref", "-d", localSource);
+    assert.equal(matched(), false, "missing source with prefix match");
+    // Moving or deleting a ref after verification cannot redirect the diff.
+    assert.equal(git(...diff.map(arg => arg.replace("<target-id>", target).replace("<source-id>", source))), "shared.sql\0");
+    git("update-ref", localSource, source);
+    git("update-ref", "-d", localTarget);
+    assert.equal(matched(), false, "missing target");
+  });
+}
+
 test("readiness sees local changes even with hidden untracked files and an empty committed diff", async (t) => {
   const fixture = await createFixture();
   t.after(fixture.cleanup);
   const workspace = path.join(fixture.root, "active work");
-  const git = (...args) => execFileSync("git", ["-C", fixture.project, ...args], {
-    env: { ...fixture.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(fixture.home, ".gitconfig") },
-    encoding: "utf8", timeout: 10000,
-  });
+  const git = fixtureGit(fixture);
   const guide = readFileSync(path.join(repoRoot, "skills/local/triage-common/references/readiness.md"), "utf8");
   const diff = ["diff", "--name-only", "--no-renames", "-z", "<base>...HEAD", "--"];
   const status = ["status", "--porcelain=v1", "--no-renames", "--untracked-files=all", "-z"];
   for (const args of [diff, status]) assert.ok(guide.includes("git -C <path> " + args.join(" ")));
-  const commit = (run) => run("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "Fixture");
   await writeFile(path.join(fixture.project, "original.txt"), "example\n");
   git("add", "original.txt");
   commit(git);
