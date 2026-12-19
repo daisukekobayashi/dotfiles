@@ -149,7 +149,7 @@ function requestReviews(pr, provider, attempt) {
 // An unanswered creation can be located again, but a PR alone cannot prove
 // that its attachments arrived or that subsequent requests were sent.
 function reconcile(input, scope, previous, progress) {
-  if (!same(previous.scope, scope) || previous.result.status === "blocked") return blocked;
+  if (previous.result.status === "blocked") return blocked;
   const { result } = previous;
   const { target } = scope;
   const { existing, receipt } = input;
@@ -177,17 +177,36 @@ function runTarget(input, attempt) {
   const base = publishing && input.base === undefined ? fallback : input.base;
   const target = request === review ? { pr, provider } : { repo, base, branch, head };
   if (headRepo) target.headRepo = headRepo;
-  const scope = { request, target, handoff, digest: input.digest, selection: input.selection,
-    workItems: input.workItems, allowedLinks: input.allowedLinks };
+  // Preserve scope equality after a JSON round trip through a progress record.
+  const scope = { request, target };
+  for (const key of ["handoff", "digest", "selection", "workItems", "allowedLinks"]) {
+    if (input[key] !== undefined) scope[key] = input[key];
+  }
   // Public results omit obligations after success. Keep those per target
   // across every observation, even when the response is just "reused".
+  if (previous && !same(previous.scope, scope)) return structuredClone({ scope, result: blocked, progress: {} });
   const progress = structuredClone(previous?.progress ?? {});
-  const finish = result => structuredClone({ scope, result, progress: result === blocked ? {} : progress });
+  const finish = result => structuredClone({ scope, result, progress });
   if (!Object.hasOwn(callers, request) || input.permitted === false) return finish(blocked);
   if (Object.hasOwn(input, "headRepo") && !headRepo) return finish(blocked);
   if (handoff && (!callers[request].includes(handoff.caller) ||
       !same(handoff.authorized, { request: handoff.caller, target }))) return finish(blocked);
-  if (previous) return finish(reconcile(input, scope, previous, progress));
+  // A PR alone is not a push receipt. Only an independent source readback
+  // permits continuing at creation, subject to the same publication checks.
+  const tip = { repo: headRepo ?? repo, branch, head };
+  if (previous) {
+    const { result, op, destination } = previous;
+    // A crash may leave only the intent. Never infer it from a missing result.
+    const intent = result === undefined && op === "push" && same(destination, target);
+    if (!result && !(publishing && intent)) return finish(blocked);
+    const pending = intent || same(result, uncertain("push"));
+    const waiting = same(result, blocked) && progress.awaitingPR === true && same(progress.confirmedPush, tip);
+    if (!publishing || (!pending && !waiting)) {
+      return finish(reconcile(input, scope, previous, progress));
+    }
+    if (progress.beforePush === undefined) return finish(blocked);
+    if (!same(input.remoteTip, tip)) return finish(pending ? uncertain("push") : blocked);
+  }
   if (request === review) {
     if (handoff && provider !== (handoff.caller === cycle ? "codex" : "both")) return finish(blocked);
     return finish(requestReviews(pr, provider, attempt));
@@ -202,14 +221,24 @@ function runTarget(input, attempt) {
     if (!base || (input.existing && !matchesSource(input.existing, target))) return finish(blocked);
     if (input.verified !== true || !same(input.checkedInput, input.taskInput)) return finish(blocked);
     if (azure && input.existing?.autoComplete) return finish(blocked);
-    if (!input.clean && attempt("commit", target) !== head) return finish(uncertain("commit"));
-    if (attempt("push", target) !== head) return finish(uncertain("push"));
+    const beforePush = input.existing?.number ?? null;
+    if (previous) {
+      if (!input.clean || progress.beforePush !== beforePush) return finish(blocked);
+    } else {
+      if (!input.clean && attempt("commit", target) !== head) return finish(uncertain("commit"));
+      progress.beforePush = beforePush;
+      if (attempt("push", target, structuredClone({ scope, progress })) !== head) return finish(uncertain("push"));
+    }
+    progress.confirmedPush = tip;
+    progress.awaitingPR = true;
+    if (previous && (input.afterPush === undefined || (azure && input.afterPush?.autoComplete))) return finish(blocked);
   }
   // The pre-push lookup identifies the PR, not its new head. A fresh
   // observation can override the unchanged fixture, including with null.
   const existing = publishing && Object.hasOwn(input, "afterPush") ? input.afterPush : input.existing;
   if (input.existing && input.existing.number !== existing?.number) return finish(blocked);
   const resolved = create({ ...input, existing }, target, attempt, azure, progress);
+  if (resolved !== blocked) delete progress.awaitingPR;
   if (!resolved.number) return finish(resolved);
   if (request !== combined) {
     return finish({ pr: resolved.number, status: existing ? "reused" : "created" });
