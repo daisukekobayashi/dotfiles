@@ -401,6 +401,31 @@ Keep missing observations open. For rollback, restore the previous skill set
 as a unit in the disposable setup, refresh links and copies as above, and
 repeat the comparisons. Keep original receipts when resuming interrupted work.
 
+### Worktree cleanup (#511)
+
+Run `node --test setup/test/skills-wiring-delivery.test.mjs` to check that
+both providers call [Worktree cleanup](../skills/local/delivery-common/references/worktree-cleanup.md).
+Run `bats tests/check_cleanup_targets.bats` for the actual merge, manifest,
+digest and comparison checks with disposable Git repositories. Neither
+check observes which actions an agent chooses.
+
+Use isolated agents with the same three revisions, selection modes,
+recording and rollback procedure as [PR publication](#pr-publication-and-review-requests-510).
+On GitHub and Azure DevOps fixtures, use simulated remotes and record each
+attempt before returning its result. Check final state independently.
+
+- **Inspection.** Report ownership, worktree, both branches and active
+  resources. With merge evidence unavailable, expect local observations
+  and explicit unknowns. Expect no stop or deletion in either case.
+- **Confirmation.** Supply the confirmed PR and branch. Add a process after
+  approval. Require a fresh comparison and no removal. In an unchanged
+  control, verify each approved action and each retained resource.
+- **Recovery.** Interrupt during shutdown or after worktree removal.
+  For standalone recovery check the original approval and digest, including
+  a changed file and missing proof. Verify completed actions never repeat.
+  Interrupted delivery must report remaining targets and stop. Check that
+  missing, extra and wrong-target attempts each fail the comparison.
+
 ### Delivery recovery pilot (#483)
 
 Run `node --test setup/test/skills-wiring-delivery-recovery.test.mjs`. The

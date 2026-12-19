@@ -12,6 +12,8 @@ import {
 } from "./skills-helpers.mjs";
 
 const flat = (text) => text?.replace(/\s+/g, " ");
+const cleanupRules = async () =>
+  flat(await readText(path.join(repoRoot, "skills/local/delivery-common/references/worktree-cleanup.md")));
 const workflowLink = "[Delivery workflow](../delivery-common/SKILL.md#delivery-workflow)";
 const deliveryWorkflow = async () => {
   const common = await readText(path.join(repoRoot, "skills/local/delivery-common/SKILL.md"));
@@ -899,22 +901,34 @@ test("the risk tier table scales the delivery procedure", async () => {
     assert.match(preview, /step 7's compare against the preview manifest decides whether the targets match the preview\./, cleanup);
     assert.match(preview, /One tolerated difference is a previewed remote branch that no longer exists, [^:]+: compare drops it and reports it as already deleted by the host\. Compare also accepts a previewed local branch that no longer exists, reporting it as already deleted, and, with `--after-stop`, previewed runtime resources the confirmed stop removed\./, cleanup);
     assert.match(preview, /A combined confirmation authorizes stopping or removing only runtime resources whose identifiers match the preview; any new or different resource needs its own confirmation\./, cleanup);
-    assert.match(cleanupSkill, /Under a caller's combined confirmation, skip this build: the Caller preview manifest is the confirmed manifest\. A caller's combined confirmation from Caller preview counts only when the user gave it in their own message and explicitly accepted these resources, and they match the preview as Caller preview defines; otherwise show them and ask again\./, cleanup);
+    assert.match(await cleanupRules(), /Under a caller's combined confirmation, skip this build: the Caller preview manifest is the confirmed manifest\. A caller's combined confirmation from Caller preview counts only when the user gave it in their own message and explicitly accepted these resources, and they match the preview as Caller preview defines; otherwise show them and ask again\./, cleanup);
   }
 });
 
-test("both worktree cleanup skills run the shared cleanup target checks in one line per step", async () => {
+test("both providers separate inspection, recovery and approved cleanup", async () => {
+  const rules = await cleanupRules();
+  const inventory = rules.match(/## Inspection (.*?) ## Interruption/)?.[1];
+  assert.match(inventory, /return the inventory and stop.*Never ask for deletion approval, stop a runtime or remove anything/);
+  assert.match(inventory, /git worktree list --porcelain.*Runtime inventory.*return the known local inventory.*merge and deletion eligibility unverified/);
+  const runtime = flat(await readText(path.join(repoRoot, "skills/local/worktree-runtime-cleanup/SKILL.md")));
+  assert.match(runtime, /## Runtime inventory .*list-processes.*list-stacks.*ownership.*Return without requesting approval, stopping anything or deleting files/);
+  assert.match(rules, /Delegated cleanup or Caller preview.*Return `blocked`.*standalone inspection, fresh confirmation and checks/);
+  assert.match(rules, /Standalone cleanup.*original private manifest and explicit approval including its SHA-256.*Never repeat a completed deletion/);
+  assert.match(rules, /both repositories and refs, PR identity and source SHA.*Require current merge proof for execution/);
+  assert.match(rules, /--after-worktree-removal --confirmed-sha256 '<original digest>'.*skip the runtime stop and worktree removal/);
+  assert.match(rules, /original `--no-worktree` confirmation.*Skip runtime cleanup and worktree removal/);
+  assert.match(rules, /After deletion verify the exact local ref.*Require exit 0 and `absent`.*9\. Delete the confirmed remote branch.*Verify each result against the approved inventory/);
   const link = "[`check-cleanup-targets.mjs`](../delivery-common/scripts/check-cleanup-targets.mjs) resolved from this skill's directory";
-  const steps = {};
   for (const [cleanup, provider] of [
     ["github-worktree-cleanup", "--github '<host>' '<owner>/<repo>'"],
     ["azure-devops-worktree-cleanup", "--azure '<org>' '<project>' '<repo>'"],
   ]) {
     const skill = flat(await readText(path.join(repoRoot, "skills", "local", cleanup, "SKILL.md")));
     const step5 = skill.match(/ 5\. (Run the \*\*remote branch deletion check\*\*\.[\s\S]*?) 6\. /)?.[1];
-    const step6 = skill.match(/ 6\. (Build the \*\*cleanup target manifest\*\*[\s\S]*?) 7\. /)?.[1];
-    const step7to10 = skill.match(/ 7\. (Remove the local worktree first[\s\S]*?) ## Caller preview /)?.[1];
-    assert.ok(step5 && step6 && step7to10, `${cleanup}: missing step 5, 6, or 7-10`);
+    assert.ok(step5, `${cleanup}: missing step 5`);
+    assert.ok(skill.includes("Read [Worktree cleanup](../delivery-common/references/worktree-cleanup.md) first."), cleanup);
+    assert.match(skill, /On interruption apply.*For inspection only.*return the inventory even if merge evidence is unavailable/, cleanup);
+    assert.ok(skill.includes("6. Follow [Confirmation and execution](../delivery-common/references/worktree-cleanup.md#confirmation-and-execution) through step 10."), cleanup);
 
     assert.match(step5, /if any lookup fails, stop the whole cleanup\. In standalone cleanup,/, cleanup);
     assert.match(step5, /Before the remote check, run `node <cleanup-script> verify-merge --(?:github|azure) [^`]+ < '<pr-json>'`/, cleanup);
@@ -930,19 +944,15 @@ test("both worktree cleanup skills run the shared cleanup target checks in one l
     assert.ok(step5.endsWith("Exit 0 proposes deleting the remote branch or reports it absent; exit 3 keeps it, so report the reason and continue without it; any other status stops the whole cleanup."), cleanup);
     assert.doesNotMatch(skill, /git ls-remote --heads|returns no other PR|A later push means unmerged work/, `${cleanup}: deletion conditions moved to the script`);
     assert.doesNotMatch(skill, /must match the preview exactly/, `${cleanup}: matching moved to compare`);
-
-    steps[cleanup] = { step6, step7to10 };
   }
 
-  const github = steps["github-worktree-cleanup"];
-  const azure = steps["azure-devops-worktree-cleanup"];
-  assert.equal(azure.step6, github.step6, "step 6 differs between providers");
-  assert.equal(azure.step7to10, github.step7to10, "steps 7-10 differ between providers");
-  assert.match(github.step6, /^Build the \*\*cleanup target manifest\*\* and require explicit confirmation of it: run `node <cleanup-script> manifest <facts> --worktree '<path>' --out '<file>'`/);
-  assert.match(github.step6, /any non-zero status stops the cleanup\./);
-  assert.match(github.step7to10, /On a fresh cleanup, where no part of the confirmed runtime stop has run, before any removal, run `node <cleanup-script> compare <facts> <targets> --confirmed '<file>'`/);
-  assert.match(github.step7to10, /Exit 0 continues; exit 3 means the targets changed, so remove nothing and confirm the new targets at step 6; any other status stops the cleanup\./);
-  assert.match(github.step7to10, /conditioned on the SHA in compare's `lease <remote> <sha>` line; without that line, delete none: `git push --force-with-lease=refs\/heads\/<branch>:<sha> <remote> :refs\/heads\/<branch>`\./);
+  const step6 = rules.match(/ 6\. (Build the \*\*cleanup target manifest\*\*.*?) 7\. /)?.[1];
+  const step7to10 = rules.match(/ 7\. (Remove the local worktree first.*)/)?.[1];
+  assert.match(step6, /^Build the \*\*cleanup target manifest\*\* and require explicit confirmation of it: run `node <cleanup-script> manifest <facts> --worktree '<path>' --out '<file>'`/);
+  assert.match(step6, /any non-zero status stops the cleanup\./);
+  assert.match(step7to10, /On a fresh cleanup, including standalone recovery before the first stop, before any removal, run `node <cleanup-script> compare <facts> <targets> --confirmed '<file>' --confirmed-sha256 '<original digest>'`/);
+  assert.match(step7to10, /Exit 0 continues; exit 3 means the targets changed, so remove nothing and confirm the new targets at step 6; any other status stops the cleanup\./);
+  assert.match(step7to10, /conditioned on the SHA in compare's `lease <remote> <sha>` line; without that line, delete none: `git push --force-with-lease=refs\/heads\/<branch>:<sha> <remote> :refs\/heads\/<branch>`\./);
 
   const deliveryCommon = flat(await readText(path.join(repoRoot, "skills", "local", "delivery-common", "SKILL.md")));
   assert.match(deliveryCommon, /\[`scripts\/check-cleanup-targets\.mjs`\]\(scripts\/check-cleanup-targets\.mjs\) is the shared \*\*remote branch deletion check\*\* and \*\*cleanup target manifest\*\*/);
@@ -955,7 +965,7 @@ test("both worktree cleanup skills decide the local branch from merge evidence a
   ]) {
     const skill = flat(await readText(path.join(repoRoot, "skills", "local", cleanup, "SKILL.md")));
     const step3 = skill.match(/ 3\. (Verify [\s\S]*?) 5\. /)?.[1];
-    const step7to8 = skill.match(/ 7\. (Remove the local worktree first[\s\S]*?) 9\. Delete the confirmed remote branch/)?.[1];
+    const step7to8 = (await cleanupRules()).match(/ 7\. (Remove the local worktree first[\s\S]*?) 9\. Delete the confirmed remote branch/)?.[1];
     assert.ok(step3 && step7to8, `${cleanup}: missing steps 3-4 or 7-8`);
     assert.match(step3, /from the PR's merge evidence, never from the local default branch, which can lag its remote/, cleanup);
     assert.match(step3, merged, cleanup);
@@ -963,10 +973,10 @@ test("both worktree cleanup skills decide the local branch from merge evidence a
     assert.doesNotMatch(step3, /Check local git state first/, `${cleanup}: merged is not judged from local state`);
 
     assert.match(step7to8, /On a resumed cleanup, where any part of the confirmed runtime stop already ran, skip that strict compare: before any further stop or removal, run the same compare with `--resume-stop` and the same exit handling\. This permits outstanding, still-eligible confirmed volume removals\./, cleanup);
-    assert.match(step7to8, /Before removal, follow `\.\.\/worktree-runtime-cleanup\/SKILL\.md` for the worktree path and pass it the same confirmed manifest, after that compare\./, cleanup);
+    assert.match(step7to8, /Before removal, follow `\.\.\/\.\.\/worktree-runtime-cleanup\/SKILL\.md` for the worktree path and pass it the same confirmed manifest, after that compare\./, cleanup);
     assert.match(step7to8, /Once every selected stop is verified or no stop was required, run the same compare with `--after-stop` right before `git worktree remove`\./, cleanup);
     assert.match(step7to8, /Confirmed volume removals must be complete\. Volumes listed for retention may remain\. A legacy inventory-only manifest needs a fresh preview and confirmation at step 6\./, cleanup);
-    assert.match(step7to8, /A confirmed process gone from the listing holds while any process has its PID, even a reused one, and a listing that cannot run holds when it was listed at confirmation, while one already unverified then stays unverified and continues\. A confirmed target still listed unchanged passes: a failed stop is caught by the survivor check of `\.\.\/worktree-runtime-cleanup\/SKILL\.md`, and a process that returns to the worktree after that check and before removal is an accepted residual\. A fresh confirmation at step 6 re-lists the worktree's processes and continues, and a process that has left the worktree is no longer listed there, an accepted residual\./, cleanup);
+    assert.match(step7to8, /A confirmed process gone from the listing holds while any process has its PID, even a reused one, and a listing that cannot run holds when it was listed at confirmation, while one already unverified then stays unverified and continues\. A confirmed target still listed unchanged passes: a failed stop is caught by the survivor check of `\.\.\/\.\.\/worktree-runtime-cleanup\/SKILL\.md`, and a process that returns to the worktree after that check and before removal is an accepted residual\. A fresh confirmation at step 6 re-lists the worktree's processes and continues, and a process that has left the worktree is no longer listed there, an accepted residual\./, cleanup);
     assert.doesNotMatch(step7to8, /--previous/, `${cleanup}: no carried process blocker`);
     assert.match(step7to8, /The last compare's `local` and `lease` lines decide steps 8 and 9: use each only when that compare exited 0 and printed exactly one such line, and the `local` line only when it names the step 1 branch\./, cleanup);
     assert.match(step7to8, /Delete the local branch after the worktree is removed, only with compare's `local <branch> <sha>` line; without that line, delete none\. Immediately before deleting, run `node <cleanup-script> local <facts>` with step 5's facts: continue only on exit 0 with `proposed <sha>` at that SHA; exit 3 means the branch moved, another spelling of its name is in use, which git's exact-name guards miss on a case-insensitive ref store, or it is otherwise not deletable, so keep it and report the reason; any other status stops the cleanup\./, cleanup);
