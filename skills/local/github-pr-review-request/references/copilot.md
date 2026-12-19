@@ -1,12 +1,19 @@
 # Copilot Review Request
 
-Use the repository and PR resolved by the parent skill.
+Use the host, base repository and PR resolved by the parent skill.
+Scope each `gh` command to that host and repository, even in a fork checkout.
+
+On re-entry, use the read in step 3 before any write. Retain prior evidence
+of acceptance. If the earlier attempt is uncertain and the read cannot
+confirm acceptance, report unknown without resending.
 
 1. Request Copilot review using the official GitHub CLI path:
    ```bash
    gh pr edit <PR> --add-reviewer @copilot
    ```
-2. If `gh pr edit` fails because the GitHub CLI hits an unrelated GraphQL field error, use the GraphQL fallback:
+2. If `gh pr edit` fails on an unrelated GraphQL field, use the GraphQL
+   fallback only after confirming the first request was never sent.
+   Otherwise check step 3 without another write.
    ```bash
    PR_NODE_ID=$(gh api repos/<owner>/<repo>/pulls/<PR> --jq .node_id)
    gh api graphql -F pullRequestId="$PR_NODE_ID" -f query='

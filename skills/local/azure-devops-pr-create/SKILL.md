@@ -38,6 +38,10 @@ the exact target is the branch and target branch, for PR creation or update.
      `-`; any other name is not safe, without running the check.
    - Resolve Azure DevOps organization, project, and repository.
    - Stop if the current branch is the default branch.
+   - Read the exact remote branch and its full SHA in that repository.
+     If unpublished, ambiguous or unverifiable, stop before creation.
+     Require the delegated source, target and pushed SHA to match when
+     supplied. For direct creation use only the published contents.
 2. Find an optional PR template:
    - `docs/agents/azure-devops-pr-template.md`
    - `.azuredevops/PULL_REQUEST_TEMPLATE.md`
@@ -52,17 +56,26 @@ the exact target is the branch and target branch, for PR creation or update.
      when preparing the body and selecting Work Item links.
 4. Avoid duplicate PRs.
    - Use `az repos pr list` to check for an active PR from the current source
-     branch to the selected target branch in the resolved repository.
-   - If one exists, verify it with `az repos pr show`, check its Work Item links,
-     and add only missing links authorized by this publication request. Preserve
-     existing content and unrelated links; return the PR without creating another.
-   - If multiple PRs match, stop and report the ambiguity.
-   - After an uncertain create result, search again before retrying creation.
+     branch in the resolved repository. Verify the selected target branch
+     before any write. Stop on a conflicting target.
+   - Stop on failed lookup, multiple matches or a missing or changed PR
+     previously identified for this request. After an uncertain create,
+     search again and reconcile without repeating the write.
+   - If one exists, verify the active PR, repository, refs and published
+     SHA with `az repos pr show`. Check its Work Item links. Preserve
+     existing content and unrelated links. Stop if the link lookup fails.
+     Add only missing authorized
+     links after reconciling earlier attempts. Never repeat a successful
+     or uncertain write. Return the PR without creating another.
 5. Create the PR.
-   - Use the repository default branch unless the user specifies another target.
+   - Only after confirmed absence, use the resolved target for this request.
+     Check approval before writing.
    - Use `az repos pr create`, applying the Work Item links selected in step 3.
-6. Verify with `az repos pr show` and report the PR URL and whether it was new
-   or existing.
+6. For creation and reuse, verify the PR as above with `az repos pr show`.
+   Report its number, URL and creation or reuse. Check each authorized link
+   separately. On failure or uncertainty stop before another write and keep
+   confirmed, failed, unknown and unattempted links distinct from the PR
+   result. Links sent with creation were attempted together.
 
 ## Guardrails
 

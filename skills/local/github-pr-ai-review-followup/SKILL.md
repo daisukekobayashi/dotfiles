@@ -13,7 +13,13 @@ This skill covers GitHub Copilot and Codex review feedback and the decision reco
 
 Use two phases: **Prepare** for inspection, local fixes, verification, and a
 writeback preview; **Writeback** for approved GitHub replies and resolutions.
-Run Prepare by default. A caller can request Prepare only even when writeback
+Run Prepare by default. Limit each action to the requested scope.
+For explanation alone inspect and explain without editing files or posting.
+A local repair request alone stops after verification and preview.
+Reply-only approval leaves the thread open, even for a resolve candidate.
+Resolution requires its own authority for that thread.
+
+A caller can request Prepare only even when writeback
 is already authorized; authorization does not bypass publication prerequisites.
 Run Writeback only when requested or approved and its prerequisites below hold.
 For a Writeback-only handoff, consume the prepared record without reapplying fixes.
@@ -45,7 +51,7 @@ This skill does not commit or push; the user or an orchestration skill owns publ
      An item already dispositioned is a `duplicate` of that item unless new
      evidence changes the assessment.
 5. Split feedback into actionable, explanation-only, pre-existing, stale/resolved/duplicate/non-actionable, and ambiguous/conflicting/risky items. Classify `pre-existing` under [Triage classes](../delivery-common/references/local-review.md#triage-classes); for a PR, the merge-base is that of its head and base branch.
-6. Apply only the worthwhile local fixes. Skip speculative churn, style-only noise, and anything likely to cause regression. Defer minor and pre-existing items by default; a `material` item under [Triage classes](../delivery-common/references/local-review.md#triage-classes) is never minor. When fixing an item, fix other instances of the same bug class in the PR diff in the same round.
+6. Only when local repair is in scope, apply the worthwhile local fixes. Skip speculative churn, style-only noise, and anything likely to cause regression. Defer minor and pre-existing items by default; a `material` item under [Triage classes](../delivery-common/references/local-review.md#triage-classes) is never minor. When fixing an item, fix other instances of the same bug class in the PR diff in the same round.
 7. Run the smallest relevant required checks for local fixes and record their
    results. If a required check fails or cannot run, report the cause and
    leave the fixes unpublished. When the delivery caller supplies a brief for
@@ -103,7 +109,10 @@ This skill does not commit or push; the user or an orchestration skill owns publ
    Prepare. Skip already-completed replies/resolutions on resume.
 4. Check each final outgoing body under [Public replies](#public-replies)
    immediately before sending, including on direct, standalone, and legacy
-   Writeback. Perform only authorized replies and resolutions using the rules
+   Writeback. On re-entry reconcile prior attempts by PR, head, thread
+   and action before writing. Preserve confirmed replies even if resolution
+   failed. On uncertain writes stop and report without repeating the action.
+   Perform only authorized replies and resolutions using the rules
    below, then verify and report their actual outcomes. Preserve per-item
    partial success so a retry does not repeat successful writes.
 

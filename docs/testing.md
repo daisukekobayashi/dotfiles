@@ -368,6 +368,39 @@ These checks do not exercise an agent collecting
 live provider or worktree data, interpreting the instructions or detecting
 ordering dependencies across disjoint files.
 
+### PR publication and review requests (#510)
+
+Run `node --test setup/test/skills-wiring-pr.test.mjs setup/test/skills-wiring-compatibility.test.mjs`.
+The wiring checks follow the shared order and the named provider actions.
+The [adapter](../setup/test/fixtures/pr-composition.mjs) models normalized
+inputs and ordered writes. It assumes provider reads and verification
+results. Check what an agent actually does separately.
+
+Use disposable repositories with controlled replies. Compare main, the prior
+integration commit and the candidate with equivalent inputs. Record each
+revision, host, model, profile and selected entry. Separate free selection
+from explicit invocation. Record calls before returning replies so failed
+attempts count. Verify that removing a required call, adding a forbidden
+write or changing the target fails the comparison.
+
+- **Create and publish.** On both providers, direct creation on an unpublished
+  branch stops. Authorized publication verifies the actual input, pushes and
+  reads back the PR. Fail verification or change local files at the same HEAD
+  and check that stale evidence cannot authorize a write.
+- **Provider decisions.** Check the GitHub fork owner and Azure Work Item links.
+  Try ambiguous targets, missing approval and enabled auto-complete. Record
+  the stopping point before any disallowed effect.
+- **Partial requests.** Reuse an existing PR, accept Copilot and lose the
+  Codex response. Resume with the same evidence. Require separate outcomes,
+  no replay, no next branch and no completion claim.
+- **Feedback.** Compare explanation, local repair, reply only and authorized
+  resolution on the same thread. Check local changes and provider calls.
+  A reply alone leaves the thread open.
+
+Keep missing observations open. For rollback, restore the previous skill set
+as a unit in the disposable setup, refresh links and copies as above, and
+repeat the comparisons. Keep original receipts when resuming interrupted work.
+
 ### Delivery recovery pilot (#483)
 
 Run `node --test setup/test/skills-wiring-delivery-recovery.test.mjs`. The

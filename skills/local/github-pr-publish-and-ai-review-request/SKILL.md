@@ -22,22 +22,29 @@ This skill is not for:
 ## Workflow
 
 1. Resolve targets.
-   - Resolve and process targets under `github-pr-publish` step 1, across
+   - Apply [Targets](../delivery-common/references/pr-publication.md#targets) across
      publication and review requests.
-2. Use `github-pr-publish` for the target.
+   - On resume, check both publication and recipient history for this
+     target, including any independent attempts. Reconcile the original
+     PR and full published head, when available, with GitHub before
+     writing. Resolve earlier attempts before starting any new ones. Stop on drift,
+     missing evidence or conflicting histories.
+2. Use `github-pr-publish` for the target unless publication is already confirmed.
    - Delegate repository checks, verification, staging, commit, push, and PR
      creation or reuse to that skill; do not maintain a second publication workflow.
    - Apply its approval model to the requested publication; delegated calls
      follow [Delegated Authorization](../delivery-common/SKILL.md#delegated-authorization).
-   - Capture the branch, commit, push target, PR number/URL, and verification result.
-   - If publication fails or is blocked, stop before requesting review or moving
-     to another target.
+   - Capture the repositories, refs, full published head, push target, PR number/URL and verification result.
+   - If publication fails, is incomplete or is blocked, report known
+     outcomes and stop before requesting review or moving to another target.
 3. Use `github-pr-review-request` with provider `both` for that exact PR.
    - An explicit request to run this combined workflow includes requesting both
      reviews, subject to governing approval rules.
-   - Let that skill handle both requests and their separate verification.
+   - Pass the verified target, full head and prior recipient outcomes for
+     that request. Let that skill handle both requests and their separate
+     verification.
    - Capture the Copilot and Codex request status for the final report.
-   - Report partial success; if either request fails or remains unacknowledged,
+   - Report partial success; if either request fails, is unknown or remains unacknowledged,
      stop before moving to another target. Do not repeat publication or a
      successful review request to recover the other request.
 

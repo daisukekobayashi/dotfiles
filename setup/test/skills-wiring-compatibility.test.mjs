@@ -104,6 +104,11 @@ test("named workflow calls retain their invocation sites", () => {
         directive = "| `" + target + "` |";
       } else if (target.startsWith("change-")) {
         directive = "`" + target + "` skill ";
+      } else if (target === "git-commit" && ["github-pr-publish", "azure-devops-pr-publish"].includes(caller)) {
+        const publication = "../delivery-common/references/pr-publication.md";
+        assert.ok(body.includes("Follow [PR publication](" + publication + ") in order"), caller);
+        assert.match(readFileSync(path.join(root, publication), "utf8"), /Use the `git-commit` skill to stage only the\s+requested work/);
+        continue;
       } else if (target === "worktree-runtime-cleanup") {
         directive = "follow `../worktree-runtime-cleanup/SKILL.md`";
       } else if (["architect", "how", "why"].includes(caller)) {

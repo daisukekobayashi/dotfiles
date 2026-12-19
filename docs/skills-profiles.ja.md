@@ -477,7 +477,7 @@ triage スキルは、まず一覧のデータですべての open な項目を�
 Azure DevOps のスキルは `azure-devops-common/references/context.md` を読みます。
 その target 解決は、受け付ける remote URL の形に合う remote と `az devops` の
 既定値だけを使います。push remote は選びません。push remote を選ぶのは push する
-スキルだけで、`azure-devops-pr-publish` の step 2 にある push target rule に
+スキルだけで、[`azure-devops-pr-publish`](../skills/local/azure-devops-pr-publish/SKILL.md#resolve-the-target) にある push target rule に
 従います。
 
 `setup/test/skills-wiring-profiles.test.mjs` は各プロバイダー profile を単体で
