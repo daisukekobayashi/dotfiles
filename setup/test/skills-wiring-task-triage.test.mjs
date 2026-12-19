@@ -214,7 +214,8 @@ for (const role of ["start", "triage"]) {
     const diff = ["diff", "--name-only", "--no-renames", "-z", "<target-id>...<source-id>", "--"];
     assert.match(skill, /source and target.*az repos ref list.*exact ref name.*authorized repository.*fork/);
     assert.match(skill, /GIT_NO_LAZY_FETCH=1.*GIT_NO_REPLACE_OBJECTS=1.*git show-ref/);
-    assert.match(skill, /git show-ref.*Only if both full commit IDs match their respective live `objectId` values, run `git diff/);
+    assert.match(skill, /git show-ref.*Only if both full commit IDs match their respective live `objectId` values and the \[local history check\]/);
+    assert.match(skill, /readiness\.md#local-history\) confirms a non-shallow repository, run `git diff/);
     assert.ok(skill.includes("git " + diff.join(" ")));
     assert.doesNotMatch(skill, /<target>\.\.\.<source>/);
     assert.match(skill, /missing, ambiguous or stale.*failed or incomplete.*unverified.*parallel.*Do not fetch or check out/);
@@ -240,6 +241,50 @@ for (const role of ["start", "triage"]) {
     assert.equal(matched(), false, "missing target");
   });
 }
+
+test("a shallow history can hide a deletion even with matching PR and worktree endpoints", async (t) => {
+  const fixture = await createFixture();
+  t.after(fixture.cleanup);
+  const git = fixtureGit(fixture, { GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1", GIT_OPTIONAL_LOCKS: "0" });
+  const makeCommit = (name, tree, ...parents) => git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+    "commit-tree", tree, "-m", name, ...parents.flatMap(id => ["-p", id])).trim();
+  const empty = git("write-tree").trim();
+  const root = makeCommit("A", empty);
+  await writeFile(path.join(fixture.project, "shared.sql"), "example\n");
+  git("add", "shared.sql");
+  const shared = git("write-tree").trim();
+  const base = makeCommit("B adds shared.sql", shared, root);
+  const boundary = makeCommit("D", shared, base);
+  const target = makeCommit("T", shared, boundary, root);
+  const source = makeCommit("S deletes shared.sql", empty, base);
+  await writeFile(path.join(fixture.project, "other.txt"), "example\n");
+  git("add", "other.txt");
+  const disjoint = makeCommit("other change", git("write-tree").trim(), base);
+  git("update-ref", "HEAD", source);
+  const paths = tip => git("diff", "--name-only", "--no-renames", "-z", target + "..." + tip, "--");
+  const shallow = () => git("rev-parse", "--is-shallow-repository").trim();
+  assert.equal(shallow(), "false");
+  assert.equal(git("merge-base", target, source).trim(), base);
+  assert.equal(paths(source), "shared.sql\0");
+  assert.equal(paths("HEAD"), "shared.sql\0");
+  assert.equal(paths(disjoint), "other.txt\0");
+  assert.equal(paths(base), "");
+
+  // Cut T -> D -> B at D. T and S still reach A, which predates shared.sql.
+  await writeFile(path.join(fixture.project, ".git/shallow"), boundary + "\n");
+  assert.equal(shallow(), "true");
+  assert.equal(git("merge-base", target, source).trim(), root);
+  assert.equal(paths(source), "");
+  assert.equal(paths("HEAD"), "");
+  // The staged paths are still visible independently of committed history.
+  assert.deepEqual(git("status", "--porcelain=v1", "--no-renames", "--untracked-files=all", "-z").split("\0"),
+    ["A  other.txt", "A  shared.sql", ""]);
+
+  const guide = readFileSync(path.join(repoRoot, "skills/local/triage-common/references/readiness.md"), "utf8").replace(/\s+/g, " ");
+  assert.match(guide, /## Local history.*GIT_NO_LAZY_FETCH=1.*GIT_NO_REPLACE_OBJECTS=1.*GIT_OPTIONAL_LOCKS=0/);
+  assert.match(guide, /git -C <path> rev-parse --is-shallow-repository.*Skip the diff unless .*succeeds and returns exactly `false`.*unverified/);
+  assert.match(guide, /passing .*#local-history\).*<base>\.\.\.HEAD.*Even if the diff is skipped.*git -C <path> status/);
+});
 
 test("readiness sees local changes even with hidden untracked files and an empty committed diff", async (t) => {
   const fixture = await createFixture();

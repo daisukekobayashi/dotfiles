@@ -97,7 +97,9 @@ before step 1.
      For these local reads set `GIT_NO_LAZY_FETCH=1` and `GIT_NO_REPLACE_OBJECTS=1`.
      Match each to a local or remote-tracking ref in `git show-ref` without
      putting branch names in commands. Only if both full commit IDs match
-     their respective live `objectId` values, run
+     their respective live `objectId` values and the
+     [local history check](../triage-common/references/readiness.md#local-history)
+     confirms a non-shallow repository, run
      `git diff --name-only --no-renames -z <target-id>...<source-id> --`
      with those IDs and read NUL-delimited paths.
      For missing, ambiguous or stale refs or IDs, or a failed
