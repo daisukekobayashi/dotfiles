@@ -65,7 +65,7 @@ Still stop and ask before:
 ## Workflow
 
 1. Resolve the target branch or worktree.
-   - Resolve and process targets under `github-pr-publish` step 1, across the
+   - Apply [Targets](../delivery-common/references/pr-publication.md#targets) across the
      whole cycle.
    - On resume, revalidate the supplied PR and phase records and enter the
      earliest incomplete phase. Apply [Reuse a hosted review result](../github-pr-review-request/references/codex.md#reuse-a-hosted-review-result)
@@ -102,9 +102,12 @@ Still stop and ask before:
      name only as a candidate for step 6. A mismatch returns to delivery.
 2. Use `github-pr-publish`.
    - Preserve that skill's verification, staging, commit, push, and PR rules.
-   - Capture the PR number, PR URL, branch, push remote, commit, and
-     verification result.
+   - Stop on partial or uncertain publication. Keep the PR number, PR URL,
+     repositories, refs, push remote, full published head, verification
+     result and any incomplete outcomes.
 3. Use `github-pr-review-request` with provider `codex` for the resolved PR.
+   - Pass the verified target, full published head and any existing request
+     evidence for this round. Stop on an unknown result without reposting.
    - Before starting a new delivery trigger intent, require the coordinator's
      recorded request decision for this PR, current published head, provider and
      round. A missing or stale decision, including on an older assignment that

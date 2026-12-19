@@ -508,7 +508,7 @@ they need no [shared script](#shared-scripts) and nothing else from `base`.
 The Azure DevOps skills read `azure-devops-common/references/context.md`, whose
 target resolution uses only the remotes in the accepted remote URL shapes and
 the `az devops` defaults. It does not choose a push remote; only a skill that
-pushes does, by the push target rule in `azure-devops-pr-publish` step 2.
+pushes does, by the push target rule in [`azure-devops-pr-publish`](../skills/local/azure-devops-pr-publish/SKILL.md#resolve-the-target).
 
 `setup/test/skills-wiring-profiles.test.mjs` copies each provider profile alone
 and, from each of these skills, checks every Markdown link and every backtick

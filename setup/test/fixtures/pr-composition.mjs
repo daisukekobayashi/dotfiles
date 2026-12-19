@@ -30,13 +30,17 @@ export const callers = {
   "azure-devops-pr-publish": ["azure-devops-work-item-delivery"],
 };
 
-function matches(pr, target) {
+function matchesSource(pr, target) {
   // The baseline uses a compact same-repository target. A failed explicit
   // lookup (null) must not fall back to the base repository.
   const source = pr && Object.hasOwn(pr, "headRepo") ? pr.headRepo : pr?.repo;
   return pr?.number > 0 && pr.repo === target.repo && pr.branch === target.branch &&
-    pr.base === target.base && pr.head === target.head &&
+    pr.base === target.base &&
     source?.toLowerCase() === (target.headRepo ?? target.repo).toLowerCase();
+}
+
+function matches(pr, target) {
+  return matchesSource(pr, target) && pr.head === target.head;
 }
 
 function approved(selection, digest, approvals, target) {
@@ -193,8 +197,11 @@ function runTarget(input, attempt) {
   if (request.endsWith("-create")) {
     if (!input.pushed) return finish(blocked);
   } else {
-    if (!base || (input.existing && input.existing.base !== base)) return finish(blocked);
-    if (input.verified !== true || (azure && input.existing?.autoComplete)) return finish(blocked);
+    // The source identity is known before pushing. The resulting SHA must
+    // match on readback, but may differ from the old PR tip.
+    if (!base || (input.existing && !matchesSource(input.existing, target))) return finish(blocked);
+    if (input.verified !== true || !same(input.checkedInput, input.taskInput)) return finish(blocked);
+    if (azure && input.existing?.autoComplete) return finish(blocked);
     if (!input.clean && attempt("commit", target) !== head) return finish(uncertain("commit"));
     if (attempt("push", target) !== head) return finish(uncertain("push"));
   }

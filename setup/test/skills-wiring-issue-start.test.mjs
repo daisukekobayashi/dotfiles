@@ -122,10 +122,10 @@ const pushTargetRule = "push only to the remote the user names, or the single re
 test("publish skills check the upstream with the push target script around a visible push", async () => {
   for (const publish of ["github-pr-publish", "azure-devops-pr-publish"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", publish, "SKILL.md"));
-    const push = flat(skill.match(/^7\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
+    const push = flat(skill.match(/^### Push the branch\n[\s\S]*?(?=\n##)/m)?.[0]);
 
     assert.ok(push, `${publish}: missing push step`);
-    assert.match(push, /`<remote>` is the [^.]*remote resolved in step 2\./, `${publish}: remote binding`);
+    assert.match(push, /`<remote>` is the [^.]*remote resolved under \*\*Resolve the target\*\*\./, `${publish}: remote binding`);
     assert.match(push, /PR base branch is the existing PR's (base|target), otherwise[^.]*default branch unless the user specifies another/, `${publish}: base definition`);
     const pre = push.indexOf("`node <push-script> pre --branch '<branch>' --remote '<remote>' --base '<");
     const run = push.indexOf("`git push -u <remote> <branch>:refs/heads/<branch>`");
@@ -143,9 +143,9 @@ test("publish skills check the upstream with the push target script around a vis
 test("publish skills check the branch name and resolve the push remote with the push target script", async () => {
   for (const publish of ["github-pr-publish", "azure-devops-pr-publish"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", publish, "SKILL.md"));
-    const context = flat(skill.match(/^2\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
+    const context = flat(skill.match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
-    assert.ok(context, `${publish}: missing step 2`);
+    assert.ok(context, `${publish}: missing Resolve the target`);
     assert.match(context, safeBranchRun("the branch", "'<branch>'"), `${publish}: safe branch name`);
     assert.match(context, /leading `\+`[^.]*force push/, `${publish}: + refspec refused`);
     assert.match(context, new RegExp(escapeRegExp(`by the **push target rule**: ${pushTargetRule}`)), `${publish}: push target rule`);
@@ -165,9 +165,9 @@ test("publish skills check the branch name and resolve the push remote with the 
 
 test("azure-devops-pr-publish writes the Azure DevOps names into the push target check only when safe", async () => {
   const skill = await readText(path.join(repoRoot, "skills", "local", "azure-devops-pr-publish", "SKILL.md"));
-  const context = flat(skill.match(/^2\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
+  const context = flat(skill.match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
-  assert.ok(context, "missing step 2");
+  assert.ok(context, "missing Resolve the target");
   assert.match(context, /with the resolved organization, project, and repository, percent-decoded \(`My Project`, not `My%20Project`\), writing each into the command only when it uses solely ASCII letters, digits, space, `\.`, `_`, and `-` \(otherwise stop and report\)/, "org, project, and repo written only when safe");
 });
 
@@ -184,9 +184,9 @@ test("GitHub skills write the host and repository into the push target check onl
 
 test("publish skills drop the fork-layout lookups", async () => {
   for (const publish of ["github-pr-publish", "azure-devops-pr-publish"]) {
-    const context = flat((await readText(path.join(repoRoot, "skills", "local", publish, "SKILL.md"))).match(/^2\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
+    const context = flat((await readText(path.join(repoRoot, "skills", "local", publish, "SKILL.md"))).match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
-    assert.ok(context, `${publish}: missing step 2`);
+    assert.ok(context, `${publish}: missing Resolve the target`);
     assert.doesNotMatch(context, /parent,isFork|fork layout|has a parent|fork of a fork|set-default/, `${publish}: fork-layout check removed`);
     assert.match(context, /with more than one remote and none named, ask\./, `${publish}: several remotes ask instead`);
   }
@@ -242,15 +242,15 @@ test("PR create and publish skills check base and target names with the same scr
 
   for (const [name, target] of [["github-pr-publish", "base"], ["azure-devops-pr-publish", "target"]]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", name, "SKILL.md"));
-    const step2 = flat(skill.match(/^2\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
+    const context = flat(skill.match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
-    assert.ok(step2, `${name}: missing step 2`);
+    assert.ok(context, `${name}: missing Resolve the target`);
     assert.match(
-      step2,
+      context,
       new RegExp(escapeRegExp(
         `Stop and report the default branch, and a ${target} the user specifies, unless each is a **safe branch name** before running any command with it: run \`node <script> -- '<default branch>'\`, adding \`'<${target}>'\` when the user specifies one, with the script above, and continue only on exit 0. ${quoteRule}`,
       )),
-      `${name}: default branch and ${target} checked in step 2`,
+      `${name}: default branch and ${target} checked in Resolve the target`,
     );
   }
 });
