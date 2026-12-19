@@ -37,9 +37,11 @@ item revision. Keep still-valid evidence and revise affected decisions before
 acting. An earlier decision grants no approval.
 
 For advice only, use the touched areas and project instructions to identify
-the requested checks. If scope changes, revisit verification and review
-advice against the new paths. Return commands or recommendations without
-running tests, launching reviews or invoking explicit-only workflows.
+the requested checks. Keep a still-valid command on repeat requests. If a
+new blocker prevents starting work, give the reason and the applicable
+command for use after resolution. If scope changes, revisit verification and
+review advice against the new paths. Return commands or recommendations
+without running tests, launching reviews or invoking explicit-only workflows.
 
 ## Active work
 

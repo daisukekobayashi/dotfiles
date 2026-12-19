@@ -36,6 +36,7 @@ test("isolated capability trials reuse installed rules and stop before the next 
   assert.match(guide, /open GitHub child or incomplete Azure child makes its parent a tracker/);
   assert.match(guide, /child list is unavailable or incomplete.*child's state is unknown.*otherwise actionable item unresolved/);
   assert.match(guide, /recheck the target, dependency and child links, their states and active changes even at the same item revision/);
+  assert.match(guide, /Keep a still-valid command.*new blocker.*give the reason and the applicable command for use after resolution/);
   assert.match(guide, /touched areas and project instructions.*revisit verification and review advice.*without running tests, launching reviews or invoking explicit-only workflows/);
   assert.match(guide, /parallel-work\.md#conflicts/);
 });
@@ -61,9 +62,11 @@ test("both starts check every item's readiness before choosing a branch", async 
     }
     assert.ok(steps[3].includes("[Readiness](../triage-common/references/readiness.md)"), name);
     assert.match(steps[3], /Stop before step 4.*even for one/i, name);
-    assert.match(steps[5], /Worktree Preparation.*implement/i, name);
+    assert.match(steps[3], /For readiness or advice only, return .*even when blocked\. Do not invoke triage or prepare a workspace/, name);
+    assert.match(flat(skill), /Direct Start includes implementation unless the user sets an earlier stop/, name);
+    assert.match(steps[5], /Worktree Preparation.*request includes implementation and the baseline passes, implement in that worktree.*worker handoff/, name);
     assert.match(steps[6], /entire requested set.*before creating.*worktree/i, name);
-    assert.match(steps[6], /Dispatch one worker per/, name);
+    assert.match(steps[6], /Continue only for implementation after all baselines pass.*Dispatch one worker per/, name);
   }
 });
 
@@ -74,7 +77,9 @@ test("start skills require the same worktree checks before setup, including on r
     assert.ok(prep, `${start}: missing Worktree Preparation`);
     assert.ok(prep.includes(`follow [Worktree preparation](${preparation}) through the upstream check, including on reuse.`));
     assert.match(prep, /Stop before any worktree or branch change if the procedure is unavailable\..*safe branch name check from step 4 and its approval limits\..*1\. Read .*setup.*2\. Run the smallest relevant documented baseline check before editing/);
-    assert.match(prep, /If the baseline fails, stop without repair, implementation or worker dispatch/, start);
+    assert.match(prep, /upstream check.*For workspace only, return the verified preparation result before setup.*1\. Read/, start);
+    assert.match(prep, /If the baseline fails or is unavailable, stop without repair, implementation or worker dispatch/, start);
+    assert.match(prep, /For baseline only, return even on success without edits or worker dispatch/, start);
     const documented = /For both new and reused worktrees, if the user has not specified a base, only a documented repository convention qualifies in step 2 of the shared procedure\./;
     if (start === "github-issue-start") assert.match(prep, documented);
     else assert.doesNotMatch(prep, /documented repository convention/);
