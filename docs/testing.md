@@ -258,13 +258,24 @@ After setup both agent views must match the source. The export tests compare
 entry files and shared guides, and the policy test checks the delivery
 references against the base rules.
 
-For a cross-revision check, use the same isolated project fixture and run
-`--scope project --profile base,github` on main, the candidate and main again.
-Repeat with `--copy`. Replace the source tree between steps so removed files
-do not survive. Check both agent views for the expected link or copy and the
-contents or absence of `parallel-work.md`, `pr-publication.md` and
-`worktree-preparation.md`. Record untested environments and blockers separately
-from observed setup results, static wiring and simulated pilot decisions.
+For a cross-revision check, run setup with `--profile base,github,azure-devops`
+on main, the candidate and main again. Use a fresh fixture for each scope
+and mode in [the install tests](../setup/test/skills-runtime.test.mjs).
+Test links in both scopes, `--copy` for projects and the fallback on symlink
+failure for users. Keep the installation between steps and replace the
+source tree each time so removed files cannot survive in the source.
+Check both agent views for the expected link or copy and compare each
+[shared guide](../setup/test/skills-current.mjs) with that revision.
+On rollback, verify that changed guides such as `completion.md` regain their
+original contents and candidate-only guides such as `worktree-cleanup.md`
+disappear. As a negative control, leave a stale cleanup guide in a disposable
+copy after refresh and confirm that the comparison fails.
+
+Record profile resolution, installed files and actual host discovery
+separately. Each provider profile supports triage on its own. A provider
+export includes linked guides but can omit prerequisites invoked by name,
+such as `design-preflight-with-docs` from `base`. Report missing prerequisites
+and untested host behavior alongside static and simulated results.
 
 ### Inventory and callers
 

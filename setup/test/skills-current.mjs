@@ -14,6 +14,7 @@ export const triageGuides = [
 export const deliveryGuides = [
   "delivery-common/references/worktree-preparation.md",
   "delivery-common/references/pr-publication.md",
+  "delivery-common/references/worktree-cleanup.md",
   "delivery-common/references/completion.md",
 ];
 export const calls = { ...originalCalls };
