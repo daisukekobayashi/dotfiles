@@ -99,7 +99,7 @@ before step 1.
      putting branch names in commands. Only if both full commit IDs match
      their respective live `objectId` values and the
      [local history check](../triage-common/references/readiness.md#local-history)
-     confirms a non-shallow repository, run
+     passes (non-shallow and no grafts), run
      `git diff --name-only --no-renames -z <target-id>...<source-id> --`
      with those IDs and read NUL-delimited paths.
      For missing, ambiguous or stale refs or IDs, or a failed

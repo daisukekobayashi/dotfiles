@@ -82,11 +82,18 @@ For local PR and worktree comparisons set `GIT_NO_LAZY_FETCH=1`,
 `GIT_NO_REPLACE_OBJECTS=1` and `GIT_OPTIONAL_LOCKS=0`. Never fetch, check
 out branches or change a workspace to complete a comparison.
 
-A shallow boundary can hide a nearer merge base even when both commit IDs
-match and the diff succeeds. Before each three-dot diff, run
-`git -C <path> rev-parse --is-shallow-repository` in the repository or
-worktree that will supply the diff. Skip the diff unless the command
-succeeds and returns exactly `false`.
+A shallow boundary or a graft can hide a nearer merge base even when both
+commit IDs match and the diff succeeds. Before each three-dot diff, check
+the repository or worktree that will supply it, using the same environment.
+
+- Run `git -C <path> rev-parse --is-shallow-repository`. Skip the diff unless
+  it succeeds and returns exactly `false`.
+- Run `git -C <path> rev-parse --git-path info/grafts` to account for
+  `GIT_GRAFT_FILE` and linked worktrees' shared metadata. Resolve a relative
+  result against `<path>`. Check only metadata with `lstat` or equivalent.
+  Never read or display the contents. Skip the diff unless the command
+  succeeds, the path is unambiguous and the file is confirmed absent
+  (`ENOENT`).
 
 For a skipped diff, ambiguous merge base or other uncertainty about history,
 report the gap and mark that comparison unverified for parallel work.
