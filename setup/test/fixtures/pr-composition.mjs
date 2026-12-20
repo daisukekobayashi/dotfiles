@@ -210,13 +210,18 @@ function runTarget(input, attempt, next, prefixVerified = true) {
   const prior = previous && previous.scope?.request === combined ? receiptRecord(previous) : previous;
   if (previous && !prior) {
     const number = previous.result?.pr;
-    const known = next && number && number === previous.progress?.reviews?.pr;
+    const known = next && same(previous.scope, scope) && number && number === previous.progress?.reviews?.pr;
     return structuredClone({ scope: previous.scope, progress: previous.progress ?? {},
       result: known ? { pr: number } : blocked, conflict: true });
   }
   // Public results omit obligations after success. Keep those per target
   // across every observation, even when the response is just "reused".
   if (previous && !same(previous.scope, scope)) {
+    if (previous.scope?.request === combined && !prior.progress?.reviews) {
+      // A different invocation reports a hold, even when the original
+      // publication had only a push intent and no response yet.
+      return structuredClone({ ...prior, heldResult: prior.result ?? null, result: blocked });
+    }
     return structuredClone({ scope: previous.scope, result: blocked, progress: previous.progress ?? {} });
   }
   const progress = structuredClone(previous?.progress ?? {});
@@ -329,12 +334,32 @@ function confirmedReviews(result) {
 function receiptRecord(record) {
   const own = ownRecord(record);
   const receipt = own.progress?.reviews;
-  if (own.conflict) return;
+  // Only an absent result can be a bare intent. A malformed null response
+  // must not become one when it passes through a hold.
+  if (own.conflict || own.result === null) return;
+  if (Object.hasOwn(own, "heldResult")) {
+    if (receipt || !same(own.result, blocked)) return;
+    if (own.heldResult === null) delete own.result;
+    else own.result = own.heldResult;
+    delete own.heldResult;
+  }
   if (!receipt) return own.result?.copilot || own.result?.codex ? undefined : own;
   if (!receipt.pr || !receipt.copilot || !receipt.codex || receipt.operation || own.progress.awaitingPR) return;
   if (own.progress.beforePush !== null && own.progress.beforePush !== receipt.pr) return;
   if (!confirmedReviews(receipt) && receipt.status !== "stop") return;
   if (!same(own.result, blocked) && !same(own.result, receipt)) return;
+  // The attempt log also names the interrupted push at the root of a
+  // standalone batch. Check it against the actual intent before comparing
+  // that root with a receipt from a larger batch.
+  if (own.op || own.destination) {
+    let pending = record;
+    while (pending?.result && !pending.end) pending = pending.next;
+    // A missing suffix stops at its own slot in missingOrConflicting.
+    if (own.op !== "push" || !own.destination ||
+        (pending && (pending.result || pending.op !== own.op || !same(pending.destination, own.destination)))) return;
+    delete own.op;
+    delete own.destination;
+  }
   return { ...own, result: receipt };
 }
 
@@ -374,6 +399,19 @@ function remaining(input, previous) {
   if (missingOrConflicting(previous)) {
     return { ...saved, conflict: true };
   }
+  // A different request can omit or reorder branches. Walk the saved
+  // order and reconcile only evidence for each original target.
+  if (input.request !== combined) {
+    if (!saved) return;
+    let record = saved;
+    for (let child = childOf(input); child; child = childOf(child)) {
+      if (!child.previous || !same(saved.scope, scopeOf(child))) continue;
+      record = merge(record, child.previous);
+      if (record.conflict) return record;
+    }
+    const next = remaining(input, record);
+    return next === record.next ? record : { ...ownRecord(record), ...tail(next) };
+  }
   if (!saved && !input.nextBranch) return;
   const child = childOf(input);
   if (!child) return saved ?? { result: blocked, end: true };
@@ -394,7 +432,7 @@ function unstarted(record) {
 }
 
 export function run(input, attempt) {
-  if (input.request !== combined) return runTarget(input, attempt);
+  if (input.request !== combined && input.previous?.scope?.request !== combined) return runTarget(input, attempt);
   return batch(input, attempt, remaining(input, input.previous), !!input.previous);
 }
 
@@ -413,8 +451,9 @@ function batch(input, attempt, saved, resumed, prefixVerified = true) {
   const current = !input.previous || (verified(input) && input.clean && (input.remoteTip === undefined || tipConfirmed));
   if (child && confirmed && current && !saved.conflict && same(saved.scope, scopeOf(child)) && (previous || canStart)) {
     const outcome = batch({ ...child, previous }, (op, destination, data) => {
-      // A crash in a later push must also retain the completed prefix.
-      const intent = data && { ...record, next: { op, destination, ...data } };
+      // Only the interrupted target owns the operation. Completed parents
+      // already wrap that intent in their saved suffix.
+      const intent = data && { ...record, next: data.result ? data : { op, destination, ...data } };
       return attempt(op, destination, intent);
     }, saved.next, resumed || !!previous, prefixVerified && tipConfirmed);
     // A hold can confirm a push. Otherwise keep the original unstarted
