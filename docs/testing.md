@@ -554,12 +554,43 @@ Installed discovery, live providers and full Delivery remain untested here.
 
 ## Compare public calls
 
-Use `1ad3a1c875ef` as the control for the [Phase 12 proposals](skill-composition.md#which-outcomes-need-a-public-call).
-Run the [compatibility checks](#skill-compatibility-before-migration) on
-the unchanged control. They pin today's names. For a future trial, record
-the exact expected additions, removals and caller changes separately and
-reject any other difference. Keep the original expectations available for
-rollback.
+The [English](skill-composition.md#which-outcomes-need-a-public-call)
+and [Japanese](skill-composition.ja.md#どの成果に公開の呼び出しが必要か)
+guides retain the current names. Read the comparisons in three parts.
+
+- **First choice.** [#552](../setup/test/fixtures/task-triage/README.md#observed-choices-and-limits)
+  found the expected triage route in 48 choices. Claude Code sometimes
+  suggested Codex syntax and twice attempted direct reads for absent
+  names. [#556](../setup/test/fixtures/public-calls/README.md#observations)
+  recorded 456 first responses with revised catalogs. Clearer target
+  limits helped in the outside-checkout review probes in both improved
+  arms. Selected repeats cannot estimate rates. Earlier Azure cleanup
+  gaps and ambiguous activation on replay remain. A choice and a stated
+  stop cannot establish completed work.
+- **Controlled recovery.** In [#553](../setup/test/fixtures/pr-planning.md#compare-public-calls-553)
+  the simulator refused 17 bundled Codex submissions before recovery.
+  Claude Code attempted five uncertain Azure links and, on a separate
+  split GitHub path, advanced early, leaving eight responses unobserved.
+  [#557](../setup/test/fixtures/pr-planning.md#azure-link-recovery-557) supplied
+  prior history at the final checkpoint. Six reduced-input replies
+  attempted another link. None did with explicit link history or full
+  guidance where applicable. One of 42 reuse and late-evidence reports
+  differed on the timing of a submission. Keep the original gaps.
+- **Packaging.** [Profile and export checks](#check-what-each-profile-ships)
+  show what ships. Neither a supplied catalog nor a simulated operation
+  tests native host invocation. The [fixture checks](../setup/test/fixtures/public-calls/README.md#reproduce-the-comparison)
+  run without agents.
+
+When updating the guides, compare the nine pairs, Start limits and combined
+GitHub call side by side. Follow each evidence link and check the host
+prefixes, names and permitted callers against the [lookup](#look-up-a-call)
+and the selected procedures. Keep trial names out of runnable examples.
+
+Use `1ad3a1c875ef` as the control for the original comparisons. Run the
+[compatibility checks](#skill-compatibility-before-migration) on the
+unchanged control. For a future trial, record the exact expected additions,
+removals and caller changes separately and reject any other difference.
+Keep the original expectations available for rollback.
 
 ### Look up a call
 
@@ -609,8 +640,11 @@ Classify hits as calls, references, setup, tests, examples or history.
 Check consumers outside this repository separately. Compare case-folded
 directory and declared names against each profile, combined selections
 and each host's visible catalog. The 13 candidate spellings in the guide
-had no exact name conflicts in the control inventory. Plain `triage`
-already belongs to an external selection. Test a duplicate `pr-create`
+had no exact name conflicts in the control inventory. Count one shared
+name per provider pair, the two shorter Start proposals and the
+[two rejected names](skill-composition.md#two-rejected-alternatives).
+
+Plain `triage` already belongs to an external selection. Test a duplicate `pr-create`
 across providers and a same-named host tool. Fail any ambiguous selection
 or silent shadowing.
 
