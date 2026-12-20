@@ -533,6 +533,8 @@ test("PR pilot resumes only the original, verified and explicitly unattempted ne
   const done = simulate(ready, rest, complete);
   const again = { ...retry, previous: save(done), next: { ...input.next, existing: second } };
   simulate(again, [], complete);
+  const childHold = simulate({ ...again, next: { ...again.next, permitted: false } }, [], held);
+  simulate({ ...again, previous: save(childHold) }, [], complete);
   simulate({ ...ready, previous: { ...save(done), next: undefined } }, [], held);
   const conflict = simulate({ ...ready, previous: { ...save(done), next: intent.next } }, [], held);
   simulate({ ...ready, previous: save(conflict) }, [], held);
@@ -551,15 +553,69 @@ test("PR pilot resumes only the original, verified and explicitly unattempted ne
   const tip = { repo, branch: nextTarget.branch, head: nextTarget.head };
   const secondRetry = { ...retry, previous: interrupted, next: { ...input.next, remoteTip: tip, afterPush: null } };
   simulate(secondRetry, rest.slice(1), complete);
-  simulate({ ...secondRetry, next: { ...secondRetry.next, previous: done.next } }, [], held);
+  for (const permitted of [true, false]) {
+    const competing = { ...secondRetry.next, previous: done.next };
+    let previous = save(simulate({ ...secondRetry, permitted, next: competing }, [], permitted ? held : blocked));
+    for (const history of [undefined, null, interrupted.next]) {
+      const child = { ...secondRetry.next, previous: history, afterPush: second };
+      previous = save(simulate({ ...secondRetry, next: child, previous }, [], held));
+    }
+  }
   const noOrder = { ...retry.previous, next: undefined };
   simulate({ ...secondRetry, previous: noOrder, next: { ...secondRetry.next, previous: interrupted.next } }, [], held);
+  const third = { ...intent.next, scope: { request: combined.request, target: { ...target, branch: "topic/5" } } };
+  const longer = { ...independent, previous: { ...done.next, next: third } };
+  simulate({ ...retry, previous: noOrder, next: longer }, [], held);
   const hold = save(simulate({ ...resume, verified: false }, [], blocked));
   simulate({ ...resume, previous: hold, next }, [copilot, codex, ...rest], complete);
   const partial = save(simulate({ ...resume, next }, [copilot, ["codex", open, undefined]],
     { pr: 17, copilot: "requested", codex: "uncertain", status: "stop" }));
   assert.equal(partial.next.unattempted, true);
   simulate({ ...ready, previous: partial }, [], partial.result);
+});
+
+test("PR pilot binds the next slot before accepting any independent history", () => {
+  const save = x => JSON.parse(JSON.stringify(x));
+  const first = { ...acknowledged, copilot: "requested" };
+  const held = { ...first, next: blocked };
+  const third = { ...target, branch: "topic/5", head: "d".repeat(40) };
+  const other = { ...publish, ...third, request: combined.request };
+  const previous = simulate(other, [["push", third, undefined]], { status: "uncertain", operation: "push" });
+  const wrong = { ...combined.next, previous };
+  const initial = [push, create, copilot, codex];
+  const waiting = simulate({ ...combined, next: { ...combined.next, verified: false } }, initial, held);
+  const retry = { ...combined, existing: open, remoteTip: { repo: target.repo, branch: target.branch, head: target.head } };
+  const tip = { repo: third.repo, branch: third.branch, head: third.head };
+  for (const conflict of [
+    simulate({ ...combined, next: wrong }, initial, held),
+    simulate({ ...retry, previous: save(waiting), next: wrong }, [], held),
+    simulate({ ...retry, previous: save(waiting), next: wrong, permitted: false }, [], blocked),
+  ]) {
+    assert.equal(conflict.next.scope.target.branch, combined.nextBranch);
+    const next = { ...other, previous: null, remoteTip: tip, afterPush: null };
+    const changed = simulate({ ...retry, previous: save(conflict), nextBranch: third.branch, next }, [], held);
+    simulate({ ...retry, previous: save(changed), next: { ...combined.next, previous: null } }, [], held);
+  }
+});
+
+test("PR pilot rechecks a completed prefix through repeated holds without resending either review", () => {
+  const save = x => JSON.parse(JSON.stringify(x));
+  const first = { ...acknowledged, copilot: "requested" };
+  const held = { ...first, next: blocked };
+  const retry = { ...combined, existing: open, next: { ...combined.next, previous: null },
+    remoteTip: { repo: target.repo, branch: target.branch, head: target.head } };
+  let previous = save(simulate({ ...combined, next: { ...combined.next, verified: false } },
+    [push, create, copilot, codex], held));
+  for (const change of [{ permitted: false }, { branch: "other" }, { existing: null },
+    { existing: { ...open, number: 19 } }, { permitted: false }]) {
+    previous = save(simulate({ ...retry, previous, ...change }, [], blocked));
+  }
+  previous = save(simulate({ ...retry, previous, verified: false }, [], held));
+  const child = { ...target, branch: combined.nextBranch, head: combined.next.head };
+  const second = { ...child, number: 18 };
+  simulate({ ...retry, previous }, [["push", child, child.head], ["create", child, second],
+    ["copilot", second, "requested"], ["codex", second, { comment: 43, acknowledged: true }]],
+    { ...first, next: { ...first, pr: 18, comment: 43 } });
 });
 
 test("PR pilot never discards a child's independent history when composing a batch", () => {

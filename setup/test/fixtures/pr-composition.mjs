@@ -151,8 +151,9 @@ function requestReviews(pr, provider, attempt) {
 // An unanswered creation can be located again, but a PR alone cannot prove
 // that its attachments arrived or that subsequent requests were sent.
 function reconcile(input, scope, previous, progress) {
-  if (previous.result.status === "blocked") return blocked;
-  const { result } = previous;
+  // A hold is the current disposition, not a new response from either reviewer.
+  const result = previous.result.status === "blocked" ? progress.reviews : previous.result;
+  if (!result) return blocked;
   const { target } = scope;
   const { existing, receipt } = input;
   const current = input.request === review ? input.pr : existing;
@@ -270,65 +271,77 @@ function runTarget(input, attempt, next) {
     return finish({ pr: resolved.number, status: existing ? "reused" : "created" });
   }
 
-  return finish(requestReviews(resolved, "both", attempt));
+  const reviews = requestReviews(resolved, "both", attempt);
+  if (next) progress.reviews = { ...reviews };
+  return finish(reviews);
 }
 
 function childOf(input) {
   if (input.nextBranch && input.next) return { ...input.next, request: combined, branch: input.nextBranch };
 }
 
-// Record the ordered remainder before the first push. Only a fresh request
-// can establish that a target has not yet been reached by this batch.
-function remaining(input) {
-  if (!input.nextBranch) return;
+// Bind the whole order before the first push. Reconcile independent history
+// before any parent can stop, including when the parent itself is on hold.
+function remaining(input, previous) {
+  const saved = previous?.next;
+  const reported = previous?.result?.next;
+  if (!saved && !input.nextBranch && !reported) return;
+  if (saved?.conflict) return saved;
+  if (reported && !same(reported, blocked) && !same(reported, saved?.result)) {
+    return { ...saved, conflict: true, reported };
+  }
   const child = childOf(input);
-  if (!child) return { result: blocked };
-  if (child.previous) return child.previous;
-  const next = remaining(child);
-  return { unattempted: true, scope: scopeOf(child), ...(next && { next }) };
+  if (!child) return saved ?? { result: blocked };
+  const local = child.previous;
+  // Without the original order, only reconcile a known independent PR.
+  if (previous && !saved) {
+    const single = local?.result?.pr && !child.nextBranch && !local.next && !local.result.next;
+    return single && same(local.scope, scopeOf(child)) ? local : { result: blocked };
+  }
+  const slot = saved ?? { unattempted: true, scope: scopeOf(child) };
+  const next = remaining(child, saved);
+  const record = { ...slot, ...(next && { next }) };
+  if (!local || same(local, saved)) return record;
+  // A conflict survives missing history on later observations. Never adopt
+  // another branch's identity or replace the original remaining order.
+  if (!unstarted(slot) || !same(slot.scope, local.scope) || (local.next && !same(local.next, next))) {
+    return { ...record, conflict: true };
+  }
+  return { ...local, ...(next && { next }) };
+}
+
+function unstarted(record) {
+  return record.unattempted === true && !record.result && !record.op && !record.progress;
 }
 
 export function run(input, attempt) {
   if (input.request !== combined) return runTarget(input, attempt);
-  return batch(input, attempt, input.previous ? input.previous.next : remaining(input), !!input.previous);
+  return batch(input, attempt, remaining(input, input.previous), !!input.previous);
 }
 
 function batch(input, attempt, saved, resumed) {
-  const child = childOf(input);
-  const local = child?.previous;
   const record = runTarget(input, attempt, saved);
-  if (!saved && !input.nextBranch && !input.previous?.result?.next) return record;
-  const reported = input.previous?.result?.next;
-  // Do not let a stale unattempted marker (or a missing child record)
-  // supersede an actual outcome. Keep this conflict blocked across retries.
-  if (reported && !same(reported, blocked) && !same(reported, saved?.result)) {
-    return { ...record, next: { result: blocked, reported }, result: { ...record.result, next: blocked } };
-  }
-  const pending = saved?.unattempted === true && !saved.result && !saved.op && !saved.progress;
-  // Without the original order, only reconcile a known independent PR.
-  // A new target or a push intent would allow additional writes.
-  const independent = local?.result?.pr && !child.nextBranch ? local : undefined;
-  const previous = pending ? local : saved ?? independent;
-  const drift = saved && child && !same(saved.scope, scopeOf(child));
-  record.next = structuredClone(drift ? saved : previous ?? saved ?? { result: blocked });
+  if (!saved) return record;
+  record.next = structuredClone(saved);
   if (record.result.status) return record;
-  const conflict = !pending && saved && local && !same(saved, local);
+  const child = childOf(input);
+  const previous = unstarted(saved) ? undefined : saved;
   // On resume null explicitly confirms no independent attempt. Missing
   // history alone cannot authorize starting a branch.
-  const canStart = pending && (!resumed || local === null);
+  const canStart = !previous && (!resumed || child?.previous === null);
   const confirmed = record.result.pr && record.result.copilot === "requested" &&
     record.result.comment && record.result.codex === "acknowledged";
   const current = !input.previous || (verified(input) && input.clean &&
     (input.remoteTip === undefined ? !canStart : same(input.remoteTip, record.progress.confirmedPush)));
-  if (child && confirmed && current && !conflict && !drift && (previous || canStart)) {
-    const next = previous ? previous.next : saved.next;
+  if (child && confirmed && current && !saved.conflict && same(saved.scope, scopeOf(child)) && (previous || canStart)) {
     const outcome = batch({ ...child, previous }, (op, destination, data) => {
       // A crash in a later push must also retain the completed prefix.
       const intent = data && { ...record, next: { op, destination, ...data } };
       return attempt(op, destination, intent);
-    }, next, resumed || !!previous);
-    // A hold before the first operation must not consume the saved slot.
-    if (previous || outcome.result.status !== "blocked" || outcome.progress.beforePush !== undefined) {
+    }, saved.next, resumed || !!previous);
+    // A hold can confirm a push. Otherwise keep the original unstarted
+    // slot or receipts, and report the temporary hold in the batch result.
+    if (outcome.result.status !== "blocked" || outcome.progress.awaitingPR) {
       record.next = outcome;
     }
     record.result.next = outcome.result;
