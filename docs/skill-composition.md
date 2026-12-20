@@ -305,6 +305,13 @@ actions. Keep `delivery-common` as shared guidance with its read-only advice
 path. Other local and external calls retain the roles and restrictions
 in the [responsibility tables](#which-skills-already-fit).
 
+### Two rejected alternatives
+
+The [name conflict check](testing.md#look-up-a-call) also covered two
+uninstalled alternatives. We rejected `task-review` because it leaves
+the object of review unclear, and `pr-review-request` because it could
+suggest Azure DevOps support for a GitHub-only workflow.
+
 ### Before changing a public name
 
 For each candidate, record the alternatives, consumer impact and

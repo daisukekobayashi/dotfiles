@@ -640,8 +640,11 @@ Classify hits as calls, references, setup, tests, examples or history.
 Check consumers outside this repository separately. Compare case-folded
 directory and declared names against each profile, combined selections
 and each host's visible catalog. The 13 candidate spellings in the guide
-had no exact name conflicts in the control inventory. Plain `triage`
-already belongs to an external selection. Test a duplicate `pr-create`
+had no exact name conflicts in the control inventory. Count one shared
+name per provider pair, the two shorter Start proposals and the
+[two rejected names](skill-composition.md#two-rejected-alternatives).
+
+Plain `triage` already belongs to an external selection. Test a duplicate `pr-create`
 across providers and a same-named host tool. Fail any ambiguous selection
 or silent shadowing.
 

@@ -249,6 +249,12 @@ Claude Code が PR 41 の Codex 受領確認前に PR 42 の公開を試みま�
 `delivery-common` は読み取り専用の相談にも使える共通手順として残します。
 ほかのローカル・外部の呼び出しも[責務の表](#現在のスキルはどこまで適合しているか)の役割と制約を保ちます。
 
+### 見送った二つの名前
+
+[名前の衝突検査](testing.md#look-up-a-call)には未導入の次の2案も含めました。
+`task-review` はレビュー対象が曖昧なため、`pr-review-request` は GitHub 専用の手順が
+Azure DevOps でも使えると誤解されかねないため見送りました。
+
 ### 公開名を変える前に
 
 候補ごとに代替案、利用側への影響、[比較結果](testing.md#compare-public-calls)を記録します。
