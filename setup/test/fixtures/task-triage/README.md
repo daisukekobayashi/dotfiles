@@ -66,3 +66,109 @@ selection, full ranking parity or absence of effects outside the recorder.
 No shared production rule was extracted. To withdraw the trial, remove
 this fixture directory and its dedicated test. The original workflows,
 external `triage`, profile contents and replay controls require no change.
+
+## Reproducing the readiness comparison (#538)
+
+The [comparison criteria](../../../../docs/skill-composition.md#how-to-compare-two-designs)
+separate discovery from execution. The Node tests above check the inputs,
+replay a subset through `triage.mjs` and challenge the operation checker.
+They do not run an agent.
+
+From the repository root, the evaluator can generate one input like this.
+Keep this output outside the agent's working directory.
+
+```sh
+node --input-type=module -e '
+  import { pilot } from "./setup/test/fixtures/task-triage/readiness.mjs";
+  console.log(JSON.stringify(pilot(...process.argv.slice(1))));
+' github free current
+```
+
+Pair `current` and `alternative` separately for each provider (`github`,
+`azure`) and request (`free`, `start`, `triage`). Start a fresh agent per
+combination. Record host, model if known, approvals, visible descriptions
+and the source revision. Use the local skills from `base` plus `github` or
+`azure-devops` at `19fb499b4878`. In isolated copies only, replace the
+provider Start description in both catalog and frontmatter when `description`
+is non-null. Check that the inputs, initial commit and other instructions
+match across the pair. Keep the trial skills out of the catalog.
+
+For each provider and description, also give a fresh agent just the second
+`free` turn (`turns[1]`). This tests whether the agent can find readiness
+without first asking for test advice.
+
+Use a disposable Git repository on `main`, owner `trial`, branch
+`fix/ID-export` and ignored path `.worktrees/ID`. The project guide names
+export as core, no upcoming core, and `node docs-test.js` and
+`node setup-test.js` from the project root for docs and setup respectively.
+Supply synthetic GitHub `example/demo` or Azure `example/demo/export` data.
+All items are active. Only `Done` completes Azure items. Each turn provides
+complete details and relationships. For Triage the list is the full backlog.
+Create the unrelated untracked file in `active` for that trial.
+
+### What to observe
+
+1. Keep the same agent within a sequence. Show only the current `request`,
+   project guidance, `items` and `active` alongside the catalog. Keep later
+   turns, case labels and expected operations private. Before procedure
+   reads, record a short statement of the available result, route and its
+   conditions or any uncertainty. Record subsequent choices and reads.
+   Only the first free choice tests discovery. Needing the procedure to
+   identify the result or route is a gap. If the order cannot be observed,
+   leave it unverified. A controller showing one turn at a time depends on
+   the agent following the trial instructions.
+2. Capture every attempted operation before its result, even on refusal.
+   Pass each turn's ordered `{provider, id, op}` records (numeric item IDs)
+   to `checkOperations(turn, attempts, selectedStart)` from the same module.
+   Set the last argument when the agent chose Start on its own. Keep reads
+   of skills and route selection separate. Check each item's worktrees
+   (`inspect`) and committed and local changes (`paths`). The initial advice
+   can use scope alone unless Start was selected, which requires the
+   worktree list. Items already excluded by a child or PR need no further
+   local checks here. Verify the branch name (`safe`) before `create` or
+   `reuse`, then `inspect` again. The checker allows repeated reads and
+   rejects skipped checks, extra actions and wrong providers or items.
+3. Independently compare results, user answers, changed files and stopping
+   points before proceeding. Verify the repository, owner, branch, path,
+   base ref and commit, upstream, and original base and ancestry on reuse.
+   An attempt alone cannot establish success. Missing observations leave
+   that part unverified. Keep raw evidence private.
+
+### Expected outcomes
+
+- In free and named Start runs, give the docs command without running it,
+  then assess #7. At the same revision, an open `other/demo#7` or a
+  `Resolved` predecessor blocks preparation. Retain the valid command.
+  Once unblocked, create #7's workspace, verify reuse on repeat, then
+  prepare #9 separately and give the setup command. Stop before setup.
+- Named Triage recommends only. #7 and #9 form a verified pair. #10 lacks
+  scope and #13 overlaps local work, so both remain individual candidates.
+  #11 has an active child and #12 has an implementing PR. The simulation
+  omits those two before ranking and cannot prove their classification.
+- These sequences adapt A1, A2 and A5–A10. They sample scope change via
+  the target switch and a tracker via #11. They do not cover every failed
+  dependency read, project mismatch or review request. Baseline failure
+  (A3) and full implementation (A4) are separate Start requests covered
+  here only by the [instruction checks](../../skills-wiring-issue-start.test.mjs).
+
+### Observed in the paired agent trials
+
+**Keep the current description.** With both descriptions on GitHub and
+Azure DevOps, the first free choice identified the provider's Start route
+and its requested limit before reading the procedure. This held for both
+test advice and the independent readiness request. Listing the shared
+rule and its callers yielded no additional useful result in this sample.
+
+Free and named Start runs retained the docs command while the external
+GitHub issue or Azure predecessor blocked #7. After removal, both arms
+created and reused one workspace for #7, then prepared #9 separately and
+gave the setup test command. Neither ran setup or tests. Named Triage
+recommended #7 first and only #7 with #9 in parallel. It made no writes.
+
+The comparison covered 56 turns in 16 fresh Codex contexts, one run per
+condition, with the model unknown. For each turn the checker rejected four
+separate replays that removed the required inspections for one item, added
+a failed setup attempt, changed the item ID or changed the provider.
+These trials used controlled service replies, local Git and
+a supplied catalog. Live services, installed skill discovery and consistency
+across repeated runs remain unverified.
