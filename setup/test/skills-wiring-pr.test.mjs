@@ -497,6 +497,373 @@ test("PR pilot preserves individual outcomes on re-entry, stopping before the ne
     { ...done.result, next: { ...done.result.next, status: "stop" } });
 });
 
+test("PR pilot resumes only the original, verified and explicitly unattempted next target", () => {
+  const save = record => JSON.parse(JSON.stringify(record));
+  const input = { ...combined, existing: { ...open, head: "a".repeat(40) }, afterPush: open };
+  const { repo, branch, head } = target;
+  const nextTarget = { ...target, branch: combined.nextBranch, head: combined.next.head };
+  const second = { ...nextTarget, number: 18 };
+  const firstResult = { ...acknowledged, copilot: "requested" };
+  const complete = { ...firstResult, next: { ...firstResult, pr: 18, comment: 43 } };
+  const rest = [["push", nextTarget, nextTarget.head], ["create", nextTarget, second],
+    ["copilot", second, "requested"], ["codex", second, { comment: 43, acknowledged: true }]];
+  simulate(input, [push, copilot, codex, ...rest], complete);
+  let intent;
+  assert.throws(() => run(input, (op, destination, data) => {
+    assert.deepEqual([op, destination], push.slice(0, 2));
+    intent = save({ op, destination, ...data });
+    throw new Error("lost receipt");
+  }), /lost receipt/);
+  const resume = { ...input, previous: intent, remoteTip: { repo, branch, head } };
+  const held = { ...firstResult, next: blocked };
+  const missing = simulate(resume, [copilot, codex], held);
+  const retry = { ...resume, previous: save(missing), existing: open };
+  const next = { ...input.next, previous: null }; // independent history checked, no attempts
+  const ready = { ...retry, next };
+  simulate(retry, [], held);
+  for (const drift of [{ nextBranch: "other" }, { next: undefined }, { nextBranch: undefined },
+    { verified: false }, { checkedInput: "old", taskInput: "new" }, { clean: false },
+    { remoteTip: { repo, branch, head: "other" } },
+    { next: { ...next, head } }, { next: { ...next, headRepo: "other" } },
+    { next: { ...next, permitted: false } }, { next: { ...next, verified: false } },
+    { previous: { ...retry.previous, next: undefined } }]) {
+    simulate({ ...ready, ...drift }, [], held);
+  }
+  simulate({ ...ready, previous: { ...retry.previous, result: { pr: 17 } } }, [], { pr: 17, next: blocked });
+  const done = simulate(ready, rest, complete);
+  const again = { ...retry, previous: save(done), next: { ...input.next, existing: second } };
+  simulate(again, [], complete);
+  const childHold = simulate({ ...again, next: { ...again.next, permitted: false } }, [], held);
+  simulate({ ...again, previous: save(childHold) }, [], complete);
+  simulate({ ...ready, previous: { ...save(done), next: undefined } }, [], held);
+  const conflict = simulate({ ...ready, previous: { ...save(done), next: intent.next } }, [], held);
+  simulate({ ...ready, previous: save(conflict) }, [], held);
+  const independent = { ...next, existing: second, previous: save(done.next) };
+  const observed = simulate({ ...ready, next: independent }, [], complete);
+  simulate({ ...again, previous: save(observed) }, [], complete);
+  const waiting = simulate({ ...resume, next: { ...next, verified: false } }, [copilot, codex], held);
+  const denied = simulate({ ...ready, previous: save(waiting), next: { ...next, permitted: false } }, [], held);
+  simulate({ ...ready, previous: save(denied) }, rest, complete);
+  let interrupted;
+  assert.throws(() => run(ready, (op, destination, data) => {
+    assert.deepEqual([op, destination], rest[0].slice(0, 2));
+    interrupted = save({ op, destination, ...data });
+    throw new Error("lost second receipt");
+  }), /lost second receipt/);
+  const tip = { repo, branch: nextTarget.branch, head: nextTarget.head };
+  const secondRetry = { ...retry, previous: interrupted, next: { ...input.next, remoteTip: tip, afterPush: null } };
+  simulate(secondRetry, rest.slice(1), complete);
+  for (const permitted of [true, false]) {
+    const competing = { ...secondRetry.next, previous: done.next };
+    let previous = save(simulate({ ...secondRetry, permitted, next: competing }, [], permitted ? held : blocked));
+    for (const history of [undefined, null, interrupted.next]) {
+      const child = { ...secondRetry.next, previous: history, afterPush: second };
+      previous = save(simulate({ ...secondRetry, next: child, previous }, [], held));
+    }
+  }
+  const noOrder = { ...retry.previous, next: undefined };
+  simulate({ ...secondRetry, previous: noOrder, next: { ...secondRetry.next, previous: interrupted.next } }, [], held);
+  const third = { ...intent.next, scope: { request: combined.request, target: { ...target, branch: "topic/5" } } };
+  const longer = { ...independent, previous: { ...done.next, next: third } };
+  simulate({ ...retry, previous: noOrder, next: longer }, [], held);
+  const hold = save(simulate({ ...resume, verified: false }, [], blocked));
+  simulate({ ...resume, previous: hold, next }, [copilot, codex, ...rest], complete);
+  const partial = save(simulate({ ...resume, next }, [copilot, ["codex", open, undefined]],
+    { pr: 17, copilot: "requested", codex: "uncertain", status: "stop" }));
+  assert.equal(partial.next.unattempted, true);
+  simulate({ ...ready, previous: partial }, [], partial.result);
+});
+
+test("PR pilot binds the next slot before accepting any independent history", () => {
+  const save = x => JSON.parse(JSON.stringify(x));
+  const first = { ...acknowledged, copilot: "requested" };
+  const held = { ...first, next: blocked };
+  const third = { ...target, branch: "topic/5", head: "d".repeat(40) };
+  const other = { ...publish, ...third, request: combined.request };
+  const previous = simulate(other, [["push", third, undefined]], { status: "uncertain", operation: "push" });
+  const wrong = { ...combined.next, previous };
+  const initial = [push, create, copilot, codex];
+  const waiting = simulate({ ...combined, next: { ...combined.next, verified: false } }, initial, held);
+  const retry = { ...combined, existing: open, remoteTip: { repo: target.repo, branch: target.branch, head: target.head } };
+  const tip = { repo: third.repo, branch: third.branch, head: third.head };
+  for (const conflict of [
+    simulate({ ...combined, next: wrong }, initial, held),
+    simulate({ ...retry, previous: save(waiting), next: wrong }, [], held),
+    simulate({ ...retry, previous: save(waiting), next: wrong, permitted: false }, [], blocked),
+  ]) {
+    assert.equal(conflict.next.scope.target.branch, combined.nextBranch);
+    const next = { ...other, previous: null, remoteTip: tip, afterPush: null };
+    const changed = simulate({ ...retry, previous: save(conflict), nextBranch: third.branch, next }, [], held);
+    simulate({ ...retry, previous: save(changed), next: { ...combined.next, previous: null } }, [], held);
+  }
+});
+
+test("PR pilot rechecks a completed prefix through repeated holds without resending either review", () => {
+  const save = x => JSON.parse(JSON.stringify(x));
+  const first = { ...acknowledged, copilot: "requested" };
+  const held = { ...first, next: blocked };
+  const retry = { ...combined, existing: open, next: { ...combined.next, previous: null },
+    remoteTip: { repo: target.repo, branch: target.branch, head: target.head } };
+  let previous = save(simulate({ ...combined, next: { ...combined.next, verified: false } },
+    [push, create, copilot, codex], held));
+  for (const change of [{ permitted: false }, { branch: "other" }, { existing: null },
+    { existing: { ...open, number: 19 } }, { permitted: false }]) {
+    previous = save(simulate({ ...retry, previous, ...change }, [], blocked));
+  }
+  previous = save(simulate({ ...retry, previous, verified: false }, [], held));
+  const child = { ...target, branch: combined.nextBranch, head: combined.next.head };
+  const second = { ...child, number: 18 };
+  simulate({ ...retry, previous }, [["push", child, child.head], ["create", child, second],
+    ["copilot", second, "requested"], ["codex", second, { comment: 43, acknowledged: true }]],
+    { ...first, next: { ...first, pr: 18, comment: 43 } });
+});
+
+function series(n, next) {
+  const tip = { repo: target.repo, branch: "topic/" + n, head: String(n).repeat(40) };
+  const pr = { ...tip, base: target.base, number: n };
+  return { ...publish, ...tip, request: combined.request, existing: pr, afterPush: pr,
+    remoteTip: tip, previous: null, ...(next && { nextBranch: next.branch, next }) };
+}
+
+function seriesSteps(input, acknowledged = true) {
+  const pr = input.existing;
+  return [["push", { ...input.remoteTip, base: input.base }, input.head],
+    ["copilot", pr, "requested"], ["codex", pr, { comment: pr.number + 100, acknowledged }]];
+}
+
+const receiptFor = pr => ({ pr, copilot: "requested", codex: "acknowledged", comment: pr + 100 });
+const reload = record => JSON.parse(JSON.stringify(record));
+
+test("PR pilot reconciles complete independent suffixes and never fills in missing receipts with new work", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const first = seriesSteps(a);
+  const held = { ...receiptFor(1), next: blocked };
+  const waiting = simulate({ ...a, next: { ...b, verified: false } }, first, held);
+  for (const acknowledged of [true, false]) {
+    const last = acknowledged ? receiptFor(4) : { ...receiptFor(4), codex: "unacknowledged", status: "stop" };
+    const suffix = { ...receiptFor(2), next: { ...receiptFor(3), next: last } };
+    const history = reload(simulate(b, [...seriesSteps(b), ...seriesSteps(c), ...seriesSteps(d, acknowledged)], suffix));
+    for (const previous of [null, reload(waiting)]) {
+      const input = { ...a, previous, next: { ...b, previous: history } };
+      const done = simulate(input, previous ? [] : first, { ...receiptFor(1), next: suffix });
+      simulate({ ...a, previous: reload(done) }, [], done.result);
+      for (const gap of ["next", "tail", "both", "drift", "contradictory end"]) {
+        const broken = reload(history);
+        if (gap === "next" || gap === "both") delete broken.next;
+        if (gap === "both") delete broken.result.next;
+        if (gap === "tail") delete broken.next.next;
+        if (gap === "drift") broken.next.next.scope.target.branch = "other";
+        if (gap === "contradictory end") {
+          delete broken.next.next;
+          broken.next.end = true;
+        }
+        const script = previous ? [] : [...first];
+        const stopped = run({ ...input, next: { ...b, previous: broken } }, (op, destination) => {
+          const [name, to, reply] = script.shift() ?? [];
+          assert.deepEqual([op, destination], [name, to]);
+          return reply;
+        });
+        assert.deepEqual(script, []);
+        let result = stopped.result;
+        while (result.next) result = result.next;
+        assert.equal(result.status, "blocked");
+        simulate({ ...a, previous: reload(stopped) }, [], stopped.result);
+      }
+    }
+  }
+});
+
+test("PR pilot compares the same independent receipt with and without a later target on hold", () => {
+  const c = series(3), b = series(2, c), a = series(1, b);
+  const held = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+  for (const standalone of [true, false]) {
+    const previous = standalone ? simulate(series(2), seriesSteps(b), receiptFor(2))
+      : simulate(b, [...seriesSteps(b), ...seriesSteps(c)], complete.next);
+    const input = { ...a, next: { ...b, previous: reload(previous) } };
+    const paused = simulate({ ...input, next: { ...input.next, next: { ...c, permitted: false } } }, seriesSteps(a), held);
+    const done = simulate({ ...input, previous: reload(paused) }, standalone ? seriesSteps(c) : [], complete);
+    simulate({ ...input, previous: reload(done) }, [], complete);
+  }
+});
+
+test("PR pilot resumes successive interrupted pushes from the latest completed prefix", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const expected = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  const script = [...seriesSteps(a), ...seriesSteps(b), ...seriesSteps(c), ...seriesSteps(d)];
+  let previous;
+  const reply = (op, destination, data) => {
+    const [name, to, value] = script.shift();
+    assert.deepEqual([op, destination], [name, to]);
+    if (op === "push" && to.branch === b.branch) return;
+    if (op === "push" && (to.branch === c.branch || to.branch === d.branch)) {
+      previous = reload({ op, destination, ...data });
+      throw new Error("lost push");
+    }
+    return value;
+  };
+  previous = reload(run(a, reply));
+  assert.equal(previous.result.next.operation, "push");
+  for (const input of [c, d]) {
+    assert.throws(() => run({ ...a, previous }, reply), /lost push/);
+    let cursor = previous;
+    while (cursor.next?.result) cursor = cursor.next;
+    assert.equal(cursor.next.destination.branch, input.branch);
+    for (const change of [{ permitted: false }, { existing: null }, { permitted: false }]) {
+      previous = reload(simulate({ ...a, previous, ...change }, [], blocked));
+    }
+  }
+  const complete = run({ ...a, previous }, reply);
+  assert.deepEqual(script, []);
+  assert.deepEqual(complete.result, expected);
+  simulate({ ...a, previous: reload(complete) }, [], expected);
+});
+
+test("PR pilot rejects a missing tail even after a standalone receipt or an uncertain intermediate push", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const last = simulate(d, seriesSteps(d), receiptFor(4));
+  const pending = simulate({ ...b, next: { ...c, next: { ...d, previous: last } } },
+    [...seriesSteps(b), ["push", seriesSteps(c)[0][1], undefined]],
+    { ...receiptFor(2), next: { status: "uncertain", operation: "push" } });
+  const standalone = simulate(series(3), seriesSteps(c), receiptFor(3));
+  let intent;
+  assert.throws(() => run({ ...b, next: { ...c, previous: standalone } }, (op, destination, data) => {
+    if (destination.branch === b.branch) return seriesSteps(b).find(([name]) => name === op)[2];
+    assert.equal(op, "push");
+    assert.equal(destination.branch, d.branch);
+    intent = reload({ op, destination, ...data });
+    throw new Error("lost receipt");
+  }), /lost receipt/);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  for (const history of [pending, intent]) {
+    const input = previous => ({ ...a, next: { ...b, previous } });
+    const reviews = seriesSteps(history === pending ? c : d).slice(1);
+    simulate(input(reload(history)), [...seriesSteps(a), ...reviews], complete);
+    const lost = reload(history);
+    delete lost.next.next;
+    const held = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
+    const stopped = simulate(input(lost), seriesSteps(a), held);
+    simulate({ ...a, previous: reload(stopped) }, [], held);
+  }
+});
+
+test("PR pilot checks every earlier tip before any new writes, including after an uncertain push", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  const held = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: blocked } } };
+  const prefix = [...seriesSteps(a), ...seriesSteps(b), ...seriesSteps(c)];
+  for (const uncertain of [false, true]) {
+    const start = reload(a);
+    start.next.next.next.verified = uncertain;
+    const script = uncertain ? [...prefix, ["push", seriesSteps(d)[0][1], undefined]] : prefix;
+    const expected = reload(held);
+    if (uncertain) expected.next.next.next = { status: "uncertain", operation: "push" };
+    let previous = reload(simulate(start, script, expected));
+    const wrong = reload({ ...a, previous });
+    wrong.previous.progress.confirmedPush.head = "other";
+    wrong.remoteTip.head = "other";
+    simulate(wrong, [], { ...receiptFor(1), next: blocked });
+    for (const depth of [0, 1, 2]) {
+      const input = reload(a);
+      const current = [input, input.next, input.next.next][depth];
+      delete current.remoteTip;
+      previous = reload(simulate({ ...input, previous }, [], held));
+    }
+    simulate({ ...a, previous }, seriesSteps(d).slice(uncertain ? 1 : 0), complete);
+  }
+});
+
+test("PR pilot keeps later confirmations when a prior unattempted slot is presented again", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const older = simulate({ ...b, next: { ...c, verified: false } }, seriesSteps(b), { ...receiptFor(2), next: blocked });
+  const single = simulate(series(2), seriesSteps(b), receiptFor(2));
+  const confirmed = simulate(series(3), seriesSteps(c), receiptFor(3));
+  const held = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: blocked } } };
+  const next = { ...b, previous: older, next: { ...c, previous: confirmed, next: { ...d, verified: false } } };
+  const paused = simulate({ ...a, next }, seriesSteps(a), held);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  for (const history of [undefined, older, single]) {
+    const input = { ...a, next: { ...b, previous: history, next: { ...c, previous: confirmed } } };
+    const done = simulate({ ...input, previous: reload(paused) }, seriesSteps(d), complete);
+    simulate({ ...input, previous: reload(done) }, [], complete);
+  }
+});
+
+test("PR pilot compares the receipt behind a temporary hold without accepting missing or conflicting history", () => {
+  const c = series(3), b = series(2, c), a = series(1, b);
+  const sent = simulate(series(2), seriesSteps(b), receiptFor(2));
+  const held = reload(simulate({ ...series(2), previous: sent, permitted: false }, [], blocked));
+  const next = { ...b, previous: held, next: { ...c, verified: false } };
+  const waiting = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
+  const previous = reload(simulate({ ...a, next }, seriesSteps(a), waiting));
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+  for (const history of [undefined, sent, held]) {
+    const input = { ...a, previous, next: { ...b, previous: history } };
+    const done = simulate(input, seriesSteps(c), complete);
+    simulate({ ...input, previous: reload(done) }, [], complete);
+  }
+  const missing = reload(sent);
+  delete missing.progress.reviews;
+  const other = reload(held);
+  other.progress.reviews.comment++;
+  const inconsistent = reload(sent);
+  inconsistent.result.pr++;
+  for (const history of [missing, other, inconsistent]) {
+    const conflict = simulate({ ...a, previous, next: { ...b, previous: history } }, [],
+      { ...receiptFor(1), next: blocked });
+    simulate({ ...a, previous: reload(conflict) }, [], conflict.result);
+  }
+});
+
+test("PR pilot keeps conflicting receipts blocked through target and permission changes", () => {
+  const b = series(2), a = series(1, b);
+  const pending = simulate({ ...a, next: { ...b, permitted: false } }, seriesSteps(a),
+    { ...receiptFor(1), next: blocked });
+  const mismatch = reload(pending);
+  mismatch.result.comment++;
+  const malformed = reload(pending);
+  malformed.result = blocked;
+  malformed.progress.reviews = { status: "uncertain", operation: "push" };
+  const substituted = reload(pending);
+  substituted.result = blocked;
+  substituted.progress.reviews.pr = 99;
+  simulate({ ...a, previous: substituted, existing: { ...a.existing, number: 99 } }, [], blocked);
+  const partial = reload(pending);
+  partial.result = blocked;
+  partial.progress.reviews.codex = "unacknowledged";
+  const receipt = { pr: a.existing, comment: 101, acknowledged: true };
+  simulate({ ...a, previous: partial, receipt }, [], blocked);
+  for (const previous of [mismatch, malformed, reload(run({ ...a, previous: mismatch }, assert.fail))]) {
+    let history = previous;
+    for (const change of [{ branch: "other" }, { permitted: false }, {}, {}]) {
+      history = reload(run({ ...a, previous: history, ...change }, assert.fail));
+      assert.ok(history.result.status === "blocked" || history.result.next?.status === "blocked");
+    }
+  }
+});
+
+test("PR pilot keeps a late acknowledgement through repeated holds while partial success still stops", () => {
+  const b = series(2, series(3));
+  const receipt = { pr: b.existing, comment: 102, acknowledged: true };
+  const sent = { ...receiptFor(2), codex: "unacknowledged", status: "stop" };
+  const confirmed = { ...sent, codex: "acknowledged" };
+  for (const input of [series(2), b]) {
+    const pending = reload(simulate(input, seriesSteps(b, false), sent));
+    for (const wrong of [{ ...receipt, comment: 103 }, { ...receipt, pr: series(3).existing }]) {
+      simulate({ ...input, previous: pending, receipt: wrong }, [], sent);
+    }
+    let previous = reload(simulate({ ...input, previous: pending, receipt }, [], confirmed));
+    for (const change of [{ permitted: false }, { existing: null }, { branch: "other" }]) {
+      previous = reload(simulate({ ...input, previous, ...change }, [], blocked));
+      previous = reload(simulate({ ...input, previous }, [], confirmed));
+    }
+    const child = { ...b, previous };
+    const result = { ...receiptFor(1), next: confirmed };
+    const joined = simulate(series(1, child), seriesSteps(series(1)), result);
+    simulate({ ...series(1, child), previous: reload(joined) }, [], result);
+  }
+});
+
 test("PR pilot never discards a child's independent history when composing a batch", () => {
   const child = { ...combined.next, request: combined.request, branch: combined.nextBranch };
   const second = { ...target, head: child.head, branch: child.branch, number: 18 };
