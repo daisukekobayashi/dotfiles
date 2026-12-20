@@ -163,7 +163,7 @@ for (const target of [github, azure]) {
     const push = { op: "push", destination: source, scope: { request, target: source },
       progress: { beforePush: existing?.number ?? null } };
     if (provider === "github") {
-      push.next = { unattempted: true, scope: { request, target: { ...source, branch: "topic/8" } } };
+      push.next = { unattempted: true, scope: { request, target: { ...source, branch: "topic/8" } }, end: true };
     }
     assert.deepEqual(history(), [push]);
     const previous = history().at(-1);

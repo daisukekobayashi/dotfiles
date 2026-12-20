@@ -195,8 +195,12 @@ function scopeOf(input) {
   return scope;
 }
 
-function runTarget(input, attempt, next) {
-  const { request, repo, branch, head, headRepo, pr, provider, handoff, previous } = input;
+function tipOf({ repo, headRepo, branch, head }) {
+  return { repo: headRepo ?? repo, branch, head };
+}
+
+function runTarget(input, attempt, next, prefixVerified = true) {
+  const { request, head, headRepo, pr, provider, handoff, previous } = input;
   const publishing = publishes(request);
   const scope = scopeOf(input);
   const { target } = scope;
@@ -214,7 +218,7 @@ function runTarget(input, attempt, next) {
       !same(handoff.authorized, { request: handoff.caller, target }))) return finish(blocked);
   // A PR alone is not a push receipt. Only an independent source readback
   // permits continuing at creation, subject to the same publication checks.
-  const tip = { repo: headRepo ?? repo, branch, head };
+  const tip = tipOf(target);
   if (previous) {
     const { result, op, destination } = previous;
     // A crash may leave only the intent. Never infer it from a missing result.
@@ -232,7 +236,9 @@ function runTarget(input, attempt, next) {
     progress.confirmedPush = tip;
     progress.awaitingPR = true;
   }
-  if (input.permitted === false) return finish(blocked);
+  // Earlier targets may be reconciled without writing. Require a verified
+  // prefix before any first attempt or continuation after a confirmed push.
+  if (!prefixVerified || input.permitted === false) return finish(blocked);
   if (request === review) {
     if (handoff && provider !== (handoff.caller === cycle ? "codex" : "both")) return finish(blocked);
     return finish(requestReviews(pr, provider, attempt));
@@ -253,7 +259,7 @@ function runTarget(input, attempt, next) {
     } else {
       if (!input.clean && attempt("commit", target) !== head) return finish(uncertain("commit"));
       progress.beforePush = beforePush;
-      const intent = structuredClone({ scope, progress, ...(next && { next }) });
+      const intent = structuredClone({ scope, progress, ...(request === combined && tail(next)) });
       if (attempt("push", target, intent) !== head) return finish(uncertain("push"));
       progress.confirmedPush = tip;
       progress.awaitingPR = true;
@@ -272,7 +278,7 @@ function runTarget(input, attempt, next) {
   }
 
   const reviews = requestReviews(resolved, "both", attempt);
-  if (next) progress.reviews = { ...reviews };
+  progress.reviews = { ...reviews };
   return finish(reviews);
 }
 
@@ -280,19 +286,24 @@ function childOf(input) {
   if (input.nextBranch && input.next) return { ...input.next, request: combined, branch: input.nextBranch };
 }
 
+// Every batch record, including a standalone target or push intent, has
+// exactly one successor or an explicit end. Absence is never proof of either.
+function tail(next) {
+  return next ? { next } : { end: true };
+}
+
 // Resolve the entire order independently of any supplied history.
 function order(input) {
   if (!input.nextBranch) return;
   const child = childOf(input);
-  if (!child) return { result: blocked };
-  const next = order(child);
-  return { unattempted: true, scope: scopeOf(child), ...(next && { next }) };
+  if (!child) return { result: blocked, end: true };
+  return { unattempted: true, scope: scopeOf(child), ...tail(order(child)) };
 }
 
 // Only the target's own outcome belongs in its receipt or a push intent.
 // A batch may project different child statuses over the same receipt.
 function ownRecord(record) {
-  const { next, ...own } = record;
+  const { next, end, ...own } = record;
   if (record.result) {
     own.result = { ...record.result };
     delete own.result.next;
@@ -301,10 +312,11 @@ function ownRecord(record) {
 }
 
 function missingOrConflicting(record) {
-  const reported = record?.result?.next;
-  // Only a prefix with a following target saves separate review receipts.
-  // Their presence also detects loss of both the details and the summary.
-  if (!record?.next) return Boolean(reported || record?.progress?.reviews);
+  if (!record) return false;
+  if (record.end === true) return Object.hasOwn(record, "next") || !!record.result?.next;
+  if (!record.next || Object.hasOwn(record, "end")) return true;
+  // An explicit contradictory report can stop work, never authorize it.
+  const reported = record.result?.next;
   return reported && !same(reported, blocked) && !same(reported, record.next.result);
 }
 
@@ -312,13 +324,18 @@ function missingOrConflicting(record) {
 // identity, not competing evidence. Never reconstruct missing details from
 // a public summary or let the independent run extend the original order.
 function merge(slot, history) {
-  if (!history || slot.conflict) return slot;
-  if (missingOrConflicting(history) || (history.next && !slot.next) ||
-      !same(slot.scope, history.scope) || (!unstarted(slot) && !same(ownRecord(slot), ownRecord(history)))) {
+  if (slot.conflict || missingOrConflicting(slot)) return { ...slot, conflict: true };
+  if (!history) return slot;
+  if (history.conflict || missingOrConflicting(history) || (history.next && !slot.next) ||
+      !same(slot.scope, history.scope) ||
+      (!unstarted(slot) && !unstarted(history) && !same(ownRecord(slot), ownRecord(history)))) {
     return { ...slot, conflict: true };
   }
   const next = slot.next && merge(slot.next, history.next);
-  return { ...(unstarted(slot) ? history : slot), ...(next && { next }) };
+  // An older unattempted slot is evidence of order only. Keep any actual
+  // receipt from either side and always retain the original remaining order.
+  const selected = unstarted(slot) ? history : slot;
+  return { ...ownRecord(selected), ...tail(next) };
 }
 
 // Reconcile each depth before any parent can stop. A conflicting history
@@ -327,21 +344,21 @@ function remaining(input, previous) {
   const saved = previous ? previous.next : order(input);
   if (saved?.conflict) return saved;
   if (missingOrConflicting(previous)) {
-    return { ...saved, conflict: true, reported: previous.result?.next };
+    return { ...saved, conflict: true };
   }
   if (!saved && !input.nextBranch) return;
   const child = childOf(input);
-  if (!child) return saved ?? { result: blocked };
+  if (!child) return saved ?? { result: blocked, end: true };
   const local = child.previous;
   // Without the original order, only reconcile a known independent PR.
   if (previous && !saved) {
-    const single = local?.result?.pr && !child.nextBranch && !local.next && !local.result.next;
-    return single && same(local.scope, scopeOf(child)) ? local : { result: blocked };
+    const single = local?.result?.pr && !child.nextBranch && local.end && !local.next && !local.result.next;
+    return single && same(local.scope, scopeOf(child)) ? local : { result: blocked, end: true };
   }
   const record = merge(saved, local);
   if (record.conflict) return record;
   const next = remaining(child, record);
-  return next ? { ...record, next } : record;
+  return { ...ownRecord(record), ...tail(next) };
 }
 
 function unstarted(record) {
@@ -353,11 +370,10 @@ export function run(input, attempt) {
   return batch(input, attempt, remaining(input, input.previous), !!input.previous);
 }
 
-function batch(input, attempt, saved, resumed) {
-  const record = ownRecord(runTarget(input, attempt, saved));
-  if (!saved) return record;
-  record.next = structuredClone(saved);
-  if (record.result.status) return record;
+function batch(input, attempt, saved, resumed, prefixVerified = true) {
+  const own = ownRecord(runTarget(input, attempt, saved, prefixVerified));
+  const record = { ...own, ...tail(structuredClone(saved)) };
+  if (!saved || record.result.status) return record;
   const child = childOf(input);
   const previous = unstarted(saved) ? undefined : saved;
   // On resume null explicitly confirms no independent attempt. Missing
@@ -365,14 +381,15 @@ function batch(input, attempt, saved, resumed) {
   const canStart = !previous && (!resumed || child?.previous === null);
   const confirmed = record.result.pr && record.result.copilot === "requested" &&
     record.result.comment && record.result.codex === "acknowledged";
-  const current = !input.previous || (verified(input) && input.clean &&
-    (input.remoteTip === undefined ? !canStart : same(input.remoteTip, record.progress.confirmedPush)));
+  const tipConfirmed = !input.previous || (same(input.remoteTip, tipOf(record.scope.target)) &&
+    same(input.remoteTip, record.progress.confirmedPush));
+  const current = !input.previous || (verified(input) && input.clean && (input.remoteTip === undefined || tipConfirmed));
   if (child && confirmed && current && !saved.conflict && same(saved.scope, scopeOf(child)) && (previous || canStart)) {
     const outcome = batch({ ...child, previous }, (op, destination, data) => {
       // A crash in a later push must also retain the completed prefix.
       const intent = data && { ...record, next: { op, destination, ...data } };
       return attempt(op, destination, intent);
-    }, saved.next, resumed || !!previous);
+    }, saved.next, resumed || !!previous, prefixVerified && tipConfirmed);
     // A hold can confirm a push. Otherwise keep the original unstarted
     // slot or receipts, and report the temporary hold in the batch result.
     if (outcome.result.status !== "blocked" || outcome.progress.awaitingPR) {

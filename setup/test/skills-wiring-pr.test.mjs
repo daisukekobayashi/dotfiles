@@ -647,12 +647,16 @@ test("PR pilot reconciles complete independent suffixes and never fills in missi
       const input = { ...a, previous, next: { ...b, previous: history } };
       const done = simulate(input, previous ? [] : first, { ...receiptFor(1), next: suffix });
       simulate({ ...a, previous: reload(done) }, [], done.result);
-      for (const gap of ["next", "tail", "both", "drift"]) {
+      for (const gap of ["next", "tail", "both", "drift", "contradictory end"]) {
         const broken = reload(history);
         if (gap === "next" || gap === "both") delete broken.next;
         if (gap === "both") delete broken.result.next;
         if (gap === "tail") delete broken.next.next;
         if (gap === "drift") broken.next.next.scope.target.branch = "other";
+        if (gap === "contradictory end") {
+          delete broken.next.next;
+          broken.next.end = true;
+        }
         const script = previous ? [] : [...first];
         const stopped = run({ ...input, next: { ...b, previous: broken } }, (op, destination) => {
           const [name, to, reply] = script.shift() ?? [];
@@ -713,6 +717,76 @@ test("PR pilot resumes successive interrupted pushes from the latest completed p
   assert.deepEqual(script, []);
   assert.deepEqual(complete.result, expected);
   simulate({ ...a, previous: reload(complete) }, [], expected);
+});
+
+test("PR pilot rejects a missing tail even after a standalone receipt or an uncertain intermediate push", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const last = simulate(d, seriesSteps(d), receiptFor(4));
+  const pending = simulate({ ...b, next: { ...c, next: { ...d, previous: last } } },
+    [...seriesSteps(b), ["push", seriesSteps(c)[0][1], undefined]],
+    { ...receiptFor(2), next: { status: "uncertain", operation: "push" } });
+  const standalone = simulate(series(3), seriesSteps(c), receiptFor(3));
+  let intent;
+  assert.throws(() => run({ ...b, next: { ...c, previous: standalone } }, (op, destination, data) => {
+    if (destination.branch === b.branch) return seriesSteps(b).find(([name]) => name === op)[2];
+    assert.equal(op, "push");
+    assert.equal(destination.branch, d.branch);
+    intent = reload({ op, destination, ...data });
+    throw new Error("lost receipt");
+  }), /lost receipt/);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  for (const history of [pending, intent]) {
+    const input = previous => ({ ...a, next: { ...b, previous } });
+    const reviews = seriesSteps(history === pending ? c : d).slice(1);
+    simulate(input(reload(history)), [...seriesSteps(a), ...reviews], complete);
+    const lost = reload(history);
+    delete lost.next.next;
+    const held = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
+    const stopped = simulate(input(lost), seriesSteps(a), held);
+    simulate({ ...a, previous: reload(stopped) }, [], held);
+  }
+});
+
+test("PR pilot checks every earlier tip before any new writes, including after an uncertain push", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  const held = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: blocked } } };
+  const prefix = [...seriesSteps(a), ...seriesSteps(b), ...seriesSteps(c)];
+  for (const uncertain of [false, true]) {
+    const start = reload(a);
+    start.next.next.next.verified = uncertain;
+    const script = uncertain ? [...prefix, ["push", seriesSteps(d)[0][1], undefined]] : prefix;
+    const expected = reload(held);
+    if (uncertain) expected.next.next.next = { status: "uncertain", operation: "push" };
+    let previous = reload(simulate(start, script, expected));
+    const wrong = reload({ ...a, previous });
+    wrong.previous.progress.confirmedPush.head = "other";
+    wrong.remoteTip.head = "other";
+    simulate(wrong, [], { ...receiptFor(1), next: blocked });
+    for (const depth of [0, 1, 2]) {
+      const input = reload(a);
+      const current = [input, input.next, input.next.next][depth];
+      delete current.remoteTip;
+      previous = reload(simulate({ ...input, previous }, [], held));
+    }
+    simulate({ ...a, previous }, seriesSteps(d).slice(uncertain ? 1 : 0), complete);
+  }
+});
+
+test("PR pilot keeps later confirmations when a prior unattempted slot is presented again", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const older = simulate({ ...b, next: { ...c, verified: false } }, seriesSteps(b), { ...receiptFor(2), next: blocked });
+  const single = simulate(series(2), seriesSteps(b), receiptFor(2));
+  const confirmed = simulate(series(3), seriesSteps(c), receiptFor(3));
+  const held = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: blocked } } };
+  const next = { ...b, previous: older, next: { ...c, previous: confirmed, next: { ...d, verified: false } } };
+  const paused = simulate({ ...a, next }, seriesSteps(a), held);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  for (const history of [undefined, older, single]) {
+    const input = { ...a, next: { ...b, previous: history, next: { ...c, previous: confirmed } } };
+    const done = simulate({ ...input, previous: reload(paused) }, seriesSteps(d), complete);
+    simulate({ ...input, previous: reload(done) }, [], complete);
+  }
 });
 
 test("PR pilot never discards a child's independent history when composing a batch", () => {
