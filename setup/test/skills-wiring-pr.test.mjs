@@ -694,6 +694,25 @@ test("PR pilot keeps the original batch across repeated changes of request", () 
   }
 });
 
+test("PR pilot matches independent history by target when a changed request skips a branch", () => {
+  const c = series(3), b = series(2, c), a = series(1, b);
+  const independent = simulate(c, seriesSteps(c), receiptFor(3));
+  const waiting = simulate({ ...a, next: { ...b, verified: false } }, seriesSteps(a),
+    { ...receiptFor(1), next: blocked });
+  const lost = interruptedPush(a, [...seriesSteps(a), ...seriesSteps(b), seriesSteps(c)[0]]);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+  const conflict = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
+  const third = { ...c, previous: independent };
+  for (const next of [series(2, third), third, series(4, third)]) {
+    const change = { ...series(1, next), request: "github-pr-publish" };
+    const held = reload(simulate({ ...change, previous: reload(waiting) }, [], blocked));
+    const done = simulate({ ...a, previous: held }, seriesSteps(b), complete);
+    simulate({ ...a, previous: reload(done) }, [], complete);
+    const stopped = reload(simulate({ ...change, previous: reload(lost) }, [], blocked));
+    simulate({ ...a, previous: stopped }, [], conflict);
+  }
+});
+
 test("PR pilot accepts the same independent receipt across an interrupted later push", () => {
   const c = series(3), b = series(2, c), a = series(1, b);
   const independent = simulate(series(2), seriesSteps(b), receiptFor(2));

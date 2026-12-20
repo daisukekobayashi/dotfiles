@@ -393,18 +393,28 @@ function merge(slot, history) {
 
 // Reconcile each depth before any parent can stop. A conflicting history
 // must remain blocked even if the next observation omits that history.
-function remaining(input, previous, request = input.request) {
+function remaining(input, previous) {
   const saved = previous ? previous.next : order(input);
   if (saved?.conflict) return saved;
   if (missingOrConflicting(previous)) {
     return { ...saved, conflict: true };
   }
-  // A different request can supply evidence for the same target but
-  // cannot replace or extend the saved order.
-  if (!saved && (!input.nextBranch || request !== combined)) return;
+  // A different request can omit or reorder branches. Walk the saved
+  // order and reconcile only evidence for each original target.
+  if (input.request !== combined) {
+    if (!saved) return;
+    let record = saved;
+    for (let child = childOf(input); child; child = childOf(child)) {
+      if (!child.previous || !same(saved.scope, scopeOf(child))) continue;
+      record = merge(record, child.previous);
+      if (record.conflict) return record;
+    }
+    const next = remaining(input, record);
+    return next === record.next ? record : { ...ownRecord(record), ...tail(next) };
+  }
+  if (!saved && !input.nextBranch) return;
   const child = childOf(input);
   if (!child) return saved ?? { result: blocked, end: true };
-  if (request !== combined && !same(saved.scope, scopeOf(child))) return saved;
   const local = child.previous;
   // Without the original order, only reconcile a known independent PR.
   if (previous && !saved) {
@@ -413,7 +423,7 @@ function remaining(input, previous, request = input.request) {
   }
   const record = merge(saved, local);
   if (record.conflict) return record;
-  const next = remaining(child, record, request);
+  const next = remaining(child, record);
   return { ...ownRecord(record), ...tail(next) };
 }
 
