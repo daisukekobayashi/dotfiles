@@ -279,6 +279,9 @@ Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../s
   and the CLI extension. PR composition passes approvals through
   `delivery-common`. For thread state and writeback, the Codex cycle and
   follow-up require `github:gh-address-comments` from outside these profiles.
+- Formal verification creators and maintainers follow the
+  [project storage rules](../skills/local/create-verification-skill/references/project-skill-storage.md)
+  from `create-verification-skill`.
 
 | Local entries | Use | What callers still need and why |
 | --- | --- | --- |
@@ -299,9 +302,13 @@ Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../s
 | `interrogate` | Named | Report disagreements about a design or change without editing. Read available normal and adversarial criteria without invoking those reviewers or running probes. |
 | `blast-radius` | Named, delivery | Test a change's assumptions with isolated probes using `how`, `why`, the proof principle and `delivery-common` evidence rules. No repairs. High only in delivery. |
 | `benchmark-checklist`, `evaluate-skill` | Named, delivery | Judge a measurement using the number principle or compare skill versions on eval cases. Delivery triggers on a performance claim or a Medium/High skill or instruction change respectively. |
-| `verification-audit`, `worktree-build-warmup` | Named | Use project history to audit missed checks once or configure build reuse in new worktrees. A verification gap and a slow build call for different changes. |
-| `create-verification-skill`, `maintain-verification-skill` | Named | Build and exercise a project verifier for actual behavior or refresh an existing verifier and its feature map. Both use the creator's verification contract and the proof principle. |
-| `create-formal-verification-skill`, `maintain-formal-verification-skill`, `statechart` | Named | Model a property, distinguish drift from a defect, or explain a TLA+ or Lean result. Creation and maintenance use project storage rules from `create-verification-skill`. Generated TLA+ procedures name `statechart` for each result. Without it read checker output. |
+| `verification-audit` | Named | Audit local checks and primary CI once. Only if history shows harm or recurrence, change at most one mechanically decidable check, its wiring and tests. Report remaining candidates. Deploy and publish workflows stay read-only. |
+| `worktree-build-warmup` | Named | Write project setup for new worktrees to reuse build outputs. Confirm project cache settings and measurement separately. Only propose user settings. |
+| `create-verification-skill` | Named | Turn a real user path into a project verifier and exercise it. Apply the verification contract and proof principle. It remains a draft until a successful run. |
+| `maintain-verification-skill` | Named | Recheck a feature map against behavior using the same contract and principle. Correct the verifier, map or helpers. Report product regressions without repairing them. |
+| `create-formal-verification-skill` | Named | Check one property from the code and leave a project skill to recheck it. Report counterexamples. Product changes require a separate request. |
+| `maintain-formal-verification-skill` | Named | Replay failures against changed code. Update only the verification artifacts and skill for drift. Report product bugs. Fixes need a separate request. |
+| `statechart` | Named | Check and explain a TLA+ model or Lean proof with charts. Generated TLA+ procedures name this skill for every result. If unavailable, read checker output. |
 | `worktree-runtime-cleanup` | Named, delegated | Stop confirmed worktree resources and clean their temporary files independently of branch deletion. Both cleanup workflows can delegate. Codex and Claude Code restrict implicit use. |
 | `delivery-common` | Reference | Consult review requirements and reusable evidence without writing or starting delivery. Review and repro rules reference runtime cleanup. Keep checks and recovery here so both coordinators apply the same decisions to their own targets. |
 | `azure-devops-common`, `triage-common` | Reference | Resolve Azure identity or assess readiness and ranking from caller evidence. Keep these as shared rules. Neither accepts direct calls. The caller owns the next action. |
@@ -334,6 +341,9 @@ service to the tool and stop at the requested result. Similar tools provide
 alternatives subject to their own invocation and approval limits. Check host duplicates separately.
 Check the [recorded calls](../setup/test/skills-baseline.mjs) for local callers.
 No direct call follows from a topic overlap.
+Beyond those calls and [documented uses](skills-profiles.md#upstream-workflow-skill-classification),
+the table gives example requests inferred from names. Azure cloud operations
+and Azure DevOps work items have different targets.
 
 | Source | Selected names | Intended use and overlaps |
 | --- | --- | --- |
@@ -341,24 +351,61 @@ No direct call follows from a topic overlap.
 | `anthropics/skills` | `docx`, `pdf`, `pptx`, `xlsx` | Transform Office files or PDFs by format. Check which implementation a host with another same-named tool exposes. |
 | `github/awesome-copilot` | `git-commit` | Commit when required by publication or delivery, under existing approvals. |
 | `github/awesome-copilot` | `azure-devops-cli` | Guide CLI use. It does not replace the Azure extension or local project and target checks. |
-| `mattpocock/skills` | `grilling`, `domain-modeling`, `codebase-design` | Preflight calls the interview and terminology skills. Architecture uses available design guidance. Avoid a second interview. |
-| `mattpocock/skills` | `triage`, `implement`, `handoff`, `to-spec`, `to-tickets`, `grill-me`, `grill-with-docs` | Planning, interviews and execution overlap local preflight, triage and Start. External `triage` may write. Local recommendations remain read-only. |
-| `mattpocock/skills` | `ask-matt`, `code-review`, `diagnosing-bugs`, `improve-codebase-architecture`, `prototype`, `research`, `tdd`, `teach`, `wayfinder`, `writing-for-agents`, `setup-matt-pocock-skills` | Investigation, design, practice and setup overlap local explanation, coaching and review. `code-review` cannot satisfy delivery's required reviews. |
+| `mattpocock/skills` | `grilling` | Interview about a proposal. Local preflight limits the design questions. |
+| `mattpocock/skills` | `domain-modeling` | Clarify terms and record glossary entries or decisions in preflight with docs. |
+| `mattpocock/skills` | `codebase-design` | Use existing code to advise on module boundaries for `architect` when available. |
+| `mattpocock/skills` | `triage` | Sort issues. May involve writes, unlike local read-only recommendations. |
+| `mattpocock/skills` | `implement` | Carry a scoped task through implementation. Do not assume full delivery. |
+| `mattpocock/skills` | `handoff` | Summarize work and remaining steps for a successor. Preserve delivery's resume record. |
+| `mattpocock/skills` | `to-spec` | Turn an idea into a specification for review. |
+| `mattpocock/skills` | `to-tickets` | Break a specification into proposed tasks. Posting needs authorization. |
+| `mattpocock/skills` | `grill-me` | Challenge a plan through questions. Avoid a second preflight interview. |
+| `mattpocock/skills` | `grill-with-docs` | Capture decisions from an interview. Local preflight with docs runs its own interview. |
+| `mattpocock/skills` | `ask-matt` | Seek advice on a question. Check the source of the answer before relying on it. |
+| `mattpocock/skills` | `code-review` | Review a change and report findings. Delivery still requires its selected reviewers. |
+| `mattpocock/skills` | `diagnosing-bugs` | Trace symptoms to a diagnosis. Diagnosis alone ends before repair. |
+| `mattpocock/skills` | `improve-codebase-architecture` | Identify design changes for a codebase. A proposal alone permits no refactor. |
+| `mattpocock/skills` | `prototype` | Test a design idea with a prototype. Keep adoption separate. |
+| `mattpocock/skills` | `research` | Investigate a question and summarize sources. Check scope before saving results. |
+| `mattpocock/skills` | `tdd` | Write a failing test before implementing the requested behavior. Preserve required project checks. |
+| `mattpocock/skills` | `teach` | Set up a learning workspace for a topic. Local coaching can stay conversational. |
+| `mattpocock/skills` | `wayfinder` | Find where to investigate a question next. Confirm the route in the installed version. |
+| `mattpocock/skills` | `writing-for-agents` | Revise agent-facing prose. Use local writing support for coaching. |
+| `mattpocock/skills` | `setup-matt-pocock-skills` | Plan setup for this skill collection. Confirm the installation target and changes. |
 | `forrestchang/andrej-karpathy-skills` | `karpathy-guidelines` | General guidance alongside local principles. Local authority limits apply. |
 | `upstash/context7` | `context7-cli` | Look up library docs. Project commands still need repository evidence. |
 | `microsoft/playwright-cli` | `playwright-cli` | Browser automation for web tests. Check which runner the project uses before choosing among these tools. |
 | `vercel-labs/agent-browser` | `agent-browser` | Browser automation. |
 | `browser-use/browser-use` | `browser-use` | Browser automation. |
 | `chromedevtools/chrome-devtools-mcp` | `chrome-devtools` | Browser inspection can complement automation. A trace alone cannot show the requested UI result. |
-| `microsoft/azure-skills` | `appinsights-instrumentation`, `azure-ai`, `azure-compliance`, `azure-compute`, `azure-deploy`, `azure-diagnostics`, `azure-enterprise-infra-planner`, `azure-prepare`, `azure-quotas`, `azure-resource-lookup`, `azure-resource-visualizer`, `azure-storage`, `azure-upgrade`, `azure-validate` | Plan, inspect or operate Azure services. Separate cloud targets from Azure DevOps work items. Selection grants no deployment approval. |
+| `microsoft/azure-skills` | `appinsights-instrumentation` | Plan Application Insights telemetry for an app. |
+| `microsoft/azure-skills` | `azure-ai` | Match an AI workload to Azure AI services. |
+| `microsoft/azure-skills` | `azure-compliance` | Assess resources against requirements and report gaps. |
+| `microsoft/azure-skills` | `azure-compute` | Choose compute resources for a workload. |
+| `microsoft/azure-skills` | `azure-deploy` | Deploy a release only with approval for that cloud target. |
+| `microsoft/azure-skills` | `azure-diagnostics` | Investigate service symptoms and report a diagnosis. |
+| `microsoft/azure-skills` | `azure-enterprise-infra-planner` | Develop an infrastructure plan from enterprise requirements. |
+| `microsoft/azure-skills` | `azure-prepare` | Prepare an application for deployment. Stop before rollout. |
+| `microsoft/azure-skills` | `azure-quotas` | Check requested capacity against quotas. An increase is a separate action. |
+| `microsoft/azure-skills` | `azure-resource-lookup` | Locate matching resources by scope and criteria. |
+| `microsoft/azure-skills` | `azure-resource-visualizer` | Diagram relationships between resources. |
+| `microsoft/azure-skills` | `azure-storage` | Choose storage for data and access needs. |
+| `microsoft/azure-skills` | `azure-upgrade` | Assess a version transition and scope the upgrade separately from rollout. |
+| `microsoft/azure-skills` | `azure-validate` | Check deployment readiness and report blockers without deploying. |
 | `redis/agent-skills` | `redis-core` | Redis guidance. |
 | `supabase/agent-skills` | `supabase-postgres-best-practices` | PostgreSQL guidance. |
-| `ibelick/ui-skills` | `baseline-ui`, `fixing-accessibility`, `fixing-metadata`, `fixing-motion-performance` | Review UI or correct specific defects. A review request alone stops before edits. |
+| `ibelick/ui-skills` | `baseline-ui` | Review a UI against baseline criteria. Review alone stops before edits. |
+| `ibelick/ui-skills` | `fixing-accessibility` | Correct requested accessibility defects in a UI. |
+| `ibelick/ui-skills` | `fixing-metadata` | Correct requested page metadata defects. |
+| `ibelick/ui-skills` | `fixing-motion-performance` | Correct animation performance issues in the requested interaction. |
 | `remotion-dev/skills` | `remotion-best-practices` | Video guidance. |
 | `coreyhaines31/marketingskills` | `seo-audit` | Search visibility audit. |
 | `sleekdotdesign/agent-skills` | `sleek-design-mobile-apps` | Mobile design. |
 | `wshobson/agents` | `tailwind-design-system` | Design system guidance. |
-| `vercel-labs/agent-skills` | `vercel-composition-patterns`, `vercel-react-best-practices`, `vercel-react-native-skills`, `web-design-guidelines` | Component, React, mobile and web guidance overlaps UI design. Match the framework and the requested review or change. |
+| `vercel-labs/agent-skills` | `vercel-composition-patterns` | Guide component composition for a UI design. |
+| `vercel-labs/agent-skills` | `vercel-react-best-practices` | Advise on React implementation choices. |
+| `vercel-labs/agent-skills` | `vercel-react-native-skills` | Advise on mobile implementation in React Native. |
+| `vercel-labs/agent-skills` | `web-design-guidelines` | Review web UI against design guidance. A review alone ends with findings. |
 | `karpathy/nanochat` | `read-arxiv-paper` | Read a paper for research. A library lookup does not establish a paper's claims. |
 
 ### Updating start workflows

@@ -233,6 +233,7 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
   [Azure の対象解決](../skills/local/azure-devops-common/references/context.md)と CLI 拡張を使います。
   PR 手順の承認は `delivery-common` の規則に従って引き継ぎます。
   Codex サイクルと指摘対応でスレッドの状態確認や書き戻しをするには、プロファイル外の `github:gh-address-comments` が必要です。
+- 形式検証の作成・保守は `create-verification-skill` の[プロジェクト内の保管規則](../skills/local/create-verification-skill/references/project-skill-storage.md)に従います。
 
 | ローカルの項目 | 呼び出し | 呼び出し元に残すものと理由 |
 | --- | --- | --- |
@@ -253,9 +254,13 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 | `interrogate` | Named | 設計や差分への見解の相違を編集せずに報告。利用可能な通常・反証の基準を読み、該当レビュアーの起動や実験はしない。 |
 | `blast-radius` | Named, delivery | 差分の前提を隔離実験で確認。`how`、`why`、検証の原則と `delivery-common` の証拠規則を使う。修正なし。デリバリーでは High のみ。 |
 | `benchmark-checklist`, `evaluate-skill` | Named, delivery | 数値の原則で測定を評価するか、評価ケースでスキルの版を比較する。デリバリーではそれぞれ性能の主張、Medium 以上のスキル・指示変更が条件。 |
-| `verification-audit`, `worktree-build-warmup` | Named | プロジェクトの履歴から検証漏れを単発監査するか、新しい worktree でビルドを再利用できるようにする。検証不足とビルドの遅さでは対策が異なる。 |
-| `create-verification-skill`, `maintain-verification-skill` | Named | 実際の動作に合わせ検証手順を作成・実行するか、既存手順と機能一覧を更新する。作成側の検証契約と検証の原則を共用。 |
-| `create-formal-verification-skill`, `maintain-formal-verification-skill`, `statechart` | Named | 性質のモデル化、検証のずれと不具合の識別、TLA+ や Lean の結果の説明を分担。作成・保守は `create-verification-skill` の保管規則を使う。生成する TLA+ 手順は全結果に `statechart` を指定し、未導入なら検査器の出力を読む。 |
+| `verification-audit` | Named | ローカルの検査と主要 CI を単発監査。履歴から被害か再発を確認できる場合に限り、機械判定できる検査を最大1件、組み込みとテストも含めて変更。残りは候補として報告。デプロイ・公開手順は読み取り専用。 |
+| `worktree-build-warmup` | Named | 新しい worktree でビルド結果を再利用する設定をプロジェクトに追加。キャッシュ設定の反映と測定はそれぞれ確認。ユーザー設定は提案まで。 |
+| `create-verification-skill` | Named | 利用者の実際の操作からプロジェクトの検証手順を作成・実行。検証契約と検証の原則を適用。実行に成功するまで草案。 |
+| `maintain-verification-skill` | Named | 同じ契約と原則で機能一覧と動作を照合。検証手順・一覧・補助ツールを修正。製品の不具合は修正せず報告。 |
+| `create-formal-verification-skill` | Named | コードの性質を一つ検証し、再検査用のスキルをプロジェクトに残す。反例は報告し、製品コードの変更には別途依頼が必要。 |
+| `maintain-formal-verification-skill` | Named | 変更後のコードで失敗を再現し、ずれがあれば検証資料とスキルだけを更新。製品の不具合は報告し、修正には別途依頼が必要。 |
+| `statechart` | Named | TLA+ モデルや Lean の証明を検査して図解。生成する TLA+ 手順は全結果にこのスキルを指定。未導入なら検査器の出力を読む。 |
 | `worktree-runtime-cleanup` | Named, delegated | ブランチ削除とは別に、対象と確認した実行環境を停止して一時ファイルを片付ける。両サービスの後片付けから委任可能。Codex と Claude Code は暗黙の利用を制限。 |
 | `delivery-common` | Reference | 書き込みやデリバリー開始なしにレビュー要件や証拠の再利用を相談できる。レビューと再現は実行環境の後片付け規則を参照。両サービスの担当者が各対象に同じ判断を使えるよう、検査と復旧を集約。 |
 | `azure-devops-common`, `triage-common` | Reference | Azure の対象特定と、呼出元の証拠に基づく着手可否・優先順位はそれぞれ共通規則とする。どちらも直接起動不可。次の操作は呼出元が決める。 |
@@ -283,6 +288,8 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 以下の独立したツールは依頼の成果物やサービスに合わせ、依頼の範囲で止めます。類似のツールにもそれぞれの利用条件と承認の制限が適用されます。
 ホスト上の同名ツールは別途確認します。ローカルの呼び出し元は[呼び出しの記録](../setup/test/skills-baseline.mjs)で確認します。
 用途が重なっても直接起動できるとは限りません。
+[プロファイルで確認した用途](skills-profiles.ja.md#upstream-workflow-skill-classification)と呼び出しの記録以外は、
+名前から想定した依頼の例です。Azure のクラウド操作と Azure DevOps の作業項目は別の対象です。
 
 | 取得元 | 選択した名前 | 想定する用途と重なり |
 | --- | --- | --- |
@@ -290,24 +297,61 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 | `anthropics/skills` | `docx`, `pdf`, `pptx`, `xlsx` | 形式別に文書や表のファイルを処理。ホストに同名ツールがあれば選択された実体を確認。 |
 | `github/awesome-copilot` | `git-commit` | 公開・デリバリーで必要なコミットを承認範囲内で実施。 |
 | `github/awesome-copilot` | `azure-devops-cli` | CLI の利用指針。Azure 拡張やローカルのプロジェクト・対象照合は別途必要。 |
-| `mattpocock/skills` | `grilling`, `domain-modeling`, `codebase-design` | 設計確認から対話と用語整理を呼び出す。設計には利用可能な設計指針を使う。二重の聞き取りを避ける。 |
-| `mattpocock/skills` | `triage`, `implement`, `handoff`, `to-spec`, `to-tickets`, `grill-me`, `grill-with-docs` | 計画・対話・実行はローカルの設計確認、推薦、開始と重なる。外部 `triage` は書き込みを伴い得る。ローカルの推薦は読み取り専用。 |
-| `mattpocock/skills` | `ask-matt`, `code-review`, `diagnosing-bugs`, `improve-codebase-architecture`, `prototype`, `research`, `tdd`, `teach`, `wayfinder`, `writing-for-agents`, `setup-matt-pocock-skills` | 調査・設計・練習・設定はローカルの説明、学習支援、レビューと重なる。`code-review` ではデリバリーの必須レビューを満たせない。 |
+| `mattpocock/skills` | `grilling` | 提案への聞き取り。ローカルの設計確認では質問を限定。 |
+| `mattpocock/skills` | `domain-modeling` | 文書化を伴う設計確認で用語を整理し、用語集や決定を記録。 |
+| `mattpocock/skills` | `codebase-design` | 利用できる場合は `architect` で既存コードを基にモジュール境界を検討。 |
+| `mattpocock/skills` | `triage` | 課題を分類。読み取り専用のローカル推薦と異なり、更新を伴い得る。 |
+| `mattpocock/skills` | `implement` | 指定範囲を実装。デリバリー全体は前提にしない。 |
+| `mattpocock/skills` | `handoff` | 作業内容と残件を後任向けに整理。デリバリーの再開記録は保持。 |
+| `mattpocock/skills` | `to-spec` | 構想から検討用の仕様を作る。 |
+| `mattpocock/skills` | `to-tickets` | 仕様を作業項目案に分ける。登録には承認が必要。 |
+| `mattpocock/skills` | `grill-me` | 質問で計画を検討。設計確認の聞き取りを重複させない。 |
+| `mattpocock/skills` | `grill-with-docs` | 対話から判断を文書化。ローカルの文書化付き設計確認は独自に聞き取る。 |
+| `mattpocock/skills` | `ask-matt` | 疑問への助言を得る。採用前に回答の根拠を確認。 |
+| `mattpocock/skills` | `code-review` | 変更をレビューして指摘を報告。デリバリーが選ぶ必須レビューは別途必要。 |
+| `mattpocock/skills` | `diagnosing-bugs` | 症状から原因を調べる。診断のみの依頼は修正前で終了。 |
+| `mattpocock/skills` | `improve-codebase-architecture` | コードの設計改善案を示す。提案のみの依頼では改修しない。 |
+| `mattpocock/skills` | `prototype` | 設計案を試作で確かめる。採用は別に判断。 |
+| `mattpocock/skills` | `research` | 疑問を調査して情報源を整理。結果の保存前に範囲を確認。 |
+| `mattpocock/skills` | `tdd` | テストを先に書いて依頼された動作を実装。プロジェクトの必須検査を保つ。 |
+| `mattpocock/skills` | `teach` | 題材の学習環境を準備。ローカルの学習支援は対話だけでも可能。 |
+| `mattpocock/skills` | `wayfinder` | 疑問の次の調査先を探す。具体的な経路は導入版で確認。 |
+| `mattpocock/skills` | `writing-for-agents` | エージェント向けの文章を改善。書き手への助言にはローカルの執筆支援もある。 |
+| `mattpocock/skills` | `setup-matt-pocock-skills` | このスキル群の導入を計画。導入先と変更内容を確認。 |
 | `forrestchang/andrej-karpathy-skills` | `karpathy-guidelines` | ローカルの原則と併用する一般指針。ローカルの権限を守る。 |
 | `upstash/context7` | `context7-cli` | ライブラリの文書検索。プロジェクトの実行方法はリポジトリでも確認。 |
 | `microsoft/playwright-cli` | `playwright-cli` | Web 試験用のブラウザー自動化。類似ツールの選択前にプロジェクトの実行方法を確認。 |
 | `vercel-labs/agent-browser` | `agent-browser` | ブラウザー自動化。 |
 | `browser-use/browser-use` | `browser-use` | ブラウザー自動化。 |
 | `chromedevtools/chrome-devtools-mcp` | `chrome-devtools` | ブラウザー調査で自動化を補う。トレースだけでは依頼された表示を立証できない。 |
-| `microsoft/azure-skills` | `appinsights-instrumentation`, `azure-ai`, `azure-compliance`, `azure-compute`, `azure-deploy`, `azure-diagnostics`, `azure-enterprise-infra-planner`, `azure-prepare`, `azure-quotas`, `azure-resource-lookup`, `azure-resource-visualizer`, `azure-storage`, `azure-upgrade`, `azure-validate` | Azure サービスを計画・調査・操作。Azure DevOps の作業項目とクラウドの対象を分ける。選択はデプロイを許可しない。 |
+| `microsoft/azure-skills` | `appinsights-instrumentation` | アプリの Application Insights 計測を計画。 |
+| `microsoft/azure-skills` | `azure-ai` | AI 処理に合う Azure AI サービスを選択。 |
+| `microsoft/azure-skills` | `azure-compliance` | リソースを要件と照合して不足を報告。 |
+| `microsoft/azure-skills` | `azure-compute` | 処理に合うコンピューティング資源を選択。 |
+| `microsoft/azure-skills` | `azure-deploy` | デプロイ承認を受けた対象に限りリリースを展開。 |
+| `microsoft/azure-skills` | `azure-diagnostics` | サービスの症状を調べて診断を報告。 |
+| `microsoft/azure-skills` | `azure-enterprise-infra-planner` | 組織の要件からインフラ計画を作成。 |
+| `microsoft/azure-skills` | `azure-prepare` | アプリのデプロイ準備まで。展開前に停止。 |
+| `microsoft/azure-skills` | `azure-quotas` | 必要量とクォータを照合。増枠は別の操作。 |
+| `microsoft/azure-skills` | `azure-resource-lookup` | 範囲と条件に合うリソースを特定。 |
+| `microsoft/azure-skills` | `azure-resource-visualizer` | リソース間の関係を図示。 |
+| `microsoft/azure-skills` | `azure-storage` | データと利用要件からストレージを選択。 |
+| `microsoft/azure-skills` | `azure-upgrade` | 版の移行を評価し、展開と分けて更新範囲を決める。 |
+| `microsoft/azure-skills` | `azure-validate` | デプロイ可否と阻害要因を報告。展開はしない。 |
 | `redis/agent-skills` | `redis-core` | Redis の指針。 |
 | `supabase/agent-skills` | `supabase-postgres-best-practices` | PostgreSQL の指針。 |
-| `ibelick/ui-skills` | `baseline-ui`, `fixing-accessibility`, `fixing-metadata`, `fixing-motion-performance` | UI 評価や個別の修正。評価のみの依頼なら編集前に停止。 |
+| `ibelick/ui-skills` | `baseline-ui` | UI を基準に照らして評価。評価だけなら編集しない。 |
+| `ibelick/ui-skills` | `fixing-accessibility` | 依頼された UI のアクセシビリティ上の欠陥を修正。 |
+| `ibelick/ui-skills` | `fixing-metadata` | 指定されたページのメタデータ不備を修正。 |
+| `ibelick/ui-skills` | `fixing-motion-performance` | 指定された操作でのアニメーションの性能問題を修正。 |
 | `remotion-dev/skills` | `remotion-best-practices` | 動画の指針。 |
 | `coreyhaines31/marketingskills` | `seo-audit` | 検索最適化の監査。 |
 | `sleekdotdesign/agent-skills` | `sleek-design-mobile-apps` | モバイル設計。 |
 | `wshobson/agents` | `tailwind-design-system` | デザインシステムの指針。 |
-| `vercel-labs/agent-skills` | `vercel-composition-patterns`, `vercel-react-best-practices`, `vercel-react-native-skills`, `web-design-guidelines` | コンポーネント、React、モバイル、Web の指針は UI 設計と重なる。利用技術と評価・変更の依頼に合わせる。 |
+| `vercel-labs/agent-skills` | `vercel-composition-patterns` | UI 設計でのコンポーネント構成を検討。 |
+| `vercel-labs/agent-skills` | `vercel-react-best-practices` | React の実装方法を助言。 |
+| `vercel-labs/agent-skills` | `vercel-react-native-skills` | React Native でのモバイル実装を助言。 |
+| `vercel-labs/agent-skills` | `web-design-guidelines` | Web UI を設計指針で評価。評価だけなら指摘の報告まで。 |
 | `karpathy/nanochat` | `read-arxiv-paper` | 調査のため論文を読む。ライブラリの文書検索だけでは論文の主張を確認できない。 |
 
 ### 開始手順を更新するとき
