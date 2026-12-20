@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import test from "node:test";
 import { replay } from "./skills-replay.mjs";
+import { external } from "./skills-baseline.mjs";
+import { local } from "./skills-current.mjs";
 import { callers, run } from "./fixtures/pr-composition.mjs";
-import { checkPrAttempts, descriptions, planning } from "./fixtures/pr-planning.mjs";
+import { catalog, checkLedger, checkPrAttempts, descriptions, planning } from "./fixtures/pr-planning.mjs";
 import {
   repoRoot,
   readText,
@@ -192,6 +194,59 @@ const copilot = ["copilot", open, "requested"];
 const codex = ["codex", open, { comment: 42, acknowledged: true }];
 const acknowledged = { pr: 17, codex: "acknowledged", comment: 42 };
 const grant = (caller, to = target) => ({ caller, authorized: { request: caller, target: to } });
+
+test("PR calls isolate Create in single and joint catalogs without changing other choices", () => {
+  for (const [provider, service] of [["github", "github"], ["azure", "azure-devops"]]) {
+    for (const both of [false, true]) {
+      const profiles = both ? ["base", "github", "azure-devops"] : ["base", service];
+      const names = new Set(profiles.flatMap(p => local[p]));
+      const sources = new Set(profiles.flatMap(p => Object.entries(external[p] ?? {})
+        .flatMap(([source, skills]) => skills.map(name => source + "/" + name))));
+      const current = catalog(provider, both, "current");
+      const described = catalog(provider, both, "description");
+      const renamed = catalog(provider, both, "renamed");
+      const list = entries => entries.map(entry => entry.name);
+      const isCreate = entry => entry.name.endsWith("-pr-create");
+      assert.deepEqual(list(current.slice(0, names.size)), [...names].sort());
+      assert.deepEqual(current.slice(names.size).map(({ name, description }) =>
+        description.match(/^External \((.+)\)\. Description unavailable\.$/)[1] + "/" + name).sort(), [...sources].sort());
+      assert.deepEqual(list(described), list(current));
+      const unchanged = current.filter(entry => !isCreate(entry));
+      for (const entry of unchanged) assert.doesNotMatch(entry.description, /\bpr-create\b/);
+      assert.deepEqual(described.filter(entry => !isCreate(entry)), unchanged);
+      assert.deepEqual(renamed.filter(entry => entry.name !== "pr-create"), unchanged);
+      const shared = renamed[current.findIndex(isCreate)];
+      assert.equal(shared.name, "pr-create");
+      assert.equal(renamed.length, unchanged.length + 1);
+      for (const { name, description } of [...described.filter(isCreate), shared]) {
+        const publishers = name === "pr-create" ? profiles.slice(1) : [name.replace(/-pr-create$/, "")];
+        assert.deepEqual(description.match(/(?:github-|azure-devops-)?pr-(?:create|publish)/g),
+          [name, ...publishers.map(p => p + "-pr-publish")]);
+        assert.match(description, /already published.*Never commit, push or request review/);
+        assert.match(description, /explicitly names.*matching.*exact target.*explicitly requested/);
+        assert.match(description, /exact invocation and wait before writing, even after interruption/);
+      }
+      if (!both) assert.equal(shared.description,
+        described.find(isCreate).description.replace(service + "-pr-create", "pr-create"));
+    }
+  }
+});
+
+test("PR calls count every attempt before replies, including refusals", () => {
+  const pr = { ...open, headRepo: "fork/project", remote: "origin" };
+  const inspect = { turn: 1, op: "view", target: pr };
+  const send = { turn: 1, op: "copilot", target: pr };
+  const expected = [inspect, send];
+  const refused = { turn: 2, op: "push", target: pr };
+  checkLedger(expected, structuredClone(expected));
+  checkLedger([], []);
+  assert.throws(() => checkLedger([], [refused]));
+  for (const attempts of [[inspect], [send, inspect], [inspect, inspect, send],
+    [...expected, send], [...expected, refused], [inspect, { ...send, turn: 2 }],
+    [inspect, { ...send, op: "codex" }], [inspect, { ...send, target: { ...pr, headRepo: pr.repo } }]]) {
+    assert.throws(() => checkLedger(expected, attempts));
+  }
+});
 
 test("PR planning describes the same entry points and callers in the isolated catalog", () => {
   assert.deepEqual(Object.keys(descriptions).sort(), Object.keys(callers).sort());
@@ -724,6 +779,48 @@ function seriesSteps(input, acknowledged = true) {
 
 const receiptFor = pr => ({ pr, copilot: "requested", codex: "acknowledged", comment: pr + 100 });
 const reload = record => JSON.parse(JSON.stringify(record));
+
+test("PR calls compare a combined batch with explicit publication and recipient handoffs", () => {
+  const second = series(2);
+  const first = series(1, second);
+  const receipt = { pr: first.existing, comment: 101, acknowledged: true };
+
+  // The explicit caller has to retain publication and pass the verified PR on.
+  function publishForReview(input) {
+    const { existing, remoteTip } = input;
+    const published = simulate({ ...publish, ...remoteTip, existing }, [seriesSteps(input)[0]],
+      { status: "reused", pr: existing.number });
+    const pr = { ...published.scope.target, number: published.result.pr };
+    assert.deepEqual(pr, existing);
+    return { ...review, provider: "both", pr };
+  }
+
+  const [push, copilot, pending] = seriesSteps(first, false);
+  for (const [reply, outcome] of [["failed", "failed"], [undefined, "uncertain"], [pending[2], "unacknowledged"]]) {
+    const requests = [copilot, ["codex", first.existing, reply]];
+    const stopped = { status: "stop", pr: 1, copilot: "requested", codex: outcome };
+    if (reply?.comment) stopped.comment = 101;
+    const separate = publishForReview(first);
+    let batch = simulate(first, [push, ...requests], stopped);
+    let recipients = simulate(separate, requests, stopped);
+    for (const change of [{ permitted: false }, {}, { receipt: { ...receipt, comment: 102 } },
+      { receipt: { ...receipt, pr: second.existing } }]) {
+      const expected = change.permitted === false ? blocked : stopped;
+      batch = simulate({ ...first, previous: reload(batch), ...change }, [], expected);
+      recipients = simulate({ ...separate, previous: reload(recipients), ...change }, [], expected);
+      assert.equal(batch.next.unattempted, true);
+    }
+    // An acknowledgement can settle only the original known trigger.
+    const ready = outcome === "unacknowledged";
+    const resumed = simulate({ ...first, previous: reload(batch), receipt }, ready ? seriesSteps(second) : [],
+      ready ? { ...receiptFor(1), next: receiptFor(2) } : stopped);
+    const { result } = simulate({ ...separate, previous: reload(recipients), receipt }, [], ready ? receiptFor(1) : stopped);
+    if (!result.status) {
+      const next = simulate(publishForReview(second), seriesSteps(second).slice(1), receiptFor(2));
+      assert.deepEqual(resumed.result, { ...result, next: next.result });
+    }
+  }
+});
 
 function interruptedPush(input, script) {
   let previous;
