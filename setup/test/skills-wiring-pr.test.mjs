@@ -634,6 +634,96 @@ function seriesSteps(input, acknowledged = true) {
 const receiptFor = pr => ({ pr, copilot: "requested", codex: "acknowledged", comment: pr + 100 });
 const reload = record => JSON.parse(JSON.stringify(record));
 
+function interruptedPush(input, script) {
+  let previous;
+  assert.throws(() => run(input, (op, destination, data) => {
+    const [name, to, reply] = script.shift();
+    assert.deepEqual([op, destination], [name, to]);
+    if (script.length) return reply;
+    assert.equal(op, "push");
+    previous = reload({ op, destination, ...data });
+    throw new Error("lost push");
+  }), /lost push/);
+  return previous;
+}
+
+test("PR pilot keeps the original batch across repeated changes of request", () => {
+  const b = series(2), a = series(1, b);
+  const first = seriesSteps(a), second = seriesSteps(b);
+  const complete = { ...receiptFor(1), next: receiptFor(2) };
+  const waiting = simulate({ ...a, next: { ...b, verified: false } }, first, { ...receiptFor(1), next: blocked });
+  const done = simulate(a, [...first, ...second], complete);
+  const single = simulate(series(1), first, receiptFor(1));
+  const c = series(3);
+  const unrelated = series(1, { ...c, previous: simulate(c, seriesSteps(c), receiptFor(3)) });
+  for (const previous of [single, waiting, done]) {
+    const changed = reload(simulate({ ...unrelated, request: "github-pr-publish", previous }, [], blocked));
+    assert.deepEqual(changed.next, previous.next);
+    assert.equal(changed.end, previous.end);
+  }
+  const sameTarget = { ...a, request: "github-pr-publish", next: { ...b, previous: done.next } };
+  const confirmed = simulate({ ...sameTarget, previous: waiting }, [], blocked);
+  simulate({ ...a, previous: reload(confirmed) }, [], complete);
+  const other = reload(done.next);
+  other.result.comment++;
+  other.progress.reviews.comment++;
+  for (const previous of [single, other, { ...done.next, progress: {} }]) {
+    const conflict = simulate({ ...sameTarget, previous: done, next: { ...b, previous } }, [], blocked);
+    simulate({ ...a, previous: reload(conflict) }, [], { ...receiptFor(1), next: blocked });
+  }
+  const uncertain = simulate(a, [["push", first[0][1], undefined]], { status: "uncertain", operation: "push" });
+  const intent = interruptedPush(a, [first[0]]);
+  for (const previous of [{ ...intent, result: null }, { ...intent, destination: undefined }]) {
+    const held = simulate({ ...publish, previous: reload(previous) }, [], blocked);
+    simulate({ ...a, previous: reload(held) }, [], blocked);
+  }
+  for (const [record, pending] of [
+    [waiting, second], [done, []], [uncertain, [...first.slice(1), ...second]],
+    [intent, [...first.slice(1), ...second]],
+    [interruptedPush(a, [...first, second[0]]), second.slice(1)],
+  ]) {
+    let previous = reload(record);
+    simulate({ ...a, previous }, pending, complete);
+    for (const request of ["github-pr-publish", "github-pr-create", "github-pr-review-request"]) {
+      previous = reload(simulate({ ...series(1), request, previous }, [], blocked));
+      assert.deepEqual(previous.next, record.next);
+    }
+    previous = reload(simulate({ ...a, previous, permitted: false }, [], blocked));
+    const resumed = simulate({ ...a, previous }, pending, complete);
+    simulate({ ...a, previous: reload(resumed) }, [], complete);
+  }
+});
+
+test("PR pilot accepts the same independent receipt across an interrupted later push", () => {
+  const c = series(3), b = series(2, c), a = series(1, b);
+  const independent = simulate(series(2), seriesSteps(b), receiptFor(2));
+  const input = { ...a, next: { ...b, previous: independent } };
+  const previous = interruptedPush(input, [...seriesSteps(a), seriesSteps(c)[0]]);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+  const reviews = seriesSteps(c).slice(1);
+  const suffix = interruptedPush(b, [...seriesSteps(b), seriesSteps(c)[0]]);
+  for (const source of [a, input, { ...a, next: { ...b, previous: suffix } }]) {
+    const resumed = simulate({ ...source, previous: reload(previous) }, reviews, complete);
+    simulate({ ...input, previous: reload(resumed) }, [], complete);
+  }
+  const other = reload(independent);
+  other.result.comment++;
+  other.progress.reviews.comment++;
+  const wrongPush = reload(suffix);
+  wrongPush.destination = seriesSteps(b)[0][1];
+  const extra = { ...independent, op: "push", destination: wrongPush.destination };
+  for (const history of [other, wrongPush, extra]) {
+    const conflict = simulate({ ...a, previous, next: { ...b, previous: history } }, [],
+      { ...receiptFor(1), next: blocked });
+    const held = simulate({ ...publish, previous: reload(conflict) }, [], blocked);
+    simulate({ ...a, previous: reload(held) }, [], conflict.result);
+  }
+  // The same script must detect a missing, extra or misdirected attempt.
+  for (const wrong of [reviews.slice(0, 1), [...reviews, reviews[0]], seriesSteps(b).slice(1)]) {
+    assert.throws(() => simulate({ ...input, previous: reload(previous) }, wrong, complete), assert.AssertionError);
+  }
+});
+
 test("PR pilot reconciles complete independent suffixes and never fills in missing receipts with new work", () => {
   const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
   const first = seriesSteps(a);
