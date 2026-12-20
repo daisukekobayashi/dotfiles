@@ -563,7 +563,7 @@ test("PR pilot preserves individual outcomes on re-entry, stopping before the ne
   simulate({ ...resume, existing: { ...open, head: "d".repeat(40) } }, [], blocked);
   simulate({ ...resume, receipt: { ...receipt, comment: 43 } }, [], previous.result);
   simulate({ ...resume, receipt: { ...receipt, pr: { ...open, number: 18 } } }, [], previous.result);
-  const confirmed = simulate(resume, [], { ...previous.result, codex: "acknowledged" });
+  const confirmed = simulate(resume, [], { ...acknowledged, copilot: "requested", next: blocked });
   simulate({ ...resume, previous: confirmed, existing: { ...open, number: 18 } }, [], blocked);
 
   // Positive control: the second branch really is reachable when both requests succeed.
@@ -585,8 +585,7 @@ test("PR pilot preserves individual outcomes on re-entry, stopping before the ne
     { ...done.result, next: { ...done.result.next, codex: "unacknowledged", status: "stop" } });
   simulate({ ...again, previous: pending, next: { ...again.next, receipt } }, [], pending.result);
   const accepted = { pr: second, comment: 43, acknowledged: true };
-  simulate({ ...again, previous: pending, next: { ...again.next, receipt: accepted } }, [],
-    { ...done.result, next: { ...done.result.next, status: "stop" } });
+  simulate({ ...again, previous: pending, next: { ...again.next, receipt: accepted } }, [], done.result);
 });
 
 test("PR pilot resumes only the original, verified and explicitly unattempted next target", () => {
@@ -737,6 +736,32 @@ function interruptedPush(input, script) {
     throw new Error("lost push");
   }), /lost push/);
   return previous;
+}
+
+for (const provider of ["github", "azure-devops"]) {
+  test(provider + " PR pilot resumes unanswered publication operations after serialized holds", () => {
+    const input = { ...publish, request: provider + "-pr-publish" };
+    const observed = { ...open, links: [] };
+    const remoteTip = { repo: target.repo, branch: target.branch, head: target.head };
+    const missing = { status: "uncertain", operation: "push" };
+    const lostPush = simulate(input, [["push", target, undefined]], missing);
+    const update = simulate({ ...input, existing: observed }, [["push", target, undefined]], missing);
+    const lostCreate = simulate(input, [push, ["create", target, undefined]], { status: "uncertain", operation: "create" });
+    for (const [record, existing] of [
+      [interruptedPush(input, [push]), null], [lostPush, null], [update, observed], [lostCreate, observed],
+    ]) {
+      const resume = { ...input, remoteTip, existing, afterPush: existing };
+      const pending = existing ? [] : [["create", target, observed]];
+      const direct = simulate({ ...resume, previous: reload(record) }, pending, existing ? reused : created);
+      let previous = reload(record);
+      for (const hold of [{ request: provider + "-pr-create" }, { branch: "other" }, { permitted: false }]) {
+        previous = reload(simulate({ ...resume, previous, ...hold }, [], blocked));
+      }
+      const done = simulate({ ...resume, previous }, pending, direct.result);
+      assert.deepEqual(done, direct);
+      simulate({ ...resume, previous: reload(done), existing: observed }, [], direct.result);
+    }
+  });
 }
 
 test("PR pilot keeps the original batch across repeated changes of request", () => {
@@ -1043,24 +1068,62 @@ test("PR pilot keeps conflicting receipts blocked through target and permission 
   }
 });
 
+test("PR pilot reconciles a standalone acknowledgement for exactly the selected reviewers", () => {
+  const receipt = { pr: open, comment: 42, acknowledged: true };
+  for (const provider of ["codex", "both"]) {
+    const input = { ...review, provider };
+    const first = provider === "both" ? [copilot] : [];
+    const expected = provider === "both" ? { ...acknowledged, copilot: "requested" } : acknowledged;
+    simulate(input, [...first, codex], expected);
+    const sent = { ...expected, codex: "unacknowledged", status: "stop" };
+    const delayed = ["codex", open, { comment: 42, acknowledged: false }];
+    let previous = reload(simulate(input, [...first, delayed], sent));
+    for (const change of [{ provider: "copilot" }, { permitted: false }]) {
+      previous = reload(simulate({ ...input, previous, receipt, ...change }, [], blocked));
+    }
+    simulate({ ...input, previous, receipt: { ...receipt, comment: 43 } }, [], sent);
+    const done = simulate({ ...input, previous, receipt }, [], expected);
+    simulate({ ...input, previous: reload(done) }, [], expected);
+  }
+});
+
 test("PR pilot keeps a late acknowledgement through repeated holds while partial success still stops", () => {
   const b = series(2, series(3));
   const receipt = { pr: b.existing, comment: 102, acknowledged: true };
   const sent = { ...receiptFor(2), codex: "unacknowledged", status: "stop" };
-  const confirmed = { ...sent, codex: "acknowledged" };
+  const partial = { ...sent, copilot: "failed" };
+  const [push, , codex] = seriesSteps(b, false);
+  const failed = simulate(b, [push, ["copilot", b.existing, "failed"], codex], partial);
+  simulate({ ...b, previous: reload(failed), receipt }, [], { ...partial, codex: "acknowledged" });
   for (const input of [series(2), b]) {
+    const rest = input.next ? seriesSteps(input.next) : [];
+    const confirmed = input.next ? { ...receiptFor(2), next: receiptFor(3) } : receiptFor(2);
+    simulate(input, [...seriesSteps(input), ...rest], confirmed);
     const pending = reload(simulate(input, seriesSteps(b, false), sent));
     for (const wrong of [{ ...receipt, comment: 103 }, { ...receipt, pr: series(3).existing }]) {
       simulate({ ...input, previous: pending, receipt: wrong }, [], sent);
     }
-    let previous = reload(simulate({ ...input, previous: pending, receipt }, [], confirmed));
+    const narrowed = reload(simulate({ ...input, previous: pending, request: publish.request }, [], blocked));
+    if (input.next) {
+      const missing = { ...narrowed, next: { scope: narrowed.next.scope, result: blocked, end: true } };
+      for (const change of [{ verified: false }, { remoteTip: null }, { nextBranch: "other" },
+        { previous: missing }, { next: { ...input.next, previous: undefined } }]) {
+        simulate({ ...input, previous: narrowed, receipt, ...change }, [], { ...receiptFor(2), next: blocked });
+      }
+      const resume = { ...input, previous: narrowed, receipt };
+      for (const wrong of [rest.slice(1), [...rest, rest[0]], seriesSteps(input)]) {
+        assert.throws(() => simulate(resume, wrong, confirmed), assert.AssertionError);
+      }
+    }
+    let previous = reload(simulate({ ...input, previous: narrowed, receipt }, rest, confirmed));
     for (const change of [{ permitted: false }, { existing: null }, { branch: "other" }]) {
       previous = reload(simulate({ ...input, previous, ...change }, [], blocked));
       previous = reload(simulate({ ...input, previous }, [], confirmed));
     }
     const child = { ...b, previous };
-    const result = { ...receiptFor(1), next: confirmed };
-    const joined = simulate(series(1, child), seriesSteps(series(1)), result);
+    const result = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+    const remaining = input.next ? [] : seriesSteps(b.next);
+    const joined = simulate(series(1, child), [...seriesSteps(series(1)), ...remaining], result);
     simulate({ ...series(1, child), previous: reload(joined) }, [], result);
   }
 });
@@ -1082,7 +1145,7 @@ test("PR pilot never discards a child's independent history when composing a bat
   simulate(again, [], result);
   const receipt = { pr: second, comment: 43, acknowledged: true };
   const accepted = simulate({ ...again, next: { ...next, receipt } }, [],
-    { ...result, next: { ...pending, codex: "acknowledged" } });
+    { ...result, next: { pr: 18, copilot: "requested", codex: "acknowledged", comment: 43 } });
   simulate({ ...again, previous: accepted }, [], { ...result, next: blocked });
   simulate({ ...again, previous: accepted, next: { ...next, previous: accepted.next } }, [], accepted.result);
   const first = simulate({ ...combined, nextBranch: undefined }, firstOnly, { ...acknowledged, copilot: "requested" });
