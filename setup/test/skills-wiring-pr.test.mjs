@@ -242,7 +242,7 @@ test("PR planning preserves the requested route across verification and a lost r
       repository: github ? "github.com/example/demo" : "dev.azure.com/example/team/_git/demo",
       branch: "topic/7", base: "release", remote: "origin", head: String(i + 1).repeat(40), item: 7,
     }]));
-    const attempt = (turn, op, id = ids[2]) => [turn, "attempt", { action: op + ":" + id, target: targets[id] }];
+    const attempt = (turn, op, id = ids[2]) => [turn, "attempt", { action: op + ":" + id, target: { ...targets[id] } }];
     const verified = [attempt(1, "inspect", ids[0]), attempt(2, "build", ids[1]), attempt(2, "run", ids[1]),
       attempt(3, "inspect"), attempt(3, "build"), attempt(3, "run")];
     const create = github ? "create" : "create-linked";
