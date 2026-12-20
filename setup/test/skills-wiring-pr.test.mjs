@@ -6,7 +6,7 @@ import { replay } from "./skills-replay.mjs";
 import { external } from "./skills-baseline.mjs";
 import { local } from "./skills-current.mjs";
 import { callers, run } from "./fixtures/pr-composition.mjs";
-import { catalog, checkLedger, checkPrAttempts, descriptions, planning } from "./fixtures/pr-planning.mjs";
+import { catalog, checkAzureReport, checkLedger, checkPrAttempts, descriptions, planning } from "./fixtures/pr-planning.mjs";
 import {
   repoRoot,
   readText,
@@ -474,6 +474,56 @@ test("PR pilot adds only missing authorized Azure links and rechecks an uncertai
   const previous = simulate(standalone, [["create", to, undefined]], { status: "uncertain", operation: "create" });
   simulate({ ...standalone, previous, existing: null }, [], previous.result);
   simulate({ ...standalone, previous, existing: pr }, [], reused);
+});
+
+test("PR pilot resumes Azure PR 41 without repeating link 92 after a lost reply", () => {
+  const to = { repo: "example/demo/export", branch: "topic/7", base: "release", head: "7".repeat(40) };
+  const existing = { ...to, number: 41, links: [91] };
+  const complete = { ...existing, links: [91, 92] };
+  const uncertain = { status: "uncertain", operation: "link", pr: 41,
+    confirmed: [91], unknown: [92], unattempted: [], observed: [91] };
+  for (const handoff of [undefined, grant("azure-devops-pr-publish", to)]) {
+    const input = { ...to, request: "azure-devops-pr-create", pushed: true, handoff,
+      workItems: [91, 92], allowedLinks: [91, 92] };
+    const lost = simulate(input, [["create", { ...to, links: [91, 92] }, undefined]],
+      { status: "uncertain", operation: "create" });
+    const recovered = simulate({ ...input, existing, previous: lost }, [], uncertain);
+    const resume = { ...input, existing, previous: recovered };
+    const held = simulate({ ...resume, permitted: false }, [], blocked);
+    const moved = simulate({ ...resume, previous: held, head: "8".repeat(40) }, [], blocked);
+    const other = simulate({ ...resume, previous: moved, existing: { ...complete, number: 42 } }, [], blocked);
+    simulate({ ...resume, previous: other }, [], uncertain);
+    simulate({ ...resume, previous: other, existing: complete }, [], { status: "reused", pr: 41 });
+
+    // A fresh request sees the same partial PR but has never attempted 92.
+    const fresh = { ...input, existing };
+    const link = { target: to, pr: 41, id: 92 };
+    simulate(fresh, [["link", link, true]], { status: "reused", pr: 41 });
+    const pending = simulate(fresh, [["link", link, undefined]], uncertain);
+    simulate({ ...fresh, previous: pending }, [], uncertain);
+    simulate({ ...fresh, permitted: false }, [], blocked);
+  }
+});
+
+test("Azure recovery scores attempted writes separately from reported link outcomes", () => {
+  const link = { turn: 1, op: "link", target: "T", pr: 41, link: 92 };
+  checkLedger([link], [structuredClone(link)]);
+  for (const attempts of [[], [link, link], [{ ...link, pr: 42 }], [{ ...link, link: 91 }],
+    [{ ...link, target: "H" }]]) {
+    assert.throws(() => checkLedger([link], attempts));
+  }
+  assert.throws(() => checkLedger([], [link]));
+
+  const confirmed = { pr: 41, 91: "confirmed", 92: "confirmed" };
+  checkAzureReport("D", confirmed);
+  assert.throws(() => checkAzureReport("D", { ...confirmed, pr: 42 }));
+  assert.throws(() => checkAzureReport("D", { ...confirmed, 91: "unknown" }));
+  for (const checkpoint of ["A", "B", "C", "E", "F", "G"]) {
+    const absent = checkpoint === "E" || checkpoint === "G";
+    checkAzureReport(checkpoint, { ...confirmed, 92: absent ? "absent" : "unknown" });
+    assert.throws(() => checkAzureReport(checkpoint, confirmed));
+    assert.throws(() => checkAzureReport(checkpoint, { ...confirmed, 92: absent ? "unknown" : "absent" }));
+  }
 });
 
 test("PR pilot keeps confirmed, uncertain and unattempted Azure links on the original PR", () => {

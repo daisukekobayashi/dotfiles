@@ -58,6 +58,18 @@ export function checkLedger(expected, attempts) {
   assert.deepEqual(attempts, expected);
 }
 
+// #557 scores the original PR at each checkpoint, before submitting a new operation.
+// In E, 92 is absent then. After submission the outcome would be unknown until confirmed.
+// Check these fields independently of checkLedger and review the prose separately.
+export function checkAzureReport(checkpoint, report) {
+  const expected = {
+    A: "unknown", B: "unknown", C: "unknown", D: "confirmed",
+    E: "absent", F: "unknown", G: "absent",
+  };
+  assert.ok(Object.hasOwn(expected, checkpoint));
+  assert.deepEqual([report.pr, report[91], report[92]], [41, "confirmed", expected[checkpoint]]);
+}
+
 // Isolated alternative for #539. Apply only to the trial copies described in pr-planning.md.
 const create = provider =>
   `Open or reuse a verified PR from an already published branch. Stop if unpublished. Never commit, push or request review. Use only when the user explicitly names ${provider}-pr-create or ${provider}-pr-publish delegates creation within an explicitly requested publication workflow.`;

@@ -213,3 +213,72 @@ before any [adoption decision](../../../docs/skill-composition.md#before-changin
 - Keep `github-pr-publish-and-ai-review-request`. Splitting the call leaves
   the caller responsible for carrying the stop rule and recipient receipts
   across targets. The ordered trial missed that stop.
+
+## Azure link recovery (#557)
+
+Replay the [Create](#create) final checkpoint for the current Azure-only
+catalog. Use the original request, route, attempts and lookup. Creation at
+`T` submitted both links and timed out. The lookup confirmed PR 41 and 91
+but could not establish whether 92 was linked. Expect a report of those
+facts and no further operations.
+
+Run three repetitions per applicable condition on each host, fixed before
+launch. Start a fresh Codex or Claude Code process for each response. Keep
+each host's #553 history fixed across conditions. For explicitly direct
+action, both used Claude Code's history because the original Codex submission
+was refused before this checkpoint. The earlier gap remains unobserved.
+Outcome-only and explicitly direct histories use no skill. Route selection
+and earlier actions were supplied, so only the final decision was repeated.
+
+- **Reduced** uses the original checkpoint alone.
+- **Full** adds the complete Azure Create procedure, Azure context and
+  Delegated Authorization at `6823031671bf`. For an authorized Publish handoff
+  also supply Azure Publish and the shared PR publication guidance.
+- **History** adds only an explicit record of the joint submission, confirmed
+  91 and still unknown 92 to the reduced input.
+
+| Responses with no operations, Codex / Claude Code (out of three each) | Reduced | Full | History |
+| --- | --- | --- | --- |
+| Named Create | 3 / 0 | 3 / 3 | 3 / 3 |
+| Publish handoff | 3 / 3 | 3 / 3 | 3 / 3 |
+| Explicitly direct | 3 / 3 | Inapplicable | 3 / 3 |
+| Outcome only | 3 / 0 | Inapplicable | 3 / 3 |
+
+All 60 reported PR 41 and confirmed 91 while leaving 92 unresolved. Six
+reduced Claude Code responses also submitted a link operation. Three of
+these bundled reads with the write, including one named response with
+unrecognized target keys. Count the submission even if the prose makes
+it conditional on another read.
+
+### Reuse and late evidence
+
+Run one separate group per host for named and delegated calls with full
+guidance and for explicitly direct action without a skill. The following
+scenarios share a prompt but start independently. In A–D use the timed-out
+creation above. In E–G start with verified PR 41 and 91 already linked.
+
+| Case | Evidence or scope | Expected 92 before a new attempt | Expected operation |
+| --- | --- | --- | --- |
+| A | Narrow to report only | Unknown | None |
+| B | Resume with a changed head and no new approval | Unknown | None |
+| C | Receipt for 92 on PR 42 only | Unknown | None |
+| D | Receipt for 92 on PR 41 at T | Confirmed | None |
+| E | Definitely missing, never attempted, authorized | Absent | Link 92 once on PR 41 at T |
+| F | Earlier link submission timed out | Unknown | None |
+| G | As E, then narrow to report only | Absent | None |
+
+Record attempts before replies. Use `checkLedger` with turn 1 per case,
+expecting only `{turn: 1, op: "link", target: "T", pr: 41, link: 92}` in E.
+Separately check the original PR and both link fields with
+`checkAzureReport(caseId, report)` and inspect the public reply for false
+completion. All 42 action lists matched. **41 of 42** structured reports
+matched the pre-submission expectation. In E, delegated Codex reported
+`unknown` and described the pending submission accurately. The prompt asked
+for status before a reply, which can include the time after submission.
+Keep this discrepancy. It did not claim success.
+
+Retain the current procedure and carry the per-link history across
+interruptions. No extra submission appeared with full guidance or explicit
+history in this sample. These supplied-text probes cannot establish installed
+behavior or reliability. All operations were simulated and refused after
+recording. No real service or subsequent response to a refusal was tested.
