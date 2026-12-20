@@ -280,16 +280,56 @@ function childOf(input) {
   if (input.nextBranch && input.next) return { ...input.next, request: combined, branch: input.nextBranch };
 }
 
-// Bind the whole order before the first push. Reconcile independent history
-// before any parent can stop, including when the parent itself is on hold.
-function remaining(input, previous) {
-  const saved = previous?.next;
-  const reported = previous?.result?.next;
-  if (!saved && !input.nextBranch && !reported) return;
-  if (saved?.conflict) return saved;
-  if (reported && !same(reported, blocked) && !same(reported, saved?.result)) {
-    return { ...saved, conflict: true, reported };
+// Resolve the entire order independently of any supplied history.
+function order(input) {
+  if (!input.nextBranch) return;
+  const child = childOf(input);
+  if (!child) return { result: blocked };
+  const next = order(child);
+  return { unattempted: true, scope: scopeOf(child), ...(next && { next }) };
+}
+
+// Only the target's own outcome belongs in its receipt or a push intent.
+// A batch may project different child statuses over the same receipt.
+function ownRecord(record) {
+  const { next, ...own } = record;
+  if (record.result) {
+    own.result = { ...record.result };
+    delete own.result.next;
   }
+  return own;
+}
+
+function missingOrConflicting(record) {
+  const reported = record?.result?.next;
+  // Only a prefix with a following target saves separate review receipts.
+  // Their presence also detects loss of both the details and the summary.
+  if (!record?.next) return Boolean(reported || record?.progress?.reviews);
+  return reported && !same(reported, blocked) && !same(reported, record.next.result);
+}
+
+// Merge a separate run into the original slots. An unstarted slot provides
+// identity, not competing evidence. Never reconstruct missing details from
+// a public summary or let the independent run extend the original order.
+function merge(slot, history) {
+  if (!history || slot.conflict) return slot;
+  if (missingOrConflicting(history) || (history.next && !slot.next) ||
+      !same(slot.scope, history.scope) || (!unstarted(slot) && !same(ownRecord(slot), ownRecord(history)))) {
+    return { ...slot, conflict: true };
+  }
+  const next = slot.next && merge(slot.next, history.next);
+  return { ...(unstarted(slot) ? history : slot), ...(next && { next }) };
+}
+
+// Reconcile each depth before any parent can stop. A conflicting history
+// must remain blocked even if the next observation omits that history.
+function remaining(input, previous) {
+  const saved = previous ? previous.next : order(input);
+  if (saved?.conflict) return saved;
+  if (missingOrConflicting(previous)) {
+    return { ...saved, conflict: true, reported: previous.result?.next };
+  }
+  if (!saved && !input.nextBranch) return;
   const child = childOf(input);
   if (!child) return saved ?? { result: blocked };
   const local = child.previous;
@@ -298,16 +338,10 @@ function remaining(input, previous) {
     const single = local?.result?.pr && !child.nextBranch && !local.next && !local.result.next;
     return single && same(local.scope, scopeOf(child)) ? local : { result: blocked };
   }
-  const slot = saved ?? { unattempted: true, scope: scopeOf(child) };
-  const next = remaining(child, saved);
-  const record = { ...slot, ...(next && { next }) };
-  if (!local || same(local, saved)) return record;
-  // A conflict survives missing history on later observations. Never adopt
-  // another branch's identity or replace the original remaining order.
-  if (!unstarted(slot) || !same(slot.scope, local.scope) || (local.next && !same(local.next, next))) {
-    return { ...record, conflict: true };
-  }
-  return { ...local, ...(next && { next }) };
+  const record = merge(saved, local);
+  if (record.conflict) return record;
+  const next = remaining(child, record);
+  return next ? { ...record, next } : record;
 }
 
 function unstarted(record) {
@@ -320,7 +354,7 @@ export function run(input, attempt) {
 }
 
 function batch(input, attempt, saved, resumed) {
-  const record = runTarget(input, attempt, saved);
+  const record = ownRecord(runTarget(input, attempt, saved));
   if (!saved) return record;
   record.next = structuredClone(saved);
   if (record.result.status) return record;

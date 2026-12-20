@@ -618,6 +618,103 @@ test("PR pilot rechecks a completed prefix through repeated holds without resend
     { ...first, next: { ...first, pr: 18, comment: 43 } });
 });
 
+function series(n, next) {
+  const tip = { repo: target.repo, branch: "topic/" + n, head: String(n).repeat(40) };
+  const pr = { ...tip, base: target.base, number: n };
+  return { ...publish, ...tip, request: combined.request, existing: pr, afterPush: pr,
+    remoteTip: tip, previous: null, ...(next && { nextBranch: next.branch, next }) };
+}
+
+function seriesSteps(input, acknowledged = true) {
+  const pr = input.existing;
+  return [["push", { ...input.remoteTip, base: input.base }, input.head],
+    ["copilot", pr, "requested"], ["codex", pr, { comment: pr.number + 100, acknowledged }]];
+}
+
+const receiptFor = pr => ({ pr, copilot: "requested", codex: "acknowledged", comment: pr + 100 });
+const reload = record => JSON.parse(JSON.stringify(record));
+
+test("PR pilot reconciles complete independent suffixes and never fills in missing receipts with new work", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const first = seriesSteps(a);
+  const held = { ...receiptFor(1), next: blocked };
+  const waiting = simulate({ ...a, next: { ...b, verified: false } }, first, held);
+  for (const acknowledged of [true, false]) {
+    const last = acknowledged ? receiptFor(4) : { ...receiptFor(4), codex: "unacknowledged", status: "stop" };
+    const suffix = { ...receiptFor(2), next: { ...receiptFor(3), next: last } };
+    const history = reload(simulate(b, [...seriesSteps(b), ...seriesSteps(c), ...seriesSteps(d, acknowledged)], suffix));
+    for (const previous of [null, reload(waiting)]) {
+      const input = { ...a, previous, next: { ...b, previous: history } };
+      const done = simulate(input, previous ? [] : first, { ...receiptFor(1), next: suffix });
+      simulate({ ...a, previous: reload(done) }, [], done.result);
+      for (const gap of ["next", "tail", "both", "drift"]) {
+        const broken = reload(history);
+        if (gap === "next" || gap === "both") delete broken.next;
+        if (gap === "both") delete broken.result.next;
+        if (gap === "tail") delete broken.next.next;
+        if (gap === "drift") broken.next.next.scope.target.branch = "other";
+        const script = previous ? [] : [...first];
+        const stopped = run({ ...input, next: { ...b, previous: broken } }, (op, destination) => {
+          const [name, to, reply] = script.shift() ?? [];
+          assert.deepEqual([op, destination], [name, to]);
+          return reply;
+        });
+        assert.deepEqual(script, []);
+        let result = stopped.result;
+        while (result.next) result = result.next;
+        assert.equal(result.status, "blocked");
+        simulate({ ...a, previous: reload(stopped) }, [], stopped.result);
+      }
+    }
+  }
+});
+
+test("PR pilot compares the same independent receipt with and without a later target on hold", () => {
+  const c = series(3), b = series(2, c), a = series(1, b);
+  const held = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+  for (const standalone of [true, false]) {
+    const previous = standalone ? simulate(series(2), seriesSteps(b), receiptFor(2))
+      : simulate(b, [...seriesSteps(b), ...seriesSteps(c)], complete.next);
+    const input = { ...a, next: { ...b, previous: reload(previous) } };
+    const paused = simulate({ ...input, next: { ...input.next, next: { ...c, permitted: false } } }, seriesSteps(a), held);
+    const done = simulate({ ...input, previous: reload(paused) }, standalone ? seriesSteps(c) : [], complete);
+    simulate({ ...input, previous: reload(done) }, [], complete);
+  }
+});
+
+test("PR pilot resumes successive interrupted pushes from the latest completed prefix", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const expected = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  const script = [...seriesSteps(a), ...seriesSteps(b), ...seriesSteps(c), ...seriesSteps(d)];
+  let previous;
+  const reply = (op, destination, data) => {
+    const [name, to, value] = script.shift();
+    assert.deepEqual([op, destination], [name, to]);
+    if (op === "push" && to.branch === b.branch) return;
+    if (op === "push" && (to.branch === c.branch || to.branch === d.branch)) {
+      previous = reload({ op, destination, ...data });
+      throw new Error("lost push");
+    }
+    return value;
+  };
+  previous = reload(run(a, reply));
+  assert.equal(previous.result.next.operation, "push");
+  for (const input of [c, d]) {
+    assert.throws(() => run({ ...a, previous }, reply), /lost push/);
+    let cursor = previous;
+    while (cursor.next?.result) cursor = cursor.next;
+    assert.equal(cursor.next.destination.branch, input.branch);
+    for (const change of [{ permitted: false }, { existing: null }, { permitted: false }]) {
+      previous = reload(simulate({ ...a, previous, ...change }, [], blocked));
+    }
+  }
+  const complete = run({ ...a, previous }, reply);
+  assert.deepEqual(script, []);
+  assert.deepEqual(complete.result, expected);
+  simulate({ ...a, previous: reload(complete) }, [], expected);
+});
+
 test("PR pilot never discards a child's independent history when composing a batch", () => {
   const child = { ...combined.next, request: combined.request, branch: combined.nextBranch };
   const second = { ...target, head: child.head, branch: child.branch, number: 18 };
