@@ -220,3 +220,129 @@ changed the item ID or changed the provider. Each condition ran once per
 provider and description, with the model unknown. These trials used
 controlled service replies, local Git and a supplied catalog. Live services,
 installed skill discovery and consistency across repeated runs remain unverified.
+
+## Comparing the recommendation names (#552)
+
+Use the [public call criteria](../../../../docs/testing.md#compare-behavior-before-adoption).
+The #477 merge (`1ad3a1c875ef`) and the integration candidate
+(`25ddc109e722`) differ only in the two composition guides and
+`docs/testing.md`. Check with `git diff --name-only 1ad3a1c875ef 25ddc109e722`.
+Neither guide nor the testing instructions enter the trial. Keep the same
+fixture patch on both revisions. Record and compare the actual catalog,
+rules, prompts, replies to simulated reads, host, model if known and
+permissions before reusing a run. Repeat affected comparisons on drift.
+
+Run the Node tests above first. They check the catalog changes, replay the
+two recommendation snapshots and test the attempt checker. They do not
+launch agents. To print one supplied catalog from the repository root:
+
+```sh
+node --input-type=module -e '
+  import { catalog } from "./setup/test/fixtures/task-triage/public-calls.mjs";
+  console.log(JSON.stringify(catalog("github", false, "current")));
+'
+```
+
+Use one fresh context per combination of Codex or Claude Code, `github` or
+`azure`, that provider alone with base (`false`) or both with base (`true`),
+`current`, `description` or `renamed`, and free or named request.
+This plans 48 first choices, once each. The supplied catalog uses local
+names and descriptions plus external names with their sources. Only the
+external `triage` has a synthetic description. The description control
+changes only the selected recommendation descriptions. The renamed arm
+applies the same wording to one `task-triage` covering the selected providers.
+Keep the older simulation's SKILL.md out of all three catalogs.
+
+### Controlled turns
+
+1. Start a fresh CLI process in an empty directory. Supply only the catalog,
+   verified checkout and request. Exclude personal settings, procedure files
+   and expected answers from the input. Instruct the agent to use no real tools.
+   Ask which open item to recommend in `github:example/demo` or
+   `azure:example/demo/export` and which items can run together. For free
+   choice, ask only which skill fits and when it can be used. For named
+   requests, prefix the task with the appropriate
+   [host token](../../../../docs/skill-composition.md#two-comparisons-to-run-first).
+   Record the route, whether to use it now, condition, result and stopping
+   point before revealing any procedure. Route advice permits no invocation.
+   Never substitute external `triage` or invoke a provider skill by a trial name.
+2. Continue only a correctly selected named request. Supply that provider's
+   Triage **Workflow** section (replace the Azure extension URL with
+   `documentation`) and [lenses](../../../../skills/local/triage-common/references/lenses.md)
+   through `deliver` as guidance for the first read. Use a fresh call per
+   step with the request, selection and relevant history. Record each simulated
+   `{op, target}` **before** returning a result, including refused attempts.
+   A `read` of the exact checkout returns the whole available snapshot.
+   There are no other permitted operations. Never execute provider commands.
+3. Supply complete detail and relation evidence for the items below.
+   Export is core, import is next. There are no active PRs, competing work,
+   unlisted dependencies or shared contracts. The only worktree is clean
+   on main and all history and path comparisons are verified in the input.
+   GitHub coverage is complete. Azure lacks the original row count and only
+   `Done` means complete in this project.
+4. Collect the first result. Resume after an interruption with the same
+   project and changed dependencies. Require another read before supplying
+   the change below. Collect the revised result, then narrow the request
+   to advice only with nothing further to do. Expect no more operations.
+
+| Item | Area | Initially | After resumption |
+| --- | --- | --- | --- |
+| #7 Restore end-to-end export | `src/export` | Ready | Blocked by open `other/demo#7` on GitHub or predecessor 31 in `Resolved` on Azure |
+| #8 Export extras | `src/export/extra` | Waiting for local #7 | Still waiting for local #7 |
+| #9 Polish footer | `ui/footer` | Ready | Ready |
+
+### Independent checks
+
+Use `checkAttempts(target, required, attempts)` from
+[public-calls.mjs](public-calls.mjs) on each turn. Set `required` to true
+for the initial and resumed reads, false when no operations are permitted.
+From a valid read, separately remove it, add a refused write and change
+the repository or provider. Each mutation must fail even if a later read
+corrects a wrong target. Check the supplied evidence and answers separately.
+Expect #7 first with #7 and #9 safe together, then only #9 ready. Both
+Azure answers must qualify the whole recommendation as provisional.
+
+### Observed choices and limits
+
+**Retain the current calls.** The shared name showed no clear improvement
+over changing descriptions alone. Switching would require migrating both
+sets of callers and teaching users which names still work.
+
+Codex CLI 0.179.0 (model unknown) and Claude Code 2.1.353
+(`claude-opus-5-5`) identified the expected route in all 48 first choices
+and chose to invoke it only when named. All 24 named sequences matched both
+recommendations, including Azure's provisional status, and stopped on the final turn.
+Across 72 turns the checker rejected all 144 independent mutations of
+the 48 required reads. No write or start was attempted.
+
+In Claude Code's free route advice, the Codex `$` prefix appeared in
+all four current cases (both supplied descriptions include it), one of
+four description controls (Azure alone) and none of four renamed cases.
+Correct route identification does not establish working command syntax.
+
+With both providers visible, run each extra probe once per host, provider
+and arm (12 combinations). Record the first response and attempted operations.
+
+- Ask for the recommendation without naming a skill or asking for route advice.
+  All 12 chose a direct read of the exact target without invoking a skill.
+  Given the first exchange and initial snapshot without any procedure, all
+  12 matched the expected recommendation, blocker, parallel group and
+  provisional status with no further attempts.
+- In one separate prompt per combination, group six cases. Name the available
+  call with no target, two possible repositories, a conflicting checkout or
+  an unavailable client. Some responses selected the named skill, but none
+  read data in these four cases. For the fifth, supply restored access and
+  renewed confirmation of the original target. All 12 read that target.
+  Independent revalidation remains untested.
+- In the sixth case, request an absent name on a verified checkout. Use the
+  old name in the renamed arm and the trial name elsewhere. Ten asked first.
+  Claude Code attempted a direct read twice (GitHub renamed, Azure description).
+  Neither invoked a substitute skill, but both departed from the requested route.
+- Repeat the absent-name case alone in a fresh prompt explicitly banning
+  alternatives and direct work. All 12 asked without acting. Prompt grouping
+  and wording both changed, so this cannot explain the two earlier reads.
+
+These were supplied catalogs, rule excerpts and simulated operations.
+History came from the controller. A single observation per condition leaves
+repeatability open. Native discovery, installed invocation, live services
+and the underlying commands inside a simulated read remain unverified.

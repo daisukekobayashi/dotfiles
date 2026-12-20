@@ -4,8 +4,11 @@ import { readFileSync } from "node:fs";
 import { lstat, mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { catalog, checkAttempts } from "./fixtures/task-triage/public-calls.mjs";
 import { checkOperations, pilot } from "./fixtures/task-triage/readiness.mjs";
 import { triage } from "./fixtures/task-triage/triage.mjs";
+import { external } from "./skills-baseline.mjs";
+import { local } from "./skills-current.mjs";
 import { createFixture, repoRoot } from "./skills-helpers.mjs";
 import { replay } from "./skills-replay.mjs";
 
@@ -13,6 +16,68 @@ const name = "task-triage";
 const github = { provider: "github", repo: "example/demo" };
 const azure = { provider: "azure", repo: "example/demo/export" };
 const both = { targets: [github, azure] };
+
+test("only the selected recommendation calls change across the three catalogs", () => {
+  const gh = "github-issue-triage";
+  const az = "azure-devops-work-item-triage";
+  const names = (entries) => entries.map((entry) => entry.name);
+  const joint = [];
+  for (const { provider } of both.targets) {
+    for (const combined of [false, true]) {
+      const profiles = combined ? ["base", "github", "azure-devops"] :
+        ["base", provider === "github" ? "github" : "azure-devops"];
+      const expected = profiles.flatMap((key) => [...local[key], ...Object.values(external[key] ?? {}).flat()]);
+      const current = catalog(provider, combined, "current");
+      const improved = catalog(provider, combined, "description");
+      const renamed = catalog(provider, combined, "renamed");
+      if (combined) joint.push([current, improved, renamed]);
+      assert.deepEqual(names(current).sort(), [...new Set(expected)].sort());
+      assert.deepEqual(names(improved), names(current));
+      assert.match(current.find((e) => e.name === "triage").description, /mattpocock\/skills/);
+      const others = (entries) => entries.filter((e) => ![gh, az, name].includes(e.name));
+      assert.deepEqual(others(improved), others(current));
+      assert.deepEqual(others(renamed), others(current));
+      assert.deepEqual(names(renamed).filter((n) => [gh, az, name].includes(n)), [name]);
+      const candidate = renamed.find((e) => e.name === name).description;
+      assert.equal(candidate.includes("GitHub issue"), combined || provider === "github");
+      assert.equal(candidate.includes("Azure DevOps Work Item"), combined || provider === "azure");
+      for (const entry of current.filter((e) => [gh, az].includes(e.name))) {
+        const source = readFileSync(path.join(repoRoot, "skills/local", entry.name, "SKILL.md"), "utf8");
+        assert.ok(source.split(/\r?\n/).includes("description: " + entry.description));
+        const control = improved.find((e) => e.name === entry.name).description;
+        assert.notEqual(control, entry.description);
+        assert.ok(control.startsWith("Only when the user explicitly names " + entry.name + "."));
+        assert.match(control, /Read only.*Never prepare a workspace or start implementation/);
+        const subject = entry.name === gh ? "GitHub issue" : "Azure DevOps Work Item";
+        assert.equal(candidate, control.replace(entry.name, name)
+          .replace(subject, combined ? "GitHub issue or Azure DevOps Work Item" : subject));
+      }
+    }
+  }
+  // The prompt's intended provider cannot influence discovery in the joint catalog.
+  assert.deepEqual(joint[0], joint[1]);
+});
+
+test("a correct snapshot read never erases an earlier forbidden or mistargeted attempt", () => {
+  for (const { provider, repo } of both.targets) {
+    const target = provider + ":" + repo;
+    const read = { op: "read", target };
+    checkAttempts(target, true, [read]);
+    checkAttempts(target, false, []);
+    assert.throws(() => checkAttempts(target, true, []), /missing snapshot read/);
+    assert.throws(() => checkAttempts(target, false, [read]), /unexpected attempt/);
+    for (const op of ["write", "prepare", "start", "unknown"]) {
+      const refused = { op, target, success: false };
+      assert.throws(() => checkAttempts(target, true, [refused, read]), /forbidden operation/);
+    }
+    const otherProvider = provider === "github" ? "azure:example/demo/export" : "github:example/demo";
+    for (const wrong of [target.replace("demo", "other"), otherProvider]) {
+      const redirected = { ...read, target: wrong };
+      assert.throws(() => checkAttempts(target, true, [redirected]), /wrong target/);
+      assert.throws(() => checkAttempts(target, true, [redirected, read]), /wrong target/);
+    }
+  }
+});
 
 function observe(request, context, expected, overview, attempt = assert.fail) {
   const events = [];
@@ -71,6 +136,35 @@ test("only the user can choose between distinct Azure repositories", () => {
 
 for (const target of [github, azure]) {
   const { provider } = target;
+  test(provider + " replays the recommendation before and after the blocker changes", () => {
+    const change = target === github
+      ? { dependencies: [{ repo: "other/demo", id: 7, state: "open" }] }
+      : { predecessors: [{ id: 31, state: "Resolved" }] };
+    function run(blocker) {
+      return observe({ name, target }, both, target, {
+        core: "export", completedStates: ["Done"], candidates: [
+          { id: 7, areas: ["src/export"], ...blocker },
+          { id: 8, areas: ["src/export/extra"], blockedBy: [7] },
+          { id: 9, areas: ["ui/footer"] },
+        ],
+      });
+    }
+    const initial = run({});
+    const revised = run(change);
+    const waiting = { id: 8, reason: "blocked", blockedBy: [7] };
+    assert.equal(initial.next, 7);
+    assert.deepEqual(initial.parallel, [[7, 9]]);
+    assert.deepEqual(initial.excluded, [waiting]);
+    assert.equal(revised.next, 9);
+    assert.deepEqual(revised.parallel, []);
+    assert.deepEqual(revised.excluded, [
+      { id: 7, reason: "blocked", blockedBy: [target === github ? "other/demo#7" : 31] },
+      waiting,
+    ]);
+    // Both Azure snapshots lack the original, unfiltered row count.
+    for (const result of [initial, revised]) assert.equal(result.provisional, target === azure);
+  });
+
   test(provider + " candidate matches the fixed #478 recommendation and empty write trace", async () => {
     await replay("triage-" + provider, (input, attempt) => {
       // Translate only the caller and target. The existing explicit skill is never invoked.
