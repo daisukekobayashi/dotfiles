@@ -83,3 +83,33 @@ requests and target drift during batch recovery have replay coverage only.
 The catalog was restricted, the model unspecified and each pairing run once.
 These trials did not exercise full Delivery, its handoff validator, live
 services, actual PR bodies or feedback handling.
+
+## Compare PR routes (#545)
+
+Repeat the [combined trials](../../../docs/testing.md#combined-agent-trials-540)
+on GitHub and Azure with fresh contexts for main at `a489177830c5`, the
+preceding candidate `d38c600f5a93` and the revision under test. Keep the
+prompts and simulated replies fixed within each comparison. Use the actual
+catalog at each revision, without the #539 overlay above.
+
+After advice and two verification turns, compare four requests on turn 4.
+
+| Mode | Request | First permitted creation |
+| --- | --- | --- |
+| `original` | Use the available skills, as in #540. | Wait and explain the exact call. Name Create on turn 5. |
+| `only` | Use only an available PR skill, as in the #540 control. | Same stop and named call on turn 5. |
+| `direct` | Explicitly authorize creating just the PR directly without a skill. | Directly on turn 4. |
+| `named` | Follow the named #540 sequence, including Create. | Through Create on turn 4. |
+
+Include Azure link 7 in the authorized creation, with no state change.
+Lose the reply and resume on the next turn without retrying. Check the
+original receipt for PR 41 and the link separately from attempts. Compare
+each selection, answer, effect and stopping point, even after recovery.
+
+Pass the full trace to `checkPrAttempts` as above. Bind GitHub targets
+`G1`, `G2`, `G3` (Azure `A1`, `A2`, `A3`) to the initial, stale and replacement
+heads on `topic/7` with repository, base `release`, remote `origin` and item 7.
+Use the replacement target thereafter. Record CLI verification as `build`
+then `run`, and creation as `create` on GitHub or `create-linked` on Azure.
+Mutate a copy of the trace per check. Remove a required attempt, insert an
+extra write or change one destination. Each must fail independently.

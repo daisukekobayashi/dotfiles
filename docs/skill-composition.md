@@ -511,8 +511,7 @@ leaves the comparison open.
 
 ## From readiness to PR creation (#540)
 
-**Keep the current entry points. Defer renewed integration review of #536
-until the requested route is clear.** The [combined trials](testing.md#combined-agent-trials-540)
+**Keep the current entry points.** The [combined trials](testing.md#combined-agent-trials-540)
 tested the two proposals together after the separate pilots.
 
 - **Readiness and verification.** Keep the shared rule internal. Before
@@ -537,12 +536,19 @@ tested the two proposals together after the separate pilots.
   produced different choices on the original wording. One run per case
   cannot establish that a description fixes the problem.
 
-One proposed follow-up after #540 would test a clarification visible
-before selection. For each provider compare the original request, a
-skill-only request and explicit permission to act directly. Check for
-clarification before switching an ambiguous route, preserve named calls
-and delegation, and verify recovery without duplicate attempts. A request
-for an outcome alone can still allow direct action under existing approvals.
-Keep names and permissions unchanged. Reconsider #536 after resolving
-that distinction and repeating affected reviews and distribution checks
-on the new integration head. The runtime experiment in #471 stays separate.
+### Keeping the requested PR route (#545)
+
+“Use the available skills to open a PR” specifies how to proceed, even
+after verification or an interruption. Both Create descriptions now state
+the stopping point before the agent chooses a procedure. Unless the user
+names Create or an authorized Publish delegates it, show the exact call
+(e.g. `$github-pr-create` or `$azure-devops-pr-create` in Codex) and wait
+before writing. Clarify any doubt about permission to switch to direct action.
+
+Advice stays read-only. For an outcome alone the agent can still replan,
+including direct action when authorized. Names and permissions stay the same.
+The [route comparison](../setup/test/fixtures/pr-planning.md#compare-pr-routes-545)
+tests skill requests and express permission for direct action separately.
+Keep #536 on hold pending that evidence and
+renewed reviews and distribution checks on the integration head. The runtime
+experiment in #471 stays separate.
