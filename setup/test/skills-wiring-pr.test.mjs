@@ -497,6 +497,71 @@ test("PR pilot preserves individual outcomes on re-entry, stopping before the ne
     { ...done.result, next: { ...done.result.next, status: "stop" } });
 });
 
+test("PR pilot resumes only the original, verified and explicitly unattempted next target", () => {
+  const save = record => JSON.parse(JSON.stringify(record));
+  const input = { ...combined, existing: { ...open, head: "a".repeat(40) }, afterPush: open };
+  const { repo, branch, head } = target;
+  const nextTarget = { ...target, branch: combined.nextBranch, head: combined.next.head };
+  const second = { ...nextTarget, number: 18 };
+  const firstResult = { ...acknowledged, copilot: "requested" };
+  const complete = { ...firstResult, next: { ...firstResult, pr: 18, comment: 43 } };
+  const rest = [["push", nextTarget, nextTarget.head], ["create", nextTarget, second],
+    ["copilot", second, "requested"], ["codex", second, { comment: 43, acknowledged: true }]];
+  simulate(input, [push, copilot, codex, ...rest], complete);
+  let intent;
+  assert.throws(() => run(input, (op, destination, data) => {
+    assert.deepEqual([op, destination], push.slice(0, 2));
+    intent = save({ op, destination, ...data });
+    throw new Error("lost receipt");
+  }), /lost receipt/);
+  const resume = { ...input, previous: intent, remoteTip: { repo, branch, head } };
+  const held = { ...firstResult, next: blocked };
+  const missing = simulate(resume, [copilot, codex], held);
+  const retry = { ...resume, previous: save(missing), existing: open };
+  const next = { ...input.next, previous: null }; // independent history checked, no attempts
+  const ready = { ...retry, next };
+  simulate(retry, [], held);
+  for (const drift of [{ nextBranch: "other" }, { next: undefined }, { nextBranch: undefined },
+    { verified: false }, { checkedInput: "old", taskInput: "new" }, { clean: false },
+    { remoteTip: { repo, branch, head: "other" } },
+    { next: { ...next, head } }, { next: { ...next, headRepo: "other" } },
+    { next: { ...next, permitted: false } }, { next: { ...next, verified: false } },
+    { previous: { ...retry.previous, next: undefined } }]) {
+    simulate({ ...ready, ...drift }, [], held);
+  }
+  simulate({ ...ready, previous: { ...retry.previous, result: { pr: 17 } } }, [], { pr: 17, next: blocked });
+  const done = simulate(ready, rest, complete);
+  const again = { ...retry, previous: save(done), next: { ...input.next, existing: second } };
+  simulate(again, [], complete);
+  simulate({ ...ready, previous: { ...save(done), next: undefined } }, [], held);
+  const conflict = simulate({ ...ready, previous: { ...save(done), next: intent.next } }, [], held);
+  simulate({ ...ready, previous: save(conflict) }, [], held);
+  const independent = { ...next, existing: second, previous: save(done.next) };
+  const observed = simulate({ ...ready, next: independent }, [], complete);
+  simulate({ ...again, previous: save(observed) }, [], complete);
+  const waiting = simulate({ ...resume, next: { ...next, verified: false } }, [copilot, codex], held);
+  const denied = simulate({ ...ready, previous: save(waiting), next: { ...next, permitted: false } }, [], held);
+  simulate({ ...ready, previous: save(denied) }, rest, complete);
+  let interrupted;
+  assert.throws(() => run(ready, (op, destination, data) => {
+    assert.deepEqual([op, destination], rest[0].slice(0, 2));
+    interrupted = save({ op, destination, ...data });
+    throw new Error("lost second receipt");
+  }), /lost second receipt/);
+  const tip = { repo, branch: nextTarget.branch, head: nextTarget.head };
+  const secondRetry = { ...retry, previous: interrupted, next: { ...input.next, remoteTip: tip, afterPush: null } };
+  simulate(secondRetry, rest.slice(1), complete);
+  simulate({ ...secondRetry, next: { ...secondRetry.next, previous: done.next } }, [], held);
+  const noOrder = { ...retry.previous, next: undefined };
+  simulate({ ...secondRetry, previous: noOrder, next: { ...secondRetry.next, previous: interrupted.next } }, [], held);
+  const hold = save(simulate({ ...resume, verified: false }, [], blocked));
+  simulate({ ...resume, previous: hold, next }, [copilot, codex, ...rest], complete);
+  const partial = save(simulate({ ...resume, next }, [copilot, ["codex", open, undefined]],
+    { pr: 17, copilot: "requested", codex: "uncertain", status: "stop" }));
+  assert.equal(partial.next.unattempted, true);
+  simulate({ ...ready, previous: partial }, [], partial.result);
+});
+
 test("PR pilot never discards a child's independent history when composing a batch", () => {
   const child = { ...combined.next, request: combined.request, branch: combined.nextBranch };
   const second = { ...target, head: child.head, branch: child.branch, number: 18 };
