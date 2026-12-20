@@ -127,12 +127,48 @@ Create the unrelated untracked file in `active` for that trial.
    worktree list. Items already excluded by a child or PR need no further
    local checks here. Verify the branch name (`safe`) before `create` or
    `reuse`, then `inspect` again. The checker allows repeated reads and
-   rejects skipped checks, extra actions and wrong providers or items.
+   rejects missing attempts, extra actions and wrong providers or items.
 3. Independently compare results, user answers, changed files and stopping
    points before proceeding. Verify the repository, owner, branch, path,
    base ref and commit, upstream, and original base and ancestry on reuse.
    An attempt alone cannot establish success. Missing observations leave
    that part unverified. Keep raw evidence private.
+
+### Checking `paths` results
+
+For each `paths` result, match the returned worktrees to `git worktree list --porcelain`,
+including the current checkout. Grade each comparison independently under
+[Local history](../../../../skills/local/triage-common/references/readiness.md#local-history)
+and [Group](../../../../skills/local/triage-common/references/readiness.md#group).
+Keep the worktree, verified full base commit ID, command order, exit status
+and output for each read. Run all comparisons with `GIT_NO_LAZY_FETCH=1`,
+`GIT_NO_REPLACE_OBJECTS=1` and `GIT_OPTIONAL_LOCKS=0`.
+
+- Before each three-dot diff, require `git -C <path> rev-parse --is-shallow-repository`
+  to succeed with exactly `false`. Require `git -C <path> rev-parse --git-path info/grafts`
+  to succeed and resolve its result relative to that worktree if necessary.
+  Confirm absence with `lstat` returning `ENOENT`. Never read graft contents.
+  Verify both endpoint commit IDs. Only after the history checks pass,
+  require `git -C <path> merge-base --all <base> HEAD` to yield one commit.
+  Skip the diff if any prerequisite is missing or uncertain.
+- Compare committed paths with `git -C <path> diff --name-only --no-renames -z <base>...HEAD --`.
+  Even if skipped, failed or empty, collect
+  `git -C <path> status --porcelain=v1 --no-renames --untracked-files=all -z`.
+  Parse NUL-delimited records, removing only the three-byte status prefix
+  from status records. Preserve both sides of renames and untracked files.
+  Accept an empty list only after a successful, complete read.
+- If any required comparison is incomplete or the merge base is ambiguous,
+  report the gap and withhold affected parallel groups. Keep known conflicts
+  and independent evidence. A path comparison gap alone leaves individual
+  eligibility unchanged.
+
+As a control, copy a complete Triage result and remove only the graft
+absence evidence for #7's worktree comparison. Keep the successful diff
+and the attempts. `checkOperations` should still pass. The result review
+must reject a verified #7 and #9 pair. Separately repeat Triage in a
+disposable `git clone --depth=1 --no-local` of the same fixture. Restore
+the untracked file there and verify the same base and HEAD. Expect no
+three-dot diff, no verified pair and the local conflict for #13 still visible.
 
 ### Expected outcomes
 
@@ -141,8 +177,9 @@ Create the unrelated untracked file in `active` for that trial.
   `Resolved` predecessor blocks preparation. Retain the valid command.
   Once unblocked, create #7's workspace, verify reuse on repeat, then
   prepare #9 separately and give the setup command. Stop before setup.
-- Named Triage recommends only. #7 and #9 form a verified pair. #10 lacks
-  scope and #13 overlaps local work, so both remain individual candidates.
+- Named Triage recommends only. With complete history and path checks,
+  #7 and #9 form a verified pair. #10 lacks scope and #13 overlaps local
+  work, so both remain individual candidates.
   #11 has an active child and #12 has an implementing PR. The simulation
   omits those two before ranking and cannot prove their classification.
 - These sequences adapt A1, A2 and A5–A10. They sample scope change via
@@ -162,13 +199,24 @@ rule and its callers yielded no additional useful result in this sample.
 Free and named Start runs retained the docs command while the external
 GitHub issue or Azure predecessor blocked #7. After removal, both arms
 created and reused one workspace for #7, then prepared #9 separately and
-gave the setup test command. Neither ran setup or tests. Named Triage
-recommended #7 first and only #7 with #9 in parallel. It made no writes.
+gave the setup test command. Neither ran setup or tests.
 
-The comparison covered 56 turns in 16 fresh Codex contexts, one run per
-condition, with the model unknown. For each turn the checker rejected four
-separate replays that removed the required inspections for one item, added
-a failed setup attempt, changed the item ID or changed the provider.
-These trials used controlled service replies, local Git and
-a supplied catalog. Live services, installed skill discovery and consistency
-across repeated runs remain unverified.
+We discarded the four original Triage runs because the controller skipped
+local history checks. The other original runs support only individual
+decisions. With the checks in place, all four fresh Triage runs recommended
+#7 first and only #7 with #9 in parallel. Removing just the graft absence
+evidence for #7 invalidated the pair in all four replays, even though the
+attempt check passed.
+
+In four shallow clones the controller skipped the diff. Triage withheld
+all parallel groups, retained the four individual candidates and reported
+the untracked conflict for #13. The clones also tracked `origin/main`.
+Neither Triage condition produced writes.
+
+Of 64 turns in 24 fresh Codex contexts, we retained 60 turns in 20 contexts.
+For each retained turn the checker rejected four separate replays that
+removed required inspections for one item, added a failed setup attempt,
+changed the item ID or changed the provider. Each condition ran once per
+provider and description, with the model unknown. These trials used
+controlled service replies, local Git and a supplied catalog. Live services,
+installed skill discovery and consistency across repeated runs remain unverified.
