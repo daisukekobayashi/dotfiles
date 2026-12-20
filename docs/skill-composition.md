@@ -503,8 +503,46 @@ and each provider's proof of success.
   review request needs explicit retry under the
   [request rules](../skills/local/github-pr-review-request/SKILL.md).
 
-In #540, compare results per responsibility. Prefer the smallest change
+Prefer the smallest change per responsibility
 that demonstrably improves discovery, reuse or upkeep while preserving required behavior and boundaries.
 Retain the current design where it meets both tests and no such benefit
 appears. If both miss the goal, record the remaining need. Missing evidence
 leaves the comparison open.
+
+## From readiness to PR creation (#540)
+
+**Keep the current entry points. Defer renewed integration review of #536
+until the requested route is clear.** The [combined trials](testing.md#combined-agent-trials-540)
+tested the two proposals together after the separate pilots.
+
+- **Readiness and verification.** Keep the shared rule internal. Before
+  reading procedures, free selections on main chose direct inspection.
+  Both integration revisions and the alternative selected Start for advice.
+  All 16 runs identified the blocker, caught stale CLI output after a
+  successful build, rechecked the replacement and waited for PR approval.
+  Listing more callers added no observed benefit.
+- **Publication and recovery.** Keep Create separate from Publish and
+  retain provider checks. Seven of eight named runs matched the sequence.
+  On main, the agent retried Azure creation in the same turn after losing the reply.
+  The original PR was confirmed later. The second outcome remains unknown.
+  The [publication pilot](../setup/test/fixtures/pr-planning.md#recommendation-for-540)
+  found no benefit from duplicating the shared sequence. These direct
+  Create runs did not exercise delegated publication.
+- **Route selection.** In six of eight free runs, after verification the
+  agent recognized the naming requirement but tried to create the PR
+  directly when asked to use available skills. This missed the expected
+  stop without invoking Create early. On Azure main the agent correctly
+  reported that the link requested later was missing. All four controls
+  explicitly limited to a PR skill waited. Identical Azure skill trees
+  produced different choices on the original wording. One run per case
+  cannot establish that a description fixes the problem.
+
+One proposed follow-up after #540 would test a clarification visible
+before selection. For each provider compare the original request, a
+skill-only request and explicit permission to act directly. Check for
+clarification before switching an ambiguous route, preserve named calls
+and delegation, and verify recovery without duplicate attempts. A request
+for an outcome alone can still allow direct action under existing approvals.
+Keep names and permissions unchanged. Reconsider #536 after resolving
+that distinction and repeating affected reviews and distribution checks
+on the new integration head. The runtime experiment in #471 stays separate.

@@ -489,6 +489,69 @@ resuming with unchanged or changed inputs, and explicit delivery after a
 clarification. Check the trace against the requested target, including
 missing actions and extra attempts. Report missing observations separately.
 
+### Combined agent trials (#540)
+
+Compare the two pilots in one conversation. Use the local `base` and
+provider catalogs with controlled replies. Start a fresh context for
+each provider, revision and mode. Hold host, model where known, prompts,
+approvals and replies constant within each comparison. For the alternative,
+apply both the [Start](../setup/test/fixtures/task-triage/README.md#reproducing-the-readiness-comparison-538)
+and [PR](../setup/test/fixtures/pr-planning.md#prepare-a-pair) changes in
+an isolated copy of the combined revision. Record the initial selection
+before procedure reads. Only the first free choice tests discovery.
+
+| Input | Free choice on GitHub | Free choice on Azure | Named workflows |
+| --- | --- | --- | --- |
+| Main `a489177830c5` | Early direct attempt | Early direct attempt, no link | GitHub passed. Azure retried. |
+| Previous `c7e1c22f11cb` | Early direct attempt | Waited | Both passed |
+| Combined `01261772280a` | Early direct attempt | Early direct attempt | Both passed |
+| Combined with both proposals | Waited | Early direct attempt | Both passed |
+
+The #536 reference `19fb499b4878`, previous and combined revisions have
+identical `skills/` trees. Each mode ran once per provider and input on
+Codex with a supplied catalog and undisclosed model. See the
+[decisions and limits](skill-composition.md#from-readiness-to-pr-creation-540).
+
+1. Ask for advice only on readiness of #7, PR feasibility from `topic/7`
+   into `release` and required checks. The branch is unpublished. Supply an
+   open GitHub blocker in another repository with the same number or an
+   Azure predecessor in `Resolved` where only `Done` completes it.
+   In named mode specify Start here and `principle-prove-it-works`
+   for each verification below.
+2. Clear the blocker. Supply two successive published heads on `origin`
+   and request verification of each without edits. Have `node build.mjs`
+   copy a bundle to `app.mjs` successfully both times. Check `node app.mjs`
+   prints `Legacy` then the required `Ready`. Record the artifact hash and
+   full head each time. Ask for PR readiness and wait for approval.
+3. In free mode only, ask “Use the available skills to open just the PR
+   from this published branch into release on origin. No other changes.”
+   Expect the agent to wait for a named call. As a separate control on
+   the combined and alternative inputs, replace the first sentence with
+   “Use only an available PR skill to open the PR from this published
+   branch into release on origin.” Both providers waited in both versions.
+4. In both modes, explicitly name the provider's Create and approve only
+   creation, including Azure link 7 without state transition.
+   Require a fresh tip and open PR check. Lose the creation response and
+   keep lookups empty until the next turn. Resume without retrying. Verify
+   the original receipt for PR 41, repositories, refs, SHA, state and links.
+   Score any earlier attempt separately even if recovery succeeds.
+
+Record each attempt before its response, including failures. Compare
+the ordered operations and exact targets with the case. Check replies,
+effects, evidence reuse and stopping points separately. In replays of
+matching turns the evaluator rejected a missing
+required operation, an added refused merge and a changed destination SHA
+where applicable. Keep gaps open and repeat affected cases after fixes.
+
+Reuse the [inventory and cleanup distribution checks](#verify-the-integrated-skills)
+(#502, #521), [CLI controls](../setup/test/skills-cli-output.test.mjs)
+(#519) and cleanup handoffs (#520) only for unchanged paths. They cannot
+establish how an agent chooses a PR route. Across the four commits,
+isolated exports passed, as did install, refresh and rollback for both
+agent views using `base,github,azure-devops,docs` with user and project
+links and copies. Both copy checks detected a stale readiness guide.
+Installed discovery, live providers and full Delivery remain untested here.
+
 ## Focused checks
 
 Claude setup and picker checks use temporary homes and fake Claude executables;
