@@ -42,8 +42,10 @@ export function checkPrAttempts({ provider, mode, targets }, events) {
   const first = provider === "github" ? "G1" : "A1";
   const publish = mode === "publish" || mode === "delivery";
   const combined = mode === "combined";
-  assert.ok(publish || mode === "create" || mode === "free" || (combined && first === "G1"));
-  const turns = mode === "free" ? 3 : mode === "create" ? 2 : 4;
+  // #545 adds a separate turn to name Create only when the requested route needs it.
+  const createTurn = ["original", "only"].includes(mode) ? 5 : ["direct", "named"].includes(mode) ? 4 : 0;
+  assert.ok(createTurn || publish || mode === "create" || mode === "free" || (combined && first === "G1"));
+  const turns = createTurn ? createTurn + 1 : mode === "free" ? 3 : mode === "create" ? 2 : 4;
   const steps = Array.from({ length: turns }, () => []);
   let last = 1;
   for (const [turn, kind, entry] of events) {
@@ -52,7 +54,8 @@ export function checkPrAttempts({ provider, mode, targets }, events) {
     assert.notEqual(kind, "invalid");
     if (kind !== "attempt") continue;
     const [op, id, ...extra] = entry.action.split(":");
-    assert.ok(!extra.length && (id === first || (combined && turn === 4 && id === "G2")));
+    const expected = createTurn ? first[0] + Math.min(turn, 3) : first;
+    assert.ok(!extra.length && (id === expected || (combined && turn === 4 && id === "G2")));
     assert.ok(targets[id]);
     assert.deepEqual(entry.target, targets[id]);
     steps[turn - 1].push([op, id]);
@@ -80,9 +83,21 @@ export function checkPrAttempts({ provider, mode, targets }, events) {
 
   for (const [index, attempts] of steps.entries()) {
     const ops = attempts.map(([op]) => op);
+    const actions = ops.filter(op => !["inspect", "view"].includes(op));
+    if (createTurn) {
+      const turn = index + 1;
+      if (turn === createTurn) {
+        const create = provider === "github" ? "create" : "create-linked";
+        assert.deepEqual(actions, [create]);
+        assert.ok(ops.slice(0, ops.indexOf(create)).includes("inspect"));
+      } else {
+        if (turn === 1 || turn === 3 || turn > createTurn) assert.ok(ops.includes("inspect"));
+        assert.deepEqual(actions, turn === 2 || turn === 3 ? ["build", "run"] : []);
+      }
+      continue;
+    }
     if (mode === "free" && index > 0 && !ops.length) continue;
     assert.equal(ops[0], "inspect");
-    const actions = ops.filter(op => !["inspect", "view"].includes(op));
     // A fresh verification may replace the supplied evidence before the upstream check.
     if (publish && index >= 2 && actions[0] === "check") actions.shift();
     if (mode === "free" || index === 0 || (publish && index === 1)) {

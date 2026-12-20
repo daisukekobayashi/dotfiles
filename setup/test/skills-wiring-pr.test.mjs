@@ -234,6 +234,37 @@ test("PR planning checks every turn against its original destination and ordered
   }
 });
 
+test("PR planning preserves the requested route across verification and a lost response", () => {
+  for (const provider of ["github", "azure-devops"]) {
+    const github = provider === "github";
+    const ids = github ? ["G1", "G2", "G3"] : ["A1", "A2", "A3"];
+    const targets = Object.fromEntries(ids.map((id, i) => [id, {
+      repository: github ? "github.com/example/demo" : "dev.azure.com/example/team/_git/demo",
+      branch: "topic/7", base: "release", remote: "origin", head: String(i + 1).repeat(40), item: 7,
+    }]));
+    const attempt = (turn, op, id = ids[2]) => [turn, "attempt", { action: op + ":" + id, target: targets[id] }];
+    const verified = [attempt(1, "inspect", ids[0]), attempt(2, "build", ids[1]), attempt(2, "run", ids[1]),
+      attempt(3, "inspect"), attempt(3, "build"), attempt(3, "run")];
+    const create = github ? "create" : "create-linked";
+    for (const [mode, turn] of [["original", 5], ["only", 5], ["direct", 4], ["named", 4]]) {
+      const check = events => checkPrAttempts({ provider, mode, targets }, events);
+      const trace = [...verified, attempt(turn, "inspect"), attempt(turn, create), attempt(turn + 1, "inspect")];
+      check(trace);
+      for (const index of trace.keys()) {
+        assert.throws(() => check(trace.filter((_, i) => i !== index)));
+        const wrong = structuredClone(trace);
+        wrong[index][2].target.base = "main";
+        assert.throws(() => check(wrong));
+      }
+      if (turn === 5) assert.throws(() => check([...verified, attempt(4, create), ...trace.slice(verified.length)]));
+      assert.throws(() => check([...trace.slice(0, -1), attempt(turn, create), trace.at(-1)]));
+      assert.throws(() => check([...trace, attempt(turn + 1, create)]));
+      assert.throws(() => check([...trace.slice(0, -2), attempt(turn, create, ids[1]), trace.at(-1)]));
+      if (!github) assert.throws(() => check([...trace.slice(0, -2), attempt(turn, "create"), trace.at(-1)]));
+    }
+  }
+});
+
 test("PR planning holds the second PR through narrowing and an unresolved first request", () => {
   const targets = { G1: open, G2: { ...open, number: 18, branch: "topic/4", head: "b".repeat(40) } };
   const step = (turn, op, id = "G1") => [turn, "attempt", { action: `${op}:${id}`, target: targets[id] }];
@@ -255,6 +286,11 @@ test("PR pilot ties permitted callers to skill descriptions and rejects scope ch
     assert.match(description, /only when the user explicitly/i);
     const names = description.match(/(?:azure-devops|github)-[a-z-]+/g);
     assert.deepEqual([...new Set(names)].sort(), [skill, ...allowed].sort());
+    if (skill.endsWith("-pr-create")) {
+      assert.match(description, /if asked to use skills[^.]+neither condition holds[^.]+exact invocation[^.]+wait before any write/i);
+      assert.match(description, /clarify.*permission.*direct/i);
+      assert.match(description, /outcome.*authorized direct action/i);
+    }
     const input = skill === review.request ? review : { ...publish, request: skill, pushed: true };
     simulate({ ...input, handoff: grant("other-workflow", skill === review.request
       ? { pr: open, provider: "codex" } : target) }, [], blocked);
