@@ -13,25 +13,30 @@ const pairs = {
 
 function describe(outcome, name, github, azure) {
   const service = github && azure ? "GitHub or Azure DevOps" : github ? "GitHub" : "Azure DevOps";
-  const item = github && azure ? "GitHub issue or Azure DevOps Work Item" : github ? "GitHub issue" : "Azure DevOps Work Item";
+  const item = [
+    github && "GitHub issue in the current repository",
+    azure && "Azure DevOps Work Item in the current repository's organization and project",
+  ].filter(Boolean).join(" or ");
   switch (outcome) {
     case "task-create":
-      return `Draft a new ${item} from a discussion or proposal. Preview first. Create only confirmed items and links.`;
+      return `Draft one or more items from a discussion or proposal (${item}). Preview first. Create only confirmed items and links.`;
     case "task-spec-review":
-      return `Only when explicitly named ${name}. Assess one ${item} specification before implementation. Read only. No ranking, PR review or start.`;
+      return `Only when explicitly named ${name}. Assess one specification before implementation (${item}). Read only. No ranking, PR review or start.`;
     case "task-start":
-      return `Start work on one or more identified items (${item}) in the current repository, directly or through delivery. ` +
+      return `Start work on one or more identified items (${item}), directly or through delivery. ` +
         "Check readiness first. For advice stop before preparation, for workspace only before setup, for baseline only before edits. Otherwise implement.";
     case "task-delivery":
       return `Only on a full delivery request for identified items (${item}). Coordinate start, preflight, implementation, reviews, publication, ` +
         "approved merge and confirmed cleanup. Resume from evidence." +
         (github ? " GitHub includes the Codex review cycle." : "") +
-        (azure ? " Azure DevOps requires completion and Work Item state checks." : "");
+        (azure ? " Azure requires Azure Repos Git on Azure DevOps Services, completion and Work Item state checks." : "");
     case "pr-review":
-      return `Only when explicitly named ${name}. Assess one ${service} PR diff and review state before merge. Read only. No posting, review request or merge.`;
+      return `Only when explicitly named ${name}. Assess one ${service} PR diff and review state in the current repository before merge. ` +
+        (azure ? "For Azure DevOps, match the current organization and project too. " : "") +
+        "Read only. No posting, review request or merge.";
     case "pr-publish": {
       const delivery = name === outcome ? "task-delivery" : github ? "github-issue-delivery" : "azure-devops-work-item-delivery";
-      return `Publish local work as a verified ${service} PR. Only when explicitly named ${name} or delegated for this target by an explicitly requested ${delivery}` +
+      return `Publish specified local branches or worktrees as verified ${service} PRs. Only when explicitly named ${name} or delegated for this target by an explicitly requested ${delivery}` +
         (github ? ", or on GitHub only by an explicitly requested github-pr-codex-review-cycle or github-pr-publish-and-ai-review-request" : "") +
         ". Verify before any commit or push. Delegate creation to the matching provider only." +
         (github ? " GitHub uses github-pr-create." : "") +
@@ -39,7 +44,7 @@ function describe(outcome, name, github, azure) {
         " Stop before review requests.";
     }
     case "worktree-cleanup":
-      return `Inspect ${service} worktree cleanup targets directly or through delivery. Preview without stopping or deleting anything. ` +
+      return `Inspect ${service} worktree cleanup targets for a local branch in the current repository, directly or through delivery. Preview without stopping or deleting anything. ` +
         "Remove only exact confirmed targets after verifying merge or completion.";
   }
 }

@@ -11,9 +11,9 @@ const outcomes = {
   "task-spec-review": /specification before implementation.*Read only.*No ranking, PR review or start/,
   "task-start": /readiness.*before preparation.*before setup.*before edits.*Otherwise implement/,
   "task-delivery": /Only on a full delivery request.*preflight.*approved merge and confirmed cleanup.*Resume/,
-  "pr-review": /PR diff and review state.*Read only.*No posting, review request or merge/,
-  "pr-publish": /Verify before any commit or push.*Stop before review requests/,
-  "worktree-cleanup": /Preview without stopping or deleting.*exact confirmed targets after verifying merge or completion/,
+  "pr-review": /PR diff and review state in the current repository.*Read only.*No posting, review request or merge/,
+  "pr-publish": /specified local branches or worktrees.*Verify before any commit or push.*Stop before review requests/,
+  "worktree-cleanup": /local branch in the current repository.*Preview without stopping or deleting.*exact confirmed targets after verifying merge or completion/,
 };
 const providers = ["github", "azure-devops"];
 function providerName(provider, outcome) {
@@ -71,6 +71,13 @@ test("the supplied catalogs change just seven pairs and their references, with n
         for (const text of [description, candidate]) {
           assert.match(text, outcomes[outcome]);
           assert.equal(text.includes("explicitly named"), explicit.includes(entry.name));
+          if (outcome.startsWith("task-")) {
+            assert.match(text, entry.name.startsWith("github-")
+              ? /GitHub issue in the current repository/
+              : /Azure DevOps Work Item in the current repository's organization and project/);
+          }
+          if (entry.name === "azure-devops-pr-review") assert.match(text, /current organization and project/);
+          if (entry.name === "azure-devops-work-item-delivery") assert.match(text, /Azure Repos Git on Azure DevOps Services/);
         }
         assert.equal(candidate.includes("GitHub"), selected.includes("github"));
         assert.equal(candidate.includes("Azure DevOps"), selected.includes("azure-devops"));
