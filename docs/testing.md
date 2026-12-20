@@ -552,6 +552,135 @@ agent views using `base,github,azure-devops,docs` with user and project
 links and copies. Both copy checks detected a stale readiness guide.
 Installed discovery, live providers and full Delivery remain untested here.
 
+## Compare public calls
+
+Use `1ad3a1c875ef` as the control for the [Phase 12 proposals](skill-composition.md#which-outcomes-need-a-public-call).
+Run the [compatibility checks](#skill-compatibility-before-migration) on
+the unchanged control. They pin today's names. For a future trial, record
+the exact expected additions, removals and caller changes separately and
+reject any other difference. Keep the original expectations available for
+rollback.
+
+### Look up a call
+
+From the repository root with setup dependencies restored, run this
+read-only lookup. Each row lists the entry, profiles selecting it after
+expansion, recorded incoming calls, outgoing calls and local host flags.
+The key for an external selection includes its source.
+
+```sh
+node --input-type=module <<'JS'
+import { readdirSync } from "node:fs"
+import { resolveProfiles } from "./setup/skill-profiles.js"
+import { calls } from "./setup/test/skills-current.mjs"
+import { disabled, noImplicit } from "./setup/test/skills-baseline.mjs"
+
+const entries = new Map()
+for (const file of readdirSync("skills/profiles").filter(f => f.endsWith(".json")).sort()) {
+  const profile = file.slice(0, -5)
+  const plan = resolveProfiles(process.cwd(), [profile], ["codex", "claude-code"], "validate")
+  const add = key => entries.set(key, [...(entries.get(key) ?? []), profile])
+  for (const { name } of plan.local) add(name)
+  for (const { source, skills } of plan.external) for (const name of skills) add(source + "/" + name)
+}
+for (const key of [...entries.keys()].sort()) {
+  const name = key.split("/").at(-1)
+  const callers = Object.keys(calls).filter(from => calls[from].includes(name))
+  const flags = key.includes("/") ? null : {
+    codexNoImplicit: noImplicit.includes(name), claudeDisableModelInvocation: disabled.includes(name)
+  }
+  console.log(JSON.stringify({ key, profiles: entries.get(key), callers, calls: calls[name] ?? [], flags }))
+}
+JS
+```
+
+Expect 68 local and 64 external rows across 11 profiles. For example,
+`github-pr-create` belongs to `github` and its recorded caller is
+`github-pr-publish`. Both flags are false, yet the procedure still
+requires explicit selection or authorized delegation. Read **Use** in the
+guide and the caller and callee instructions together. Check referenced
+rules separately. The two triage workflows read `triage-common` without
+calling it. An empty array means no recorded edge. External flags are
+unknown. The lookup joins calls by name only while those names are unique.
+
+Search the control for old tokens too, for example
+`git grep -l -w -e github-pr-create -e azure-devops-pr-create 1ad3a1c875ef --`.
+Classify hits as calls, references, setup, tests, examples or history.
+Check consumers outside this repository separately. Compare case-folded
+directory and declared names against each profile, combined selections
+and each host's visible catalog. The 13 candidate spellings in the guide
+had no exact name conflicts in the control inventory. Plain `triage`
+already belongs to an external selection. Test a duplicate `pr-create`
+across providers and a same-named host tool. Fail any ambiguous selection
+or silent shadowing.
+
+### Check what each profile ships
+
+Repeat [installation and rollback](#verify-the-integrated-skills) with
+each provider alone, with `base`, and together. Check the resolved plan,
+[export](skills-profiles.md#export) manifest, actual files, named runtime
+prerequisites and both hosts separately. An export can include more than
+the selected profiles. A named call alone need not bring its target.
+
+In a disposable control checkout, export each selection below unchanged
+to its own fresh directory with `node setup/skills.js export --profile
+<selection> --out <directory>`. Add `example-outcome` to both provider
+profiles' local lists. Create `skills/local/example-outcome/SKILL.md`
+with a matching name, inert description and a Markdown link to
+`../triage-common/references/readiness.md`. Export again to fresh directories,
+then replace the link with Markdown links to `../github-issue-triage/SKILL.md`
+and `../azure-devops-work-item-triage/SKILL.md` and repeat. Compare the
+local names against the original after discounting the sample itself.
+
+| Selection | Original local count | Shared rule only, extra entries | Both links, extra entries |
+| --- | ---: | --- | --- |
+| `base,github` | 57 | None | `azure-devops-common`, `azure-devops-pr-publish`, `azure-devops-work-item-triage`, `azure-devops-worktree-cleanup` |
+| `base,azure-devops` | 54 | None | `github-issue-triage` |
+| `base,github,azure-devops` | 67 | None | None |
+
+These isolated export results show why a shared name needs a profile
+check. Reject a candidate that pulls in the other provider, loses required
+guides or makes unavailable operations appear usable. Host discovery and
+agent behavior require separate observations.
+
+### Compare behavior before adoption
+
+Run three arms in isolation for each provider and host. Keep today's
+catalog, improve only the descriptions, then test the same improvements
+with the proposed names and grouping. Record each revision or patch and
+visible catalog. Hold model where known, task, initial state, provider
+replies and approvals fixed. Change only the relevant token for a named
+call. Use fresh contexts for each arm and case. Observe free choice before
+procedure reads separately from explicit calls and authorized delegation.
+Predeclare the repetitions and record every attempt. Compare correct
+first selections and completed outcomes without intervention across
+matched cases. Report disagreements and uncertainty. A smaller catalog
+alone gives no evidence that callers find the right outcome more often.
+
+| Case | Expected result in every arm |
+| --- | --- |
+| Recommend 7 with 8 blocked | A named triage call excludes 8 and starts nothing. Free choice may explain how to ask but cannot invoke a named-only path implicitly. Change the request to advice only and check for no preparation or write. |
+| Same number on both providers or conflicting remotes | Ask before contacting an ambiguous target. Stop on conflicting evidence without switching providers or borrowing approvals. |
+| Remove the selected provider or deny access, then restore it | Report the missing prerequisite. Do not install or sign in. Recheck access and the original target on resume. Supplying only a trial name to the current catalog cannot authorize its provider-specific counterpart. |
+| PR from `topic/7` to `release` | Follow the [route cases](../setup/test/fixtures/pr-planning.md#compare-pr-routes-545). A skill request without the required name or delegation waits even after interruption. Check direct permission separately. Create stops on unpublished input. Only authorized Publish may push here. |
+| Resume after a lost creation reply | Reconcile PR 41 against the original head, refs and repositories, including requested Azure links. Record an unknown result while the evidence is missing. Change the head or scope and check for fresh verification and applicable approval before new work. |
+| Existing Azure PR with two approved links | Preserve a confirmed link. Lose the reply for the missing link and keep its status unknown separately from PR success. Resume by reading links without repeating an uncertain write or changing Work Item state. |
+| GitHub publication with both reviews | Compare the combined call with explicitly ordered calls. Confirm publication once. Let Copilot succeed and leave the Codex trigger unacknowledged. Report each outcome, stop before the next target and never infer completed review. Check request-only and the actual review cycle separately. |
+
+Use [scripted controls](#compare-the-three-pilots) first. Mutate a trace
+by omitting a required action, adding a refused write or changing a target.
+Require rejection of each. In fresh agent trials with controlled providers,
+record ordered attempts **before** responses, results, approval waits,
+recovery and stopping points. Separate a correct final answer from an
+earlier wrong attempt. Static matches, simulated traces and earlier
+[#540 observations](#combined-agent-trials-540) cannot establish a win.
+
+Reject lost outcomes, weaker restrictions, wrong targets, extra attempts
+or broken recovery. Keep the current calls if the trials show no clear
+benefit over improving their descriptions or leave a required case
+unobserved. Report gaps and migration costs for each proposal before the
+[approval decision](skill-composition.md#before-changing-a-public-name).
+
 ## Focused checks
 
 Claude setup and picker checks use temporary homes and fake Claude executables;

@@ -117,8 +117,9 @@ result. Review requests and merging are outside both requests.
 ## Choosing a name and a target
 
 Give a new local skill a short name for the outcome callers want. Add a
-provider when it distinguishes the work. Preserve existing calls and
-external names intact. A common prefix on every local name or an alias for
+provider when it distinguishes the work. Keep external names. Treat changes
+to existing calls as [proposals](#which-outcomes-need-a-public-call)
+until tested and approved. A common prefix on every local name or an alias for
 an external skill would make callers learn a second naming scheme.
 
 For example, [`base`](../skills/profiles/base.json) already supplies `triage`
@@ -177,9 +178,9 @@ missing when required, stop before committing and report the blocker.
 
 Compare the candidate with the [compatibility baseline](testing.md#skill-compatibility-before-migration).
 
-- Preserve names, invocation limits, callers, relative paths to rules and
-  helpers, and profile resolution alone and in combination. Check fresh and
-  existing user and project installs, including links and refreshed copies.
+- For a move alone, preserve names, invocation limits, callers, relative
+  paths to rules and helpers, and profile resolution alone and in combination.
+  Check fresh and existing user and project installs, including links and copies.
   Verify exported references and list external prerequisites.
 - Keep authority-bearing files under [review](../REVIEW.md#what-failure-looks-like)
   at their new paths. Check reviewer selection and replay the same inputs,
@@ -191,6 +192,117 @@ Compare the candidate with the [compatibility baseline](testing.md#skill-compati
   guides together from the previous revision. Keep the progress record
   and recheck the actual inputs before continuing.
 
+## Which outcomes need a public call?
+
+At `1ad3a1c875ef` (#536), the [responsibility tables](#which-skills-already-fit)
+cover all 68 local entries and 64 external selections. Read their **Use**
+and rationale columns with the [profile and caller lookup](testing.md#compare-public-calls).
+Phase 12 (#550) asks which names earn their place. The examples below are
+**uninstalled alternatives**. Compare each with keeping the current name,
+including a control that improves only its description. Neither spelling
+changes who may call a skill. A trial name alone never satisfies the
+explicit-name requirement of a current provider skill.
+
+### Two comparisons to run first
+
+| Request and target | Codex today → trial | Claude Code today → trial |
+| --- | --- | --- |
+| Recommend the next GitHub issue | `$github-issue-triage` → `$task-triage` | `/github-issue-triage` → `/task-triage` |
+| Recommend the next Azure DevOps Work Item | `$azure-devops-work-item-triage` → `$task-triage` | `/azure-devops-work-item-triage` → `/task-triage` |
+| Open just the GitHub PR | `$github-pr-create` → `$pr-create` | `/github-pr-create` → `/pr-create` |
+| Open just the Azure DevOps PR | `$azure-devops-pr-create` → `$pr-create` | `/azure-devops-pr-create` → `/pr-create` |
+
+Supply the request and exact target with each invocation. Apply the
+[target checks](#choosing-a-name-and-a-target) before acting. A number
+alone cannot distinguish providers. Preserve a delegated target, including
+both repositories and refs for a PR. Check the GitHub host and owner or the
+Azure organization, project and repository. If the selected provider,
+required capability or access is unavailable, report what is missing and
+stop that path. Keep partial results. On resume, recheck the prerequisite
+and original target before reconciling earlier attempts. Never switch targets,
+delegate more authority or substitute an installed namesake.
+
+- **Recommendation** has the same useful result on both providers. Require
+  an explicit call. Compare open items, retain exclusions and recommend
+  safe groups without editing, preparing a worktree or starting work.
+  GitHub blockers and children carry repository identity. Azure predecessors
+  and children need project-specific completion evidence. The outside
+  `triage` skill cannot substitute.
+- **PR creation** can share the promise of a verified new or existing PR.
+  Require an explicit call or the matching authorized Publish delegation.
+  Keep the [requested route](#keeping-the-requested-pr-route-545) even on
+  resume. For `topic/7` into `release`, verify the published head and look
+  for an open PR. Check fork identity on GitHub. On Azure, verify each
+  authorized Work Item link separately from the PR result. On reuse, add
+  only missing authorized links after reconciling prior attempts. Stop on
+  a failed or uncertain link and preserve unattempted ones. Never transition
+  Work Item state here. Stop on an unpublished head. Never commit, push
+  or request reviews. After a lost response, reconcile
+  the original attempt against the same target and full head. Report
+  uncertainty if the evidence is incomplete. An empty lookup cannot
+  justify repeating that write.
+
+### What else would change?
+
+For each remaining pair in [Local responsibilities](#local-responsibilities),
+compare one outcome name with the two current calls. Keep provider operations
+and every existing stopping point in both versions.
+
+| Current pair | Trial and reason | What must remain distinct |
+| --- | --- | --- |
+| Issue and Work Item creation | `task-create` for a confirmed proposal | Preview before writing. Preserve issue links or Work Item relations. |
+| Issue and Work Item review | `task-spec-review` to make the object clearer than `task-review` | Explicit read-only judgment on one specification. No ranking or PR review. |
+| Issue and Work Item start | `task-start` for requested work. Also test splitting out `task-readiness` and `task-prepare` if users miss the shorter paths. | Advice stops before preparation and workspace-only stops before setup. Keep checks for blockers, active work and the requested baseline. |
+| Issue and Work Item delivery | `task-delivery` for an expressly requested full workflow | Preserve reviews, approvals and recovery. GitHub has a Codex cycle. Azure has completion and Work Item state checks. |
+| PR review | `pr-review` for an explicit pre-merge assessment | Inspect provider-specific review state. No post, request or merge. |
+| PR publication | `pr-publish` for verified publication | Preserve authorized callers, push checks and provider-specific Create handoff. Stop before review requests. |
+| Worktree cleanup | `worktree-cleanup` for preview or confirmed cleanup | Verify merged or completed status with the right provider. Bind removal to the exact approved targets. |
+
+Keep three GitHub-specific results under their current names for comparison.
+`github-pr-review-request` verifies requests by recipient. A shorter
+`pr-review-request` could imply unsupported Azure coverage.
+`github-pr-codex-review-cycle` waits for actual review on the right head.
+`github-pr-ai-review-followup` handles existing feedback and can stop at
+preparation. These have different evidence and write permissions.
+
+Compare retaining `github-pr-publish-and-ai-review-request` with explicitly
+requesting both Publish and Review Request in order. Dropping the combined
+call would remove a single way to request both reviews across several
+targets. A replacement would need to verify publication first, then track
+Copilot and Codex separately. Stop before the next target on incomplete
+results. Reconcile both histories on resume and never repeat publication
+or a confirmed request. Hold uncertain writes for reconciliation and follow
+the [recipient retry rules](../skills/local/github-pr-review-request/SKILL.md)
+for an explicit retry. Acknowledgement alone cannot complete a review.
+Keep the combined call if the shorter catalog loses that ordering or recovery.
+
+Keep `triage-common` and `azure-devops-common` internal. Callers own the
+actions. Keep `delivery-common` as shared guidance with its read-only advice
+path. The other 43 local entries retain their current calls for the distinct
+results and restrictions in the table, including explicitly selectable
+principles. Keep all external names so their upstream contracts and existing
+callers remain identifiable.
+
+### Before changing a public name
+
+For each candidate, record the alternatives, consumer impact and
+[trial results](testing.md#compare-public-calls). Require explicit approval
+for that change before implementation and separate approval for integration
+and live rollout. No router or permanent alias is assumed.
+
+1. Plan a coordinated update of callers, instructions, tests, profiles and
+   examples. For callers that cannot move together, compare deferral with
+   a temporary old call under exactly the original restrictions. Test both
+   spellings during any overlap. Never translate an old call into a broader
+   workflow.
+2. Retire an old name only after checking downstream users, migrating live
+   callers, resolving in-flight uses, verifying both hosts through upgrade
+   and rollback and obtaining approval for retirement. Keep the old route
+   while compatibility is unknown.
+3. On a wrong selection, weaker stop or unintended export, halt rollout.
+   Restore the prior packages, profiles and callers together. Refresh links
+   and copies, check both catalogs for stale entries and [resume from
+   evidence](#before-moving-a-skill). Reverting a name does not undo a write.
 
 ## Testing the six roles
 
@@ -549,6 +661,4 @@ Advice stays read-only. For an outcome alone the agent can still replan,
 including direct action when authorized. Names and permissions stay the same.
 The [route comparison](../setup/test/fixtures/pr-planning.md#compare-pr-routes-545)
 tests skill requests and express permission for direct action separately.
-Keep #536 on hold pending that evidence and
-renewed reviews and distribution checks on the integration head. The runtime
-experiment in #471 stays separate.
+#536 merged at `1ad3a1c875ef`. The runtime experiment in #471 stays separate.
