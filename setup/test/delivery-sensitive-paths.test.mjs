@@ -5,6 +5,7 @@ import { devNull, tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { repoRoot } from "./skills-helpers.mjs";
+import { deliveryGuides, local } from "./skills-current.mjs";
 
 const scripts = path.join(repoRoot, "skills/local/delivery-common/scripts");
 const policy = "## Delivery sensitive paths\n";
@@ -68,6 +69,46 @@ function full(head) {
     rounds: [], next: { kind: "full" }, openMaterialSecurityFindings: 0, hostedRoundsSpent: 0,
     userLimits: { localReviewRounds: null, hostedReviewRounds: null, extraLocalReviewRounds: 0, extraHostedReviewRounds: 0 } };
 }
+
+test("provider baseline: base policy selects authority-bearing skills, references and evals", (t) => {
+  const { commit, match } = fixture(t);
+  const base = commit({ "AGENTS.md": readFileSync(path.join(repoRoot, "AGENTS.md")) });
+  const entries = [...new Set(Object.values(local).flat())].map((name) => name + "/SKILL.md");
+  const needClassification = new Set([
+    "triage-common", "principle-boundary-discipline", "principle-experience-first",
+    "principle-fix-root-causes", "principle-laziness-protocol", "principle-minimize-reader-load",
+    "principle-model-the-domain", "principle-redesign-from-first-principles",
+    "principle-subtract-before-you-add", "principle-type-system-discipline",
+  ]);
+  const references = [
+    ...deliveryGuides,
+    "triage-common/references/readiness.md",
+    "triage-common/references/parallel-work.md",
+    "delivery-common/references/risk-tier.md", "azure-devops-common/references/context.md",
+    "azure-devops-work-item-delivery/references/merge-and-state.md",
+    "github-pr-review-request/references/codex.md", "github-pr-review-request/references/copilot.md",
+    "evaluate-skill/references/execution.md", "statechart/references/render.md",
+    "create-verification-skill/references/project-skill-storage.md",
+    "create-verification-skill/references/verification-contract.md",
+    "learning-partner/references/ai.md", "learning-partner/references/computer-science.md",
+    "learning-partner/references/security.md", "worktree-build-warmup/references/measurement.md",
+  ];
+  const evals = [
+    ...["azure-devops-work-item-create", "change-review", "change-adversarial-review",
+      "github-issue-create", "github-issue-triage", "verification-audit"].flatMap((name) =>
+      ["claude-settings.json", "evals.json"].map((file) => name + "/evals/" + file)),
+    "github-pr-codex-review-cycle/evals/evals.json", "github-issue-delivery/evals/evals.json",
+    "verification-audit/evals/grade_gate.py", "verification-audit/evals/run.sh", "verification-audit/evals/codex-profile.txt",
+  ];
+  const files = [...entries, ...references, ...evals].map((file) => "skills/local/" + file);
+  const head = commit(Object.fromEntries(files.map((file) => [file, "fixture"])));
+  // An excluded Markdown path with no addition still needs classification.
+  const result = match(base, full(head), undefined, 3);
+  assert.deepEqual(result.ignoredEntries, []);
+  const pending = [...needClassification].map((name) => `skills/local/${name}/SKILL.md`);
+  assert.deepEqual(result.unknown.map((entry) => entry.path).sort(), pending.sort());
+  assert.deepEqual(result.task.matchedPaths.sort(), files.filter((file) => !pending.includes(file)).sort());
+});
 
 test("base policy controls renames, deletions, protected names and independent additions", (t) => {
   const { commit, match, resolve } = fixture(t);

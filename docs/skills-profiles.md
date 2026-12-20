@@ -78,6 +78,27 @@ For Codex user skills, keep using `$HOME/.agents/skills` because that is the pat
 
 User-scope regeneration preserves externally synchronized skills under `synced/`; profile-managed skills are regenerated from the selected profiles. `synced` and `anthropic-skills` are reserved names in any letter case: a profile that declares either as a local or external skill fails `profile validate` and installation in every scope with `Invalid or reserved skill name: <name>`, and an install that produces a top-level entry with either name, in any letter case, fails with `skill entry collision in user staging: <entry> (<source>, reserved name)` without replacing the user view, or with `skill entry collision in project install: <entry> (<source>, reserved name)` and restores the project.
 
+## Updating and rolling back local skills
+
+Before updating dotfiles, record the current commit and your setup command.
+Save local edits separately. Project setup replaces selected copies and
+reports the backup path for edited managed copies.
+
+1. Update the same checkout. Links to existing local skills follow source
+   changes immediately. For copies or a changed selection, rerun setup in each
+   affected project or user installation. Keep the same scope, profiles,
+   agents and copy options, omitting the retired `beads` profile. If it was
+   your only profile, choose a supported profile before rerunning setup.
+2. To roll back, restore the previous revision in that checkout. For copies
+   or a changed selection, rerun the original command. Restoring dotfiles
+   alone does not pin external skills or restore local edits.
+3. After either change, [refresh each named Claude environment](claude-environments.md#refresh)
+   with `./setup.sh claude --env NAME` from dotfiles if it uses managed copies.
+   User-scope skills setup leaves existing copies of selected skills there
+   unchanged. Local-only edits survive refresh. If changes conflict, save and
+   reconcile your edits before retrying. Check installed skills and shared
+   references in each view.
+
 ## Dotfiles Layout
 
 Target layout:
@@ -487,7 +508,7 @@ they need no [shared script](#shared-scripts) and nothing else from `base`.
 The Azure DevOps skills read `azure-devops-common/references/context.md`, whose
 target resolution uses only the remotes in the accepted remote URL shapes and
 the `az devops` defaults. It does not choose a push remote; only a skill that
-pushes does, by the push target rule in `azure-devops-pr-publish` step 2.
+pushes does, by the push target rule in [`azure-devops-pr-publish`](../skills/local/azure-devops-pr-publish/SKILL.md#resolve-the-target).
 
 `setup/test/skills-wiring-profiles.test.mjs` copies each provider profile alone
 and, from each of these skills, checks every Markdown link and every backtick
@@ -1176,11 +1197,15 @@ On Windows, when Node cannot create the project links because symbolic link priv
 
 `--copy` (`-Copy` in `.\setup.ps1`) installs project local skills as copies from the start, without attempting links or elevation, on every platform. It is accepted only with `--scope project`; user scope fails with `--copy is supported only for project scope`, and `.\setup.ps1 skills -Copy` copies user-scope links in PowerShell instead. Each run follows its own flag: a run with `--copy` replaces existing project links with copies, and a later run without it creates links again.
 
-Each copy is a plain directory with a `.dotfiles-copy-<name>.json` marker next to it, recording its source and content. Copies do not follow source edits; rerun setup to refresh them. Like every selected entry, a copy is replaced on each run, and local edits survive only in the backup.
+Each copy is a plain directory with a `.dotfiles-copy-<name>.json` marker next to it, recording its source and content. Copies do not follow source edits. See [Updating and rolling back local skills](#updating-and-rolling-back-local-skills) for the refresh steps.
 
 If a target path already exists and is not a dotfiles-managed symlink, fail instead of overwriting it. Local skills take no precedence over external installs: when an install produces an entry with a local skill's name, setup fails with `skill entry collision in user staging: <entry> (<source>, local)` or `skill entry collision in project install: <entry> (<source>, local)`, keeps the user view, and restores the project.
 
 Skill names must be unique across the selected profiles. A local skill must not share a name with an external skill, and two external sources must not provide the same name; `profile validate` and installation fail on a collision before any external install. Avoid generic names that hosts or popular skill sets already use, such as `review` or `code-review`.
+
+[Choosing a name and a target](skill-composition.md#choosing-a-name-and-a-target)
+uses the external `triage` and local recommendation skills to explain who can
+invoke them and what to check before moving a skill.
 
 ## Agents
 

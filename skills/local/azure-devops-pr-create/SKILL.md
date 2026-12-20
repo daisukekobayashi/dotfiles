@@ -1,6 +1,6 @@
 ---
 name: azure-devops-pr-create
-description: Use only when the user explicitly requests azure-devops-pr-create, or azure-devops-pr-publish delegates PR creation for an explicitly user-requested publication workflow. Create or resolve an Azure DevOps PR without committing, pushing, or requesting review.
+description: Use only when the user explicitly requests azure-devops-pr-create, or azure-devops-pr-publish delegates PR creation for an explicitly user-requested publication workflow. If asked to use skills to open a PR but neither condition holds, show the exact invocation and wait before any write, even after verification or interruption. Do not silently switch routes. Clarify ambiguous permission to act directly. This leaves planning for outcome-only requests and authorized direct action unchanged. Create or resolve an Azure DevOps PR without committing, pushing, or requesting review.
 ---
 
 # Azure DevOps PR Create
@@ -30,14 +30,23 @@ the exact target is the branch and target branch, for PR creation or update.
      name into this or any command only when it uses solely ASCII letters,
      digits, `/`, `.`, `_`, and `-`; any other name is not safe, without running
      the check.
-   - Stop and report the target branch, the default branch unless the user
-     specifies another target, unless it is a **safe branch name** before
+   - For direct creation use the default branch unless the user specifies
+     another target. For delegated creation use the target selected by
+     `azure-devops-pr-publish`, including an existing PR's non-default target.
+     Stop if the handoff is missing either repository or ref, the full
+     pushed SHA or the prior PR lookup result (number or confirmed absence).
+   - Stop and report the target branch unless it is a **safe branch name** before
      running any command with it: run `node <script> -- '<target>'` with the
      script above, and continue only on exit 0. Write a name into this or any
      command only when it uses solely ASCII letters, digits, `/`, `.`, `_`, and
      `-`; any other name is not safe, without running the check.
    - Resolve Azure DevOps organization, project, and repository.
    - Stop if the current branch is the default branch.
+   - Read the exact remote branch and its full SHA in that repository.
+     If unpublished, ambiguous or unverifiable, stop before creation.
+     For delegated creation match both repositories and refs and the
+     full pushed SHA against Azure DevOps. Stop on any discrepancy before
+     writing. For direct creation use only the published contents.
 2. Find an optional PR template:
    - `docs/agents/azure-devops-pr-template.md`
    - `.azuredevops/PULL_REQUEST_TEMPLATE.md`
@@ -52,17 +61,27 @@ the exact target is the branch and target branch, for PR creation or update.
      when preparing the body and selecting Work Item links.
 4. Avoid duplicate PRs.
    - Use `az repos pr list` to check for an active PR from the current source
-     branch to the selected target branch in the resolved repository.
-   - If one exists, verify it with `az repos pr show`, check its Work Item links,
-     and add only missing links authorized by this publication request. Preserve
-     existing content and unrelated links; return the PR without creating another.
-   - If multiple PRs match, stop and report the ambiguity.
-   - After an uncertain create result, search again before retrying creation.
+     branch in the resolved repository. Verify the selected target branch
+     before any write. Stop on a conflicting target.
+   - Stop on failed lookup, multiple matches or a missing or changed PR
+     previously identified for this request. After an uncertain create,
+     search again and reconcile without repeating the write.
+   - If one exists, verify the active PR, repository, refs and published
+     SHA with `az repos pr show`. Match any existing PR number from
+     publication before linking or reuse. Check its Work Item links. Preserve
+     existing content and unrelated links. Stop if the link lookup fails.
+     Add only missing authorized
+     links after reconciling earlier attempts. Never repeat a successful
+     or uncertain write. Return the PR without creating another.
 5. Create the PR.
-   - Use the repository default branch unless the user specifies another target.
+   - Only after confirmed absence, use the resolved target for this request.
+     Check approval before writing.
    - Use `az repos pr create`, applying the Work Item links selected in step 3.
-6. Verify with `az repos pr show` and report the PR URL and whether it was new
-   or existing.
+6. For creation and reuse, verify the PR as above with `az repos pr show`.
+   Report its number, URL and creation or reuse. Check each authorized link
+   separately. On failure or uncertainty stop before another write and keep
+   confirmed, failed, unknown and unattempted links distinct from the PR
+   result. Links sent with creation were attempted together.
 
 ## Guardrails
 

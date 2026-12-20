@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { createFixture, runSkills } from "./skills-helpers.mjs";
 
 const skillRoot = fileURLToPath(new URL("../../skills/local/delivery-common/", import.meta.url));
 const script = path.join(skillRoot, "scripts/read-phase-sections.mjs");
@@ -276,6 +277,78 @@ test("phase prerequisites match independent sets, including hosted and resumed r
       assert.ok(body && text.includes(body), label);
       if (!heading) assert.equal(body, text.trimEnd());
     }
+  }
+});
+
+test("installed delivery callers share the workflow and resume before and after publication", async (t) => {
+  const install = await createFixture();
+  t.after(install.cleanup);
+  const callers = ["github-issue-delivery", "azure-devops-work-item-delivery"];
+  const local = ["delivery-common", ...callers, "github-pr-publish", "azure-devops-pr-publish"];
+  for (const name of local) {
+    cpSync(path.resolve(skillRoot, "..", name), path.join(install.dotfiles, "skills/local", name), { recursive: true });
+  }
+  writeFileSync(path.join(install.dotfiles, "skills/profiles/recovery.json"),
+    JSON.stringify({ description: "Local delivery callers", local }));
+  const result = runSkills(["--scope", "project", "--copy", "--profile", "recovery", "--agent", "codex"],
+    install, { cwd: install.project });
+  assert.equal(result.status, 0, result.stderr);
+
+  for (const caller of callers) {
+    const root = path.join(install.project, ".agents/skills", caller);
+    const skill = readFileSync(path.join(root, "SKILL.md"), "utf8");
+    assert.match(skill, /On resume, follow Delivery Completion's Resume/);
+    const [, link] = skill.match(/\[Phase sections\]\(([^)]+)#phase-sections\)/);
+    const file = path.resolve(root, link);
+    const common = readFileSync(file, "utf8");
+    for (const [guide, anchor] of [["risk-tier", "review-requirements"], ["completion", "reusable-evidence"]]) {
+      assert.ok(common.includes(`(references/${guide}.md#${anchor})`));
+    }
+    const [, reader] = common.match(/\[read-phase-sections\.mjs\]\(([^)]+)\)/);
+    const [, workflow] = skill.match(/\[Delivery workflow\]\(([^)]+)#delivery-workflow\)/);
+    assert.equal(path.resolve(root, workflow), file);
+    const sequence = common.match(/^## Delivery workflow\n([\s\S]*?)(?=^## )/m)[1];
+    assert.match(sequence.replace(/\s+/g, " "), /Resume.*earliest incomplete phase.*verified publication.*merged PR/);
+    assert.deepEqual([...sequence.matchAll(/^(\d+)\. /gm)].map(m => m[1]), ["1", "2", "3", "4", "5"]);
+    const publisher = caller === "github-issue-delivery" ? "github-pr-publish" : "azure-devops-pr-publish";
+    assert.ok(skill.includes("`" + publisher + "`"));
+    const publish = readFileSync(path.resolve(root, "..", publisher, "SKILL.md"), "utf8");
+    const [, reference] = publish.match(/\[PR publication\]\(([^)]+)\)/);
+    const [, shared] = sequence.match(/\[PR publication\]\(([^)]+)\)/);
+    const policy = path.resolve(path.dirname(file), shared);
+    assert.equal(path.resolve(root, "..", publisher, reference), policy);
+    assert.match(readFileSync(policy, "utf8"), /Do not\s+repeat a successful or uncertain write/);
+    const before = run(path.resolve(path.dirname(file), reader), "Resume, including after context compaction", "Publication");
+    assert.equal(before.status, 0, before.stderr);
+    for (const name of ["Resume", "Before publication", "After publication"]) {
+      assert.ok(sections(before.stdout).has("references/completion.md#" + name), name);
+    }
+    const extra = caller === "github-issue-delivery" ? ["Hosted review"] : [];
+    const { status, stdout, stderr } = run(path.resolve(path.dirname(file), reader),
+      "Resume, including after context compaction", "Merge", ...extra);
+    assert.equal(status, 0, stderr);
+    const blocks = sections(stdout);
+    const record = blocks.get("references/completion.md#Progress record");
+    const resume = blocks.get("references/completion.md#Resume").replace(/\s+/g, " ");
+    const tier = blocks.get("references/risk-tier.md#Tier procedure").replace(/\s+/g, " ");
+    const [advice, delivery] = tier.split("### Apply the procedure in delivery");
+    assert.match(advice, /### Review requirements .*comparison base ref and SHA.*verified history.*### Resolve the procedure .*resolve-tier-procedure\.mjs/);
+    assert.match(advice, /Never run the sensitive path matcher for advice.*prior matcher result.*base SHA, head SHA and previous reviewed SHA.*verified current v1 state/);
+    assert.match(advice, /missing or stale evidence.*affected requirements unknown/);
+    assert.doesNotMatch(advice, /match-sensitive-paths\.mjs|--classifications/);
+    assert.match(delivery, /each committed head.*match-sensitive-paths\.mjs.*--classifications.*replay any missing evidence/);
+    assert.match(resume, /### Reusable evidence .*Do not run workflow steps, capture input keys, classify paths or replay evidence.*Only in delivery, capture a fresh/);
+    assert.match(resume, /### Reusable evidence .*staged, unstaged and new task files.*Review requirements.*### Choose the next phase .*delegated handoff/);
+    assert.match(record, /`state\.md`.*`log\.md`.*append an intent entry.*outcome entry/s);
+    assert.doesNotMatch(record, /earliest incomplete phase|Invalidate stale evidence/);
+    assert.match(resume, /provider, repository, task, worktree, branch, base and PR.*actual local and provider state/);
+    assert.match(resume, /current user approvals.*same head, resume voids a one-time .*security review exception.*requires .*separate cleanup confirmation/);
+    assert.match(resume, /each logged external action.*Never repeat a successful or uncertain write.*stricter action-specific checks.*exactly one artifact matches.*stop and report/);
+    assert.match(resume, /pending review comment edit.*original ID.*approved new body.*pending creation/);
+    assert.match(blocks.get("references/review-decisions.md"), /## Post and verify\b.*reconcile the edit\s+against that ID and its current body/s);
+    assert.match(resume, /settled preflight decisions carry forward.*Reuse only verification and review evidence that still covers the current head and actual inputs/);
+    assert.match(resume, /recorded .*verification mode.*Invalidate stale evidence and repeat the affected checks/);
+    assert.match(resume, /review coverage for a committed task.*changed head, .*reassess the tier.*Even at the same head, .*Tier procedure.*Repeat and advance.*Resume the earliest incomplete phase/);
   }
 });
 

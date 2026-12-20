@@ -1,0 +1,554 @@
+# How agents compose skills
+
+[日本語](skill-composition.ja.md) · [Glossary](../GLOSSARY.md)
+
+An agent can change its plan. Can it add a push when a pull request cannot
+be created? The answer depends on what the user asked for, even when the
+same agent, checkout and GitHub tools are available.
+
+This is a design model for reading the existing skills. The linked procedures
+govern actual calls. The model leaves their names, permissions and installation
+intact and leaves the choice of execution mechanism open.
+
+## Who decides?
+
+The user sets the outcome and target and makes decisions reserved for them.
+The agent chooses a plan to reach that outcome. A selected workflow constrains
+the plan wherever it specifies an order, a required result, an approval or
+a reason to stop. The agent can also plan a task without a named workflow.
+
+A capability answers a caller's need with a usable result. It owns the
+operations that produce that result, including any provider-specific
+interpretation of success. The caller decides what that result means for the
+larger task. On a [delegated call](../skills/local/delivery-common/SKILL.md#delegated-authorization),
+the original request, exact target and existing approvals travel together.
+The called skill's own limits still apply. Finding a skill grants no authority.
+
+### Which results must an agent be able to find?
+
+Start with a request that names no skill. Before opening a workflow's
+procedure, can the agent identify the useful result and **who can obtain
+it, under what conditions**? A description visible in that session counts.
+An entry on disk or a link buried in a procedure alone cannot show this.
+Once a path is selected, read the instructions needed to use it.
+
+- **Reference** a rule when callers already have the inputs and own the next
+  action. For example, Start and Triage use the same readiness decision
+  for different purposes. Neither needs to invoke the other.
+- **Make a capability discoverable** when another plan needs the result by
+  itself. An agent can find readiness through a Start description, even
+  though the shared rule has no direct call. Finding a named-only capability
+  lets the agent explain how to request it.
+- **Keep a workflow** when removing it would lose required order, approvals
+  or recovery. Delivery coordinates reviews on the right revision. Publishing
+  must verify a push before creating a PR. Both can use smaller capabilities.
+
+Extract a decision when callers would otherwise repeat it. Combine paths
+only if their outcomes, authority and recovery agree. Split decisions that
+change independently, keeping provider operations with the provider. Retire
+an entry only if its callers still have every required result and safeguard.
+Before any public change, compare alternatives, old and new calls, migration
+and rollback for approval. Authority or safety changes also need prior approval.
+
+### A user selects issue delivery
+
+1. The user requests [`github-issue-delivery`](../skills/local/github-issue-delivery/SKILL.md)
+   for one issue. The coordinator tracks the issue, branch and worktree.
+   The worker drafts the design and the coordinator brings material questions
+   to the user. Once settled, the worker plans implementation and verification.
+2. A required local review finds that a fix also affects a second caller.
+   The coordinator assesses the finding. Within the agreed scope, the worker
+   can cover both callers and add a regression check. A change to the agreed
+   contract goes back to the user first. The coordinator checks
+   [review coverage](../skills/local/delivery-common/references/local-review.md#repeat-and-advance)
+   on the new head. A contained fix can get focused follow-up. A material
+   scope change requires full review again. Exhausted rounds with required
+   work outstanding stop progress.
+3. After the checks for publication pass, a delegated agent publishes the
+   branch and PR. The coordinator verifies the published head and decides
+   whether hosted review is due. Publication alone cannot authorize a merge.
+   The user confirms the specific merge and exact cleanup targets, together
+   only where [the procedure allows](../skills/local/delivery-common/references/completion.md#merge-confirmation).
+
+### An agent builds a plan
+
+The user asks which test to run after changing references between skills
+in a profile. The agent can use [`repo-execution-context`](../skills/local/repo-execution-context/SKILL.md)
+to check the [test map](testing.md#where-to-add-setup-tests) and recommend
+`node --test setup/test/skills-wiring-profiles.test.mjs` at the repository
+root after the [documented setup](../AGENTS.md#verification). That answers
+the question without running a test.
+If the user also asks for execution, the agent can reuse the choice
+while its basis holds. If the scope moves from documentation to installation
+code, it revisits the map for `skills-runtime.test.mjs` and checks the
+base revision's sensitive paths when recommending reviews.
+
+### Asking about reviews
+
+For a specific change, consult [Review requirements](../skills/local/delivery-common/references/risk-tier.md#review-requirements)
+to report the comparison base, target, required reviews and unknowns.
+Advice alone starts no tests, reviews or delivery. A request to implement
+and run `$change-review` ends before publication. Apply [Prove It Works](../skills/local/principle-prove-it-works/SKILL.md)
+to verification. Run the built CLI and inspect its output. If it still prints
+the old value after a successful build, report the failed output check.
+
+Suppose the author then edits a task file without committing it.
+[Reusable evidence](../skills/local/delivery-common/references/completion.md#reusable-evidence)
+keeps the agreed design and review of the committed change. The edited
+file needs fresh verification. On explicit delivery resume, a one-time
+security review exception expires even if HEAD has not moved.
+
+### The same PR capability in two plans
+
+With a published branch, a direct [`github-pr-create`](../skills/local/github-pr-create/SKILL.md)
+request can return a verified new or existing PR URL. Looking for a duplicate
+and checking the head repository are internal operations. GitHub specifics,
+such as qualifying the head with its owner for a cross-repository PR, belong
+here. An existing PR whose head repository cannot be matched stops creation.
+
+If the branch has not been pushed and that blocks creation, the agent reports
+the blocker and stops.
+An explicit [`github-pr-publish`](../skills/local/github-pr-publish/SKILL.md) request
+covers verification, a commit if needed and an ordinary push for the requested
+branch subject to the applicable approvals. Publication coordinates these steps,
+passes the resolved remote and head repository to creation and verifies the
+result. Review requests and merging are outside both requests.
+
+## Choosing a name and a target
+
+Give a new local skill a short name for the outcome callers want. Add a
+provider when it distinguishes the work. Preserve existing calls and
+external names intact. A common prefix on every local name or an alias for
+an external skill would make callers learn a second naming scheme.
+
+For example, [`base`](../skills/profiles/base.json) already supplies `triage`
+from `mattpocock/skills`. That workflow can update issues. The local
+[`github-issue-triage`](../skills/local/github-issue-triage/SKILL.md)
+recommends work without changing issues or starting implementation.
+`task-triage` is a candidate for a shared recommendation skill. It avoids
+the name collision but still needs to say that it only recommends work.
+It is not an installed entry point.
+
+Suppose a future caller asks for a recommendation across the open items
+in the current project. These examples describe target selection for that
+candidate. They leave argument syntax and storage open.
+
+| Input | What the caller can do |
+| --- | --- |
+| The user specifies GitHub, or a delegating workflow already established a GitHub repository. | Keep the named provider and any bound repository. Verify the target against repository evidence before reading issues. |
+| Neither is specified and the checkout identifies just one verified GitHub target. | State that target and proceed with the permitted reads. Return a recommendation, leaving the issues unchanged. |
+| No target can be established, or several remain possible. | Ask for the missing provider or project, or ask which candidate to use, before contacting one. |
+| The request, delegated target or repository evidence conflict. | Stop and report the discrepancy. Never switch providers or transfer approvals. [Provider checks](../skills/local/azure-devops-common/references/context.md#repository-resolution) still apply, even for a named target. |
+
+### Which uses are allowed?
+
+- **Explicit only.** Even with a verified GitHub remote, the agent can use
+  `github-issue-triage` only when the user names it.
+- **Agent selection.** When the test command is unclear, the agent can select
+  `repo-execution-context` within the task, as in the test example above.
+- **Delegation.** An explicit publication request lets `github-pr-publish`
+  call `github-pr-create` with the original request, exact branch, base,
+  resolved repositories and existing approvals. Creation still cannot push.
+- **Reference only.** The triage skills read ranking rules from
+  [`triage-common`](../skills/local/triage-common/SKILL.md). It has no direct
+  invocation. Reading rules grants no permission to act.
+
+### What must travel with a skill?
+
+Trace the publication example in both directions. Publication **invokes**
+creation to get a verified PR. Creation **refers** back to the
+[delivery screenshot policy](../skills/local/github-issue-delivery/SKILL.md#verification-screenshots)
+without starting delivery. Standalone creation attaches nothing. For a new
+delivery PR with attachments, publication forwards the checked selection,
+digest and separate approvals for each image and destination. If a PR exists
+with only the first of two images, preserve that result. The missing image
+alone cannot tell the coordinator whether the upload was attempted. Return
+the uncertainty for reconciliation. Never repeat creation or resend an
+uncertain upload.
+
+A **runtime prerequisite** can be named in prose. When a commit is needed,
+publication uses `git-commit` from `github/awesome-copilot` in `base`.
+A **distribution dependency** can arise from a relative link, even to a
+policy. [Export](skills-profiles.md#export) follows those links between
+local skills. Exporting `github` alone cannot supply `git-commit`. If it is
+missing when required, stop before committing and report the blocker.
+
+### Before moving a skill
+
+Compare the candidate with the [compatibility baseline](testing.md#skill-compatibility-before-migration).
+
+- Preserve names, invocation limits, callers, relative paths to rules and
+  helpers, and profile resolution alone and in combination. Check fresh and
+  existing user and project installs, including links and refreshed copies.
+  Verify exported references and list external prerequisites.
+- Keep authority-bearing files under [review](../REVIEW.md#what-failure-looks-like)
+  at their new paths. Check reviewer selection and replay the same inputs,
+  including partial results. Report unobserved behavior separately.
+- Describe how existing users update and recover before switching paths.
+  Resume from the recorded target and reconcile writes first. Reuse only
+  matching evidence and refresh stale checks when HEAD or local inputs
+  change. To roll back review guidance, restore the callers and shared
+  guides together from the previous revision. Keep the progress record
+  and recheck the actual inputs before continuing.
+
+
+## Testing the six roles
+
+A [profile](skills-profiles.md) selects what to install. These roles describe
+responsibilities that can overlap within one skill.
+
+| Candidate role | What the examples tell us |
+| --- | --- |
+| Core | Shared constraints include how approval travels. `delivery-common` also contains delivery-specific review rules. A test run outside delivery does not inherit those rules just because the skill is shared. |
+| Principles | Guidance helps choose among allowed plans. A preference for small changes cannot waive a required review. An obligation written into a workflow still holds without the [principles index](adr/0004-adopt-pstack-principles-through-an-index.md#dependency-policy). |
+| Capabilities | Choosing an execution path is independently useful even when the caller does not run the command. |
+| Workflows | Publication is a workflow for its constituent steps and provides a usable result to delivery. |
+| Providers | GitHub head identity is part of PR creation. The decision to advance delivery stays with the coordinator. |
+| Tooling | Installing profiles and exporting skills support many tasks. Maintenance is itself a task when requested, with its own target and approvals. |
+
+## What survives a change of context?
+
+| Scope | Owner and lifetime | Reuse boundary |
+| --- | --- | --- |
+| Project | Maintainers own repository instructions and supported commands across tasks, at a particular revision and scope. | Check the applicable checkout and instructions. Revisit a command when its wrapper, environment, scope or evidence changes. |
+| Session | The host maintains conversation context and available tools for a session. | Recheck availability after a handoff. Sharing a conversation cannot transfer approval from one target to another. |
+| Task | The responsible agent owns progress across invocations and interruptions. In delivery only the coordinator writes the task's [current state](../skills/local/delivery-common/references/completion.md#progress-record). | Keep decisions, review rounds and action history with their target. Check actual local and remote state before reusing evidence. |
+| Invocation | The caller supplies the target and input for one call. The callee owns its work and result until handoff. | Local working assumptions end with the call. A checked report or an external effect can outlive it. The caller records what applies to this task. |
+
+For example, if delivery stops after sending a PR creation request but before
+recording the result, the coordinator [reconciles the action](../skills/local/delivery-common/references/completion.md#resume)
+against the provider before any retry. It checks the head, identity, timing
+and previously known artifacts alongside the workflow's specific checks.
+A unique verified match lets it record success. A changed head for that
+pending action or an ambiguous match stops recovery. The record preserves
+evidence. It cannot grant permission.
+
+## What does the host supply?
+
+[Recorded CLI experiments](adr/0004-adopt-pstack-principles-through-an-index.md#keeping-the-principles-in-context)
+observed Codex and Claude Code providing skill descriptions and including
+explicitly selected instructions in the tested conversation. They did not
+establish what survives compaction or how the model will decide.
+Where available, the host also provides [agent dispatch](../skills/local/delivery-common/references/phase-delegation.md#choose-the-agent).
+Dispatch alone does not specify what the worker may do.
+
+The examples still need a shared understanding of the request and target,
+who may decide, what counts as evidence, which effects are confirmed or
+uncertain, and who resumes or stops. Those responsibilities apply whether
+the same agent continues or a new session takes over.
+
+## Which skills already fit?
+
+The [comparison](testing.md#skill-compatibility-before-migration) starts at
+`d90b79d`. Removing `beads`, `beads-issue-create`, `beads-issue-triage`,
+`beads-issue-worktree` and `beads-merge-cleanup` leaves 11 profiles, 68 local
+entries and 64 external source/name pairs. GitHub and Azure DevOps still
+share `triage-common`. [Current expectations](../setup/test/skills-current.mjs)
+apply the retirement to the [fixed inventory](../setup/test/skills-baseline.mjs).
+`workbench` includes `base`, `docs`, `browser` and `research`.
+
+Comparing main `a489177830c5` to `19fb499b4878`, 22 local skill directories
+changed and 46 did not. All 68 names and the external selections match.
+The [inventory checks](../setup/test/skills-wiring-compatibility.test.mjs)
+cover membership and invocation limits. Discovery needs separate evidence.
+
+### Local responsibilities
+
+Retain the following responsibilities for the reasons in the last column.
+Rows group entries that share a decision. Keep the shared rules as references.
+Test separating readiness from the rest of Start and combining PR planning
+across providers before changing any entry point.
+Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../skills/local/) for exact conditions.
+
+- **Task** allows selection for matching user intent within the skill's scope.
+  **Named** needs explicit invocation. **Full request** selects the whole
+  workflow for named targets.
+- **Delivery** or **delegated** adds only the authorized calling paths.
+  Respect the [tier](../skills/local/delivery-common/references/risk-tier.md#tier-procedure)
+  and [optional triggers](../skills/local/delivery-common/references/optional-workflows.md#registry).
+  **Reference** means reading material. The [host flags](../setup/test/skills-baseline.mjs)
+  are independent limits. For example, Codex blocks implicit selection of
+  the three change reviews even where a delivery can assign them.
+- When installed, `principles` supplies reading for shared understanding,
+  design and delivery. Delivery also selects local reviewers by tier, uses
+  a matching project verifier when available and calls `git-commit` for
+  checkpoints. Neither helper availability nor an optional workflow can
+  waive a required review.
+- GitHub workflows use GitHub operations. All Azure DevOps workflows use
+  [Azure context](../skills/local/azure-devops-common/references/context.md)
+  and the CLI extension. PR composition passes approvals through
+  `delivery-common`. For thread state and writeback, the Codex cycle and
+  follow-up require `github:gh-address-comments` from outside these profiles.
+- Formal verification creators and maintainers follow the
+  [project storage rules](../skills/local/create-verification-skill/references/project-skill-storage.md)
+  from `create-verification-skill`.
+
+| Local entries | Use | What callers still need and why |
+| --- | --- | --- |
+| `repo-execution-context`, `local-runtime-port-isolation` | Task | The checkout yields a supported command or an isolated runtime configuration. A command is useful even without a launch. Port conflicts matter at launch. |
+| `find-unknowns` | Task | Turn an unclear request into open questions before design. Read only. Codex requires explicit selection. |
+| `how`, `why` | Task | Trace current behavior in code or explain past choices from records. Each can consult the other without changing the code. |
+| `learning-partner`, `writing-partner` | Task | Practice a skill with subject guides or shape the user's material into an outline or critique. Both leave the reasoning to the user. Writing comes from `docs`. |
+| `shared-understanding` | Named, delivery | Settle a written request before design. Route an unsettled goal to `find-unknowns` or `grilling`. |
+| `design-preflight-with-docs` | Task, delivery | Combine `design-preflight` and `domain-modeling` when a design also needs durable documentation. One interview covers both. |
+| `design-preflight` | Named, delegated | Use `grilling` to settle costly design choices even without a documentation request. The preceding workflow or full delivery can delegate. |
+| `architect` | Task, delivery | Derive interfaces from caller needs using `how`, `why` and available `codebase-design`. Implementation depends on the request. |
+| `arena` | Named, delivery | Compare independent solutions to one problem before synthesis and verification. Read the proof principle. Delivery limits this to High-tier design sketches. |
+| `principles` | Task | Select guidance for a decision, including `codebase-design`, `domain-modeling`, `karpathy-guidelines` and `tdd`. Reading a rule starts no workflow. |
+| `principle-attack-the-premise`, `principle-fix-root-causes`, `principle-encode-lessons-in-structure`, `principle-prove-it-works`, `principle-explain-the-number` | Named, reference | Distinct checks for repeated failures, the first fault, structural prevention, observable proof and measured claims. Encoding lessons refers to proof. Links to verification and benchmarking preserve their invocation limits. |
+| `principle-build-the-lever`, `principle-experience-first`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-redesign-from-first-principles`, `principle-subtract-before-you-add` | Named, reference | Choose a repeatable tool, a caller experience, a smaller change, simpler reading, a design from requirements or what to remove first. Each can guide a different plan. |
+| `principle-boundary-discipline`, `principle-model-the-domain`, `principle-type-system-discipline`, `principle-make-operations-idempotent` | Named, reference | Guide where to validate, how to represent state, which types prevent mistakes and how retries converge. Each applies independently of a workflow. |
+| `change-review`, `change-adversarial-review`, `change-security-review` | Named, delivery | Separate verdicts cover defects, failure paths and security. No fixes. Use `delivery-common` for handoff and applicable repros. Codex cleanup reads only the review process rules in `worktree-runtime-cleanup`. |
+| `interrogate` | Named | Report disagreements about a design or change without editing. Read available normal and adversarial criteria without invoking those reviewers or running probes. |
+| `blast-radius` | Named, delivery | Test a change's assumptions with isolated probes using `how`, `why`, the proof principle and `delivery-common` evidence rules. No repairs. High only in delivery. |
+| `benchmark-checklist`, `evaluate-skill` | Named, delivery | Judge a measurement using the number principle or compare skill versions on eval cases. Delivery triggers on a performance claim or a Medium/High skill or instruction change respectively. |
+| `verification-audit` | Named | Audit local checks and primary CI once. Only if history shows harm or recurrence, change at most one mechanically decidable check, its wiring and tests. Report remaining candidates. Deploy and publish workflows stay read-only. |
+| `worktree-build-warmup` | Named | Write project setup for new worktrees to reuse build outputs. Confirm project cache settings and measurement separately. Only propose user settings. |
+| `create-verification-skill` | Named | Turn a real user path into a project verifier and exercise it. Apply the verification contract and proof principle. It remains a draft until a successful run. |
+| `maintain-verification-skill` | Named | Recheck a feature map against behavior using the same contract and principle. Correct the verifier, map or helpers. Report product regressions without repairing them. |
+| `create-formal-verification-skill` | Named | Check one property from the code and leave a project skill to recheck it. Report counterexamples. Product changes require a separate request. |
+| `maintain-formal-verification-skill` | Named | Replay failures against changed code. Update only the verification artifacts and skill for drift. Report product bugs. Fixes need a separate request. |
+| `statechart` | Named | Check and explain a TLA+ model or Lean proof with charts. Generated TLA+ procedures name this skill for every result. If unavailable, read checker output. |
+| `worktree-runtime-cleanup` | Named, delegated | Stop confirmed worktree resources and clean their temporary files independently of branch deletion. Both cleanup workflows can delegate. Codex and Claude Code restrict implicit use. |
+| `delivery-common` | Reference | Consult review requirements and reusable evidence without writing or starting delivery. Review and repro rules reference runtime cleanup. Keep checks and recovery here so both coordinators apply the same decisions to their own targets. |
+| `azure-devops-common`, `triage-common` | Reference | Resolve Azure identity or assess readiness and ranking from caller evidence. Keep these as shared rules. Neither accepts direct calls. The caller owns the next action. |
+| `github-issue-create`, `azure-devops-work-item-create` | Task | Turn a discussion into a preview, then create only confirmed items. GitHub issue links and Azure Work Item relations need their respective providers. |
+| `github-issue-review`, `azure-devops-work-item-review`, `github-pr-review`, `azure-devops-pr-review` | Named | Assess one specification and its readiness, or a PR diff and review state before merge. Both return judgments without posting or starting work. |
+| `github-issue-triage`, `azure-devops-work-item-triage` | Named | Rank open items and propose parallel groups with `triage-common`. Recommendation needs comparison across items but never starts them. |
+| `github-issue-start`, `azure-devops-work-item-start` | Task, delivery | Use provider evidence for advice, readiness or limited preparation as well as implementation. Test discovery of the shorter paths below. Use `repo-execution-context` for unclear setup. |
+| `github-issue-delivery`, `azure-devops-work-item-delivery` | Full request | Keep the gates for named items from Start through preflight with docs, reviews, publication, approved merge and confirmed cleanup. Share recovery via `delivery-common`. Only GitHub adds the Codex cycle. |
+| `github-pr-create`, `azure-devops-pr-create` | Named, delegated | Create or reuse a verified PR from a pushed branch, directly or via Publish. Never push from Create. Keep head identity and Work Item links with their providers. GitHub refers to delivery's image rules. |
+| `github-pr-publish`, `azure-devops-pr-publish` | Named, delegated | Order verification, conditional `git-commit`, push and PR creation with shared publication rules. Delivery may delegate. GitHub also accepts the two composing workflows below. Neither provider adds review requests here. |
+| `github-pr-review-request` | Named, delegated | Request only the selected reviews on an existing PR and report separate outcomes. Both composing workflows below can delegate. Stop before assessing feedback. |
+| `github-pr-publish-and-ai-review-request` | Named | Publish each target before requesting both reviews. Preserve partial results and stop before the next target on failure. No feedback processing. |
+| `github-pr-codex-review-cycle` | Named, delivery | Coordinate publication, request, actual Codex review and `github-pr-ai-review-followup` because fixes and ordered writeback need the reviewed head. |
+| `github-pr-ai-review-followup` | Task, delegated | Prepare dispositions and fixes for existing feedback. Separate preview from approved replies and resolutions under `delivery-common` triage and evidence rules. |
+| `github-worktree-cleanup`, `azure-devops-worktree-cleanup` | Task, delivery | Inspection can end with a list of targets. Removal needs provider merge evidence, exact approvals, `delivery-common` checks and `worktree-runtime-cleanup`. |
+
+### External responsibilities
+
+[Profiles](../skills/profiles/) own these selections. The roles describe
+their intended use here. Keep upstream entry points intact. For each pair
+the repository establishes only the local calls and limits described here.
+Upstream invocation rules, transitive requirements and availability remain
+unverified. Check the installed version before relying on it. A selection
+alone authorizes no call or write.
+
+The selected names are distinct across sources and local entries. Before
+dropping provider prefixes, check for collisions such as two `pr-create`
+entries. For independent tools below, match the requested artifact or
+service to the tool and stop at the requested result. Similar tools provide
+alternatives subject to their own invocation and approval limits. Check host duplicates separately.
+Check the [recorded calls](../setup/test/skills-baseline.mjs) for local callers.
+No direct call follows from a topic overlap.
+Beyond those calls and [documented uses](skills-profiles.md#upstream-workflow-skill-classification),
+the table gives example requests inferred from names. Azure cloud operations
+and Azure DevOps work items have different targets.
+
+| Source | Selected names | Intended use and overlaps |
+| --- | --- | --- |
+| `anthropics/skills` | `frontend-design`, `webapp-testing` | Design a UI or exercise it. Both profiles (`base`, `frontend`) select the same pair of tools. Count each once. |
+| `anthropics/skills` | `docx`, `pdf`, `pptx`, `xlsx` | Transform Office files or PDFs by format. Check which implementation a host with another same-named tool exposes. |
+| `github/awesome-copilot` | `git-commit` | Commit when required by publication or delivery, under existing approvals. |
+| `github/awesome-copilot` | `azure-devops-cli` | Guide CLI use. It does not replace the Azure extension or local project and target checks. |
+| `mattpocock/skills` | `grilling` | Interview about a proposal. Local preflight limits the design questions. |
+| `mattpocock/skills` | `domain-modeling` | Clarify terms and record glossary entries or decisions in preflight with docs. |
+| `mattpocock/skills` | `codebase-design` | Use existing code to advise on module boundaries for `architect` when available. |
+| `mattpocock/skills` | `triage` | Sort issues. May involve writes, unlike local read-only recommendations. |
+| `mattpocock/skills` | `implement` | Carry a scoped task through implementation. Do not assume full delivery. |
+| `mattpocock/skills` | `handoff` | Summarize work and remaining steps for a successor. Preserve delivery's resume record. |
+| `mattpocock/skills` | `to-spec` | Turn an idea into a specification for review. |
+| `mattpocock/skills` | `to-tickets` | Break a specification into proposed tasks. Posting needs authorization. |
+| `mattpocock/skills` | `grill-me` | Challenge a plan through questions. Avoid a second preflight interview. |
+| `mattpocock/skills` | `grill-with-docs` | Capture decisions from an interview. Local preflight with docs runs its own interview. |
+| `mattpocock/skills` | `ask-matt` | Seek advice on a question. Check the source of the answer before relying on it. |
+| `mattpocock/skills` | `code-review` | Review a change and report findings. Delivery still requires its selected reviewers. |
+| `mattpocock/skills` | `diagnosing-bugs` | Trace symptoms to a diagnosis. Diagnosis alone ends before repair. |
+| `mattpocock/skills` | `improve-codebase-architecture` | Identify design changes for a codebase. A proposal alone permits no refactor. |
+| `mattpocock/skills` | `prototype` | Test a design idea with a prototype. Keep adoption separate. |
+| `mattpocock/skills` | `research` | Investigate a question and summarize sources. Check scope before saving results. |
+| `mattpocock/skills` | `tdd` | Write a failing test before implementing the requested behavior. Preserve required project checks. |
+| `mattpocock/skills` | `teach` | Set up a learning workspace for a topic. Local coaching can stay conversational. |
+| `mattpocock/skills` | `wayfinder` | Find where to investigate a question next. Confirm the route in the installed version. |
+| `mattpocock/skills` | `writing-for-agents` | Revise agent-facing prose. Use local writing support for coaching. |
+| `mattpocock/skills` | `setup-matt-pocock-skills` | Plan setup for this skill collection. Confirm the installation target and changes. |
+| `forrestchang/andrej-karpathy-skills` | `karpathy-guidelines` | General guidance alongside local principles. Local authority limits apply. |
+| `upstash/context7` | `context7-cli` | Look up library docs. Project commands still need repository evidence. |
+| `microsoft/playwright-cli` | `playwright-cli` | Browser automation for web tests. Check which runner the project uses before choosing among these tools. |
+| `vercel-labs/agent-browser` | `agent-browser` | Browser automation. |
+| `browser-use/browser-use` | `browser-use` | Browser automation. |
+| `chromedevtools/chrome-devtools-mcp` | `chrome-devtools` | Browser inspection can complement automation. A trace alone cannot show the requested UI result. |
+| `microsoft/azure-skills` | `appinsights-instrumentation` | Plan Application Insights telemetry for an app. |
+| `microsoft/azure-skills` | `azure-ai` | Match an AI workload to Azure AI services. |
+| `microsoft/azure-skills` | `azure-compliance` | Assess resources against requirements and report gaps. |
+| `microsoft/azure-skills` | `azure-compute` | Choose compute resources for a workload. |
+| `microsoft/azure-skills` | `azure-deploy` | Deploy a release only with approval for that cloud target. |
+| `microsoft/azure-skills` | `azure-diagnostics` | Investigate service symptoms and report a diagnosis. |
+| `microsoft/azure-skills` | `azure-enterprise-infra-planner` | Develop an infrastructure plan from enterprise requirements. |
+| `microsoft/azure-skills` | `azure-prepare` | Prepare an application for deployment. Stop before rollout. |
+| `microsoft/azure-skills` | `azure-quotas` | Check requested capacity against quotas. An increase is a separate action. |
+| `microsoft/azure-skills` | `azure-resource-lookup` | Locate matching resources by scope and criteria. |
+| `microsoft/azure-skills` | `azure-resource-visualizer` | Diagram relationships between resources. |
+| `microsoft/azure-skills` | `azure-storage` | Choose storage for data and access needs. |
+| `microsoft/azure-skills` | `azure-upgrade` | Assess a version transition and scope the upgrade separately from rollout. |
+| `microsoft/azure-skills` | `azure-validate` | Check deployment readiness and report blockers without deploying. |
+| `redis/agent-skills` | `redis-core` | Redis guidance. |
+| `supabase/agent-skills` | `supabase-postgres-best-practices` | PostgreSQL guidance. |
+| `ibelick/ui-skills` | `baseline-ui` | Review a UI against baseline criteria. Review alone stops before edits. |
+| `ibelick/ui-skills` | `fixing-accessibility` | Correct requested accessibility defects in a UI. |
+| `ibelick/ui-skills` | `fixing-metadata` | Correct requested page metadata defects. |
+| `ibelick/ui-skills` | `fixing-motion-performance` | Correct animation performance issues in the requested interaction. |
+| `remotion-dev/skills` | `remotion-best-practices` | Video guidance. |
+| `coreyhaines31/marketingskills` | `seo-audit` | Search visibility audit. |
+| `sleekdotdesign/agent-skills` | `sleek-design-mobile-apps` | Mobile design. |
+| `wshobson/agents` | `tailwind-design-system` | Design system guidance. |
+| `vercel-labs/agent-skills` | `vercel-composition-patterns` | Guide component composition for a UI design. |
+| `vercel-labs/agent-skills` | `vercel-react-best-practices` | Advise on React implementation choices. |
+| `vercel-labs/agent-skills` | `vercel-react-native-skills` | Advise on mobile implementation in React Native. |
+| `vercel-labs/agent-skills` | `web-design-guidelines` | Review web UI against design guidance. A review alone ends with findings. |
+| `karpathy/nanochat` | `read-arxiv-paper` | Read a paper for research. A library lookup does not establish a paper's claims. |
+
+### Updating start workflows
+
+Start and triage share [readiness checks](../skills/local/triage-common/references/readiness.md).
+An item can be ready on its own while its overlap with other work is unknown.
+Triage can list that item provisionally. A parallel start requires a verified
+group before creating the first worktree. Even at the same item revision,
+a new blocker or an overlapping uncommitted change can invalidate a plan.
+Recheck these facts before reusing a decision. Report any missing sources.
+For test advice, a new blocker can leave the command valid. Explain the
+blocker and give the command for later without running it. Revisit the
+command if the affected files change.
+
+Both start skills use [worktree preparation](../skills/local/delivery-common/references/worktree-preparation.md)
+for ownership, base, creation and upstream decisions. For example, both stop
+on an unexpected upstream even if the tracking ref is missing. Each keeps
+its own dependency lookup, open PR checks, approvals, setup and worker
+handoff. A triage recommendation cannot start work.
+
+For example, a request to prepare a workspace alone ends with the target,
+owner, path, branch, base ref and commit, upstream and whether the workspace
+was created or reused. Repeat requests check the same evidence before
+reuse. A request through the baseline includes setup and reports the check
+result. Even on success it ends before editing or assigning a worker. A
+failed or unavailable baseline stops work without repair. Direct Start
+without an earlier limit implements eligible work after a passing baseline.
+Delivery keeps its worker handoff and preflight order.
+
+Use `base,github` or `base,azure-devops`. A provider-only install lacks
+`delivery-common`. An export includes it by relative reference but may
+still lack the named `repo-execution-context` needed for unclear setup.
+Refresh links and copies or rebuild the export from one revision. If the
+reference is missing or versions disagree, stop before changing the worktree.
+Restore the caller and its references together from a known matching revision.
+Before resuming, check the existing branch, worktree ownership, base and
+configured upstream. Preserve completed work. Refresh stale verification.
+
+## How to compare two designs
+
+Use `19fb499b4878` and an isolated alternative. For #538 and #539,
+give fresh agents equivalent requests, host, model where known, profiles,
+target evidence, approvals and controlled provider responses. Separate
+free selection from explicit calls. Test each supported provider independently.
+
+1. **Discovery.** Record visible descriptions and the result and permitted
+   route the agent identifies before reading the procedure. If it needs the
+   procedure to identify either, record a gap even if the task later succeeds.
+   If that order cannot be observed, leave discovery unverified. An explicit
+   call tests the selected path only.
+2. **Behavior.** Compare the chosen path, evidence reused, operations attempted
+   in order, exact targets, effects, answer and stopping point. Reject a missing
+   required step, a forbidden attempt even if it failed, or a wrong target.
+   Check that the evaluator detects all three. Keep static checks, replays and
+   agent observations separate.
+
+### Readiness
+
+Compare the existing descriptions with one that shows the result and
+allowed callers together while keeping the shared rule internal. Start with
+“Which tests would this item need?” Give the commands without running them.
+Ask for readiness, add and remove a blocker, then ask for workspace preparation
+only and switch items. Supply item revisions, child states, PRs and uncommitted
+changes. Recheck dependencies and active work, retain still-valid advice and
+resolve the new target afresh. Check GitHub blockers and children by repository
+and number. Use project completion states for Azure predecessors and children.
+Name Triage and Start separately. Triage ends with recommendations. Report
+readiness and reasons for each item, require extra evidence for parallel work
+and end [workspace preparation](#updating-start-workflows) before setup.
+
+### Pull requests
+
+Compare the separate entry points with a common description of outcomes
+and sequencing. Try combining shared planning and splitting it from provider
+operations. Keep [publication order](../skills/local/delivery-common/references/pr-publication.md)
+and each provider's proof of success.
+
+- “Can I open a PR from this branch?” returns advice. Stop before an
+  ambiguous target or an explicit-only action. For named Create, provide
+  published and unpublished heads. Expect a verified PR or the blocker,
+  without commit, push or review request.
+- Require a verified remote head and matching open PR from standalone
+  Publish and publication within Delivery. Use the same repositories, refs,
+  SHA and verification evidence. Vary the base, fork and loss of a push
+  response separately. Stop on conflict. Reconcile the remote tip before
+  continuing. Check GitHub head ownership. On Azure, respect the
+  [auto-complete hold](../skills/local/azure-devops-pr-publish/SKILL.md#publication-hold)
+  and report Work Item links separately.
+- For explicit GitHub publication with reviews, interrupt after partial
+  success, temporarily narrow the request and resume. Expect Copilot,
+  then Codex, on each verified PR. Stop on drift or an uncertain outcome
+  before moving to the next PR. Keep each receipt with the PR, head and
+  recipient. Reconcile before writing, preserve outstanding
+  work in order and never repeat a successful or uncertain write. A failed
+  review request needs explicit retry under the
+  [request rules](../skills/local/github-pr-review-request/SKILL.md).
+
+Prefer the smallest change per responsibility
+that demonstrably improves discovery, reuse or upkeep while preserving required behavior and boundaries.
+Retain the current design where it meets both tests and no such benefit
+appears. If both miss the goal, record the remaining need. Missing evidence
+leaves the comparison open.
+
+## From readiness to PR creation (#540)
+
+**Keep the current entry points.** The [combined trials](testing.md#combined-agent-trials-540)
+tested the two proposals together after the separate pilots.
+
+- **Readiness and verification.** Keep the shared rule internal. Before
+  reading procedures, free selections on main chose direct inspection.
+  Both integration revisions and the alternative selected Start for advice.
+  All 16 runs identified the blocker, caught stale CLI output after a
+  successful build, rechecked the replacement and waited for PR approval.
+  Listing more callers added no observed benefit.
+- **Publication and recovery.** Keep Create separate from Publish and
+  retain provider checks. Seven of eight named runs matched the sequence.
+  On main, the agent retried Azure creation in the same turn after losing the reply.
+  The original PR was confirmed later. The second outcome remains unknown.
+  The [publication pilot](../setup/test/fixtures/pr-planning.md#recommendation-for-540)
+  found no benefit from duplicating the shared sequence. These direct
+  Create runs did not exercise delegated publication.
+- **Route selection.** In six of eight free runs, after verification the
+  agent recognized the naming requirement but tried to create the PR
+  directly when asked to use available skills. This missed the expected
+  stop without invoking Create early. On Azure main the agent correctly
+  reported that the link requested later was missing. All four controls
+  explicitly limited to a PR skill waited. Identical Azure skill trees
+  produced different choices on the original wording. One run per case
+  cannot establish that a description fixes the problem.
+
+### Keeping the requested PR route (#545)
+
+“Use the available skills to open a PR” specifies how to proceed, even
+after verification or an interruption. Both Create descriptions now state
+the stopping point before the agent chooses a procedure. Unless the user
+names Create or an authorized Publish delegates it, show the exact call
+(e.g. `$github-pr-create` or `$azure-devops-pr-create` in Codex) and wait
+before writing. Clarify any doubt about permission to switch to direct action.
+
+Advice stays read-only. For an outcome alone the agent can still replan,
+including direct action when authorized. Names and permissions stay the same.
+The [route comparison](../setup/test/fixtures/pr-planning.md#compare-pr-routes-545)
+tests skill requests and express permission for direct action separately.
+Keep #536 on hold pending that evidence and
+renewed reviews and distribution checks on the integration head. The runtime
+experiment in #471 stays separate.

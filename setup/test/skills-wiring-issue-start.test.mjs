@@ -18,50 +18,110 @@ const safeBranchRun = (subject, args) => new RegExp(escapeRegExp(
 ));
 // Drops the check's own command, which single-quotes names on purpose.
 const withoutCheckRuns = (text) => text.replace(/`node <script> -- [^`]*`/g, "");
-const upstreamRead = /`git config --get-all branch\.<branch>\.remote` and `git config --get-all branch\.<branch>\.merge`[^.]*?no output means no upstream[^.]*?more than one value for either key[^.]*?stop and report/;
+const upstreamRead = /`git config --get-all branch\.<branch>\.remote` and `git config --get-all branch\.<branch>\.merge`[^.]*?ref\. No output means no upstream\. With more than one value for either key, stop and report/;
+const preparation = "../delivery-common/references/worktree-preparation.md";
 
-test("start skills create worktree branches without tracking the base", async () => {
+test("isolated capability trials reuse installed rules and stop before the next operation", async () => {
+  const trial = (name) => readText(path.join(repoRoot, "setup/test/fixtures", name, "SKILL.md")).then(flat);
+  const readiness = await trial("task-readiness");
+  assert.match(readiness, /Never contact a provider, change files, start work/);
+  assert.match(readiness, /triage-common\/references\/readiness\.md/);
+  const workspace = await trial("prepare-workspace");
+  assert.match(workspace, /explicit request.*Recheck .*task-readiness\/SKILL\.md.*safe branch name check/);
+  assert.match(workspace, /worktree-preparation\.md.*upstream check.*Never run setup, tests, workers/);
+  const guide = flat(await readText(path.join(repoRoot, "skills/local/triage-common/references/readiness.md")));
+  assert.match(guide, /Stop and report a mismatch.*request, repository context and supplied evidence/);
+  assert.match(guide, /union of text and native blockers.*repository and number.*project's completed states/);
+  assert.match(guide, /identify the missing source.*unresolved.*Neither a tracker nor an unresolved item is ready/);
+  assert.match(guide, /open GitHub child or incomplete Azure child makes its parent a tracker/);
+  assert.match(guide, /child list is unavailable or incomplete.*child's state is unknown.*otherwise actionable item unresolved/);
+  assert.match(guide, /recheck the target, dependency and child links, their states and active changes even at the same item revision/);
+  assert.match(guide, /Keep a still-valid command.*new blocker.*give the reason and the applicable command for use after resolution/);
+  assert.match(guide, /touched areas and project instructions.*revisit verification and review advice.*without running tests, launching reviews or invoking explicit-only workflows/);
+  assert.match(guide, /parallel-work\.md#conflicts/);
+});
+
+test("both starts check every item's readiness before choosing a branch", async () => {
+  for (const name of ["github-issue-start", "azure-devops-work-item-start"]) {
+    const skill = await readText(path.join(repoRoot, "skills/local", name, "SKILL.md"));
+    const workflow = skill.split("## Workflow\n")[1].split("\n## ")[0];
+    const steps = workflow.split(/^\d+\. /m).map(flat);
+    assert.match(steps[1], /Stop before fetching if the requested target conflicts/, name);
+    assert.match(steps[2], /Even for one .*git worktree list --porcelain.*fresh PR data/, name);
+    assert.doesNotMatch(steps[2], /When multiple .*list (open|active) PRs/i, name);
+    assert.doesNotMatch(workflow, /github-issue-review|azure-devops-work-item-review/, name);
+    if (name === "github-issue-start") {
+      assert.match(steps[2], /gh pr list .*--state open .*closingIssuesReferences.*report the gap/);
+      for (const relation of ["dependencies/blocked_by", "sub_issues"]) {
+        assert.ok(steps[2].includes("gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/" + relation), relation);
+      }
+      assert.match(steps[2], /blocker API fails, use the body lines.*kind, repository, number and state.*Keep successful reads/);
+    } else {
+      assert.match(steps[2], /System\.LinkTypes\.Hierarchy-Forward.*child and blocker.*--org <org-url> --expand none --fields System\.TeamProject,System\.State/);
+      assert.match(steps[2], /az repos pr list .*--repository <repo> --status active .*--skip .*artifact links/);
+    }
+    assert.ok(steps[3].includes("[Readiness](../triage-common/references/readiness.md)"), name);
+    assert.match(steps[3], /Stop before step 4.*even for one/i, name);
+    assert.match(steps[3], /For readiness or advice only, return .*even when blocked\. Do not invoke triage or prepare a workspace/, name);
+    assert.match(flat(skill), /Direct Start includes implementation unless the user sets an earlier stop/, name);
+    assert.match(steps[5], /Worktree Preparation.*request includes implementation and the baseline passes, implement in that worktree.*worker handoff/, name);
+    assert.match(steps[6], /entire requested set.*before creating.*worktree/i, name);
+    assert.match(steps[6], /Continue only for implementation after all baselines pass.*Dispatch one worker per/, name);
+  }
+});
+
+test("start skills require the same worktree checks before setup, including on reuse", async () => {
   for (const start of ["github-issue-start", "azure-devops-work-item-start"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", start, "SKILL.md"));
-    const prep = skill.match(/\n## Worktree Preparation\n[\s\S]*?(?=\n## )/)?.[0];
-
+    const prep = flat(skill.match(/\n## Worktree Preparation\n[\s\S]*?(?=\n## )/)?.[0]);
     assert.ok(prep, `${start}: missing Worktree Preparation`);
-    assert.match(prep, /`git worktree add --no-track -b <branch> <path> <base>`/, `${start}: --no-track`);
-    assert.doesNotMatch(skill, /git worktree add -b/, `${start}: tracking worktree add`);
-    assert.doesNotMatch(skill, /@\{upstream\}/, `${start}: @{upstream} hides a configured upstream whose ref is missing`);
-    assert.doesNotMatch(skill, /%\(upstream/, `${start}: upstream format atoms need a remote-tracking ref`);
-    const base = flat(prep.match(/^2\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
-    assert.ok(base, `${start}: missing step 2`);
-    assert.match(base, /^2\. Resolve the base\b/, `${start}: base resolved for reuse too`);
-    const reuse = flat(prep.match(/^1\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
-    assert.ok(reuse, `${start}: missing step 1`);
-    assert.match(reuse, /Reuse[\s\S]*resolve its base as in step 2 and check its upstream as in step 5\./, `${start}: reuse check`);
-
-    const check = flat(prep.match(/^5\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
-    assert.ok(check, `${start}: missing step 5`);
-    assert.match(check, upstreamRead, `${start}: upstream read`);
-    assert.doesNotMatch(skill, /git config --get branch/, `${start}: --get returns the last of several values`);
-    assert.match(check, /no upstream or the same-named branch on the publication remote/, `${start}: kept upstreams`);
-    assert.match(check, /base or its local branch \(remote `\.`\)[\s\S]*`git branch --unset-upstream <branch>`/, `${start}: unset base upstream`);
-    assert.match(check, /Stop and report any other upstream/, `${start}: report other upstream`);
+    assert.ok(prep.includes(`follow [Worktree preparation](${preparation}) through the upstream check, including on reuse.`));
+    assert.match(prep, /Stop before any worktree or branch change if the procedure is unavailable\..*safe branch name check from step 4 and its approval limits\..*1\. Read .*setup.*2\. Run the smallest relevant documented baseline check before editing/);
+    assert.match(prep, /upstream check.*For workspace only, return the verified preparation result before setup.*1\. Read/, start);
+    assert.match(prep, /If the baseline fails or is unavailable, stop without repair, implementation or worker dispatch/, start);
+    assert.match(prep, /For baseline only, return even on success without edits or worker dispatch/, start);
+    const documented = /For both new and reused worktrees, if the user has not specified a base, only a documented repository convention qualifies in step 2 of the shared procedure\./;
+    if (start === "github-issue-start") assert.match(prep, documented);
+    else assert.doesNotMatch(prep, /documented repository convention/);
+    assert.doesNotMatch(skill, /git worktree add|git config --get|git branch --unset-upstream|@\{upstream\}|%\(upstream/, start);
   }
+});
+
+test("shared preparation checks the base, creates without tracking and checks configured upstreams", async () => {
+  const prep = await readText(path.join(repoRoot, "skills/local/delivery-common/references/worktree-preparation.md"));
+  const steps = prep.split(/^\d+\. /m).map(flat);
+  assert.match(steps[1], /`git status --short` and `git worktree list --porcelain`.*ownership match the task and no other worker is using it/);
+  assert.match(steps[1], /reused branch[^.]*safe branch name.*before running any command with it/);
+  assert.match(steps[1], /For reuse, resolve its base as in step 2 and check its upstream as in step 5\./);
+  assert.match(steps[2], /^Resolve the base from the user's request or repository convention\. Otherwise inspect the default branch and local branch state\./);
+  assert.match(steps[2], /Ask only if the intended base remains ambiguous\..*Record the chosen base ref and commit\./);
+  assert.match(steps[2], /Before any upstream change on reuse.*original base ref and commit.*preparation result or creation history/);
+  assert.match(steps[2], /same ref.*original commit is an ancestor of both the worktree HEAD and the current base tip.*git merge-base --is-ancestor/);
+  assert.match(steps[2], /pinned base commit must match the original.*stop without changing the workspace or upstream.*verified reuse go to step 5/);
+  assert.match(steps[3], /Check for path and branch collisions/);
+  assert.match(steps[4], /actual target path is ignored with `git check-ignore`/);
+  const check = steps[5];
+  assert.match(check, /For a new worktree, follow applicable approval rules.*`git worktree add --no-track -b <branch> <path> <base>`.*Never fall back.*Verify the resulting path and branch.*For both new and reused worktrees/);
+  assert.doesNotMatch(prep, /git worktree add -b|@\{upstream\}|%\(upstream|git config --get branch/);
+  assert.match(check, upstreamRead);
+  assert.match(check, /no upstream or the same-named branch on the publication remote/);
+  assert.match(check, /base or its local branch \(remote `\.`\).*`git branch --unset-upstream <branch>`/);
+  assert.match(check, /Stop and report any other upstream/);
+  assert.match(check, /Return the target, owner, actual path and branch, base ref and commit, upstream and whether the workspace was created or reused/);
+  assert.match(check, /original base separately from the current tip/);
+  assert.match(check, /workspace-only request, stop here before setup, tests, worker dispatch or implementation/);
+  assert.match(check, /caller owns setup, baseline checks and worker dispatch/);
 });
 
 test("start skills restrict branch names to shell-safe characters", async () => {
   for (const start of ["github-issue-start", "azure-devops-work-item-start"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", start, "SKILL.md"));
     const workflow = flat(skill.match(/\n## Workflow\n[\s\S]*?(?=\n## )/)?.[0]);
-    const prep = skill.match(/\n## Worktree Preparation\n[\s\S]*?(?=\n## )/)?.[0];
-
     assert.ok(workflow, `${start}: missing Workflow`);
     assert.match(workflow, /Derive `<slug>` from the [^.]*title using only lowercase ASCII letters, digits, and hyphens \(`\[a-z0-9-\]`\); drop or replace every other character\./, `${start}: slug charset`);
     assert.match(workflow, /If no characters remain, write a short English slug from the [^.]* content in the same character set\./, `${start}: empty slug`);
     assert.match(workflow, new RegExp(escapeRegExp(`A **safe branch name** passes \`node <script> -- '<name>'\` with exit 0, ${scriptClause}. ${quoteRule}`)), `${start}: safe branch check`);
     assert.match(workflow, /Use a branch name supplied by the user or reused from an existing worktree as-is only when it is a safe branch name; otherwise, including when the check cannot run, stop and report it before running any command with it\./, `${start}: unsafe branch stops`);
-
-    assert.ok(prep, `${start}: missing Worktree Preparation`);
-    const reuse = flat(prep.match(/^1\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
-    assert.match(reuse, /reused branch[^.]*safe branch name/, `${start}: reused branch checked`);
     assert.doesNotMatch(withoutCheckRuns(skill), /["']<branch>["']/, `${start}: the charset rule replaces quoting <branch>`);
   }
 });
@@ -72,11 +132,11 @@ const pushTargetRule = "push only to the remote the user names, or the single re
 test("publish skills check the upstream with the push target script around a visible push", async () => {
   for (const publish of ["github-pr-publish", "azure-devops-pr-publish"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", publish, "SKILL.md"));
-    const push = flat(skill.match(/^7\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
+    const push = flat(skill.match(/^### Push the branch\n[\s\S]*?(?=\n##)/m)?.[0]);
 
     assert.ok(push, `${publish}: missing push step`);
-    assert.match(push, /`<remote>` is the [^.]*remote resolved in step 2\./, `${publish}: remote binding`);
-    assert.match(push, /PR base branch is the existing PR's (base|target), otherwise[^.]*default branch unless the user specifies another/, `${publish}: base definition`);
+    assert.match(push, /`<remote>` is the [^.]*remote resolved under \*\*Resolve the target\*\*\./, `${publish}: remote binding`);
+    assert.match(push, /Use only the (base|target) selected during PR lookup/, `${publish}: base definition`);
     const pre = push.indexOf("`node <push-script> pre --branch '<branch>' --remote '<remote>' --base '<");
     const run = push.indexOf("`git push -u <remote> <branch>:refs/heads/<branch>`");
     const post = push.indexOf("`node <push-script> post --branch '<branch>' --remote '<remote>'`");
@@ -93,9 +153,9 @@ test("publish skills check the upstream with the push target script around a vis
 test("publish skills check the branch name and resolve the push remote with the push target script", async () => {
   for (const publish of ["github-pr-publish", "azure-devops-pr-publish"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", publish, "SKILL.md"));
-    const context = flat(skill.match(/^2\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
+    const context = flat(skill.match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
-    assert.ok(context, `${publish}: missing step 2`);
+    assert.ok(context, `${publish}: missing Resolve the target`);
     assert.match(context, safeBranchRun("the branch", "'<branch>'"), `${publish}: safe branch name`);
     assert.match(context, /leading `\+`[^.]*force push/, `${publish}: + refspec refused`);
     assert.match(context, new RegExp(escapeRegExp(`by the **push target rule**: ${pushTargetRule}`)), `${publish}: push target rule`);
@@ -115,9 +175,9 @@ test("publish skills check the branch name and resolve the push remote with the 
 
 test("azure-devops-pr-publish writes the Azure DevOps names into the push target check only when safe", async () => {
   const skill = await readText(path.join(repoRoot, "skills", "local", "azure-devops-pr-publish", "SKILL.md"));
-  const context = flat(skill.match(/^2\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
+  const context = flat(skill.match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
-  assert.ok(context, "missing step 2");
+  assert.ok(context, "missing Resolve the target");
   assert.match(context, /with the resolved organization, project, and repository, percent-decoded \(`My Project`, not `My%20Project`\), writing each into the command only when it uses solely ASCII letters, digits, space, `\.`, `_`, and `-` \(otherwise stop and report\)/, "org, project, and repo written only when safe");
 });
 
@@ -134,9 +194,9 @@ test("GitHub skills write the host and repository into the push target check onl
 
 test("publish skills drop the fork-layout lookups", async () => {
   for (const publish of ["github-pr-publish", "azure-devops-pr-publish"]) {
-    const context = flat((await readText(path.join(repoRoot, "skills", "local", publish, "SKILL.md"))).match(/^2\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
+    const context = flat((await readText(path.join(repoRoot, "skills", "local", publish, "SKILL.md"))).match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
-    assert.ok(context, `${publish}: missing step 2`);
+    assert.ok(context, `${publish}: missing Resolve the target`);
     assert.doesNotMatch(context, /parent,isFork|fork layout|has a parent|fork of a fork|set-default/, `${publish}: fork-layout check removed`);
     assert.match(context, /with more than one remote and none named, ask\./, `${publish}: several remotes ask instead`);
   }
@@ -174,8 +234,8 @@ test("azure-devops-work-item-start skips comparing an open PR with an unsafe bra
 
 test("PR create and publish skills check base and target names with the same script", async () => {
   for (const [name, subject, arg] of [
-    ["github-pr-create", "the base branch, the default branch unless the user specifies another base,", "base"],
-    ["azure-devops-pr-create", "the target branch, the default branch unless the user specifies another target,", "target"],
+    ["github-pr-create", "the base branch", "base"],
+    ["azure-devops-pr-create", "the target branch", "target"],
   ]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", name, "SKILL.md"));
     const step1 = flat(skill.match(/^1\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
@@ -192,15 +252,15 @@ test("PR create and publish skills check base and target names with the same scr
 
   for (const [name, target] of [["github-pr-publish", "base"], ["azure-devops-pr-publish", "target"]]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", name, "SKILL.md"));
-    const step2 = flat(skill.match(/^2\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
+    const context = flat(skill.match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
-    assert.ok(step2, `${name}: missing step 2`);
+    assert.ok(context, `${name}: missing Resolve the target`);
     assert.match(
-      step2,
+      context,
       new RegExp(escapeRegExp(
         `Stop and report the default branch, and a ${target} the user specifies, unless each is a **safe branch name** before running any command with it: run \`node <script> -- '<default branch>'\`, adding \`'<${target}>'\` when the user specifies one, with the script above, and continue only on exit 0. ${quoteRule}`,
       )),
-      `${name}: default branch and ${target} checked in step 2`,
+      `${name}: default branch and ${target} checked in Resolve the target`,
     );
   }
 });

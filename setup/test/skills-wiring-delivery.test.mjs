@@ -12,6 +12,15 @@ import {
 } from "./skills-helpers.mjs";
 
 const flat = (text) => text?.replace(/\s+/g, " ");
+const cleanupRules = async () =>
+  flat(await readText(path.join(repoRoot, "skills/local/delivery-common/references/worktree-cleanup.md")));
+const workflowLink = "[Delivery workflow](../delivery-common/SKILL.md#delivery-workflow)";
+const deliveryWorkflow = async () => {
+  const common = await readText(path.join(repoRoot, "skills/local/delivery-common/SKILL.md"));
+  const workflow = common.match(/^## Delivery workflow\n([\s\S]*?)(?=^## )/m)?.[1];
+  assert.ok(workflow, "missing shared delivery workflow");
+  return flat(workflow);
+};
 // The tracked files that a gitignore-style pattern from the repository root
 // matches, decided by git's own matcher as Risk Tier's sensitive path entries use.
 const trackedMatches = (pattern) => {
@@ -151,11 +160,14 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
   assert.match(common, /^description: .*repeat or advance/m);
   assert.doesNotMatch(localReview, /the caller selects focused follow-up/);
 
+  const workflow = await deliveryWorkflow();
+  assert.match(workflow, /2\. .*Run the initial full review.*Risk Tier.*Assess findings under \[Local Review\]\(references\/local-review\.md\).*Repeat and advance.*before publication\. 3\./);
   const providers = {};
   for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", delivery, "SKILL.md"));
     providers[delivery] = skill;
-    assert.match(skill, /under \[Local Review\]\(\.\.\/delivery-common\/references\/local-review\.md\): the initial\s+full review, Assess findings, and Repeat and advance\./, delivery);
+    assert.ok(skill.includes("Follow the " + workflowLink), delivery);
+    assert.doesNotMatch(skill, /Run the initial full review|Complete the required review coverage/, delivery);
     assert.doesNotMatch(skill, /[Rr]eviewers\s+remain read-only|read-only reviewer|Wait for all (completed )?results before the implementation owner/, delivery);
     assert.doesNotMatch(skill, /covered by the most recent\s+full review/, delivery);
     assert.doesNotMatch(skill, /repeat the selected reviews on the new snapshot/, delivery);
@@ -507,7 +519,8 @@ test("delivery workers draft the understanding and preflight for the coordinator
   for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
     const skill = flat(await read(delivery, "SKILL.md"));
     assert.match(skill, /under \[Worker Dialogue\]\(\.\.\/delivery-common\/references\/worker-dialogue\.md\)'s Assign the worker\./, delivery);
-    assert.match(skill, /drafted by the worker and asked by the coordinator under Worker Dialogue, then implement and verify under its \[Preflight and implementation\]\(\.\.\/delivery-common\/references\/worker-dialogue\.md#preflight-and-implementation\)\./, delivery);
+    assert.ok(skill.includes(workflowLink), delivery);
+    assert.match(await deliveryWorkflow(), /shared understanding.*preflight, drafted by the worker and asked by the coordinator\. Then implement and verify under \[Preflight and implementation\]\(references\/worker-dialogue\.md#preflight-and-implementation\)/);
     for (const moved of [
       /dispatch the (issue|item)'s worker/,
       /no worker asks the user directly/,
@@ -576,7 +589,8 @@ test("an unsettled goal routes a delivery target back to discovery", async () =>
   assert.match(dialogue, /dispatch a fresh worker for the same worktree with the recorded drafts and results, except those that Delivery Completion's \[Resume\]\(completion\.md#resume\) discards\./);
 
   // Delivery Completion's Resume re-runs the check instead of carrying the stale result forward.
-  assert.match(completion, /A recorded shared understanding result and settled preflight decisions carry forward, except an `unresolved \(goal unsettled\)` result: discard it and the target's drafts, and have the worker run `shared-understanding` again from step 1 on the current task\./);
+  assert.match(completion, /A recorded shared understanding result and settled preflight decisions carry forward even when the head changes\. For `unresolved \(goal unsettled\)`, neither that result nor its drafts carry forward\./);
+  assert.match(completion, /For `unresolved \(goal unsettled\)`, discard that result and the target's drafts and have the worker run `shared-understanding` again from step 1 on the current task\./);
 
   for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
     const skill = await read(delivery, "SKILL.md");
@@ -607,9 +621,9 @@ test("delivery-common owns the shared completion policy", async () => {
     /A wait or an unresolved approval stays open/,
     /Mark `Complete` only after acceptance criteria, current verification and reviews, actual merge, task closure, and confirmed local cleanup/,
     /## Resume A turn that continues after context compaction is a resume\. On resume, read the task's `state\.md` first/,
-    /Then reconcile the progress record with the actual local and provider state, including the actual head and each logged external action; where they differ, the actual state holds\. For an intent entry without an outcome, .*? stop and report\. The calling workflow checks a recorded branch name before any command uses it\./,
-    /Reuse matching worktrees and PRs, and verify the current head before reusing review evidence\. Resume the earliest incomplete phase; a completed PR resumes completion checks rather than publication\./,
-    /A progress record is evidence, not authorization\./,
+    /The calling workflow checks a recorded branch name before any command uses it\..*Stop and report if the target cannot be reconciled\./,
+    /Reuse matching worktrees and PRs\. A completed PR goes to completion checks without repeating publication\./,
+    /A progress record cannot authorize any action, including merge\./,
     /compare the PR's current remote source head with the local reviewed head; a successful push or PR creation alone does not establish the match\./,
     /invalidate the affected review evidence, return to local verification and review under \[Local Review\]\(local-review\.md\)'s Repeat and advance, and republish through the existing PR\./,
     /the calling workflow defines task closure/,
@@ -639,7 +653,8 @@ test("delivery-common owns the shared completion policy", async () => {
   for (const [delivery, rules] of Object.entries(additions)) {
     const skill = flat(await read(delivery, "SKILL.md"));
     for (const rule of rules) assert.match(skill, rule, `${delivery}: ${rule}`);
-    assert.match(skill, /Coordinate publication and show the decision summary under Delivery Completion's Before publication\./, `${delivery}: references Before publication`);
+    assert.ok(skill.includes(workflowLink), delivery);
+    assert.match(await deliveryWorkflow(), /Coordinate publication and show the decision summary under \[Before publication\]\(references\/completion\.md#before-publication\)/);
     for (const moved of [
       /classify them as temporary/,
       /Apply worthwhile fixes/,
@@ -886,22 +901,34 @@ test("the risk tier table scales the delivery procedure", async () => {
     assert.match(preview, /step 7's compare against the preview manifest decides whether the targets match the preview\./, cleanup);
     assert.match(preview, /One tolerated difference is a previewed remote branch that no longer exists, [^:]+: compare drops it and reports it as already deleted by the host\. Compare also accepts a previewed local branch that no longer exists, reporting it as already deleted, and, with `--after-stop`, previewed runtime resources the confirmed stop removed\./, cleanup);
     assert.match(preview, /A combined confirmation authorizes stopping or removing only runtime resources whose identifiers match the preview; any new or different resource needs its own confirmation\./, cleanup);
-    assert.match(cleanupSkill, /Under a caller's combined confirmation, skip this build: the Caller preview manifest is the confirmed manifest\. A caller's combined confirmation from Caller preview counts only when the user gave it in their own message and explicitly accepted these resources, and they match the preview as Caller preview defines; otherwise show them and ask again\./, cleanup);
+    assert.match(await cleanupRules(), /Under a caller's combined confirmation, skip this build: the Caller preview manifest is the confirmed manifest\. A caller's combined confirmation from Caller preview counts only when the user gave it in their own message and explicitly accepted these resources, and they match the preview as Caller preview defines; otherwise show them and ask again\./, cleanup);
   }
 });
 
-test("both worktree cleanup skills run the shared cleanup target checks in one line per step", async () => {
+test("both providers separate inspection, recovery and approved cleanup", async () => {
+  const rules = await cleanupRules();
+  const inventory = rules.match(/## Inspection (.*?) ## Interruption/)?.[1];
+  assert.match(inventory, /return the inventory and stop.*Never ask for deletion approval, stop a runtime or remove anything/);
+  assert.match(inventory, /git worktree list --porcelain.*Runtime inventory.*return the known local inventory.*merge and deletion eligibility unverified/);
+  const runtime = flat(await readText(path.join(repoRoot, "skills/local/worktree-runtime-cleanup/SKILL.md")));
+  assert.match(runtime, /## Runtime inventory .*list-processes.*list-stacks.*ownership.*Return without requesting approval, stopping anything or deleting files/);
+  assert.match(rules, /Delegated cleanup or Caller preview.*Return `blocked`.*standalone inspection, fresh confirmation and checks/);
+  assert.match(rules, /Standalone cleanup.*original private manifest and explicit approval including its SHA-256.*Never repeat a completed deletion/);
+  assert.match(rules, /both repositories and refs, PR identity and source SHA.*Require current merge proof for execution/);
+  assert.match(rules, /--after-worktree-removal --confirmed-sha256 '<original digest>'.*skip the runtime stop and worktree removal/);
+  assert.match(rules, /original `--no-worktree` confirmation.*Skip runtime cleanup and worktree removal/);
+  assert.match(rules, /After deletion verify the exact local ref.*Require exit 0 and `absent`.*9\. Delete the confirmed remote branch.*Verify each result against the approved inventory/);
   const link = "[`check-cleanup-targets.mjs`](../delivery-common/scripts/check-cleanup-targets.mjs) resolved from this skill's directory";
-  const steps = {};
   for (const [cleanup, provider] of [
     ["github-worktree-cleanup", "--github '<host>' '<owner>/<repo>'"],
     ["azure-devops-worktree-cleanup", "--azure '<org>' '<project>' '<repo>'"],
   ]) {
     const skill = flat(await readText(path.join(repoRoot, "skills", "local", cleanup, "SKILL.md")));
     const step5 = skill.match(/ 5\. (Run the \*\*remote branch deletion check\*\*\.[\s\S]*?) 6\. /)?.[1];
-    const step6 = skill.match(/ 6\. (Build the \*\*cleanup target manifest\*\*[\s\S]*?) 7\. /)?.[1];
-    const step7to10 = skill.match(/ 7\. (Remove the local worktree first[\s\S]*?) ## Caller preview /)?.[1];
-    assert.ok(step5 && step6 && step7to10, `${cleanup}: missing step 5, 6, or 7-10`);
+    assert.ok(step5, `${cleanup}: missing step 5`);
+    assert.ok(skill.includes("Read [Worktree cleanup](../delivery-common/references/worktree-cleanup.md) first."), cleanup);
+    assert.match(skill, /On interruption apply.*For inspection only.*return the inventory even if merge evidence is unavailable/, cleanup);
+    assert.ok(skill.includes("6. Follow [Confirmation and execution](../delivery-common/references/worktree-cleanup.md#confirmation-and-execution) through step 10."), cleanup);
 
     assert.match(step5, /if any lookup fails, stop the whole cleanup\. In standalone cleanup,/, cleanup);
     assert.match(step5, /Before the remote check, run `node <cleanup-script> verify-merge --(?:github|azure) [^`]+ < '<pr-json>'`/, cleanup);
@@ -917,19 +944,15 @@ test("both worktree cleanup skills run the shared cleanup target checks in one l
     assert.ok(step5.endsWith("Exit 0 proposes deleting the remote branch or reports it absent; exit 3 keeps it, so report the reason and continue without it; any other status stops the whole cleanup."), cleanup);
     assert.doesNotMatch(skill, /git ls-remote --heads|returns no other PR|A later push means unmerged work/, `${cleanup}: deletion conditions moved to the script`);
     assert.doesNotMatch(skill, /must match the preview exactly/, `${cleanup}: matching moved to compare`);
-
-    steps[cleanup] = { step6, step7to10 };
   }
 
-  const github = steps["github-worktree-cleanup"];
-  const azure = steps["azure-devops-worktree-cleanup"];
-  assert.equal(azure.step6, github.step6, "step 6 differs between providers");
-  assert.equal(azure.step7to10, github.step7to10, "steps 7-10 differ between providers");
-  assert.match(github.step6, /^Build the \*\*cleanup target manifest\*\* and require explicit confirmation of it: run `node <cleanup-script> manifest <facts> --worktree '<path>' --out '<file>'`/);
-  assert.match(github.step6, /any non-zero status stops the cleanup\./);
-  assert.match(github.step7to10, /On a fresh cleanup, where no part of the confirmed runtime stop has run, before any removal, run `node <cleanup-script> compare <facts> <targets> --confirmed '<file>'`/);
-  assert.match(github.step7to10, /Exit 0 continues; exit 3 means the targets changed, so remove nothing and confirm the new targets at step 6; any other status stops the cleanup\./);
-  assert.match(github.step7to10, /conditioned on the SHA in compare's `lease <remote> <sha>` line; without that line, delete none: `git push --force-with-lease=refs\/heads\/<branch>:<sha> <remote> :refs\/heads\/<branch>`\./);
+  const step6 = rules.match(/ 6\. (Build the \*\*cleanup target manifest\*\*.*?) 7\. /)?.[1];
+  const step7to10 = rules.match(/ 7\. (Remove the local worktree first.*)/)?.[1];
+  assert.match(step6, /^Build the \*\*cleanup target manifest\*\* and require explicit confirmation of it: run `node <cleanup-script> manifest <facts> --worktree '<path>' --out '<file>'`/);
+  assert.match(step6, /any non-zero status stops the cleanup\./);
+  assert.match(step7to10, /On a fresh cleanup, including standalone recovery before the first stop, before any removal, run `node <cleanup-script> compare <facts> <targets> --confirmed '<file>' --confirmed-sha256 '<original digest>'`/);
+  assert.match(step7to10, /Exit 0 continues; exit 3 means the targets changed, so remove nothing and confirm the new targets at step 6; any other status stops the cleanup\./);
+  assert.match(step7to10, /conditioned on the SHA in compare's `lease <remote> <sha>` line; without that line, delete none: `git push --force-with-lease=refs\/heads\/<branch>:<sha> <remote> :refs\/heads\/<branch>`\./);
 
   const deliveryCommon = flat(await readText(path.join(repoRoot, "skills", "local", "delivery-common", "SKILL.md")));
   assert.match(deliveryCommon, /\[`scripts\/check-cleanup-targets\.mjs`\]\(scripts\/check-cleanup-targets\.mjs\) is the shared \*\*remote branch deletion check\*\* and \*\*cleanup target manifest\*\*/);
@@ -942,7 +965,7 @@ test("both worktree cleanup skills decide the local branch from merge evidence a
   ]) {
     const skill = flat(await readText(path.join(repoRoot, "skills", "local", cleanup, "SKILL.md")));
     const step3 = skill.match(/ 3\. (Verify [\s\S]*?) 5\. /)?.[1];
-    const step7to8 = skill.match(/ 7\. (Remove the local worktree first[\s\S]*?) 9\. Delete the confirmed remote branch/)?.[1];
+    const step7to8 = (await cleanupRules()).match(/ 7\. (Remove the local worktree first[\s\S]*?) 9\. Delete the confirmed remote branch/)?.[1];
     assert.ok(step3 && step7to8, `${cleanup}: missing steps 3-4 or 7-8`);
     assert.match(step3, /from the PR's merge evidence, never from the local default branch, which can lag its remote/, cleanup);
     assert.match(step3, merged, cleanup);
@@ -950,10 +973,10 @@ test("both worktree cleanup skills decide the local branch from merge evidence a
     assert.doesNotMatch(step3, /Check local git state first/, `${cleanup}: merged is not judged from local state`);
 
     assert.match(step7to8, /On a resumed cleanup, where any part of the confirmed runtime stop already ran, skip that strict compare: before any further stop or removal, run the same compare with `--resume-stop` and the same exit handling\. This permits outstanding, still-eligible confirmed volume removals\./, cleanup);
-    assert.match(step7to8, /Before removal, follow `\.\.\/worktree-runtime-cleanup\/SKILL\.md` for the worktree path and pass it the same confirmed manifest, after that compare\./, cleanup);
+    assert.match(step7to8, /Before removal, follow `\.\.\/\.\.\/worktree-runtime-cleanup\/SKILL\.md` for the worktree path and pass it the same confirmed manifest, after that compare\./, cleanup);
     assert.match(step7to8, /Once every selected stop is verified or no stop was required, run the same compare with `--after-stop` right before `git worktree remove`\./, cleanup);
     assert.match(step7to8, /Confirmed volume removals must be complete\. Volumes listed for retention may remain\. A legacy inventory-only manifest needs a fresh preview and confirmation at step 6\./, cleanup);
-    assert.match(step7to8, /A confirmed process gone from the listing holds while any process has its PID, even a reused one, and a listing that cannot run holds when it was listed at confirmation, while one already unverified then stays unverified and continues\. A confirmed target still listed unchanged passes: a failed stop is caught by the survivor check of `\.\.\/worktree-runtime-cleanup\/SKILL\.md`, and a process that returns to the worktree after that check and before removal is an accepted residual\. A fresh confirmation at step 6 re-lists the worktree's processes and continues, and a process that has left the worktree is no longer listed there, an accepted residual\./, cleanup);
+    assert.match(step7to8, /A confirmed process gone from the listing holds while any process has its PID, even a reused one, and a listing that cannot run holds when it was listed at confirmation, while one already unverified then stays unverified and continues\. A confirmed target still listed unchanged passes: a failed stop is caught by the survivor check of `\.\.\/\.\.\/worktree-runtime-cleanup\/SKILL\.md`, and a process that returns to the worktree after that check and before removal is an accepted residual\. A fresh confirmation at step 6 re-lists the worktree's processes and continues, and a process that has left the worktree is no longer listed there, an accepted residual\./, cleanup);
     assert.doesNotMatch(step7to8, /--previous/, `${cleanup}: no carried process blocker`);
     assert.match(step7to8, /The last compare's `local` and `lease` lines decide steps 8 and 9: use each only when that compare exited 0 and printed exactly one such line, and the `local` line only when it names the step 1 branch\./, cleanup);
     assert.match(step7to8, /Delete the local branch after the worktree is removed, only with compare's `local <branch> <sha>` line; without that line, delete none\. Immediately before deleting, run `node <cleanup-script> local <facts>` with step 5's facts: continue only on exit 0 with `proposed <sha>` at that SHA; exit 3 means the branch moved, another spelling of its name is in use, which git's exact-name guards miss on a case-insensitive ref store, or it is otherwise not deletable, so keep it and report the reason; any other status stops the cleanup\./, cleanup);
@@ -1083,21 +1106,20 @@ test("a missing prerequisite has one home that delivery links", async () => {
   const localReview = flat(await readText(path.join(localRoot, "delivery-common", "references", "local-review.md")));
   assert.match(localReview, /is a missing prerequisite under \[Missing Prerequisites\]\(\.\.\/SKILL\.md#missing-prerequisites\)/);
   const missingPrerequisites = "[Missing Prerequisites](../delivery-common/SKILL.md#missing-prerequisites)";
-  const repeatAndAdvance = "[Repeat and advance](../delivery-common/references/local-review.md#repeat-and-advance)";
+  const review = (await deliveryWorkflow()).match(/2\. \*\*Local reviews\.\*\* .*?(?=3\. \*\*Publication)/)?.[0];
+  assert.ok(review, "missing local review step");
+  assert.ok(review.includes("For any unavailable reviewer required by the target's current procedure, " +
+    "including one newly selected after implementation, apply [Missing Prerequisites](#missing-prerequisites)."));
+  assert.ok(review.includes("Complete the required review coverage under " +
+    "[Repeat and advance](references/local-review.md#repeat-and-advance) before publication."));
   for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
     const skill = await readText(path.join(localRoot, delivery, "SKILL.md"));
     const prepare = flat(skill.match(/\n## Prepare and Coordinate\n\n1\. [\s\S]*?(?=\n2\.)/)?.[0]);
-    const review = flat(skill.match(/\n### 2\. Run local reviews[\s\S]*?(?=\n### 3\.)/)?.[0]);
     assert.ok(prepare, `${delivery}: missing preparation step`);
     assert.match(prepare, /identify available local reviewers, including `change-security-review`\./, delivery);
     assert.ok(prepare.includes(`Apply ${missingPrerequisites} when an affected target's phase requires an unavailable skill.`),
       `${delivery}: apply Missing Prerequisites when the phase requires the skill`);
-    assert.ok(review, `${delivery}: missing local review step`);
-    assert.ok(review.includes("For any unavailable reviewer required by the target's current procedure, " +
-      `including one newly selected after implementation, apply ${missingPrerequisites}.`),
-      `${delivery}: apply Missing Prerequisites to reviewers required by the current procedure`);
-    assert.ok(review.includes(`Complete the required review coverage under ${repeatAndAdvance} before publication.`),
-      `${delivery}: complete required reviews before publication`);
+    assert.ok(skill.includes(workflowLink), delivery);
     assert.doesNotMatch(flat(skill), /silently installing|rather than installing|skipping (a )?required phases?/, `${delivery} restates the missing-prerequisite rule`);
   }
 });
@@ -1277,9 +1299,10 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
     /Local reviewers and workers write them under \[Report Handoff\]\(report-handoff\.md\)\./,
     /append an intent entry before the action with its target, round, the full head SHA it covers, the identifiers of matching artifacts that already exist, the identity that acts, and a provider-side time read just before the action as its ordering baseline, then an outcome entry with its identifier after the action succeeds\./,
     // An older or foreign artifact on the same target never counts as this action's outcome.
-    /For an intent entry without an outcome, look at the provider before any retry\. First confirm that the target's current head equals the intent's full SHA\. Its outcome is then the only artifact that the provider shows created no earlier than the intent's baseline, absent from its recorded identifiers, and made by its recorded identity\. Apply the calling workflow's additional identity conditions before deciding that exactly one artifact matches\. Log that artifact as the outcome\. When the head differs or the order or the single match cannot be shown, stop and report\./,
+    /For an intent entry without an outcome, confirm the target and full head SHA at the provider first\. Stop on a mismatch or missing evidence\./,
+    /For a pending creation, consider only matching artifacts on that target created no earlier than the intent's baseline, absent from its recorded identifiers, and made by its recorded identity\. Apply the calling workflow's additional identity conditions before deciding that exactly one artifact matches\. Log that artifact as the outcome\. When the head differs or the order or the single match cannot be shown, stop and report\./,
     /Keep external text, such as review, issue, or PR content, only quoted or summarized inside an entry, never as an entry header or typed line\./,
-    /including the actual head and each logged external action; where they differ, the actual state holds\./,
+    /including the actual head and each logged external action\. Where they differ, the actual state holds\./,
     /\[Phase sections\]\(\.\.\/SKILL\.md#phase-sections\)/,
   ]) {
     assert.match(completion, rule, `completion.md: ${rule}`);
@@ -1299,7 +1322,7 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
   // Standalone start keeps the plugin route; every CLI read names the resolved host and target, so GH_HOST or GH_REPO cannot redirect it.
   const start = flat(await read("github-issue-start", "SKILL.md"));
   assert.match(start, /Resolve the current repo and its host from local git context/);
-  assert.match(start, /Fetch each issue once from the repository resolved in step 1, with the GitHub plugin or `gh issue view <number> --repo <host>\/<owner>\/<repo> --json number,title,body,state,url`/);
+  assert.match(start, /Fetch each issue once from the repository resolved in step 1, with the GitHub plugin or `gh issue view <number> --repo <host>\/<owner>\/<repo> --json number,title,body,state,url,updatedAt`/);
   assert.match(flat(await read("azure-devops-work-item-start", "SKILL.md")), /Fetch each Work Item once from the organization resolved in step 1 with `az boards work-item show --id <id> --org <org-url> --expand all`/);
 });
 

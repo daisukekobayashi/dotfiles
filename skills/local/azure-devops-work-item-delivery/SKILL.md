@@ -58,8 +58,7 @@ cycle.
    implementation brief, under
    [Worker Dialogue](../delivery-common/references/worker-dialogue.md)'s Assign
    the worker.
-3. Follow Worker Dialogue for each item's shared understanding and preflight.
-4. Keep a progress record per item under
+3. Keep a progress record per item under
    [Delivery Completion](../delivery-common/references/completion.md) with the
    task key `work-item-<id>`, adding the organization, project and repository
    IDs, the PR ID and source/target refs, the policy and merge state, and the
@@ -78,29 +77,18 @@ into this or any command only when it uses solely ASCII letters, digits, `/`,
 
 ## Per-Work-Item Workflow
 
-### 1. Preflight, implement, and verify
+Follow the [Delivery workflow](../delivery-common/SKILL.md#delivery-workflow)
+for each item, including on resume. Apply the provider steps below at the
+corresponding points. Stop if the shared workflow is unavailable.
 
-Use `design-preflight-with-docs` for this item, drafted by the worker and asked
-by the coordinator under Worker Dialogue, then implement and verify under its
-[Preflight and implementation](../delivery-common/references/worker-dialogue.md#preflight-and-implementation).
+### 1–2. Preflight through local reviews
 
-### 2. Run local reviews, assess, and repeat
-
-Run the local reviews the
-[Risk Tier](../delivery-common/references/risk-tier.md#tier-procedure) selects
-under [Local Review](../delivery-common/references/local-review.md): the initial
-full review, Assess findings, and Repeat and advance.
-For any unavailable reviewer required by the target's current procedure,
-including one newly selected after implementation, apply
-[Missing Prerequisites](../delivery-common/SKILL.md#missing-prerequisites).
-Complete the required review coverage under
-[Repeat and advance](../delivery-common/references/local-review.md#repeat-and-advance)
-before publication.
+Use `design-preflight-with-docs` for step 1. For step 2, follow
+[Local Review](../delivery-common/references/local-review.md) with the
+reviewers selected by [Risk Tier](../delivery-common/references/risk-tier.md#tier-procedure).
 
 ### 3. Publish the PR
 
-Coordinate publication and show the decision summary under Delivery
-Completion's Before publication.
 Delegate `azure-devops-pr-publish` to a fresh agent under Phase Delegation and
 honor its stop-on-failure behavior. Supply known Work Item IDs, completion
 scope, and the user's state-transition intent.

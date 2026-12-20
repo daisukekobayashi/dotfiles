@@ -1,9 +1,25 @@
 ---
 name: delivery-common
-description: Shared worker dialogue, verification, and completion for GitHub issue and Azure DevOps Work Item delivery. Read when delivery dispatches, has workers draft the shared understanding and design preflight for the coordinator to ask, verifies implementation or fixes, classifies checks, retains runtime evidence, summarizes verification in the PR body, sets risk tier, requires normal, adversarial, and security reviews, selects focused follow-up on a commit, decides if local reviews repeat or advance, records progress, resumes delivery, checks the published head, prepares merge confirmation, delegates publication, hosted review, and cleanup calls to agents, stops at a bound or a missing prerequisite, runs or reports an optional workflow, explains a claimed performance number before reporting it, handles an agent that went idle waiting on a background job, or reports completion and follow-up candidates. Also states the delegated authorization rule that the PR, review request, and delivery skills link.
+description: Shared worker dialogue, verification and completion for GitHub and Azure DevOps. Read for review requirements or reusable evidence without starting delivery, or when delivery dispatches, has workers draft the shared understanding and design preflight for the coordinator to ask, verifies fixes, classifies checks, keeps evidence, summarizes PR verification, sets risk tier, selects normal, adversarial, security or focused reviews, decides if local reviews repeat or advance, records progress, resumes delivery, checks the published head, prepares merge confirmation, delegates publication, hosted review, and cleanup calls to agents, stops at a bound or a missing prerequisite, runs or reports an optional workflow, explains a claimed performance number before reporting it, handles an agent that went idle waiting on a background job, or reports completion and follow-up candidates. Also states the delegated authorization rule that the PR, review request, and delivery skills link.
 ---
 
 # Delivery Common
+
+For advice, consult [Review requirements](references/risk-tier.md#review-requirements)
+and [Reusable evidence](references/completion.md#reusable-evidence) as needed.
+Use linked rules as criteria only. Do not carry out their workflow steps
+or write even temporary files. Use the read-only tier resolver only with
+the checked inputs described under Review requirements. Report unknowns
+where checking would require a write. Return the assessment and stop.
+Do not update progress, start reviewers or enter the delivery workflow.
+
+For implementation and local review only, check the changed behavior
+within the request. For example, compare the built CLI's actual output with
+the expected result. A successful build with stale output fails that check.
+Report any unobserved behavior. Naming a required reviewer does not invoke
+it. Outside delivery, use a `change-*` review skill only if the user
+explicitly invokes it. Report any remaining requirements and stop
+before publication. Only a full delivery request selects the sequence below.
 
 Use [Worker Dialogue](references/worker-dialogue.md) for worker dispatch through
 the start skill and for each target's shared understanding, design preflight,
@@ -49,6 +65,53 @@ pass to the skills it calls. Where shared text names the calling workflow's
 additions, the calling workflow lists its provider-specific items next to its
 link. Return the completed results, review scope, reviewed snapshot, and tier
 to that caller.
+
+## Delivery workflow
+
+The coordinator follows one sequence per target. The provider supplies
+the operations for each step. Read the applicable [Phase sections](#phase-sections)
+before acting. Selecting a phase grants no authority to run it. Keep each
+target's [progress record](references/completion.md#progress-record) and
+approvals separate.
+
+On interruption, apply [Resume](references/completion.md#resume) first.
+Resume the earliest incomplete phase, including a pending delegation.
+Reconcile outstanding writes before selecting a new action. Reuse a verified
+publication only while its target and revision still match, then run the
+checks after publication. A merged PR goes directly to the provider's
+merged-record and completion checks.
+
+1. **Preflight and implementation.** After the start skill assigns the worker,
+   follow Worker Dialogue for shared understanding and the provider's
+   preflight, drafted by the worker and asked by the coordinator. Then
+   implement and verify under [Preflight and implementation](references/worker-dialogue.md#preflight-and-implementation).
+2. **Local reviews.** Run the initial full review with the reviewers the
+   [Risk Tier](references/risk-tier.md#tier-procedure) selects. Assess findings
+   under [Local Review](references/local-review.md). For any unavailable
+   reviewer required by the target's current procedure, including one newly
+   selected after implementation, apply [Missing Prerequisites](#missing-prerequisites).
+   Complete the required review coverage under
+   [Repeat and advance](references/local-review.md#repeat-and-advance)
+   before publication.
+3. **Publication.** Coordinate publication and show the decision summary under
+   [Before publication](references/completion.md#before-publication).
+   For a new publication, delegate the provider's step 3 call under
+   [Phase Delegation](references/phase-delegation.md). The publisher
+   follows [PR publication](references/pr-publication.md).
+   Independently read the remote source head, check the report and apply
+   [After publication](references/completion.md#after-publication) on creation,
+   reuse and resume. Return changed heads to verification and review.
+   Apply the provider's attachment and review requirements at the points
+   specified by that provider.
+4. **Merge.** Check the provider's gates and present the review record and
+   [merge confirmation](references/completion.md#merge-confirmation). Require
+   approval for the exact comment and merge. Verify the posted record before
+   merging. Follow the provider's rules for head checks and completion.
+5. **Cleanup and completion.** Verify the actual merge and its review record
+   before delegating cleanup with the merge evidence. Require separate
+   confirmation unless a combined approval still covers the exact targets.
+   Verify cleanup and task closure independently under
+   [Report and complete](references/completion.md#report-and-complete).
 
 ## Phase sections
 

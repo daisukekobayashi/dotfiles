@@ -22,9 +22,8 @@ before step 1.
 
 1. Resolve the current Azure DevOps organization, project, repository, branch,
    and dirty state.
-   - List other worktrees with `git worktree list --porcelain`, and map each to
-     a Work Item ID when its branch or path names one; report the rest as
-     unmapped.
+   - List all worktrees with `git worktree list --porcelain`. Use branch or path
+     hints to check possible matches against the default branch. Report unmapped worktrees.
 2. Fetch the overview data.
    - Prefer repository or project guidance when it defines the query. Keep any
      CLI output options it specifies, including a `--query` filter, and triage
@@ -58,8 +57,17 @@ before step 1.
      which keeps its `Predecessor`, child, and parent links and its artifact
      links, such as linked pull requests. Take each linked Work Item's state
      from the query results, or else from
-     `az boards work-item show --id <linked-id> --expand none --fields System.State --query 'fields."System.State"'`.
-3. Fetch open PRs with `az repos pr list`.
+     `az boards work-item show --id <linked-id> --org <org-url> --expand none --fields System.TeamProject,System.State`.
+     Verify the project before interpreting a linked state.
+3. List active PRs with `az repos pr list --org <org-url> --project <project> --repository <repo> --status active --top 100 --skip <offset>`.
+   Page from zero through the last result. Do not request PR paths until
+   both commit IDs match their respective live refs in step 5.
+   Never diff branch names or batch the diff with those checks.
+   Match PR descriptions and source branches with the Work Item's pull
+   request artifact links in this repository.
+   Before ruling out a match on a possibly truncated description, read
+   the full PR with `az repos pr show --org <org-url> --id <pr-id>`. If
+   required evidence is missing, report the match as unresolved.
 4. Read local repository guidance such as `AGENTS.md`, `README.md`,
    `docs/*.md`, and roadmap docs when present.
 5. Read details under [Detail Reads](../triage-common/references/detail-reads.md).
@@ -79,13 +87,27 @@ before step 1.
      such as `-preview.4`. If the comments request fails, report that item's
      comments as unread and keep it in the band.
    - Collect dependencies from `Predecessor` relations and from
-     `Blocked by #<id>` lines in the description.
+     `Blocked by #<id>` lines in the description. Resolve missing blocker
+     states as in step 2.
    - Collect each band item's `Touched Areas` section when present.
-   - Once the band is complete, for PRs that may overlap with band items,
-     compare changed files with `git diff --name-only <target>...<source>`
-     when both branches are available as local or remote-tracking refs. Do not
-     fetch or check out branches only for this.
+   - Once the band is complete, for each PR that may overlap with band items,
+     read its current source and target with `az repos ref list`. Match each
+     exact ref name in its own authorized repository, including for forks.
+     Never substitute a same-named branch or the last merge calculation.
+     For these local reads set `GIT_NO_LAZY_FETCH=1` and `GIT_NO_REPLACE_OBJECTS=1`.
+     Match each to a local or remote-tracking ref in `git show-ref` without
+     putting branch names in commands. Only if both full commit IDs match
+     their respective live `objectId` values and the
+     [local history check](../triage-common/references/readiness.md#local-history)
+     passes (non-shallow and no grafts), run
+     `git diff --name-only --no-renames -z <target-id>...<source-id> --`
+     with those IDs and read NUL-delimited paths.
+     For missing, ambiguous or stale refs or IDs, or a failed
+     or incomplete diff, report the comparison as unverified for parallel
+     work only. Do not fetch or check out branches for this comparison.
 6. Classify Work Items:
+   - Apply [Readiness](../triage-common/references/readiness.md) to each
+     Work Item using the available evidence before ranking.
    - parent/tracking item
    - directly actionable implementation item
    - blocked by another Work Item or PR. Treat an item as blocked while any
@@ -104,20 +126,11 @@ before step 1.
      `Microsoft.VSTS.Common.Priority`; read regressions and release blockers
      from tags, iteration paths, and the description.
 8. Identify safe parallel candidates.
-   - Build the current wave: actionable Work Items with no incomplete
-     blockers.
-   - Within the current wave, group items as parallel only when their touched
-     areas do not overlap, including shared resources such as schemas, config,
-     migrations, lockfiles, or public interfaces.
-   - Flag overlaps between candidates and open PR changes as conflicts with
-     in-flight work.
-   - For other worktrees that may overlap candidates, list changed files with
-     `git -C <path> diff --name-only <default-branch>...HEAD` and
-     `git -C <path> status --short`, and flag overlaps the same way. Skip
-     worktrees with no changes.
-   - When a Work Item has no `Touched Areas` section, infer its likely areas
-     from the description and repository, and label them as inferred.
-   - Do not group items with an ordering dependency.
+   - Assess the group under Readiness with the default branch as base for
+     worktree comparisons.
+   - Apply [Parallel Work](../triage-common/references/parallel-work.md)
+     using the Work Item classifications, touched areas, open PRs and worktrees.
+     Explain unverified items on the current wave line.
 
 ## Output Format
 
@@ -126,7 +139,8 @@ before step 1.
 - Lens: <lens>
 - Basis: <the lens's report basis>
 - Candidate Work Items: <count with a completeness warning when applicable>
-- Open PRs: <count>
+- Open PRs: <count and coverage gaps>
+- Exclusions: <trackers, blockers, active work, unresolved items and missing sources>
 - Active worktrees: <count, mapped Work Items>
 - Local branch/state: <short note>
 - Detail reads: <Work Items read in full>; list only: <Work Items placed from list data, or "none">

@@ -7,6 +7,7 @@ import test from "node:test";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { repoRoot, skillsRuntime, createFixture } from "./skills-helpers.mjs";
+import { deliveryGuides, local, providers, triageGuides } from "./skills-current.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -162,6 +163,40 @@ test("exported Compose volume cleanup loads its bundled YAML runtime", () =>
       assert.equal(apply.status, 1, apply.stderr);
       assert.match(apply.stderr, /requires POSIX confirmation checks; run cleanup through WSL/);
     }
+  }));
+
+// A provider export follows concrete relative references. Named delivery
+// prerequisites such as design-preflight-with-docs still need the base profile.
+for (const provider of providers) {
+  test(`provider baseline: ${provider} export closes over shared scripts and cleanup`, () =>
+    withFixture(async (fixture) => {
+      await cp(path.join(repoRoot, "skills"), path.join(fixture.dotfiles, "skills"), {
+        recursive: true, filter: (source) => path.basename(source) !== "evals",
+      });
+      assertOk(runExport(["--profile", provider, "--out", fixture.out], fixture));
+      const manifest = await readManifest(fixture.out);
+      const selected = local[provider];
+      const added = ["delivery-common", "worktree-runtime-cleanup"];
+      assert.deepEqual(manifest.local.filter((s) => s.origin === "profile").map((s) => s.name).sort(), [...selected].sort());
+      assert.deepEqual(manifest.local.filter((s) => s.origin === "dependency").map((s) => s.name).sort(), added);
+      assert.deepEqual(manifest.external, provider === "azure-devops"
+        ? [{ source: "github/awesome-copilot", skills: ["azure-devops-cli"] }] : []);
+      assert.deepEqual((await readdir(path.join(fixture.out, "skills"))).sort(), [...selected, ...added].sort());
+      const entries = [...selected, ...added].map((name) => name + "/SKILL.md");
+      for (const file of [...entries, ...triageGuides, ...deliveryGuides]) {
+        assert.equal(await readFile(path.join(fixture.out, "skills", file), "utf8"),
+          await readFile(path.join(repoRoot, "skills/local", file), "utf8"), file);
+      }
+    }));
+}
+
+test("provider baseline: the retired Beads profile cannot be exported", () =>
+  withFixture(async (fixture) => {
+    await useRepositorySources(fixture);
+    const result = runExport(["--profile", "beads", "--out", fixture.out], fixture);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /unknown profile beads/);
+    assert.equal(existsSync(fixture.out), false);
   }));
 
 test("export resolves profiles and writes skills, rules, README, and manifest", () =>

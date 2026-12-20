@@ -1,16 +1,15 @@
 ---
 name: azure-devops-work-item-start
-description: Use when the user wants to start implementation from one or more Azure DevOps Work Item IDs in the current repository.
+description: Start implementation from one or more Azure DevOps Work Item IDs in the current repository. For readiness or test advice, workspace preparation or baseline checks alone, use only the steps through the requested result.
 ---
 
 # Azure DevOps Work Item Start
 
 ## Scope
 
-Start Azure DevOps Work Item work from the current repository by creating
-isolated worktrees. A single directly actionable Work Item gets one branch and
-worktree. Multiple Work Items get separate worktrees only when they are safe to
-parallelize.
+Direct Start includes implementation unless the user sets an earlier stop.
+Use one isolated branch and worktree per eligible Work Item when preparing or
+starting work. Run Work Items in parallel only after verifying independence.
 
 Read `../azure-devops-common/references/context.md` before fetching Work Items.
 
@@ -24,17 +23,32 @@ exact target, and existing approvals to the worker; a brief alone grants none.
 ## Workflow
 
 1. Resolve the current Azure DevOps organization, project, repository, and parse
-   every Work Item ID in the prompt.
+   every Work Item ID in the prompt. Stop before fetching if the requested
+   target conflicts with that context.
 2. Fetch each Work Item once from the organization resolved in step 1 with
-   `az boards work-item show --id <id> --org <org-url> --expand all`, and hand off the dependencies and touched areas collected below so later
-   phases need not fetch it again.
+   `az boards work-item show --id <id> --org <org-url> --expand all`.
+   Verify the project and hand off the item ID, revision, dependencies and
+   touched areas so later phases need not fetch an unchanged item again.
    - Collect dependencies from `Predecessor` relations and from
      `Blocked by #<id>` lines in the description.
+   - Collect children from `System.LinkTypes.Hierarchy-Forward` relations.
+     For each child and blocker, reuse a current result or read
+     `az boards work-item show --id <linked-id> --org <org-url> --expand none --fields System.TeamProject,System.State`.
+     Verify the project and hand off each link's kind, ID and state.
    - Collect each Work Item's `Touched Areas` section when present. When it is
      absent, infer likely areas from the description and repository, and label
      them as inferred.
-   - When multiple Work Items were provided, list open PRs with
-     `az repos pr list`. For each PR, check its source and target names as
+   - Even for one Work Item, check active work with `git worktree list --porcelain` and fresh PR data.
+   - List active PRs with `az repos pr list --org <org-url> --project <project> --repository <repo> --status active --top 100 --skip <offset>`.
+     Page from zero through the last result. Do not request PR paths until
+     both commit IDs match their respective live refs as described below.
+     Never diff branch names or batch the diff with those checks.
+     Match PR descriptions and source branches with the Work Item's pull
+     request artifact links in this repository.
+     Before ruling out a match on a possibly truncated description, read
+     the full PR with `az repos pr show --org <org-url> --id <pr-id>`. If
+     required evidence is missing, report the match as unresolved.
+     For each PR, check its source and target names as
      `az repos pr list` returns them before running any command with them.
      When either name uses any character other than ASCII letters, digits,
      `/`, `.`, `_`, and `-`, it is not a **safe branch name**: skip that PR's
@@ -46,15 +60,35 @@ exact target, and existing approvals to the worker; a brief alone grants none.
      with stderr of one or more `unsafe branch name: ` lines and nothing else,
      skip and report that PR the same way and continue. On any other non-zero exit, including
      when the check cannot run, stop and report it. On exit 0, compare
-     changed files with `git diff --name-only <target>...<source>` when both
-     branches are available as local or remote-tracking refs. Do not fetch or
-     check out branches only for this.
+     the active PR's source and target using `az repos ref list`. Match each
+     exact ref name in its own authorized repository, including for forks.
+     Never substitute a same-named branch or the last merge calculation.
+     For these local reads set `GIT_NO_LAZY_FETCH=1` and `GIT_NO_REPLACE_OBJECTS=1`.
+     Find the corresponding branches available as local or remote-tracking
+     refs in `git show-ref`. Only if both full commit IDs match their respective
+     live `objectId` values and the
+     [local history check](../triage-common/references/readiness.md#local-history)
+     passes (non-shallow and no grafts), run
+     `git diff --name-only --no-renames -z <target-id>...<source-id> --`
+     with those IDs and read NUL-delimited paths.
+     For missing, ambiguous or stale refs or IDs, or a failed
+     or incomplete diff, report the comparison as unverified for parallel
+     work only. Do not fetch or check out branches for this comparison.
 3. Summarize and classify each Work Item:
    - directly actionable implementation work
    - parent/tracking item
    - blocked or dependent on another Work Item or PR, including any item with
      a blocker that is not in a completed state under the project's process
    - ambiguous and needing clarification
+
+   Apply [Readiness](../triage-common/references/readiness.md) to each Work Item.
+   Use the intended base for local comparisons. For multiple items assess
+   the group as well. Report active work, unresolved checks and reuse candidates.
+   For readiness or advice only, return the requested findings and commands
+   here, even when blocked. Do not invoke triage or prepare a workspace.
+   Stop before step 4 if any is not directly actionable or the check
+   is unavailable, even for one Work Item. Report the reasons and any safe subset.
+
 4. For each directly actionable Work Item, choose a branch name:
    - format: `type/<id>-<slug>`
    - use `fix` for bugs, `feat` for user-facing behavior, and `chore` for
@@ -73,20 +107,16 @@ exact target, and existing approvals to the worker; a brief alone grants none.
      is a safe branch name; otherwise, including when the check cannot run, stop
      and report it before running any command with it.
 5. If exactly one Work Item was provided:
-   - Follow **Worktree Preparation** below, then implement in that worktree, or
-     in its worker when a delivery brief dispatches one.
+   - Follow **Worktree Preparation** below through the requested result.
+   - If the request includes implementation and the baseline passes,
+     implement in that worktree or follow the delivery brief's worker handoff.
 6. If multiple Work Items were provided:
-   - Stop before creating worktrees unless the set is safe to parallelize.
-   - Treat items as safe only when their touched areas do not overlap,
-     including shared resources such as schemas, config, migrations,
-     lockfiles, or public interfaces; they have no ordering dependency; and
-     they do not require the same schema, config, workflow, or policy
-     decision.
-   - Also treat overlap between an item's touched areas and an open PR's
-     changed files as a conflict with in-flight work. When stopping, report
-     the overlapping areas.
-   - Follow **Worktree Preparation** for each safe Work Item, keeping one branch
-     and worktree per item with separate worker ownership.
+   - Require a verified, conflict-free Readiness result for the entire requested
+     set before creating any worktree.
+     On conflict or uncertainty, stop and report the overlapping areas or
+     missing comparisons.
+   - For every safe Work Item, follow **Worktree Preparation** through the requested
+     result. Continue only for implementation after all baselines pass.
    - Dispatch one worker per item/worktree within host capacity. Give it the
      Work Item/spec, assigned branch/path, base and baseline, repository rules,
      implementation brief, its touched areas marked as declared or inferred,
@@ -112,57 +142,27 @@ exact target, and existing approvals to the worker; a brief alone grants none.
      Return only the report path and its completion.
    - A worker runs checks under
      [Foreground Checks](../delivery-common/SKILL.md#foreground-checks).
-7. Report each Work Item summary, branch, worktree path, base commit, baseline
-   command/result, worker assignment when applicable, and next implementation step.
+7. Report each Work Item summary and preparation result. Include any worker
+   assignments and the next implementation step only when implementing.
 
 ## Worktree Preparation
 
-Use available worktree tools or Git directly; no separate worktree skill is required.
+For each eligible target, follow [Worktree preparation](../delivery-common/references/worktree-preparation.md)
+through the upstream check, including on reuse. Stop before any worktree or
+branch change if the procedure is unavailable. Apply this skill's safe branch
+name check from step 4 and its approval limits.
 
-1. Inspect `git status --short` and `git worktree list --porcelain` before changing
-   state. Reuse a worktree only when its branch, changes, and ownership match this
-   Work Item and no other worker is using it. When reusing one, resolve its
-   base as in step 2 and check its upstream as in step 5. Stop at a reused
-   branch that is not a safe branch name, as in Workflow step 4.
-2. Resolve the base from the user's request or repository convention. Otherwise
-   inspect the default branch and local branch state, asking only if the intended
-   base remains ambiguous. Do not assume a local ref is current or silently branch
-   from another Work Item's branch. Record the chosen base ref and commit.
-3. Prefer an available native worktree tool that supports the required base and
-   dedicated branch; otherwise use Git. For manual creation, choose the location
-   by user preference, then repository instructions or an established worktree
-   directory, then `.worktrees/` at the repository root. Check path and branch
-   collisions without overwriting or repurposing another item's workspace.
-4. Before project-local creation, verify the actual target path with
-   `git check-ignore`. Resolve missing ignore configuration under repository change
-   and approval rules before creation; do not automatically commit that change.
-   External locations do not need this check.
-5. Follow applicable approval rules, honoring existing authorization for this
-   Work Item's worktree, then use the selected tool or
-   `git worktree add --no-track -b <branch> <path> <base>`. Verify the resulting path
-   and branch; a detached workspace needs a dedicated Work Item branch before
-   implementation. Read the upstream with
-   `git config --get-all branch.<branch>.remote` and
-   `git config --get-all branch.<branch>.merge`, which work without a
-   remote-tracking ref; no output means no upstream, and more than one value
-   for either key means stop and report. Keep no upstream or the
-   same-named branch on the publication remote; publication sets it on first
-   push. If the upstream is the base or its local branch (remote `.`), remove
-   it with
-   `git branch --unset-upstream <branch>`. Stop and report any other upstream,
-   such as a differently named branch or another remote; it may back an
-   existing PR.
-6. Read instructions in the selected worktree and use documented setup commands.
+For workspace only, return the verified preparation result before setup.
+
+1. Read instructions in the selected worktree and use documented setup commands.
    Use `repo-execution-context` when commands are unclear. Do not
    infer install commands solely from manifest filenames. Restore dependencies
    only as repository rules permit, without modifying manifests or lockfiles.
-7. Run the smallest relevant documented baseline check before editing. Report
-   existing failures or unavailable checks without claiming a clean baseline.
+2. Run the smallest relevant documented baseline check before editing. Report
+   the command and result without claiming an unverified pass. If the baseline fails
+   or is unavailable, stop without repair, implementation or worker dispatch.
+   For baseline only, return even on success without edits or worker dispatch.
    Include the path, branch, base commit, and check result in each worker handoff.
-
-If creation fails, diagnose and report it; do not silently implement in the
-original checkout. Preserve unrelated changes in their original workspace and
-obtain required approval before removing worktrees or branches during cleanup.
 
 ## Guardrails
 

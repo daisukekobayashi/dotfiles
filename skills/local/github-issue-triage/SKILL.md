@@ -24,14 +24,16 @@ before step 1.
 
 1. Resolve the current repository from local git context.
    - Confirm the branch and dirty state with `git status --short --branch`.
-   - List other worktrees with `git worktree list --porcelain`, and map each to an issue number when its branch or path names one; report the rest as unmapped.
+   - List all worktrees with `git worktree list --porcelain`. Use branch or path hints to check possible matches against the default branch. Report unmapped worktrees.
    - Resolve the GitHub repository with `gh repo view --json nameWithOwner,url,defaultBranchRef`, and pass `--repo <host>/<owner>/<repo>` to every later `gh issue` and `gh pr` call.
 2. Fetch the overview data.
    - List open issues with `gh issue list --state open --limit 100 --json number,title,labels,milestone,assignees,updatedAt,createdAt,url`.
-   - List open pull requests with `gh pr list --state open --limit 50 --json number,title,headRefName,baseRefName,labels,updatedAt,url`.
+   - List open PRs with `gh pr list --state open --limit 100 --json number,title,headRefName,body,url,closingIssuesReferences`.
+     Check implementation claims and linked issues against the resolved repository.
+     If the limit is reached, increase it until coverage is complete or report the gap.
    - Read each open issue's native blockers with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/dependencies/blocked_by --jq '.[] | {repository: (.repository_url | sub("^.*/repos/"; "")), number, state}'` and its children with `gh api --hostname <host> --paginate repos/<owner>/<repo>/issues/<number>/sub_issues --jq '.[] | {repository: (.repository_url | sub("^.*/repos/"; "")), number, state}'`.
-   - Treat a related issue whose `repository` differs from `<owner>/<repo>` as external: it blocks by its own state, and never joins a local issue with the same number.
-   - If a relationship API is unavailable or fails, rely on `Blocked by #<n>` lines from detail reads and mention that native relationships could not be read.
+   - Use each related issue's own repository, number and state. Keep external issues separate from local issues with the same number.
+   - If the blocker API fails, use `Blocked by #<n>` lines from detail reads. Report missing sources and keep successful reads, including children.
 3. Read local repository guidance before ranking.
    - Check project instructions such as `AGENTS.md`.
    - Check product or roadmap docs if present, commonly `README.md`, `docs/*.md`, `WORKFLOW.md`, or milestone docs.
@@ -40,8 +42,12 @@ before step 1.
    - Read a band issue with `gh issue view <number> --json number,state,body,comments --jq '{number, state, body, comments: [.comments[] | {author: .author.login, createdAt, body}]}'`.
    - Collect each band issue's dependencies from `Blocked by #<n>` lines in its body, alongside its native blockers.
    - Collect each band issue's `Touched Areas` section when present.
-   - For open PRs that may overlap with band issues, list changed files with `gh pr view <number> --json files --jq '.files[].path'`.
+   - Check each text blocker's current state. If the overview lacks it,
+     request just the state and number and report any missing result.
+   - For open PRs that may overlap with band issues, list changed files with `gh pr view <number> --json files,changedFiles` and flag incomplete file lists.
 5. Classify each open issue.
+   - Apply [Readiness](../triage-common/references/readiness.md) to each
+     issue using the available evidence before ranking.
    - Parent tracker or milestone issue.
    - Directly actionable implementation issue.
    - Blocked by another issue or PR. Treat an issue as blocked while any of its blocking issues is still open, whether the dependency came from a `Blocked by #<n>` line or a native relationship.
@@ -53,16 +59,12 @@ before step 1.
    - Read milestones and labels as core feature sources, alongside the docs from step 3.
    - Read severity from severity-like labels (for example `severity:high`, `critical`) and priority from priority-like labels (for example `P1`, `priority:high`); read regressions and release blockers from labels, milestones, and the body.
 7. Identify parallel work candidates.
-   - Build the current wave from every actionable issue with no open blockers, including issues provisionally placed as actionable from list data only.
-   - Report the complete wave even when no safe parallel group can be named. Mark current-wave issues whose touched areas were not checked as unverified for parallel work.
-   - Within the current wave, group issues as parallel only when their touched areas do not overlap, including shared resources such as schemas, config, migrations, lockfiles, or public interfaces.
-   - Also check each candidate's touched areas against the changed files of open PRs, and flag overlaps as conflicts with in-flight work.
-   - For other worktrees that may overlap candidates, list changed files with `git -C <path> diff --name-only <default-branch>...HEAD` and `git -C <path> status --short`, and flag overlaps the same way. Skip worktrees with no changes.
-   - When an issue has no `Touched Areas` section, infer its likely areas from the body and repository, and label them as inferred.
-   - Do not recommend parallel work when one issue defines policy, schema, or workflow behavior that another issue depends on.
-   - Mention likely conflict areas such as shared config modules, schemas, migrations, job orchestration, or the same UI files.
+   - Assess the group under Readiness with the default branch as base for
+     worktree comparisons.
+   - Apply [Parallel Work](../triage-common/references/parallel-work.md)
+     using the issue classifications, touched areas, open PRs and worktrees.
 8. Recommend the next step without starting work.
-   - Give exactly one best next issue.
+   - Give one best next issue if any is actionable. Otherwise report why none is ready.
    - If useful, suggest the follow-up command, for example `$github-issue-start #23`.
 
 ## Output Format
@@ -74,7 +76,8 @@ Use this structure:
 - Lens: <lens>
 - Basis: <the lens's report basis>
 - Open issues: <count>
-- Open PRs: <count>
+- Open PRs: <count and coverage gaps>
+- Exclusions: <trackers, blockers, active work, unresolved items and missing sources>
 - Active worktrees: <count, mapped issues>
 - Local branch/state: <short note>
 - Detail reads: <issues read in full>; list only: <issues placed from list data, or "none">

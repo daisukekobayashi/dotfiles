@@ -8,7 +8,7 @@
 //   node check-cleanup-targets.mjs remote <facts> [--preview]
 //   node check-cleanup-targets.mjs local <facts>
 //   node check-cleanup-targets.mjs manifest <facts> <targets> --out <file> [--preview]
-//   node check-cleanup-targets.mjs compare <facts> <targets> --confirmed <file> [--resume-stop | --after-stop | --after-worktree-removal --confirmed-sha256 <hex>]
+//   node check-cleanup-targets.mjs compare <facts> <targets> --confirmed <file> [--resume-stop | --after-stop | --after-worktree-removal] [--confirmed-sha256 <hex>]
 //
 // <facts> are the provider facts the caller looked up; the script makes no
 // gh, az, or API call. Every one is required:
@@ -102,6 +102,9 @@
 //   for the exact bytes written, for the original confirmation to include.
 //
 // compare
+//   Use --confirmed-sha256 with the original approval digest to check the
+//   same private bytes that compare parses in any mode. It is mandatory
+//   for --after-worktree-removal. A comparison alone grants no approval.
 //   Builds the manifest again, after the merge, and compares it with the
 //   confirmed manifest (the Caller preview when the confirmation was combined,
 //   otherwise the manifest the user confirmed). Processes are compared by PID,
@@ -203,7 +206,7 @@ const USAGE = [
   "       check-cleanup-targets.mjs remote <facts> [--preview]",
   "       check-cleanup-targets.mjs local <facts>",
   "       check-cleanup-targets.mjs manifest <facts> <targets> --out <file> [--preview]",
-  "       check-cleanup-targets.mjs compare <facts> <targets> --confirmed <file> [--resume-stop | --after-stop | --after-worktree-removal --confirmed-sha256 <hex>]",
+  "       check-cleanup-targets.mjs compare <facts> <targets> --confirmed <file> [--resume-stop | --after-stop | --after-worktree-removal] [--confirmed-sha256 <hex>]",
   "facts: (--github <host> <owner>/<repo> | --azure <org> <project> <repo>) --branch <branch>",
   "       --pr-state <state> --pr-head <sha> --cross-repo true|false --default-branch <branch>",
   "       --protected true|false --open-prs <n> [--remote <name>]",
@@ -1055,13 +1058,11 @@ const compareCommand = (args) => {
   const modes = [resumeStop, afterStop, afterWorktreeRemoval].filter(Boolean);
   if (modes.length > 1) usage("choose one runtime comparison mode");
   const expectedDigest = options["--confirmed-sha256"]?.[0];
-  if (afterWorktreeRemoval) {
-    if (expectedDigest === undefined) usage("missing --confirmed-sha256 for worktree removal resume");
-    if (expectedDigest.length !== 64 || !/^[0-9a-f]+$/.test(expectedDigest)) {
-      usage("--confirmed-sha256 must be exactly 64 lowercase hex digits");
-    }
-  } else if (expectedDigest !== undefined) {
-    usage("--confirmed-sha256 requires --after-worktree-removal");
+  if (afterWorktreeRemoval && expectedDigest === undefined) {
+    usage("missing --confirmed-sha256 for worktree removal resume");
+  }
+  if (expectedDigest !== undefined && !/^[0-9a-f]{64}$/.test(expectedDigest)) {
+    usage("--confirmed-sha256 must be exactly 64 lowercase hex digits");
   }
   // In a stop or removal mode, confirmed and now absent runtimes are expected.
   const stopped = modes.length > 0 ? [] : null;

@@ -1142,9 +1142,16 @@ class SkillEvaluationTests(unittest.TestCase):
                                 self.assertEqual((got["body"], [c["body"] for c in got["comments"]]),
                                                  (issues[number]["body"],
                                                   [c["body"] for c in issues[number]["comments"]]))
+                            elif args[:2] == ["pr", "list"]:
+                                self.assertEqual(json.loads(result.stdout), [{
+                                    "number": pr["number"], "title": pr["title"], "headRefName": pr["head"],
+                                    "body": "", "closingIssuesReferences": [],
+                                    "url": f"https://{repo}/pull/{pr['number']}",
+                                } for pr in snapshot["pull_requests"]])
                             elif args[:2] == ["pr", "view"]:
                                 pr = next(p for p in snapshot["pull_requests"] if p["number"] == number)
-                                self.assertEqual(result.stdout.splitlines(), pr["files"])
+                                self.assertEqual(json.loads(result.stdout), {
+                                    "changedFiles": len(pr["files"]), "files": [{"path": p} for p in pr["files"]]})
                             elif args[:2] == ["issue", "list"]:
                                 listed = json.loads(result.stdout)
                                 self.assertEqual([i["number"] for i in listed], sorted(issues, reverse=True))

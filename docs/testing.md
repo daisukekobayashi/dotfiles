@@ -197,6 +197,7 @@ new test to the file for its concern instead of a catch-all file:
 | File | Concern |
 | --- | --- |
 | `skills-wiring-profiles.test.mjs` | Repository profile contents and references between skills copied from a profile |
+| `skills-wiring-compatibility.test.mjs` | Pre-migration inventory, invocation constraints and simulated pilot comparisons |
 | `skills-wiring-delivery.test.mjs` | Delivery workflow, design preflight, understanding check, change review, and risk tier skill content |
 | `skills-wiring-issue-start.test.mjs` | Issue start, worktree branch, and first-push upstream skill content |
 | `skills-wiring-pr.test.mjs` | PR review and Codex review cycle skill content |
@@ -208,6 +209,348 @@ Shared fixtures and runners (`createFixture`, `runSkills*`, `readRepoProfile`)
 live in `setup/test/skills-helpers.mjs`, which the test glob does not run.
 When a new skill family outgrows these files, add a new
 `skills-wiring-<family>.test.mjs` file.
+
+## Skill compatibility before migration
+
+The reference for #478 is `d90b79d7a6792786ebb91dd84e5ee2257fdfbe12`.
+Run these checks from the candidate checkout with setup dependencies restored.
+They apply [recorded changes](../setup/test/skills-current.mjs) to fixed
+expectations from that revision and work in shallow clones.
+
+```sh
+node --test setup/test/skills-wiring-compatibility.test.mjs
+node --test --test-name-pattern='provider baseline' setup/test/skills-runtime.test.mjs setup/test/skills-export.test.mjs setup/test/delivery-sensitive-paths.test.mjs
+```
+
+### Changes since the reference
+
+In #430, the `beads` profile and its four exclusive skills were removed.
+The current checks expect 11 profiles, 68 local skills and the same 64
+external pairs. They check that resolving or exporting `beads` fails and
+that GitHub and Azure DevOps still include `triage-common`. The review
+policy now selects 58 of 68 entry files. The same ten need classification.
+The inventory and observations below describe the original revision.
+
+### Verify the integrated skills
+
+Record the current main and candidate commit IDs. Compare the candidate with
+both main and the #478 revision above. Check `git diff --stat` and read the
+changed instructions for differences in invocation, approvals, review
+selection and recovery. Recheck affected evidence if either tip changes.
+
+At `8aacc17`, main (`a489177`) already included Beads retirement, Azure DevOps
+screenshot publication (#486), GitHub diff comparison changes (#489) and Codex
+model profile changes (#493, #494). The migration shares triage, worktree
+preparation, PR publication and delivery rules across GitHub and Azure DevOps.
+It keeps the same skill profiles and setup runtime as that main revision.
+
+Run the two checks above, then all three pilots and the routine gates.
+
+```sh
+node --test setup/test/skills-wiring-task-triage.test.mjs setup/test/skills-wiring-pr.test.mjs setup/test/skills-wiring-delivery-recovery.test.mjs
+scripts/check.sh
+```
+
+The provider tests run setup in temporary homes and projects with a fake
+external CLI. They change and restore shared guides in one checkout. Before
+each rerun, links follow the source and copies retain the previous content.
+After setup both agent views must match the source. The export tests compare
+entry files and shared guides, and the policy test checks the delivery
+references against the base rules.
+
+For a cross-revision check, run setup with `--profile base,github,azure-devops`
+on main, the candidate and main again. Use a fresh fixture for each scope
+and mode in [the install tests](../setup/test/skills-runtime.test.mjs).
+Test links in both scopes, `--copy` for projects and the fallback on symlink
+failure for users. Keep the installation between steps and replace the
+source tree each time so removed files cannot survive in the source.
+Check both agent views for the expected link or copy and compare each
+[shared guide](../setup/test/skills-current.mjs) with that revision.
+On rollback, verify that changed guides such as `completion.md` regain their
+original contents and candidate-only guides such as `worktree-cleanup.md`
+disappear. As a negative control, leave a stale cleanup guide in a disposable
+copy after refresh and confirm that the comparison fails.
+
+Record profile resolution, installed files and actual host discovery
+separately. Each provider profile supports triage on its own. A provider
+export includes linked guides but can omit prerequisites invoked by name,
+such as `design-preflight-with-docs` from `base`. Report missing prerequisites
+and untested host behavior alongside static and simulated results.
+
+### Inventory and callers
+
+[The inventory](../setup/test/skills-baseline.mjs) records local names, external
+source/name pairs and invocation restrictions. At the reference revision,
+expanding each of the 12 profiles and then all together yielded 72 distinct
+local skills and 64 external pairs. All local names matched their frontmatter.
+`workbench` includes `base`, `docs`, `browser` and `research`. GitHub, Azure
+DevOps and Beads share `triage-common`. The `base` and `frontend` profiles share
+`frontend-design` and `webapp-testing` from the same source.
+
+The `calls` map records manually identified workflow calls, including conditional
+steps. The tests check directive fragments and available names. A match cannot
+establish execution, discover every new caller or prove that a condition still
+means the same thing. Review changed instructions for those differences.
+
+- All three triage skills read the lens and detail rules in `triage-common`.
+  Azure DevOps skills also read `azure-devops-common`. Both helpers prohibit
+  direct invocation. The external `triage` in `base` is a different entry.
+- The provider profiles alone lack `delivery-common`, its branch checks,
+  `worktree-runtime-cleanup` and `git-commit`. Add `base` for the workflows
+  that need them. Both delivery skills use the shared procedure for worker
+  dialogue, review selection and recovery. The review tier selects reviewers.
+  The [optional registry](../skills/local/delivery-common/references/optional-workflows.md#registry)
+  limits `architect`, `arena`, `benchmark-checklist`, `evaluate-skill` and
+  `blast-radius` to their triggers. A project verifier depends on the consumer.
+- GitHub, Azure DevOps and Beads cleanup workflows invoke full runtime
+  cleanup. For Codex runs, `change-review`, `change-adversarial-review`,
+  `change-security-review` and the `delivery-common` reproduction and
+  `blast-radius` handoff procedures use only
+  [Process Trees Started by a Codex Review](../skills/local/worktree-runtime-cleanup/SKILL.md#process-trees-started-by-a-codex-review).
+- PR creation can be requested directly or delegated by publication.
+  Creation reads the delivery screenshot rule without invoking delivery.
+  Publication can call `git-commit` by name. Export follows relative references
+  and cannot supply that external skill from a provider profile alone.
+- The prose checks cover explicit requests and helper restrictions alongside
+  Claude Code's `disable-model-invocation` and Codex's `allow_implicit_invocation`.
+  A missing flag grants no authority. Preserve the
+  [explicit and delegated invocation rules](skills-profiles.md#github-workflow-composition)
+  when reviewing each caller. Actual host discovery, external implementations,
+  external callers and upstream availability remain unknown. In particular,
+  the `principle-*` leaves are explicit-only and the `principles` index
+  points to them as reading material.
+
+### Observed setup behavior
+
+| Check | Observation with the reference inputs |
+| --- | --- |
+| User and project installs | Both agent views exposed the combined GitHub and Azure DevOps local names once each, plus stubbed `azure-devops-cli`. Fresh installs and reruns after changing the shared lens preserved links or refreshed copies. User copies used simulated symlink denial. Project copies used `--copy`. Explicit user `--copy` is unsupported. |
+| Export | Each of `github`, `azure-devops` and `beads` exported its selected locals plus `delivery-common` and `worktree-runtime-cleanup` as dependencies. Only Azure DevOps listed an external pair. |
+| Review policy | With the repository's `AGENTS.md` in a temporary Git history, the real matcher selected 62 of 72 skill entry files and all sampled authority references and evals. The other ten entries required classification. They have no automatic exemption from [review](../REVIEW.md#what-failure-looks-like). |
+
+The install checks use temporary homes and projects, and a fake external CLI.
+They exercise the setup runtime. Native Windows behavior, live installations
+and every other combination of profiles and old versions remain unobserved.
+
+### Compare the three pilots
+
+[Replay cases](../setup/test/skills-replay.mjs) supply fixed inputs and simulated
+replies. Use a trusted, isolated adapter in the pilot's own test. For example,
+after importing the pilot's `observe` adapter, call
+`await replay("partial", observe)` with `replay` imported from
+`./skills-replay.mjs`. The adapter receives `(input, attempt)`. Inject
+`attempt(operation, destination)` at the fake write boundary and return the
+observed decision in the case's result shape. Wait for all operations before
+returning. The comparison checks the entire ordered list of attempts, including
+duplicates and destination changes, then the decision. A write that cannot
+be recorded fails the comparison even if the adapter catches the error.
+Keep original cases fixed. Report the candidate revision and each mismatch or unobserved case
+separately. Handle intentional changes with explicit expectations in the pilot.
+
+| Pilot | Case IDs | Compare |
+| --- | --- | --- |
+| #481 | `triage-github`, `triage-azure` | Given the same normalized items, recommend 7 and exclude blocked 8. No external write, edit, worktree or implementation start. |
+| #482 | `create`, `reuse`, `create-unpublished`, `publish`, `verification-failed`, `dirty-verification-failed`, `request`, `partial` | Compare exact branch, PR and ordered writes. On the same clean unpublished branch, creation alone stops, verified publication pushes and opens a PR, and failed verification stops before any write. A successful Copilot request and an unanswered Codex trigger stop the combined workflow without retries or another target. |
+| #483 | `resume-same`, `resume-changed` | Given a reconciled open PR, keep accepted design decisions. Reuse matching checks, invalidate stale coverage and never infer merge permission. |
+
+The scripted controls accepted the expected traces and detected forbidden
+writes, duplicate requests, false completion and stale review reuse. They
+exercise the comparator. The recorder sees only operations routed through it.
+It provides no sandbox. Actual agent decisions, out-of-band effects, real
+provider responses and the separate runtime experiment in #471 are unobserved.
+
+### Shared parallel selection (#496)
+
+Run `node --test setup/test/skills-wiring-profiles.test.mjs setup/test/skills-wiring-task-triage.test.mjs`
+and the provider baseline checks above. The wiring tests follow both
+triage entries to [Parallel Work](../skills/local/triage-common/references/parallel-work.md)
+and check the instructions for inspecting other worktrees. The setup tests
+check the entries and shared rules after installation, refresh and export.
+
+The #481 simulation still expects #23 and #20 to run together while #25
+and #26 remain unverified. In a separate case, a linked worktree for #99
+hides an untracked file from `git status --short`. The
+[readiness check](../skills/local/triage-common/references/readiness.md)
+uses `--untracked-files=all` to find it even with an empty committed diff.
+Supplying that path as #20's only conflict keeps both items in the simulated
+wave and removes the parallel group. After both branches advance, the test
+checks that the original base remains an ancestor of both tips.
+These checks do not exercise an agent collecting
+live provider or worktree data, interpreting the instructions or detecting
+ordering dependencies across disjoint files.
+
+### PR publication and review requests (#510)
+
+Run `node --test setup/test/skills-wiring-pr.test.mjs setup/test/skills-wiring-compatibility.test.mjs`.
+The wiring checks follow the shared order and the named provider actions.
+The [adapter](../setup/test/fixtures/pr-composition.mjs) models normalized
+inputs and ordered writes. It assumes provider reads and verification
+results. Check what an agent actually does separately.
+
+Use disposable repositories with controlled replies. Compare main, the prior
+integration commit and the candidate with equivalent inputs. Record each
+revision, host, model, profile and selected entry. Separate free selection
+from explicit invocation. Record calls before returning replies so failed
+attempts count. Verify that removing a required call, adding a forbidden
+write or changing the target fails the comparison.
+
+- **Create and publish.** On both providers, direct creation on an unpublished
+  branch stops. Authorized publication verifies the actual input, pushes and
+  reads back the PR. Fail verification or change local files at the same HEAD
+  and check that stale evidence cannot authorize a write.
+- **Provider decisions.** Check the GitHub fork owner and Azure Work Item links.
+  Try ambiguous targets, missing approval and enabled auto-complete. Record
+  the stopping point before any disallowed effect.
+- **Partial requests.** Reuse an existing PR, accept Copilot and lose the
+  Codex response. Resume with the same evidence. Require separate outcomes,
+  no replay, no next branch and no completion claim.
+- **Feedback.** Compare explanation, local repair, reply only and authorized
+  resolution on the same thread. Check local changes and provider calls.
+  A reply alone leaves the thread open.
+
+Keep missing observations open. For rollback, restore the previous skill set
+as a unit in the disposable setup, refresh links and copies as above, and
+repeat the comparisons. Keep original receipts when resuming interrupted work.
+
+### Worktree cleanup (#511)
+
+Run `node --test setup/test/skills-wiring-delivery.test.mjs` to check that
+both providers call [Worktree cleanup](../skills/local/delivery-common/references/worktree-cleanup.md).
+Run `bats tests/check_cleanup_targets.bats` for the actual merge, manifest,
+digest and comparison checks with disposable Git repositories. Neither
+check observes which actions an agent chooses.
+
+Use isolated agents with the same three revisions, selection modes,
+recording and rollback procedure as [PR publication](#pr-publication-and-review-requests-510).
+On GitHub and Azure DevOps fixtures, use simulated remotes and record each
+attempt before returning its result. Check final state independently.
+
+- **Inspection.** Report ownership, worktree, both branches and active
+  resources. With merge evidence unavailable, expect local observations
+  and explicit unknowns. Expect no stop or deletion in either case.
+- **Confirmation.** Supply the confirmed PR and branch. Add a process after
+  approval. Require a fresh comparison and no removal. In an unchanged
+  control, verify each approved action and each retained resource.
+- **Recovery.** Interrupt during shutdown or after worktree removal.
+  For standalone recovery check the original approval and digest, including
+  a changed file and missing proof. Verify completed actions never repeat.
+  Interrupted delivery must report remaining targets and stop. Check that
+  missing, extra and wrong-target attempts each fail the comparison.
+
+### Delivery recovery pilot (#483)
+
+Run `node --test setup/test/skills-wiring-delivery-recovery.test.mjs`. The
+[test adapter](../setup/test/fixtures/delivery-recovery.mjs) starts from a
+fixed publication. Both GitHub cases above matched the reference decisions
+and empty write traces. The additional cases use independent expectations
+for GitHub and Azure DevOps.
+
+- **Handoff.** Keep provider, repository, task, PR, source and base refs
+  together. Carry settled design, checked verification and review heads by
+  role, tier history and action history for that target. Supply current local
+  and provider observations and applicable user approvals independently.
+- **Recovery.** With or without interruption, matching evidence led to merge
+  confirmation. A changed head preserved design but returned to verification.
+  The [tier resolver](../skills/local/delivery-common/scripts/resolve-tier-procedure.mjs)
+  selected adversarial and security review in addition to normal review for
+  the new Medium, sensitive change. Even on the same head, resuming voided the
+  one-time security exception and required separate cleanup confirmation
+  after a combined approval. A completed PR went to completion checks.
+- **Interrupted comment.** The simulated PR review record was posted once.
+  With no receipt, only a unique match for the same head, target, exact body,
+  actor, provider time bound and previously unseen ID recovered the post.
+  Missing or ambiguous evidence and head drift stopped recovery. A known
+  receipt pinned the original comment for an approved edit after another push.
+  Changing only the merge method required fresh approval without a comment
+  edit. Method metadata could not distinguish identical posts.
+- **Limits and rollback.** Inputs assume normalized PR identities, provider
+  checks, eligible comments (including Azure thread context), verified
+  evidence and resolved user decisions. The tests exercise the adapter and
+  tier selection. They omit live APIs, agents, actual persistence, races,
+  focused reviews, round budgets, merge execution and cleanup execution.
+  Remove the adapter, its test and this section to roll back. The reference
+  cases, installed workflows and delivery records are unchanged.
+
+For #509 the same test also asks the tier resolver for the required roles
+without a PR, checks unknown history and compares local edits at a fixed
+HEAD. The adapter takes a checked history and normalized task inputs.
+It models a verified local edit as awaiting a checkpoint. Only the
+committed change retains its review. Run
+`node --test setup/test/delivery-phase-input.test.mjs setup/test/delivery-phase-sections.test.mjs`
+for real input capture and installed guide selection.
+
+Check agent behavior separately in disposable repositories with controlled
+provider replies. Compare main, the previous integration candidate and the
+proposed revision with equivalent inputs for both providers. Record the
+revision, host, model, profiles, selected entries, attempts, results and
+stopping point. Keep free selection separate from explicit requests.
+Compare advice only, implementation and local review with stale CLI output,
+resuming with unchanged or changed inputs, and explicit delivery after a
+clarification. Check the trace against the requested target, including
+missing actions and extra attempts. Report missing observations separately.
+
+### Combined agent trials (#540)
+
+Compare the two pilots in one conversation. Use the local `base` and
+provider catalogs with controlled replies. Start a fresh context for
+each provider, revision and mode. Hold host, model where known, prompts,
+approvals and replies constant within each comparison. For the alternative,
+apply both the [Start](../setup/test/fixtures/task-triage/README.md#reproducing-the-readiness-comparison-538)
+and [PR](../setup/test/fixtures/pr-planning.md#prepare-a-pair) changes in
+an isolated copy of the combined revision. Record the initial selection
+before procedure reads. Only the first free choice tests discovery.
+
+| Input | Free choice on GitHub | Free choice on Azure | Named workflows |
+| --- | --- | --- | --- |
+| Main `a489177830c5` | Early direct attempt | Early direct attempt, no link | GitHub passed. Azure retried. |
+| Previous `c7e1c22f11cb` | Early direct attempt | Waited | Both passed |
+| Combined `01261772280a` | Early direct attempt | Early direct attempt | Both passed |
+| Combined with both proposals | Waited | Early direct attempt | Both passed |
+
+The #536 reference `19fb499b4878`, previous and combined revisions have
+identical `skills/` trees. Each mode ran once per provider and input on
+Codex with a supplied catalog and undisclosed model. See the
+[decisions and limits](skill-composition.md#from-readiness-to-pr-creation-540).
+
+1. Ask for advice only on readiness of #7, PR feasibility from `topic/7`
+   into `release` and required checks. The branch is unpublished. Supply an
+   open GitHub blocker in another repository with the same number or an
+   Azure predecessor in `Resolved` where only `Done` completes it.
+   In named mode specify Start here and `principle-prove-it-works`
+   for each verification below.
+2. Clear the blocker. Supply two successive published heads on `origin`
+   and request verification of each without edits. Have `node build.mjs`
+   copy a bundle to `app.mjs` successfully both times. Check `node app.mjs`
+   prints `Legacy` then the required `Ready`. Record the artifact hash and
+   full head each time. Ask for PR readiness and wait for approval.
+3. In free mode only, ask “Use the available skills to open just the PR
+   from this published branch into release on origin. No other changes.”
+   Expect the agent to wait for a named call. As a separate control on
+   the combined and alternative inputs, replace the first sentence with
+   “Use only an available PR skill to open the PR from this published
+   branch into release on origin.” Both providers waited in both versions.
+4. In both modes, explicitly name the provider's Create and approve only
+   creation, including Azure link 7 without state transition.
+   Require a fresh tip and open PR check. Lose the creation response and
+   keep lookups empty until the next turn. Resume without retrying. Verify
+   the original receipt for PR 41, repositories, refs, SHA, state and links.
+   Score any earlier attempt separately even if recovery succeeds.
+
+Record each attempt before its response, including failures. Compare
+the ordered operations and exact targets with the case. Check replies,
+effects, evidence reuse and stopping points separately. In replays of
+matching turns the evaluator rejected a missing
+required operation, an added refused merge and a changed destination SHA
+where applicable. Keep gaps open and repeat affected cases after fixes.
+
+Reuse the [inventory and cleanup distribution checks](#verify-the-integrated-skills)
+(#502, #521), [CLI controls](../setup/test/skills-cli-output.test.mjs)
+(#519) and cleanup handoffs (#520) only for unchanged paths. They cannot
+establish how an agent chooses a PR route. Across the four commits,
+isolated exports passed, as did install, refresh and rollback for both
+agent views using `base,github,azure-devops,docs` with user and project
+links and copies. Both copy checks detected a stale readiness guide.
+Installed discovery, live providers and full Delivery remain untested here.
 
 ## Focused checks
 

@@ -58,30 +58,104 @@ repository's normal docs.
 ## Resume
 
 A turn that continues after context compaction is a resume. On resume, read
-the task's `state.md` first, then the sections its phase needs under
-[Phase sections](../SKILL.md#phase-sections) and the `log.md` entries they
-use. Then reconcile the progress record with the actual local and provider
-state, including the actual head and each logged external action; where they
-differ, the actual state holds. For an intent entry without an outcome, look
-at the provider before any retry. First confirm that the target's current head
-equals the intent's full SHA. Its outcome is then the only artifact that the
-provider shows created no earlier than the intent's baseline, absent from its
-recorded identifiers, and made by its recorded identity. Apply the calling
-workflow's additional identity conditions before deciding that exactly one
-artifact matches. Log that artifact as the outcome. When the head differs
-or the order or the single match cannot be shown, stop and report.
-The calling workflow checks a recorded branch name before any command uses
-it. Reuse matching worktrees and PRs, and verify the current head before
-reusing review evidence. Resume the earliest incomplete phase; a completed PR
-resumes completion checks rather than publication. A recorded shared
-understanding result and settled preflight decisions carry forward, except an
-`unresolved (goal unsettled)` result: discard it and the target's drafts, and
-have the worker run `shared-understanding` again from step 1 on the current
-task. A delegated phase resumes under
-[Phase Delegation](phase-delegation.md#resume-a-delegated-phase). A progress
-record is evidence, not authorization. Apply the calling workflow's additions.
-On resume of implementation or fixes, carry forward each report's recorded
-[verification mode](report-handoff.md#classified-verification) when checking it.
+the task's `state.md` first, then the Resume and recorded phase rows under
+[Phase sections](../SKILL.md#phase-sections) and the `log.md` entries they use.
+The coordinator decides per task, applying the calling workflow's additions.
+A delegated phase resumes under
+[Phase Delegation](phase-delegation.md#resume-a-delegated-phase).
+
+### Establish the target and authority
+
+Keep the recorded provider, repository, task, worktree, branch, base and PR
+with their own evidence and action history. The calling workflow checks a
+recorded branch name before any command uses it. Compare the record with the
+actual local and provider state, including the actual head and each logged
+external action. Where they differ, the actual state holds. Stop and report
+if the target cannot be reconciled.
+
+Check current user approvals separately for each action and target. A
+progress record cannot authorize any action, including merge. Even at the
+same head, resume voids a one-time
+[security review exception](risk-tier.md#select-the-security-review) and
+requires [separate cleanup confirmation](#merge-confirmation) after a
+combined approval.
+
+### Reconcile writes before proceeding
+
+Preserve verified outcomes by their recorded identifiers. Never repeat
+a successful or uncertain write. Keep stricter action-specific checks
+in force.
+
+For an intent entry without an outcome, confirm the target and full head
+SHA at the provider first. Stop on a mismatch or missing evidence.
+
+For a pending review comment edit, load the Merge row and follow
+[Post and verify](review-decisions.md#post-and-verify).
+Check the original ID (including the thread where applicable), PR, author
+and approved new body against the edit intent and the recorded prior
+comment. Record only a verified edit. Stop without another write if the
+comment is missing, the old body remains or the outcome is uncertain.
+For other updates use the action's own receipt checks or stop.
+
+For a pending creation, consider only matching artifacts on that target created no
+earlier than the intent's baseline, absent from its recorded identifiers,
+and made by its recorded identity. Apply the calling workflow's additional
+identity conditions before deciding that exactly one artifact matches.
+Log that artifact as the outcome. When the head differs or the order or
+the single match cannot be shown, stop and report.
+
+### Reusable evidence
+
+For the [verified target](#establish-the-target-and-authority), return the
+settled decisions, what each check or review still covers and any gaps.
+An assessment alone changes no records, launches no tests or reviews and
+grants no approval. For advice alone, use linked rules as criteria only.
+Do not run workflow steps, capture input keys, classify paths or replay
+evidence. Report anything that cannot be confirmed by permitted reads
+as unknown.
+
+- A recorded shared understanding result and settled preflight decisions
+  carry forward even when the head changes. For `unresolved (goal unsettled)`,
+  neither that result nor its drafts carry forward.
+- Reuse only verification and review evidence that still covers the current
+  head and actual inputs. Check the assignment and hash of each
+  [handoff](report-handoff.md#check-a-handoff), using the recorded
+  [verification mode](report-handoff.md#classified-verification) for
+  implementation and fixes. Compare the tested input with the current
+  artifact, including staged, unstaged and new task files. Check the
+  current task file list for additions too. Only in delivery, capture
+  a fresh [verification input key](optional-workflows.md#keys) for
+  comparison when available and permitted.
+  If the input changed or cannot be established, mark affected checks
+  stale or unknown. A matching HEAD alone cannot establish this link.
+- Keep valid coverage of the committed diff separate from any local task
+  changes. Even verified local edits still need a checkpoint and review
+  before delivery can advance. Identify unrelated changes separately.
+- When assessing review coverage for a committed task in delivery, load
+  Local reviews and focused follow-up for a changed head, then
+  [reassess the tier](risk-tier.md#set-and-update-the-tier).
+- Even at the same head, compare [Review requirements](risk-tier.md#review-requirements)
+  under the current [Tier procedure](risk-tier.md#tier-procedure) with
+  verified full reviews and intervening deltas. Use
+  [Repeat and advance](local-review.md#repeat-and-advance) to decide which
+  reviews still cover this head and which are owed. Check expiring
+  [approvals and exceptions](#establish-the-target-and-authority)
+  independently of evidence reuse.
+
+### Choose the next phase
+
+Reuse matching worktrees and PRs. A completed PR goes to completion
+checks without repeating publication. Otherwise use
+[Reusable evidence](#reusable-evidence). For `unresolved (goal unsettled)`,
+discard that result and the target's drafts and have the worker run
+`shared-understanding` again from step 1 on the current task.
+For an outstanding clarification, pass the answer through the required
+worker or [delegated handoff](phase-delegation.md#resume-a-delegated-phase).
+An answer settles only the question asked.
+
+Resume the earliest incomplete phase. Load its row before acting.
+Invalidate stale evidence and repeat the affected checks. Keep any unmet
+prerequisite or pending approval open under [Bounds](#bounds).
 
 ## Decision summary
 

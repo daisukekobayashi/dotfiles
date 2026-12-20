@@ -51,8 +51,7 @@ applicable dependency, history-rewrite, remote-write, and user-change protection
    implementation brief, under
    [Worker Dialogue](../delivery-common/references/worker-dialogue.md)'s Assign
    the worker.
-3. Follow Worker Dialogue for each issue's shared understanding and preflight.
-4. Keep a progress record per issue under
+3. Keep a progress record per issue under
    [Delivery Completion](../delivery-common/references/completion.md) with the
    task key `issue-<number>`, adding the hosted review round count and the PR
    trigger and thread identifiers. Log each Codex trigger post as an external
@@ -83,29 +82,18 @@ hosted result of its own and uses the local evidence in step 3.
 
 ## Per-Issue Workflow
 
-### 1. Preflight, implement, and verify
+Follow the [Delivery workflow](../delivery-common/SKILL.md#delivery-workflow)
+for each issue, including on resume. Apply the provider steps below at the
+corresponding points. Stop if the shared workflow is unavailable.
 
-Use `design-preflight-with-docs` for this issue, drafted by the worker and asked
-by the coordinator under Worker Dialogue, then implement and verify under its
-[Preflight and implementation](../delivery-common/references/worker-dialogue.md#preflight-and-implementation).
+### 1–2. Preflight through local reviews
 
-### 2. Run local reviews and verify fixes
-
-Run the local reviews the
-[Risk Tier](../delivery-common/references/risk-tier.md#tier-procedure) selects
-under [Local Review](../delivery-common/references/local-review.md): the initial
-full review, Assess findings, and Repeat and advance.
-For any unavailable reviewer required by the target's current procedure,
-including one newly selected after implementation, apply
-[Missing Prerequisites](../delivery-common/SKILL.md#missing-prerequisites).
-Complete the required review coverage under
-[Repeat and advance](../delivery-common/references/local-review.md#repeat-and-advance)
-before publication.
+Use `design-preflight-with-docs` for step 1. For step 2, follow
+[Local Review](../delivery-common/references/local-review.md) with the
+reviewers selected by [Risk Tier](../delivery-common/references/risk-tier.md#tier-procedure).
 
 ### 3. Publish and decide whether to request hosted review
 
-Coordinate publication and show the decision summary under Delivery
-Completion's Before publication.
 Apply [Verification screenshots](#verification-screenshots) before dispatch
 and reconcile them before relying on any publication.
 Delegate initial publication to a fresh agent running `github-pr-publish` for

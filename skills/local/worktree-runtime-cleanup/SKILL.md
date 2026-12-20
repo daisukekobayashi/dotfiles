@@ -25,6 +25,24 @@ Run this before `git worktree remove`: the live worktree helps establish runtime
 ownership, and Compose stacks can be matched by path rather than the weaker
 `--stale` reasons.
 
+## Runtime inventory
+
+For inspection only, use the exact worktree path with `scripts/list-processes.sh`
+and `scripts/list-stacks.sh`. Apply the ownership rules below. Report PID,
+start time, cwd and ownership reason, Compose project, working directory,
+running counts and associated volumes, and exact run-owned temporary paths
+from launch evidence. Read volume names with
+`docker volume ls --filter 'label=com.docker.compose.project=<project>' --format '{{.Name}}'`.
+Keep shared or uncertain resources distinct. Mark failed or incomplete
+listings unverified. Return without requesting approval, stopping anything
+or deleting files. Never run the review teardown for an inventory.
+
+During provider cleanup act only on the confirmed manifest. Check its
+original digest again before use. Stop on any new or changed resource and
+return the difference to the provider for a fresh comparison and confirmation.
+On standalone recovery skip verified completed actions. A delivery agent
+must never retry an interrupted cleanup.
+
 ## Dev Servers, Watchers, and Tool Daemons
 
 Tools can launch detached processes in a worktree that survive the session

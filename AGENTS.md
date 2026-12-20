@@ -33,6 +33,8 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - exclude `setup/test/**` from install, setup, and bootstrap scripts
 - exclude `setup/tsconfig.json` from install, setup, and bootstrap scripts
 - add `skills/local/delivery-common/**`
+- add `skills/local/triage-common/references/readiness.md`
+- add `skills/local/triage-common/references/parallel-work.md`
 - add `skills/local/change-review/SKILL.md`
 - add `skills/local/change-adversarial-review/SKILL.md`
 - add `skills/local/change-security-review/SKILL.md`

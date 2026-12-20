@@ -43,11 +43,11 @@ owner's informal inspection never substitutes for a completed review.
 
 ## Pin the implementation
 
-Record the task URL/acceptance criteria, applicable standards, worktree, branch,
-base SHA, merge-base, head SHA, and dirty/untracked state. Use the task workspace's
-recorded base; do not ask for a fixed point already established by workspace
-preparation. Run a full review unless Repeat and advance selects focused
-follow-up.
+Record the task URL/acceptance criteria, applicable standards and target from
+[Review requirements](risk-tier.md#review-requirements), including dirty/untracked
+state. Use the task workspace's recorded base. Do not ask for a fixed
+point already established by workspace preparation. Run a full review
+unless Repeat and advance selects focused follow-up.
 
 Before running reviewers on a pinned head, set its final tier under
 [Risk Tier](risk-tier.md#set-and-update-the-tier) and record it with the

@@ -4,6 +4,8 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { external } from "./skills-baseline.mjs";
+import { deliveryGuides, local, providers, triageGuides } from "./skills-current.mjs";
 import {
   repoRoot,
   skillsRuntime,
@@ -56,6 +58,59 @@ test("profile validate rejects skill name collisions", async () => {
     await fixture.cleanup();
   }
 });
+
+for (const selection of [providers, ["base", ...providers]]) {
+  for (const [scope, mode] of [["user", "link"], ["user", "copy"], ["project", "link"], ["project", "copy"]]) {
+    test(`provider baseline: install, refresh and restore ${scope} ${mode} (${selection})`, async (t) => {
+      const fixture = await createFixture();
+      t.after(fixture.cleanup);
+      const names = [...new Set(selection.flatMap((p) => local[p]))];
+      const files = [...selection.map((p) => `profiles/${p}.json`), ...names.map((name) => "local/" + name)];
+      for (const file of files) {
+        await cp(path.join(repoRoot, "skills", file), path.join(fixture.dotfiles, "skills", file), { recursive: true });
+      }
+      const args = ["--scope", scope, "--profile", selection.join(",")];
+      const copy = mode === "copy";
+      if (copy && scope === "project") args.push("--copy");
+      const install = copy && scope === "user" ? runSkillsWithSymlinkError : runSkills;
+      const root = scope === "user" ? fixture.home : fixture.project;
+      const source = path.join(fixture.dotfiles, "skills/local");
+      const guides = selection.includes("base") ? [...triageGuides, ...deliveryGuides] : triageGuides;
+      const externals = selection.flatMap((profile) => Object.values(external[profile] ?? {}).flat());
+      const update = "\nUpdated guide.\n";
+      for (const round of ["fresh", "refresh", "restore"]) {
+        if (round !== "fresh") {
+          for (const guide of guides) {
+            const original = await readText(path.join(repoRoot, "skills/local", guide));
+            const current = round === "refresh" ? original + update : original;
+            const previous = round === "refresh" ? original : original + update;
+            await writeFile(path.join(source, guide), current);
+            for (const agent of [".agents", ".claude"]) {
+              const installed = await readText(path.join(root, agent, "skills", guide));
+              assert.equal(installed, copy ? previous : current, `${round} before setup: ${guide}`);
+            }
+          }
+        }
+        const result = install(args, fixture, { cwd: fixture.project });
+        assert.equal(result.status, 0, result.stderr || result.stdout);
+        assert.match(await readText(fixture.log), /skills add github\/awesome-copilot .*--skill azure-devops-cli/);
+        for (const agent of [".agents", ".claude"]) {
+          const view = path.join(root, agent, "skills");
+          const entries = (await readdir(view)).filter((entry) => !entry.startsWith("."));
+          assert.deepEqual(entries.sort(), [...names, ...externals].sort());
+          for (const name of names) {
+            const target = path.join(view, name);
+            assert.equal((await lstat(target)).isSymbolicLink(), !copy, name);
+            assert.equal(await readText(path.join(target, "SKILL.md")), await readText(path.join(source, name, "SKILL.md")));
+          }
+          for (const guide of guides) {
+            assert.equal(await readText(path.join(view, guide)), await readText(path.join(source, guide)));
+          }
+        }
+      }
+    });
+  }
+}
 
 test("user scope builds one managed skill view and links selected user agents", async () => {
   const fixture = await createFixture();

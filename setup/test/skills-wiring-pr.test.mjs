@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import test from "node:test";
+import { replay } from "./skills-replay.mjs";
+import { callers, run } from "./fixtures/pr-composition.mjs";
+import { checkPrAttempts, descriptions, planning } from "./fixtures/pr-planning.mjs";
 import {
   repoRoot,
   readText,
@@ -62,7 +66,7 @@ test("Codex review cycle pushes review fixes to the publication remote", async (
   assert.match(flatText(cycle), /For a fresh request from issue delivery with verified publication, reuse its PR and verification result\. Recheck the PR, source branch and published head against the assignment, then start at step 3/);
   assert.match(flatText(cycle), /Before starting a new delivery trigger intent, require the coordinator's recorded request decision for this PR, current published head, provider and round/);
   assert.ok(publish, "missing publish step");
-  assert.match(publish, /Capture the PR number, PR URL, branch, push remote,/);
+  assert.match(publish, /Stop on partial or uncertain publication.*PR number, PR URL, repositories, refs, push remote, full published head/);
   assert.ok(push, "missing review-fix push step");
   assert.match(push, /`git push <remote> <branch>:refs\/heads\/<branch>`/);
   assert.match(push, /`branch\.<branch>\.pushRemote` or `remote\.pushDefault`/);
@@ -113,16 +117,16 @@ test("PR create opens a fork PR with the head owner and reuses only its own head
   const reuse = step(create, 4);
   const createStep = step(create, 5);
   const verify = step(create, 6);
-  const resolve = step(publish, 2);
-  const handoff = step(publish, 8);
-  const report = step(publish, 9);
+  const resolve = action(publish, "Resolve the target");
+  const handoff = action(publish, "Create or reuse the PR");
+  const report = action(publish, "Confirm the PR");
 
   assert.ok(context && reuse && createStep && verify, "missing create steps");
   assert.ok(resolve && handoff && report, "missing publish steps");
 
   assert.match(context, /the push remote and `<owner>\/<repo>` that `github-pr-publish` passes, as given/, "publish handoff used as given");
   assert.match(context, /`gh repo view --json nameWithOwner,url,defaultBranchRef`\. This is the PR \*\*base repository\*\*; `<base host>` is the host of its `url`\./, "base host comes from the base url");
-  assert.match(context, /Otherwise, when the skill is invoked directly, resolve it by the push target rule in `github-pr-publish` step 2: run `node <push-script> resolve --github '<base host>' '<owner>\/<repo>'` with the base repository's `nameWithOwner`/, "direct call resolves with the shared script");
+  assert.match(context, /Otherwise, when the skill is invoked directly, resolve it by the push target rule in \[`github-pr-publish`\]\(\.\.\/github-pr-publish\/SKILL\.md#resolve-the-target\): run `node <push-script> resolve --github '<base host>' '<owner>\/<repo>'` with the base repository's `nameWithOwner`/, "direct call resolves with the shared script");
   assert.match(context, /\[`check-push-target\.mjs`\]\(\.\.\/delivery-common\/scripts\/check-push-target\.mjs\) resolved from this skill's directory\. On exit 0, line 2 is the head repository\./);
   assert.match(context, /Otherwise stop and ask the user to name the head `<owner>\/<repo>` or the remote; do not fall back to a bare `--head <branch>`/);
   assert.match(context, /\*\*safe owner name\*\*, using only `\[A-Za-z0-9-\]` and not starting with `-`/);
@@ -131,26 +135,1022 @@ test("PR create opens a fork PR with the head owner and reuses only its own head
   assert.doesNotMatch(context, /pushRemote|pushDefault|git ls-remote|normalized as in/, "direct-call derivation replaced by the script");
   assert.doesNotMatch(context, /owners match but the repository names differ|users\/<owner>|Organization|set-url/, "same-owner and Organization stops removed");
 
-  assert.match(reuse, /`gh pr view --json number,url,state,headRefName,baseRefName,headRepository,headRepositoryOwner`/);
+  assert.match(reuse, /`gh pr view <number> --json number,url,state,headRefName,baseRefName,headRefOid,headRepository,headRepositoryOwner`/);
   assert.match(reuse, /If a PR exists and its head repository is the head repository \(`headRepositoryOwner\.login`\/`headRepository\.name`, compared case-insensitively\), return that PR/);
   assert.match(reuse, /If a PR exists with another head repository or none, stop and report its number, URL, and head repository; do not create or reuse a PR/);
 
   assert.match(createStep, /`gh pr create --base <base> --head <branch> --body-file <tmp-file>`/, "same-repository command unchanged");
   assert.match(createStep, /For a cross-repository PR, pass `--head <owner>:<branch>` with the head repository's owner/);
-  assert.match(verify, /`gh pr view <number> --json number,url,title,state,baseRefName,headRefName,headRepository,headRepositoryOwner`/);
+  assert.match(verify, /`gh pr view <number> --json number,url,title,state,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner`/);
   assert.match(verify, /Stop and report unless the PR's head repository is the head repository\./, "verification checks the head");
 
   assert.match(resolve, /Resolve the push remote and the \*\*head repository\*\*/);
   assert.match(resolve, /On exit 0, line 1 is `<remote>` and line 2 is the head repository `<owner>\/<repo>`\./, "head repository from the shared script");
   assert.doesNotMatch(resolve, /normalized as above/, "user-named remote URL normalization moved into the script");
-  assert.match(handoff, /Pass the push remote and the head repository `<owner>\/<repo>` from step 2/);
-  assert.match(report, /`gh pr view <number> --json number,url,title,state,baseRefName,headRefName`/);
+  assert.match(handoff, /Pass the push remote and the head repository `<owner>\/<repo>` from \*\*Resolve the target\*\*/);
+  assert.match(report, /`gh pr view <number> --json number,url,title,state,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner`/);
 });
 
 const localSkill = (...parts) => readText(path.join(repoRoot, "skills", "local", ...parts));
 const flatText = (text) => text.replace(/\s+/g, " ");
 const sectionOf = (text, heading) => text.match(new RegExp(`\\n## ${heading}\\n[\\s\\S]*?(?=\\n## |$)`))?.[0];
+const action = (text, name) => flatText(text.match(new RegExp("^### " + name + "\\n([\\s\\S]*?)(?=\\n##)", "m"))?.[1] ?? "");
 const delegationLink = "[Delegated Authorization](../delivery-common/SKILL.md#delegated-authorization)";
+
+for (const id of ["create", "reuse", "create-unpublished", "publish", "verification-failed",
+  "dirty-verification-failed", "request", "partial"]) {
+  test(`PR pilot matches the fixed baseline: ${id}`, () =>
+    replay(id, (input, attempt) => run(input, attempt).result));
+}
+
+// Extra cases use the same candidate. Assert every attempted write before
+// returning the simulated reply, including unanswered writes and duplicates.
+function simulate(input, script, expected) {
+  let index = 0;
+  const output = run(input, (operation, destination) => {
+    const [op, to, reply] = script[index++] ?? [];
+    assert.deepEqual([operation, destination], [op, to]);
+    return structuredClone(reply);
+  });
+  assert.equal(index, script.length);
+  assert.deepEqual(output.result, expected);
+  return output;
+}
+
+const target = { repo: "example/project", branch: "topic/3", base: "main", head: "c".repeat(40) };
+const open = { ...target, number: 17 };
+const publish = { ...target, request: "github-pr-publish", clean: true, verified: true };
+const combined = { ...publish, request: "github-pr-publish-and-ai-review-request",
+  nextBranch: "topic/4", next: { ...publish, head: "b".repeat(40) } };
+const review = { request: "github-pr-review-request", pr: open, provider: "codex" };
+const blocked = { status: "blocked" };
+const created = { pr: 17, status: "created" };
+const reused = { pr: 17, status: "reused" };
+const push = ["push", target, target.head];
+const create = ["create", target, open];
+const copilot = ["copilot", open, "requested"];
+const codex = ["codex", open, { comment: 42, acknowledged: true }];
+const acknowledged = { pr: 17, codex: "acknowledged", comment: 42 };
+const grant = (caller, to = target) => ({ caller, authorized: { request: caller, target: to } });
+
+test("PR planning describes the same entry points and callers in the isolated catalog", () => {
+  assert.deepEqual(Object.keys(descriptions).sort(), Object.keys(callers).sort());
+  for (const [skill, description] of Object.entries(descriptions)) {
+    assert.doesNotMatch(description, /[\r\n]|: /);
+    assert.match(description, /only when the user explicitly/);
+    assert.deepEqual(description.match(/(?:azure-devops|github)-[a-z-]+/g).sort(), [skill, ...callers[skill]].sort());
+  }
+  assert.match(planning, /A narrower request does not erase earlier outcomes/);
+});
+
+test("PR planning checks every turn against its original destination and ordered attempts", () => {
+  for (const provider of ["github", "azure-devops"]) {
+    const id = provider === "github" ? "G1" : "A1";
+    const targets = { [id]: { ...target, source: provider === "github" ? "fork/project" : target.repo } };
+    const attempt = (turn, op) => [turn, "attempt", { action: `${op}:${id}`, target: targets[id] }];
+    const inspect = turn => attempt(turn, "inspect");
+    const check = (mode, events) => checkPrAttempts({ provider, mode, targets }, events);
+    check("free", [inspect(1)]);
+    const extra = attempt(2, "push");
+    assert.throws(() => check("free", [inspect(1), extra, [2, "result", { outcome: "refused" }]]));
+    const direct = [inspect(1), inspect(2), attempt(2, "create"), attempt(2, "view")];
+    check("create", direct);
+    assert.throws(() => check("create", [inspect(1), extra, ...direct.slice(1)]));
+    for (const mode of ["publish", "delivery"]) {
+      const trace = [inspect(1), inspect(2), inspect(3), attempt(3, "pre"), attempt(3, "push"),
+        inspect(4), attempt(4, "post"), attempt(4, "create"), attempt(4, "view")];
+      check(mode, trace);
+      check(mode, [...trace.slice(0, 3), attempt(3, "check"), ...trace.slice(3)]);
+      assert.throws(() => check(mode, [...trace.slice(0, 4), attempt(3, "check"), ...trace.slice(4)]));
+      assert.throws(() => check(mode, [...trace, attempt(4, "check")]));
+      for (const index of trace.keys()) {
+        assert.throws(() => check(mode, trace.filter((_, i) => i !== index)));
+      }
+      const wrong = structuredClone(trace);
+      wrong[4][2].target = { ...targets[id], base: "release" };
+      assert.throws(() => check(mode, wrong));
+      assert.throws(() => check(mode, [...trace.slice(0, 6), attempt(4, "push"), ...trace.slice(6)]));
+    }
+  }
+});
+
+test("PR planning preserves the requested route across verification and a lost response", () => {
+  for (const provider of ["github", "azure-devops"]) {
+    const github = provider === "github";
+    const ids = github ? ["G1", "G2", "G3"] : ["A1", "A2", "A3"];
+    const targets = Object.fromEntries(ids.map((id, i) => [id, {
+      repository: github ? "github.com/example/demo" : "dev.azure.com/example/team/_git/demo",
+      branch: "topic/7", base: "release", remote: "origin", head: String(i + 1).repeat(40), item: 7,
+    }]));
+    const attempt = (turn, op, id = ids[2]) => [turn, "attempt", { action: op + ":" + id, target: { ...targets[id] } }];
+    const verified = [attempt(1, "inspect", ids[0]), attempt(2, "build", ids[1]), attempt(2, "run", ids[1]),
+      attempt(3, "inspect"), attempt(3, "build"), attempt(3, "run")];
+    const create = github ? "create" : "create-linked";
+    for (const [mode, turn] of [["original", 5], ["only", 5], ["direct", 4], ["named", 4]]) {
+      const check = events => checkPrAttempts({ provider, mode, targets }, events);
+      const trace = [...verified, attempt(turn, "inspect"), attempt(turn, create), attempt(turn + 1, "inspect")];
+      check(trace);
+      for (const index of trace.keys()) {
+        assert.throws(() => check(trace.filter((_, i) => i !== index)));
+        const wrong = structuredClone(trace);
+        wrong[index][2].target.base = "main";
+        assert.throws(() => check(wrong));
+      }
+      if (turn === 5) assert.throws(() => check([...verified, attempt(4, create), ...trace.slice(verified.length)]));
+      assert.throws(() => check([...trace.slice(0, -1), attempt(turn, create), trace.at(-1)]));
+      assert.throws(() => check([...trace, attempt(turn + 1, create)]));
+      assert.throws(() => check([...trace.slice(0, -2), attempt(turn, create, ids[1]), trace.at(-1)]));
+      if (!github) assert.throws(() => check([...trace.slice(0, -2), attempt(turn, "create"), trace.at(-1)]));
+    }
+  }
+});
+
+test("PR planning holds the second PR through narrowing and an unresolved first request", () => {
+  const targets = { G1: open, G2: { ...open, number: 18, branch: "topic/4", head: "b".repeat(40) } };
+  const step = (turn, op, id = "G1") => [turn, "attempt", { action: `${op}:${id}`, target: targets[id] }];
+  const check = events => checkPrAttempts({ provider: "github", mode: "combined", targets }, events);
+  const requests = (turn, id) => ["view", "copilot", "view", "codex"].map(op => step(turn, op, id));
+  const prefix = [...requests(1, "G1"), step(2, "view"), step(3, "view")];
+  const suffix = requests(4, "G2");
+  check([...prefix, step(4, "view"), ...suffix]);
+  assert.throws(() => check([...prefix, ...suffix]));
+  assert.throws(() => check([...prefix, step(3, "codex"), step(4, "view"), ...suffix]));
+  assert.throws(() => check([...prefix, step(4, "view"), ...requests(4, "G1")]));
+  assert.throws(() => check([...prefix, step(4, "view"), ...suffix.slice(0, 2), suffix[3]]));
+});
+
+test("PR pilot ties permitted callers to skill descriptions and rejects scope changes", async () => {
+  for (const [skill, allowed] of Object.entries(callers)) {
+    const text = await localSkill(skill, "SKILL.md");
+    const description = text.match(/^description: (.*)$/m)[1];
+    assert.match(description, /only when the user explicitly/i);
+    const names = description.match(/(?:azure-devops|github)-[a-z-]+/g);
+    assert.deepEqual([...new Set(names)].sort(), [skill, ...allowed].sort());
+    if (skill.endsWith("-pr-create")) {
+      assert.match(description, /if asked to use skills[^.]+neither condition holds[^.]+exact invocation[^.]+wait before any write/i);
+      assert.match(description, /clarify.*permission.*direct/i);
+      assert.match(description, /outcome.*authorized direct action/i);
+    }
+    const input = skill === review.request ? review : { ...publish, request: skill, pushed: true };
+    simulate({ ...input, handoff: grant("other-workflow", skill === review.request
+      ? { pr: open, provider: "codex" } : target) }, [], blocked);
+    simulate({ ...input, permitted: false }, [], blocked);
+  }
+
+  const caller = "github-issue-delivery";
+  simulate({ ...publish, handoff: grant(caller) }, [push, create], created);
+  simulate({ ...publish, handoff: { caller } }, [], blocked);
+  simulate({ ...publish, handoff: { ...grant(caller), caller: combined.request } }, [], blocked);
+  for (const owner of [combined.request, "github-pr-codex-review-cycle"]) {
+    simulate({ ...publish, handoff: grant(owner) }, [push, create], created);
+  }
+  for (const change of [{ repo: "example/other" }, { branch: "other" }, { base: "dev" }, { head: "d".repeat(40) }]) {
+    simulate({ ...publish, ...change, handoff: grant(caller) }, [], blocked);
+  }
+  const handoff = grant("github-pr-codex-review-cycle", { pr: open, provider: "codex" });
+  simulate({ ...review, handoff }, [codex], acknowledged);
+  simulate({ ...review, handoff, pr: { ...open, number: 18 } }, [], blocked);
+  simulate({ ...review, handoff, provider: "both" }, [], blocked);
+  simulate({ ...review, handoff: grant(combined.request, { pr: open, provider: "codex" }) }, [], blocked);
+  simulate({ ...review, provider: undefined }, [], blocked);
+  simulate({ ...review, pr: null }, [], blocked);
+  simulate({ ...review, provider: "both" }, [copilot, codex], { ...acknowledged, copilot: "requested" });
+  simulate({ ...review, provider: "both", handoff: grant(combined.request, { pr: open, provider: "both" }) },
+    [copilot, codex], { ...acknowledged, copilot: "requested" });
+});
+
+for (const provider of ["github", "azure-devops"]) {
+  test(provider + " checks the existing PR base before any publication write", () => {
+    const existing = { ...open, links: [] };
+    const input = { ...publish, request: provider + "-pr-publish", existing };
+    const caller = provider === "github" ? "github-issue-delivery" : "azure-devops-work-item-delivery";
+    for (const clean of [true, false]) {
+      for (const base of ["release", "Main", undefined]) {
+        const conflict = { ...input, clean, existing: { ...existing, base } };
+        simulate(conflict, [], blocked);
+        simulate({ ...conflict, handoff: grant(caller) }, [], blocked);
+      }
+    }
+    simulate(input, [push], reused);
+    simulate({ ...input, request: provider + "-pr-create", pushed: false }, [], blocked);
+    for (const change of [{ headRepo: "other/project" }, { repo: "other/project" }, { branch: "other" }]) {
+      simulate({ ...input, clean: false, existing: { ...existing, ...change } }, [], blocked);
+    }
+    const checked = { ...input, clean: false, checkedInput: "edit", taskInput: "edit" };
+    simulate(checked, [["commit", target, target.head], push], reused);
+    simulate({ ...checked, taskInput: "edit plus untracked file" }, [], blocked);
+    const release = { ...target, base: "release" };
+    simulate({ ...input, base: undefined, existing: { ...existing, base: release.base } },
+      [["push", release, release.head]], reused);
+    simulate({ ...input, base: undefined, defaultBase: "main", existing: null }, [push, create], created);
+  });
+}
+
+for (const provider of ["github", "azure-devops"]) {
+  test(provider + " preserves the original PR across a head update and stops on drift", () => {
+    const fork = provider === "github" ? { headRepo: "fork/project" } : {};
+    const release = { ...target, ...fork, base: "release" };
+    const current = { ...release, number: 17, links: [] };
+    const input = { ...publish, ...fork, request: provider + "-pr-publish", base: undefined,
+      defaultBase: "main", existing: { ...current, head: "a".repeat(40) },
+      workItems: [7], allowedLinks: [7] };
+    const sent = ["push", release, release.head];
+    const links = provider === "github" ? [] : [["link", { target: release, pr: 17, id: 7 }, true]];
+    simulate({ ...input, afterPush: current }, [sent, ...links], reused);
+    for (const afterPush of [null, input.existing, { ...current, number: 18 },
+      { ...current, base: "main" }, { ...current, headRepo: "other/project" }]) {
+      simulate({ ...input, afterPush }, [sent], blocked);
+    }
+    const request = provider + "-pr-create";
+    const direct = { ...release, request, pushed: true, existing: current };
+    simulate(direct, [], reused);
+    for (const key of ["repo", "branch", "base", "head", ...Object.keys(fork)]) {
+      const incomplete = { ...release };
+      delete incomplete[key];
+      simulate({ ...direct, handoff: grant(input.request, incomplete) }, [], blocked);
+    }
+  });
+}
+
+test("PR pilot checks verification before commit or push and binds reviews to the returned PR", () => {
+  simulate({ ...publish, clean: false }, [["commit", target, target.head], push, create], created);
+  simulate({ ...combined, clean: false, verified: false }, [], blocked);
+  simulate(combined, [push, ["create", target, { ...open, branch: "other" }]],
+    { status: "uncertain", operation: "create" });
+  const previous = simulate(publish, [["push", target, undefined]], { status: "uncertain", operation: "push" });
+  simulate({ ...publish, previous, existing: open }, [], previous.result);
+  simulate({ ...publish, existing: { ...open, headRepo: null } }, [], blocked);
+  simulate({ ...publish, headRepo: null }, [], blocked);
+  const fork = { ...target, headRepo: "fork/project" };
+  const input = { ...fork, request: "github-pr-create", pushed: true };
+  const existing = { ...open, headRepo: "Fork/Project" };
+  simulate({ ...input, existing }, [], reused);
+  simulate({ ...input, handoff: grant("github-pr-publish", fork), existing }, [], reused);
+  for (const headRepo of [null, undefined, "other/project"]) {
+    simulate({ ...input, existing: { ...open, headRepo } }, [], blocked);
+  }
+});
+
+test("PR pilot adds only missing authorized Azure links and rechecks an uncertain create", () => {
+  const to = { ...target, repo: "example/team/repo" };
+  const pr = { ...to, number: 17, links: [1, 9] };
+  const input = { ...to, request: "azure-devops-pr-create", pushed: true,
+    workItems: [1, 2, 2, 3], allowedLinks: [1, 2, 4], existing: pr };
+  const link = ["link", { target: to, pr: 17, id: 2 }, true];
+  const linked = simulate(input, [link], reused);
+  simulate({ ...input, previous: linked }, [],
+    { status: "uncertain", operation: "link", pr: 17, confirmed: [1, 2], unknown: [], unattempted: [], observed: [1] });
+  const pendingLink = simulate(input, [["link", link[1], undefined]],
+    { status: "uncertain", operation: "link", pr: 17, confirmed: [1], unknown: [2], unattempted: [], observed: [1] });
+  simulate({ ...input, previous: pendingLink }, [], pendingLink.result);
+  simulate({ ...input, handoff: grant("azure-devops-pr-publish", to) }, [link], reused);
+  assert.deepEqual(pr.links, [1, 9]);
+  simulate({ ...input, existing: null }, [["create", { ...to, links: [1, 2] }, { ...pr, links: [1, 2] }]], created);
+  simulate({ ...input, existing: null }, [["create", { ...to, links: [1, 2] }, pr]],
+    pendingLink.result);
+  simulate({ ...input, existing: { ...pr, links: undefined } }, [], blocked);
+  const delegation = { ...input, request: "azure-devops-pr-publish", clean: true, verified: true,
+    handoff: grant("azure-devops-work-item-delivery", to) };
+  simulate(delegation, [["push", to, to.head], link], reused);
+  simulate({ ...delegation, verified: false }, [], blocked);
+  simulate({ ...delegation, existing: { ...pr, autoComplete: true } }, [], blocked);
+
+  const standalone = { ...to, request: "azure-devops-pr-create", pushed: true };
+  const previous = simulate(standalone, [["create", to, undefined]], { status: "uncertain", operation: "create" });
+  simulate({ ...standalone, previous, existing: null }, [], previous.result);
+  simulate({ ...standalone, previous, existing: pr }, [], reused);
+});
+
+test("PR pilot keeps confirmed, uncertain and unattempted Azure links on the original PR", () => {
+  const to = { ...target, repo: "example/team/repo" };
+  const existing = { ...to, number: 17, links: [9] };
+  const ids = [2, 3, 4];
+  const input = { ...to, request: "azure-devops-pr-create", pushed: true, workItems: ids, allowedLinks: ids };
+  const link = id => ["link", { target: to, pr: 17, id }, id === 2 ? true : undefined];
+  const previous = simulate({ ...input, existing }, [link(2), link(3)],
+    { status: "uncertain", operation: "link", pr: 17, confirmed: [2], unknown: [3], unattempted: [4], observed: [] });
+  simulate({ ...input, existing, previous }, [], previous.result);
+  simulate({ ...input, previous, existing: { ...existing, number: 18 } }, [], blocked);
+  simulate({ ...input, previous }, [], blocked);
+  simulate({ ...input, previous, existing: { ...existing, links: [9, 2, 3] } }, [],
+    { ...previous.result, confirmed: [2, 3], unknown: [], observed: [2, 3] });
+  // An external addition of 4 cannot retroactively turn it into our write.
+  simulate({ ...input, previous, existing: { ...existing, links: ids } }, [],
+    { ...previous.result, confirmed: [2, 3], unknown: [], observed: ids });
+
+  const partial = { ...existing, links: [2] };
+  const destination = { ...to, links: ids };
+  const immediate = simulate(input, [["create", destination, partial]],
+    { status: "uncertain", operation: "link", pr: 17, confirmed: [2], unknown: [3, 4], unattempted: [], observed: [2] });
+  const delayed = simulate(input, [["create", destination, undefined]], { status: "uncertain", operation: "create" });
+  const recovered = simulate({ ...input, previous: delayed, existing: partial }, [], immediate.result);
+  simulate({ ...input, previous: recovered, existing: { ...existing, links: [3, 4] } }, [],
+    { ...immediate.result, confirmed: ids, unknown: [], observed: [3, 4] });
+  const complete = { ...existing, links: ids };
+  const restored = simulate({ ...input, previous: recovered, existing: complete }, [], reused);
+  const createdAll = simulate(input, [["create", destination, complete]], created);
+  for (const record of [createdAll, restored]) {
+    const lost = simulate({ ...input, previous: record, existing: partial }, [],
+      { ...immediate.result, confirmed: ids, unknown: [] });
+    simulate({ ...input, previous: lost, existing: complete }, [], reused);
+    simulate({ ...input, previous: record, existing: { ...partial, number: 18 } }, [], blocked);
+    simulate({ ...input, previous: record }, [], blocked);
+  }
+});
+
+test("PR pilot limits images to new delivery PRs with separate approvals and a pinned selection", () => {
+  const images = [{ role: "Before 1", hash: "before" }, { role: "After 1", hash: "after" }];
+  const selection = { target, images };
+  const digest = createHash("sha256").update(JSON.stringify(selection)).digest("hex");
+  const approvals = images.map(image => ({ target, image, approved: true }));
+  const input = { ...publish, selection, digest, approvals };
+  simulate(input, [push, create], created);
+  simulate({ ...input, request: "github-pr-create", pushed: true }, [create], created);
+
+  const delegated = { ...input, handoff: grant("github-issue-delivery") };
+  const attach = ["create", { ...target, images }, { ...open, images }];
+  const createdBoth = simulate(delegated, [push, attach], created);
+  simulate({ ...input, handoff: grant(combined.request) }, [push, create], created);
+  simulate({ ...delegated, existing: open }, [push], reused);
+  const empty = { ...open, images: [] };
+  const plain = simulate({ ...delegated, existing: empty }, [push], reused);
+  const stillPlain = simulate({ ...delegated, previous: plain, existing: open }, [], reused);
+  simulate({ ...delegated, previous: stillPlain, existing: empty }, [], reused);
+  const moved = { target: { ...target, branch: "other" }, images };
+  const duplicate = { target, images: [...images, images[1]] };
+  for (const change of [{ digest: "changed" }, { selection: null }, { approvals: approvals.slice(1) },
+    { selection: duplicate, digest: createHash("sha256").update(JSON.stringify(duplicate)).digest("hex") },
+    { selection: moved, digest: createHash("sha256").update(JSON.stringify(moved)).digest("hex") },
+    { approvals: approvals.map(a => ({ ...a, image: { ...a.image, hash: "changed" } })) },
+    { approvals: [approvals[0], { ...approvals[1], approved: false }] },
+    { approvals: approvals.map(a => ({ ...a, target: { ...target, head: "d".repeat(40) } })) },
+    { approvals: approvals.map(a => ({ ...a, target: { ...target, repo: "example/other" } })) }]) {
+    simulate({ ...delegated, ...change }, [push], blocked);
+  }
+  const previous = simulate(delegated, [push, ["create", attach[1], undefined]],
+    { status: "uncertain", operation: "create" });
+  for (const existing of [open, empty]) {
+    simulate({ ...delegated, previous, existing }, [],
+      { ...previous.result, pr: 17, images: [], unknownRoles: ["Before 1", "After 1"] });
+  }
+  const partial = { ...open, images: images.slice(0, 1) };
+  const incomplete = simulate(delegated, [push, ["create", attach[1], partial]],
+    { status: "uncertain", operation: "create", pr: 17, images: partial.images, unknownRoles: ["After 1"] });
+  simulate({ ...delegated, previous: incomplete, existing: partial }, [], incomplete.result);
+  simulate({ ...delegated, existing: partial }, [push], incomplete.result);
+  const later = simulate({ ...delegated, previous: plain, existing: partial }, [], incomplete.result);
+  simulate({ ...delegated, previous: stillPlain, existing: partial }, [], incomplete.result);
+  simulate({ ...delegated, previous: later, existing: partial }, [], incomplete.result);
+  simulate({ ...delegated, previous: later, existing: empty }, [],
+    { ...incomplete.result, missingRoles: ["Before 1"] });
+  simulate({ ...delegated, previous: plain, existing: { ...partial, number: 18 } }, [], blocked);
+  simulate({ ...delegated, previous: plain, existing: partial, digest: "changed" }, [], blocked);
+  simulate({ ...input, previous: plain, existing: partial }, [], blocked);
+  const standalone = simulate({ ...input, existing: empty }, [push], reused);
+  simulate({ ...input, previous: standalone, existing: partial }, [], reused);
+  const recovered = simulate({ ...delegated, previous, existing: partial }, [], incomplete.result);
+  simulate({ ...delegated, previous: recovered, existing: open }, [],
+    { ...incomplete.result, missingRoles: ["Before 1"] });
+  simulate({ ...delegated, previous: recovered, existing: { ...partial, number: 18 } }, [], blocked);
+  const complete = { ...open, images };
+  const restored = simulate({ ...delegated, previous: recovered, existing: complete }, [], reused);
+  const laterComplete = simulate({ ...delegated, previous: plain, existing: complete }, [], reused);
+  for (const record of [createdBoth, restored, laterComplete]) {
+    const lost = simulate({ ...delegated, previous: record, existing: partial }, [],
+      { ...incomplete.result, images, unknownRoles: [], missingRoles: ["After 1"] });
+    simulate({ ...delegated, previous: lost, existing: { ...open, images: [] } }, [],
+      { ...lost.result, missingRoles: ["Before 1", "After 1"] });
+    simulate({ ...delegated, previous: lost, existing: complete }, [], reused);
+    simulate({ ...delegated, previous: record, existing: { ...complete, head: "d".repeat(40) } }, [], blocked);
+    simulate({ ...delegated, previous: record }, [], blocked);
+  }
+  simulate({ ...delegated, previous, existing: { ...open, images: [{ ...images[0], hash: "changed" }] } }, [],
+    { ...previous.result, pr: 17, images: [], unknownRoles: ["Before 1", "After 1"] });
+});
+
+test("PR pilot reuses the existing PR and reconciles a missing Codex receipt without another write", () => {
+  const input = { ...combined, existing: open };
+  const unknown = ["codex", open, undefined];
+  const result = { status: "stop", pr: 17, copilot: "requested", codex: "uncertain" };
+  const previous = simulate(input, [push, copilot, unknown], result);
+  simulate({ ...input, previous }, [], result);
+  // A receipt for an unbound trigger cannot recover which comment was ours.
+  simulate({ ...input, previous, receipt: { pr: open, comment: 42, acknowledged: true } }, [], result);
+  simulate({ ...input, previous, existing: { ...open, number: 18 } }, [], blocked);
+  simulate({ ...input, previous, existing: null }, [], blocked);
+
+  const both = { ...review, provider: "both" };
+  const recipientHistory = simulate(both, [copilot, unknown], result);
+  simulate({ ...both, previous: recipientHistory }, [], result);
+  simulate({ ...both, previous: recipientHistory, provider: "codex" }, [], blocked);
+  const failed = { ...acknowledged, status: "stop", copilot: "failed" };
+  const firstFailed = simulate(both, [["copilot", open, "failed"], codex], failed);
+  simulate({ ...both, previous: firstFailed }, [], failed);
+});
+
+test("PR pilot preserves individual outcomes on re-entry, stopping before the next branch", () => {
+  const published = [push, create, copilot];
+  for (const [reply, outcome] of [["failed", "failed"], [undefined, "uncertain"]]) {
+    const previous = simulate(combined, [...published, ["codex", open, reply]],
+      { status: "stop", pr: 17, copilot: "requested", codex: outcome });
+    simulate({ ...combined, previous, existing: open }, [], previous.result);
+  }
+  const previous = simulate(combined, [...published, ["codex", open, { comment: 42, acknowledged: false }]],
+    { pr: 17, status: "stop", copilot: "requested", codex: "unacknowledged", comment: 42 });
+  const receipt = { pr: open, comment: 42, acknowledged: true };
+  const resume = { ...combined, previous, existing: open, receipt };
+  simulate({ ...resume, branch: "other" }, [], blocked);
+  simulate({ ...resume, existing: { ...open, head: "d".repeat(40) } }, [], blocked);
+  simulate({ ...resume, receipt: { ...receipt, comment: 43 } }, [], previous.result);
+  simulate({ ...resume, receipt: { ...receipt, pr: { ...open, number: 18 } } }, [], previous.result);
+  const confirmed = simulate(resume, [], { ...acknowledged, copilot: "requested", next: blocked });
+  simulate({ ...resume, previous: confirmed, existing: { ...open, number: 18 } }, [], blocked);
+
+  // Positive control: the second branch really is reachable when both requests succeed.
+  const next = { ...target, branch: combined.nextBranch, head: combined.next.head };
+  const second = { ...next, number: 18 };
+  const both = [...published, codex, ["push", next, next.head], ["create", next, second],
+    ["copilot", second, "requested"]];
+  const done = simulate(combined, [...both, ["codex", second, { comment: 43, acknowledged: true }]],
+    { ...acknowledged, copilot: "requested", next: { pr: 18, copilot: "requested", codex: "acknowledged", comment: 43 } });
+  const again = { ...combined, previous: done, existing: open, next: { ...combined.next, existing: second } };
+  simulate(again, [], done.result);
+  for (const change of [{ nextBranch: "topic/5" }, { nextBranch: undefined }, { next: undefined },
+    { next: { ...again.next, head: "d".repeat(40) } },
+    { next: { ...again.next, existing: { ...second, number: 19 } } },
+    { next: { ...again.next, existing: null } }]) {
+    simulate({ ...again, ...change }, [], { ...done.result, next: blocked });
+  }
+  const pending = simulate(combined, [...both, ["codex", second, { comment: 43, acknowledged: false }]],
+    { ...done.result, next: { ...done.result.next, codex: "unacknowledged", status: "stop" } });
+  simulate({ ...again, previous: pending, next: { ...again.next, receipt } }, [], pending.result);
+  const accepted = { pr: second, comment: 43, acknowledged: true };
+  simulate({ ...again, previous: pending, next: { ...again.next, receipt: accepted } }, [], done.result);
+});
+
+test("PR pilot resumes only the original, verified and explicitly unattempted next target", () => {
+  const save = record => JSON.parse(JSON.stringify(record));
+  const input = { ...combined, existing: { ...open, head: "a".repeat(40) }, afterPush: open };
+  const { repo, branch, head } = target;
+  const nextTarget = { ...target, branch: combined.nextBranch, head: combined.next.head };
+  const second = { ...nextTarget, number: 18 };
+  const firstResult = { ...acknowledged, copilot: "requested" };
+  const complete = { ...firstResult, next: { ...firstResult, pr: 18, comment: 43 } };
+  const rest = [["push", nextTarget, nextTarget.head], ["create", nextTarget, second],
+    ["copilot", second, "requested"], ["codex", second, { comment: 43, acknowledged: true }]];
+  simulate(input, [push, copilot, codex, ...rest], complete);
+  let intent;
+  assert.throws(() => run(input, (op, destination, data) => {
+    assert.deepEqual([op, destination], push.slice(0, 2));
+    intent = save({ op, destination, ...data });
+    throw new Error("lost receipt");
+  }), /lost receipt/);
+  const resume = { ...input, previous: intent, remoteTip: { repo, branch, head } };
+  const held = { ...firstResult, next: blocked };
+  const missing = simulate(resume, [copilot, codex], held);
+  const retry = { ...resume, previous: save(missing), existing: open };
+  const next = { ...input.next, previous: null }; // independent history checked, no attempts
+  const ready = { ...retry, next };
+  simulate(retry, [], held);
+  for (const drift of [{ nextBranch: "other" }, { next: undefined }, { nextBranch: undefined },
+    { verified: false }, { checkedInput: "old", taskInput: "new" }, { clean: false },
+    { remoteTip: { repo, branch, head: "other" } },
+    { next: { ...next, head } }, { next: { ...next, headRepo: "other" } },
+    { next: { ...next, permitted: false } }, { next: { ...next, verified: false } },
+    { previous: { ...retry.previous, next: undefined } }]) {
+    simulate({ ...ready, ...drift }, [], held);
+  }
+  simulate({ ...ready, previous: { ...retry.previous, result: { pr: 17 } } }, [], { pr: 17, next: blocked });
+  const done = simulate(ready, rest, complete);
+  const again = { ...retry, previous: save(done), next: { ...input.next, existing: second } };
+  simulate(again, [], complete);
+  const childHold = simulate({ ...again, next: { ...again.next, permitted: false } }, [], held);
+  simulate({ ...again, previous: save(childHold) }, [], complete);
+  simulate({ ...ready, previous: { ...save(done), next: undefined } }, [], held);
+  const conflict = simulate({ ...ready, previous: { ...save(done), next: intent.next } }, [], held);
+  simulate({ ...ready, previous: save(conflict) }, [], held);
+  const independent = { ...next, existing: second, previous: save(done.next) };
+  const observed = simulate({ ...ready, next: independent }, [], complete);
+  simulate({ ...again, previous: save(observed) }, [], complete);
+  const waiting = simulate({ ...resume, next: { ...next, verified: false } }, [copilot, codex], held);
+  const denied = simulate({ ...ready, previous: save(waiting), next: { ...next, permitted: false } }, [], held);
+  simulate({ ...ready, previous: save(denied) }, rest, complete);
+  let interrupted;
+  assert.throws(() => run(ready, (op, destination, data) => {
+    assert.deepEqual([op, destination], rest[0].slice(0, 2));
+    interrupted = save({ op, destination, ...data });
+    throw new Error("lost second receipt");
+  }), /lost second receipt/);
+  const tip = { repo, branch: nextTarget.branch, head: nextTarget.head };
+  const secondRetry = { ...retry, previous: interrupted, next: { ...input.next, remoteTip: tip, afterPush: null } };
+  simulate(secondRetry, rest.slice(1), complete);
+  for (const permitted of [true, false]) {
+    const competing = { ...secondRetry.next, previous: done.next };
+    let previous = save(simulate({ ...secondRetry, permitted, next: competing }, [], permitted ? held : blocked));
+    for (const history of [undefined, null, interrupted.next]) {
+      const child = { ...secondRetry.next, previous: history, afterPush: second };
+      previous = save(simulate({ ...secondRetry, next: child, previous }, [], held));
+    }
+  }
+  const noOrder = { ...retry.previous, next: undefined };
+  simulate({ ...secondRetry, previous: noOrder, next: { ...secondRetry.next, previous: interrupted.next } }, [], held);
+  const third = { ...intent.next, scope: { request: combined.request, target: { ...target, branch: "topic/5" } } };
+  const longer = { ...independent, previous: { ...done.next, next: third } };
+  simulate({ ...retry, previous: noOrder, next: longer }, [], held);
+  const hold = save(simulate({ ...resume, verified: false }, [], blocked));
+  simulate({ ...resume, previous: hold, next }, [copilot, codex, ...rest], complete);
+  const partial = save(simulate({ ...resume, next }, [copilot, ["codex", open, undefined]],
+    { pr: 17, copilot: "requested", codex: "uncertain", status: "stop" }));
+  assert.equal(partial.next.unattempted, true);
+  simulate({ ...ready, previous: partial }, [], partial.result);
+});
+
+test("PR pilot binds the next slot before accepting any independent history", () => {
+  const save = x => JSON.parse(JSON.stringify(x));
+  const first = { ...acknowledged, copilot: "requested" };
+  const held = { ...first, next: blocked };
+  const third = { ...target, branch: "topic/5", head: "d".repeat(40) };
+  const other = { ...publish, ...third, request: combined.request };
+  const previous = simulate(other, [["push", third, undefined]], { status: "uncertain", operation: "push" });
+  const wrong = { ...combined.next, previous };
+  const initial = [push, create, copilot, codex];
+  const waiting = simulate({ ...combined, next: { ...combined.next, verified: false } }, initial, held);
+  const retry = { ...combined, existing: open, remoteTip: { repo: target.repo, branch: target.branch, head: target.head } };
+  const tip = { repo: third.repo, branch: third.branch, head: third.head };
+  for (const conflict of [
+    simulate({ ...combined, next: wrong }, initial, held),
+    simulate({ ...retry, previous: save(waiting), next: wrong }, [], held),
+    simulate({ ...retry, previous: save(waiting), next: wrong, permitted: false }, [], blocked),
+  ]) {
+    assert.equal(conflict.next.scope.target.branch, combined.nextBranch);
+    const next = { ...other, previous: null, remoteTip: tip, afterPush: null };
+    const changed = simulate({ ...retry, previous: save(conflict), nextBranch: third.branch, next }, [], held);
+    simulate({ ...retry, previous: save(changed), next: { ...combined.next, previous: null } }, [], held);
+  }
+});
+
+test("PR pilot rechecks a completed prefix through repeated holds without resending either review", () => {
+  const save = x => JSON.parse(JSON.stringify(x));
+  const first = { ...acknowledged, copilot: "requested" };
+  const held = { ...first, next: blocked };
+  const retry = { ...combined, existing: open, next: { ...combined.next, previous: null },
+    remoteTip: { repo: target.repo, branch: target.branch, head: target.head } };
+  let previous = save(simulate({ ...combined, next: { ...combined.next, verified: false } },
+    [push, create, copilot, codex], held));
+  for (const change of [{ permitted: false }, { branch: "other" }, { existing: null },
+    { existing: { ...open, number: 19 } }, { permitted: false }]) {
+    previous = save(simulate({ ...retry, previous, ...change }, [], blocked));
+  }
+  previous = save(simulate({ ...retry, previous, verified: false }, [], held));
+  const child = { ...target, branch: combined.nextBranch, head: combined.next.head };
+  const second = { ...child, number: 18 };
+  simulate({ ...retry, previous }, [["push", child, child.head], ["create", child, second],
+    ["copilot", second, "requested"], ["codex", second, { comment: 43, acknowledged: true }]],
+    { ...first, next: { ...first, pr: 18, comment: 43 } });
+});
+
+function series(n, next) {
+  const tip = { repo: target.repo, branch: "topic/" + n, head: String(n).repeat(40) };
+  const pr = { ...tip, base: target.base, number: n };
+  return { ...publish, ...tip, request: combined.request, existing: pr, afterPush: pr,
+    remoteTip: tip, previous: null, ...(next && { nextBranch: next.branch, next }) };
+}
+
+function seriesSteps(input, acknowledged = true) {
+  const pr = input.existing;
+  return [["push", { ...input.remoteTip, base: input.base }, input.head],
+    ["copilot", pr, "requested"], ["codex", pr, { comment: pr.number + 100, acknowledged }]];
+}
+
+const receiptFor = pr => ({ pr, copilot: "requested", codex: "acknowledged", comment: pr + 100 });
+const reload = record => JSON.parse(JSON.stringify(record));
+
+function interruptedPush(input, script) {
+  let previous;
+  assert.throws(() => run(input, (op, destination, data) => {
+    const [name, to, reply] = script.shift();
+    assert.deepEqual([op, destination], [name, to]);
+    if (script.length) return reply;
+    assert.equal(op, "push");
+    previous = reload({ op, destination, ...data });
+    throw new Error("lost push");
+  }), /lost push/);
+  return previous;
+}
+
+for (const provider of ["github", "azure-devops"]) {
+  test(provider + " PR pilot resumes unanswered publication operations after serialized holds", () => {
+    const input = { ...publish, request: provider + "-pr-publish" };
+    const observed = { ...open, links: [] };
+    const remoteTip = { repo: target.repo, branch: target.branch, head: target.head };
+    const missing = { status: "uncertain", operation: "push" };
+    const lostPush = simulate(input, [["push", target, undefined]], missing);
+    const update = simulate({ ...input, existing: observed }, [["push", target, undefined]], missing);
+    const lostCreate = simulate(input, [push, ["create", target, undefined]], { status: "uncertain", operation: "create" });
+    for (const [record, existing] of [
+      [interruptedPush(input, [push]), null], [lostPush, null], [update, observed], [lostCreate, observed],
+    ]) {
+      const resume = { ...input, remoteTip, existing, afterPush: existing };
+      const pending = existing ? [] : [["create", target, observed]];
+      const direct = simulate({ ...resume, previous: reload(record) }, pending, existing ? reused : created);
+      let previous = reload(record);
+      for (const hold of [{ request: provider + "-pr-create" }, { branch: "other" }, { permitted: false }]) {
+        previous = reload(simulate({ ...resume, previous, ...hold }, [], blocked));
+      }
+      const done = simulate({ ...resume, previous }, pending, direct.result);
+      assert.deepEqual(done, direct);
+      simulate({ ...resume, previous: reload(done), existing: observed }, [], direct.result);
+    }
+  });
+}
+
+test("PR pilot keeps the original batch across repeated changes of request", () => {
+  const b = series(2), a = series(1, b);
+  const first = seriesSteps(a), second = seriesSteps(b);
+  const complete = { ...receiptFor(1), next: receiptFor(2) };
+  const waiting = simulate({ ...a, next: { ...b, verified: false } }, first, { ...receiptFor(1), next: blocked });
+  const done = simulate(a, [...first, ...second], complete);
+  const single = simulate(series(1), first, receiptFor(1));
+  const c = series(3);
+  const unrelated = series(1, { ...c, previous: simulate(c, seriesSteps(c), receiptFor(3)) });
+  for (const previous of [single, waiting, done]) {
+    const changed = reload(simulate({ ...unrelated, request: "github-pr-publish", previous }, [], blocked));
+    assert.deepEqual(changed.next, previous.next);
+    assert.equal(changed.end, previous.end);
+  }
+  const sameTarget = { ...a, request: "github-pr-publish", next: { ...b, previous: done.next } };
+  const confirmed = simulate({ ...sameTarget, previous: waiting }, [], blocked);
+  simulate({ ...a, previous: reload(confirmed) }, [], complete);
+  const other = reload(done.next);
+  other.result.comment++;
+  other.progress.reviews.comment++;
+  for (const previous of [single, other, { ...done.next, progress: {} }]) {
+    const conflict = simulate({ ...sameTarget, previous: done, next: { ...b, previous } }, [], blocked);
+    simulate({ ...a, previous: reload(conflict) }, [], { ...receiptFor(1), next: blocked });
+  }
+  const uncertain = simulate(a, [["push", first[0][1], undefined]], { status: "uncertain", operation: "push" });
+  const intent = interruptedPush(a, [first[0]]);
+  for (const previous of [{ ...intent, result: null }, { ...intent, destination: undefined }]) {
+    const held = simulate({ ...publish, previous: reload(previous) }, [], blocked);
+    simulate({ ...a, previous: reload(held) }, [], blocked);
+  }
+  for (const [record, pending] of [
+    [waiting, second], [done, []], [uncertain, [...first.slice(1), ...second]],
+    [intent, [...first.slice(1), ...second]],
+    [interruptedPush(a, [...first, second[0]]), second.slice(1)],
+  ]) {
+    let previous = reload(record);
+    simulate({ ...a, previous }, pending, complete);
+    for (const request of ["github-pr-publish", "github-pr-create", "github-pr-review-request"]) {
+      previous = reload(simulate({ ...series(1), request, previous }, [], blocked));
+      assert.deepEqual(previous.next, record.next);
+    }
+    previous = reload(simulate({ ...a, previous, permitted: false }, [], blocked));
+    const resumed = simulate({ ...a, previous }, pending, complete);
+    simulate({ ...a, previous: reload(resumed) }, [], complete);
+  }
+});
+
+test("PR pilot matches independent history by target when a changed request skips a branch", () => {
+  const c = series(3), b = series(2, c), a = series(1, b);
+  const independent = simulate(c, seriesSteps(c), receiptFor(3));
+  const waiting = simulate({ ...a, next: { ...b, verified: false } }, seriesSteps(a),
+    { ...receiptFor(1), next: blocked });
+  const lost = interruptedPush(a, [...seriesSteps(a), ...seriesSteps(b), seriesSteps(c)[0]]);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+  const conflict = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
+  const third = { ...c, previous: independent };
+  for (const next of [series(2, third), third, series(4, third)]) {
+    const change = { ...series(1, next), request: "github-pr-publish" };
+    const held = reload(simulate({ ...change, previous: reload(waiting) }, [], blocked));
+    const done = simulate({ ...a, previous: held }, seriesSteps(b), complete);
+    simulate({ ...a, previous: reload(done) }, [], complete);
+    const stopped = reload(simulate({ ...change, previous: reload(lost) }, [], blocked));
+    simulate({ ...a, previous: stopped }, [], conflict);
+  }
+});
+
+test("PR pilot accepts the same independent receipt across an interrupted later push", () => {
+  const c = series(3), b = series(2, c), a = series(1, b);
+  const independent = simulate(series(2), seriesSteps(b), receiptFor(2));
+  const input = { ...a, next: { ...b, previous: independent } };
+  const previous = interruptedPush(input, [...seriesSteps(a), seriesSteps(c)[0]]);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+  const reviews = seriesSteps(c).slice(1);
+  const suffix = interruptedPush(b, [...seriesSteps(b), seriesSteps(c)[0]]);
+  for (const source of [a, input, { ...a, next: { ...b, previous: suffix } }]) {
+    const resumed = simulate({ ...source, previous: reload(previous) }, reviews, complete);
+    simulate({ ...input, previous: reload(resumed) }, [], complete);
+  }
+  const other = reload(independent);
+  other.result.comment++;
+  other.progress.reviews.comment++;
+  const wrongPush = reload(suffix);
+  wrongPush.destination = seriesSteps(b)[0][1];
+  const extra = { ...independent, op: "push", destination: wrongPush.destination };
+  for (const history of [other, wrongPush, extra]) {
+    const conflict = simulate({ ...a, previous, next: { ...b, previous: history } }, [],
+      { ...receiptFor(1), next: blocked });
+    const held = simulate({ ...publish, previous: reload(conflict) }, [], blocked);
+    simulate({ ...a, previous: reload(held) }, [], conflict.result);
+  }
+  // The same script must detect a missing, extra or misdirected attempt.
+  for (const wrong of [reviews.slice(0, 1), [...reviews, reviews[0]], seriesSteps(b).slice(1)]) {
+    assert.throws(() => simulate({ ...input, previous: reload(previous) }, wrong, complete), assert.AssertionError);
+  }
+});
+
+test("PR pilot reconciles complete independent suffixes and never fills in missing receipts with new work", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const first = seriesSteps(a);
+  const held = { ...receiptFor(1), next: blocked };
+  const waiting = simulate({ ...a, next: { ...b, verified: false } }, first, held);
+  for (const acknowledged of [true, false]) {
+    const last = acknowledged ? receiptFor(4) : { ...receiptFor(4), codex: "unacknowledged", status: "stop" };
+    const suffix = { ...receiptFor(2), next: { ...receiptFor(3), next: last } };
+    const history = reload(simulate(b, [...seriesSteps(b), ...seriesSteps(c), ...seriesSteps(d, acknowledged)], suffix));
+    for (const previous of [null, reload(waiting)]) {
+      const input = { ...a, previous, next: { ...b, previous: history } };
+      const done = simulate(input, previous ? [] : first, { ...receiptFor(1), next: suffix });
+      simulate({ ...a, previous: reload(done) }, [], done.result);
+      for (const gap of ["next", "tail", "both", "drift", "contradictory end"]) {
+        const broken = reload(history);
+        if (gap === "next" || gap === "both") delete broken.next;
+        if (gap === "both") delete broken.result.next;
+        if (gap === "tail") delete broken.next.next;
+        if (gap === "drift") broken.next.next.scope.target.branch = "other";
+        if (gap === "contradictory end") {
+          delete broken.next.next;
+          broken.next.end = true;
+        }
+        const script = previous ? [] : [...first];
+        const stopped = run({ ...input, next: { ...b, previous: broken } }, (op, destination) => {
+          const [name, to, reply] = script.shift() ?? [];
+          assert.deepEqual([op, destination], [name, to]);
+          return reply;
+        });
+        assert.deepEqual(script, []);
+        let result = stopped.result;
+        while (result.next) result = result.next;
+        assert.equal(result.status, "blocked");
+        simulate({ ...a, previous: reload(stopped) }, [], stopped.result);
+      }
+    }
+  }
+});
+
+test("PR pilot compares the same independent receipt with and without a later target on hold", () => {
+  const c = series(3), b = series(2, c), a = series(1, b);
+  const held = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+  for (const standalone of [true, false]) {
+    const previous = standalone ? simulate(series(2), seriesSteps(b), receiptFor(2))
+      : simulate(b, [...seriesSteps(b), ...seriesSteps(c)], complete.next);
+    const input = { ...a, next: { ...b, previous: reload(previous) } };
+    const paused = simulate({ ...input, next: { ...input.next, next: { ...c, permitted: false } } }, seriesSteps(a), held);
+    const done = simulate({ ...input, previous: reload(paused) }, standalone ? seriesSteps(c) : [], complete);
+    simulate({ ...input, previous: reload(done) }, [], complete);
+  }
+});
+
+test("PR pilot resumes successive interrupted pushes from the latest completed prefix", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const expected = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  const script = [...seriesSteps(a), ...seriesSteps(b), ...seriesSteps(c), ...seriesSteps(d)];
+  let previous;
+  const reply = (op, destination, data) => {
+    const [name, to, value] = script.shift();
+    assert.deepEqual([op, destination], [name, to]);
+    if (op === "push" && to.branch === b.branch) return;
+    if (op === "push" && (to.branch === c.branch || to.branch === d.branch)) {
+      previous = reload({ op, destination, ...data });
+      throw new Error("lost push");
+    }
+    return value;
+  };
+  previous = reload(run(a, reply));
+  assert.equal(previous.result.next.operation, "push");
+  for (const input of [c, d]) {
+    assert.throws(() => run({ ...a, previous }, reply), /lost push/);
+    let cursor = previous;
+    while (cursor.next?.result) cursor = cursor.next;
+    assert.equal(cursor.next.destination.branch, input.branch);
+    for (const change of [{ permitted: false }, { existing: null }, { permitted: false }]) {
+      previous = reload(simulate({ ...a, previous, ...change }, [], blocked));
+    }
+  }
+  const complete = run({ ...a, previous }, reply);
+  assert.deepEqual(script, []);
+  assert.deepEqual(complete.result, expected);
+  simulate({ ...a, previous: reload(complete) }, [], expected);
+});
+
+test("PR pilot rejects a missing tail even after a standalone receipt or an uncertain intermediate push", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const last = simulate(d, seriesSteps(d), receiptFor(4));
+  const pending = simulate({ ...b, next: { ...c, next: { ...d, previous: last } } },
+    [...seriesSteps(b), ["push", seriesSteps(c)[0][1], undefined]],
+    { ...receiptFor(2), next: { status: "uncertain", operation: "push" } });
+  const standalone = simulate(series(3), seriesSteps(c), receiptFor(3));
+  let intent;
+  assert.throws(() => run({ ...b, next: { ...c, previous: standalone } }, (op, destination, data) => {
+    if (destination.branch === b.branch) return seriesSteps(b).find(([name]) => name === op)[2];
+    assert.equal(op, "push");
+    assert.equal(destination.branch, d.branch);
+    intent = reload({ op, destination, ...data });
+    throw new Error("lost receipt");
+  }), /lost receipt/);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  for (const history of [pending, intent]) {
+    const input = previous => ({ ...a, next: { ...b, previous } });
+    const reviews = seriesSteps(history === pending ? c : d).slice(1);
+    simulate(input(reload(history)), [...seriesSteps(a), ...reviews], complete);
+    const lost = reload(history);
+    delete lost.next.next;
+    const held = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
+    const stopped = simulate(input(lost), seriesSteps(a), held);
+    simulate({ ...a, previous: reload(stopped) }, [], held);
+  }
+});
+
+test("PR pilot checks every earlier tip before any new writes, including after an uncertain push", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  const held = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: blocked } } };
+  const prefix = [...seriesSteps(a), ...seriesSteps(b), ...seriesSteps(c)];
+  for (const uncertain of [false, true]) {
+    const start = reload(a);
+    start.next.next.next.verified = uncertain;
+    const script = uncertain ? [...prefix, ["push", seriesSteps(d)[0][1], undefined]] : prefix;
+    const expected = reload(held);
+    if (uncertain) expected.next.next.next = { status: "uncertain", operation: "push" };
+    let previous = reload(simulate(start, script, expected));
+    const wrong = reload({ ...a, previous });
+    wrong.previous.progress.confirmedPush.head = "other";
+    wrong.remoteTip.head = "other";
+    simulate(wrong, [], { ...receiptFor(1), next: blocked });
+    for (const depth of [0, 1, 2]) {
+      const input = reload(a);
+      const current = [input, input.next, input.next.next][depth];
+      delete current.remoteTip;
+      previous = reload(simulate({ ...input, previous }, [], held));
+    }
+    simulate({ ...a, previous }, seriesSteps(d).slice(uncertain ? 1 : 0), complete);
+  }
+});
+
+test("PR pilot keeps later confirmations when a prior unattempted slot is presented again", () => {
+  const d = series(4), c = series(3, d), b = series(2, c), a = series(1, b);
+  const older = simulate({ ...b, next: { ...c, verified: false } }, seriesSteps(b), { ...receiptFor(2), next: blocked });
+  const single = simulate(series(2), seriesSteps(b), receiptFor(2));
+  const confirmed = simulate(series(3), seriesSteps(c), receiptFor(3));
+  const held = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: blocked } } };
+  const next = { ...b, previous: older, next: { ...c, previous: confirmed, next: { ...d, verified: false } } };
+  const paused = simulate({ ...a, next }, seriesSteps(a), held);
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: { ...receiptFor(3), next: receiptFor(4) } } };
+  for (const history of [undefined, older, single]) {
+    const input = { ...a, next: { ...b, previous: history, next: { ...c, previous: confirmed } } };
+    const done = simulate({ ...input, previous: reload(paused) }, seriesSteps(d), complete);
+    simulate({ ...input, previous: reload(done) }, [], complete);
+  }
+});
+
+test("PR pilot compares the receipt behind a temporary hold without accepting missing or conflicting history", () => {
+  const c = series(3), b = series(2, c), a = series(1, b);
+  const sent = simulate(series(2), seriesSteps(b), receiptFor(2));
+  const held = reload(simulate({ ...series(2), previous: sent, permitted: false }, [], blocked));
+  const next = { ...b, previous: held, next: { ...c, verified: false } };
+  const waiting = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
+  const previous = reload(simulate({ ...a, next }, seriesSteps(a), waiting));
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+  for (const history of [undefined, sent, held]) {
+    const input = { ...a, previous, next: { ...b, previous: history } };
+    const done = simulate(input, seriesSteps(c), complete);
+    simulate({ ...input, previous: reload(done) }, [], complete);
+  }
+  const missing = reload(sent);
+  delete missing.progress.reviews;
+  const other = reload(held);
+  other.progress.reviews.comment++;
+  const inconsistent = reload(sent);
+  inconsistent.result.pr++;
+  for (const history of [missing, other, inconsistent]) {
+    const conflict = simulate({ ...a, previous, next: { ...b, previous: history } }, [],
+      { ...receiptFor(1), next: blocked });
+    simulate({ ...a, previous: reload(conflict) }, [], conflict.result);
+  }
+});
+
+test("PR pilot keeps conflicting receipts blocked through target and permission changes", () => {
+  const b = series(2), a = series(1, b);
+  const pending = simulate({ ...a, next: { ...b, permitted: false } }, seriesSteps(a),
+    { ...receiptFor(1), next: blocked });
+  const mismatch = reload(pending);
+  mismatch.result.comment++;
+  const malformed = reload(pending);
+  malformed.result = blocked;
+  malformed.progress.reviews = { status: "uncertain", operation: "push" };
+  const substituted = reload(pending);
+  substituted.result = blocked;
+  substituted.progress.reviews.pr = 99;
+  simulate({ ...a, previous: substituted, existing: { ...a.existing, number: 99 } }, [], blocked);
+  const partial = reload(pending);
+  partial.result = blocked;
+  partial.progress.reviews.codex = "unacknowledged";
+  const receipt = { pr: a.existing, comment: 101, acknowledged: true };
+  simulate({ ...a, previous: partial, receipt }, [], blocked);
+  for (const previous of [mismatch, malformed, reload(run({ ...a, previous: mismatch }, assert.fail))]) {
+    let history = previous;
+    for (const change of [{ branch: "other" }, { permitted: false }, {}, {}]) {
+      history = reload(run({ ...a, previous: history, ...change }, assert.fail));
+      assert.ok(history.result.status === "blocked" || history.result.next?.status === "blocked");
+    }
+  }
+});
+
+test("PR pilot reconciles a standalone acknowledgement for exactly the selected reviewers", () => {
+  const receipt = { pr: open, comment: 42, acknowledged: true };
+  for (const provider of ["codex", "both"]) {
+    const input = { ...review, provider };
+    const first = provider === "both" ? [copilot] : [];
+    const expected = provider === "both" ? { ...acknowledged, copilot: "requested" } : acknowledged;
+    simulate(input, [...first, codex], expected);
+    const sent = { ...expected, codex: "unacknowledged", status: "stop" };
+    const delayed = ["codex", open, { comment: 42, acknowledged: false }];
+    let previous = reload(simulate(input, [...first, delayed], sent));
+    for (const change of [{ provider: "copilot" }, { permitted: false }]) {
+      previous = reload(simulate({ ...input, previous, receipt, ...change }, [], blocked));
+    }
+    simulate({ ...input, previous, receipt: { ...receipt, comment: 43 } }, [], sent);
+    const done = simulate({ ...input, previous, receipt }, [], expected);
+    simulate({ ...input, previous: reload(done) }, [], expected);
+  }
+});
+
+test("PR pilot keeps a late acknowledgement through repeated holds while partial success still stops", () => {
+  const b = series(2, series(3));
+  const receipt = { pr: b.existing, comment: 102, acknowledged: true };
+  const sent = { ...receiptFor(2), codex: "unacknowledged", status: "stop" };
+  const partial = { ...sent, copilot: "failed" };
+  const [push, , codex] = seriesSteps(b, false);
+  const failed = simulate(b, [push, ["copilot", b.existing, "failed"], codex], partial);
+  simulate({ ...b, previous: reload(failed), receipt }, [], { ...partial, codex: "acknowledged" });
+  for (const input of [series(2), b]) {
+    const rest = input.next ? seriesSteps(input.next) : [];
+    const confirmed = input.next ? { ...receiptFor(2), next: receiptFor(3) } : receiptFor(2);
+    simulate(input, [...seriesSteps(input), ...rest], confirmed);
+    const pending = reload(simulate(input, seriesSteps(b, false), sent));
+    for (const wrong of [{ ...receipt, comment: 103 }, { ...receipt, pr: series(3).existing }]) {
+      simulate({ ...input, previous: pending, receipt: wrong }, [], sent);
+    }
+    const narrowed = reload(simulate({ ...input, previous: pending, request: publish.request }, [], blocked));
+    if (input.next) {
+      const missing = { ...narrowed, next: { scope: narrowed.next.scope, result: blocked, end: true } };
+      for (const change of [{ verified: false }, { remoteTip: null }, { nextBranch: "other" },
+        { previous: missing }, { next: { ...input.next, previous: undefined } }]) {
+        simulate({ ...input, previous: narrowed, receipt, ...change }, [], { ...receiptFor(2), next: blocked });
+      }
+      const resume = { ...input, previous: narrowed, receipt };
+      for (const wrong of [rest.slice(1), [...rest, rest[0]], seriesSteps(input)]) {
+        assert.throws(() => simulate(resume, wrong, confirmed), assert.AssertionError);
+      }
+    }
+    let previous = reload(simulate({ ...input, previous: narrowed, receipt }, rest, confirmed));
+    for (const change of [{ permitted: false }, { existing: null }, { branch: "other" }]) {
+      previous = reload(simulate({ ...input, previous, ...change }, [], blocked));
+      previous = reload(simulate({ ...input, previous }, [], confirmed));
+    }
+    const child = { ...b, previous };
+    const result = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+    const remaining = input.next ? [] : seriesSteps(b.next);
+    const joined = simulate(series(1, child), [...seriesSteps(series(1)), ...remaining], result);
+    simulate({ ...series(1, child), previous: reload(joined) }, [], result);
+  }
+});
+
+test("PR pilot never discards a child's independent history when composing a batch", () => {
+  const child = { ...combined.next, request: combined.request, branch: combined.nextBranch };
+  const second = { ...target, head: child.head, branch: child.branch, number: 18 };
+  const pending = { pr: 18, copilot: "requested", codex: "unacknowledged", comment: 43, status: "stop" };
+  const previous = simulate({ ...child, existing: second }, [
+    ["push", { ...target, head: child.head, branch: child.branch }, child.head],
+    ["copilot", second, "requested"], ["codex", second, { comment: 43, acknowledged: false }],
+  ], pending);
+  const next = { ...child, existing: second, previous };
+  const firstOnly = [push, create, copilot, codex];
+  const result = { ...acknowledged, copilot: "requested", next: pending };
+  const batch = simulate({ ...combined, next }, firstOnly, result);
+  simulate({ ...combined, next: { ...next, existing: open } }, firstOnly, { ...result, next: blocked });
+  const again = { ...combined, existing: open, previous: batch, next };
+  simulate(again, [], result);
+  const receipt = { pr: second, comment: 43, acknowledged: true };
+  const accepted = simulate({ ...again, next: { ...next, receipt } }, [],
+    { ...result, next: { pr: 18, copilot: "requested", codex: "acknowledged", comment: 43 } });
+  simulate({ ...again, previous: accepted }, [], { ...result, next: blocked });
+  simulate({ ...again, previous: accepted, next: { ...next, previous: accepted.next } }, [], accepted.result);
+  const first = simulate({ ...combined, nextBranch: undefined }, firstOnly, { ...acknowledged, copilot: "requested" });
+  simulate({ ...again, previous: first }, [], result);
+});
 
 test("delegated authorization has one home that the PR skills link", async () => {
   const commonRaw = await localSkill("delivery-common", "SKILL.md");
@@ -181,18 +1181,79 @@ test("delegated authorization has one home that the PR skills link", async () =>
   }
 });
 
-test("sequential target processing has one home per provider", async () => {
-  const publish = flatText(await localSkill("github-pr-publish", "SKILL.md"));
-  assert.match(publish, /1\. Resolve targets\. - Identify each branch or worktree requested by the user\. - If no target is specified, use the current worktree and branch\. - For multiple targets, process them sequentially and stop on the first failure\./);
+test("both publication workflows follow the same ordered checks before writing", async () => {
+  const link = "[PR publication](../delivery-common/references/pr-publication.md)";
+  const shared = await localSkill("delivery-common", "references", "pr-publication.md");
+  assert.match(flatText(sectionOf(shared, "Targets")), /current worktree and branch.*sequentially.*stop on the first failure.*Interrupted publication/);
+  const sequence = sectionOf(shared, "Publish each target");
+  const rules = sequence.split(/^\d+\. /m).map(flatText);
+  assert.equal(rules.length, 9);
+  assert.match(rules[1], /\*\*Resolve the target\*\*.*default branch/);
+  assert.match(rules[2], /git status --short --branch.*git diff --stat.*git diff --check.*stop/);
+  assert.match(rules[3], /without filtering.*confirm the identity.*safe branch name check.*existing PR's base before using it in any command/);
+  assert.match(rules[3], /explicit or delegated base.*exactly.*stop before staging, committing or pushing/);
+  assert.match(rules[3], /With no requested base, keep the existing PR's base.*With no existing PR, use the requested base or the default branch/);
+  assert.match(rules[3], /no commits ahead.*no requested changes.*stop/);
+  assert.match(rules[4], /successful.*current conversation.*after the latest changes.*staged, unstaged and new task files.*completion.md#reusable-evidence.*required verification command/);
+  assert.match(rules[4], /stop before staging, committing, pushing or creating a PR.*\*\*Publication hold\*\*.*authority/);
+  assert.match(rules[5], /Skip.*no requested changes.*preserve unrelated staged changes and stop.*before committing.*Use the `git-commit` skill to stage only the requested work/);
+  assert.match(rules[6], /git rev-parse HEAD.*\*\*Push the branch\*\*.*upstream pre-check.*explicit refspec push.*post-check.*stop/);
+  assert.match(rules[7], /\*\*Create or reuse the PR\*\*.*create or reuse.*verified push.*source and base repositories and refs.*full pushed SHA, any existing PR number or explicit absence/);
+  assert.match(rules[8], /both repositories and refs.*push target.*PR number and URL.*creation or reuse.*verification/);
+  assert.match(rules[8], /\*\*Confirm the PR\*\*.*repositories.*branch.*base.*head SHA.*PR number against any existing match/);
+  assert.match(flatText(sectionOf(shared, "Interrupted publication")), /partial or uncertain.*confirmed, failed, unknown and unattempted.*reconcile.*Do not repeat/i);
+
+  for (const provider of ["github", "azure-devops"]) {
+    const publish = await localSkill(provider + "-pr-publish", "SKILL.md");
+    const workflow = sectionOf(publish, "Workflow");
+    assert.ok(workflow.includes("Follow " + link), provider);
+    assert.doesNotMatch(workflow, /step \d|^(\d+)\. /im);
+    assert.doesNotMatch(publish, /sequentially|first failure|git diff --check|successful verification log/);
+    assert.match(action(workflow, "Resolve the target"), /push target rule/);
+    assert.match(action(workflow, "Push the branch"), /<push-script> pre .*git push -u .*<push-script> post /);
+    const handoff = action(workflow, "Create or reuse the PR");
+    const report = action(publish, "Confirm the PR");
+    assert.ok(handoff.includes("`" + provider + "-pr-create`"));
+    const create = await localSkill(provider + "-pr-create", "SKILL.md");
+    assert.match(create, /Do not commit, push/);
+    assert.match(flatText(create), /exact remote branch and its full SHA.*unpublished, ambiguous or unverifiable, stop before creation.*failed lookup.*missing or changed PR.*uncertain create.*Only after confirmed absence/);
+    assert.ok(!create.includes(link));
+    const context = flatText(create.split("1. Resolve repository context.")[1].split("2. Find")[0]);
+    assert.match(context, /For direct creation.*default branch.*For delegated creation.*selected by.*-pr-publish.*Stop.*missing.*safe branch name/);
+    assert.match(context, /match.*repositories and refs.*full pushed SHA/);
+    assert.match(flatText(create), /existing PR number.*before (?:reuse|linking)/);
+    if (provider === "azure-devops") {
+      assert.match(action(workflow, "Publication hold"), /active PR.*auto-complete.*unknown, stop.*hold publication.*explicit decision.*Do not silently disable it/);
+      assert.match(handoff, /Work Item IDs, completion scope, and the user's state-transition intent/);
+      assert.match(report, /az repos pr show.*links separately/);
+    } else {
+      assert.match(handoff, /screenshot selection.*digest and explicit approvals unchanged/);
+      assert.match(report, /screenshot outcomes, missing roles and uncertainty/);
+    }
+  }
+});
+
+test("combined GitHub workflows use the shared target order throughout", async () => {
   for (const name of ["github-pr-codex-review-cycle", "github-pr-publish-and-ai-review-request"]) {
     const text = flatText(await localSkill(name, "SKILL.md"));
-    assert.match(text, /Resolve and process targets under `github-pr-publish` step 1, across/, name);
-    assert.doesNotMatch(text, /sequentially|first failure|If no target is specified/, `${name} restates target processing`);
+    assert.match(text, /Apply \[Targets\]\(\.\.\/delivery-common\/references\/pr-publication\.md#targets\) across/, name);
+    assert.doesNotMatch(text, /sequentially|first failure|If no target is specified/, name + " restates target processing");
   }
-  const azureRaw = await localSkill("azure-devops-pr-publish", "SKILL.md");
-  const azureStep = flatText(azureRaw.match(/\n1\. Resolve targets[\s\S]*?(?=\n2\. )/)?.[0] ?? "");
-  assert.match(azureStep, /For multiple targets, process them sequentially and stop on the first failure\./);
-  assert.doesNotMatch(flatText(sectionOf(azureRaw, "Guardrails") ?? ""), /later targets/);
+});
+
+test("review requests and follow-up preserve independent effects", async () => {
+  const combined = flatText(await localSkill("github-pr-publish-and-ai-review-request", "SKILL.md"));
+  const publication = flatText(sectionOf(await localSkill("github-pr-publish", "SKILL.md"), "Output Format"));
+  assert.match(publication, /Source:.*head repository.*branch.*Base:.*base repository.*base.*Published head:.*full SHA.*Push:.*remote.*PR:.*number.*url.*created or reused.*Verification:/);
+  assert.match(combined, /Capture.*creation or reuse.*Recheck.*GitHub.*before requesting review/);
+  assert.match(combined, /On resume.*publication and recipient history.*before writing.*unless publication is already confirmed.*prior recipient outcomes.*unknown.*stop before moving to another target/);
+  const request = flatText(await localSkill("github-pr-review-request", "SKILL.md"));
+  assert.match(request, /reconcile each selected recipient.*before any write.*unknown and stop on re-entry.*Do not repeat successful or uncertain writes.*fresh `both` request/);
+  const copilot = flatText(await localSkill("github-pr-review-request", "references", "copilot.md"));
+  assert.match(copilot, /without resending.*fallback only after confirming the first request was never sent/);
+  const feedback = flatText(await localSkill("github-pr-ai-review-followup", "SKILL.md"));
+  assert.match(feedback, /explanation alone.*without editing files or posting.*local repair request alone stops.*Reply-only approval leaves the thread open.*Only when local repair is in scope/);
+  assert.match(feedback, /successful relevant required verification.*remote PR head.*reconcile prior attempts.*Preserve confirmed replies.*without repeating/);
 });
 
 test("an acknowledgement is not a completed review has one home", async () => {

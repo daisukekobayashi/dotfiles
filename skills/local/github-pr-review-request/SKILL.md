@@ -24,20 +24,33 @@ the exact target is the PR and the selected providers.
 ## Workflow
 
 1. Resolve the current GitHub repository and target PR once. Use
-   `gh pr view --json number,url,state` for the current branch, or supply the
+   `gh pr view --json number,url,state,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName` for the current branch, or supply the
    requested PR. If no PR can be resolved, ask for its number or URL. Reject
-   cross-repository targets.
-2. Read and follow only the selected provider procedures:
+   PRs outside the resolved base repository. A fork may own the head.
+   Check the open PR and full head against any supplied target. Stop on
+   mismatch or ambiguity. On re-entry reconcile each selected recipient
+   against the original request, PR, head and provider evidence before any
+   write. Preserve confirmed requests even if no longer listed as pending.
+   Without proof of the outcome, report unknown and stop on re-entry.
+   Do not repeat successful or uncertain writes. If an earlier request
+   failed, report it and any unattempted recipients without continuing
+   automatically. Retry only on an explicit request after reconciliation.
+   For a known posted but unacknowledged Codex comment,
+   follow the explicit retry conditions in the Codex procedure.
+2. Read and follow only the selected provider procedures. Check authority
+   and recheck the target before each new request. Keep each result with
+   the PR, head and any receipt before continuing.
    - `codex`: [Codex request and acknowledgement](references/codex.md).
    - `copilot`: [Copilot request and verification](references/copilot.md).
    - `both`: Copilot first, then Codex, using the same resolved repository/PR.
-3. For `both`, continue to the other provider if one request fails unless
-   authentication or repository access is completely blocked. Do not retry a
+3. In a fresh `both` request, continue to the other provider on this PR if one request
+   fails unless authentication or repository access is completely blocked.
+   Keep the target and authority checks in force. Do not retry a
    successful request to recover a failure for the other provider.
 4. Return the repository/PR URL, selected providers, and separate outcomes.
    Include the Codex trigger comment URL and acknowledgement state when selected;
    include the Copilot requested-reviewer verification when selected. State
-   failures and unattempted providers explicitly. A posted or acknowledged
+   failures, unknown outcomes and unattempted providers explicitly. A posted or acknowledged
    request is not a completed review.
 
 ## Guardrails
