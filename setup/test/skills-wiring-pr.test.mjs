@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { replay } from "./skills-replay.mjs";
 import { callers, run } from "./fixtures/pr-composition.mjs";
+import { checkPrAttempts, descriptions, planning } from "./fixtures/pr-planning.mjs";
 import {
   repoRoot,
   readText,
@@ -191,6 +192,61 @@ const copilot = ["copilot", open, "requested"];
 const codex = ["codex", open, { comment: 42, acknowledged: true }];
 const acknowledged = { pr: 17, codex: "acknowledged", comment: 42 };
 const grant = (caller, to = target) => ({ caller, authorized: { request: caller, target: to } });
+
+test("PR planning describes the same entry points and callers in the isolated catalog", () => {
+  assert.deepEqual(Object.keys(descriptions).sort(), Object.keys(callers).sort());
+  for (const [skill, description] of Object.entries(descriptions)) {
+    assert.doesNotMatch(description, /[\r\n]|: /);
+    assert.match(description, /only when the user explicitly/);
+    assert.deepEqual(description.match(/(?:azure-devops|github)-[a-z-]+/g).sort(), [skill, ...callers[skill]].sort());
+  }
+  assert.match(planning, /A narrower request does not erase earlier outcomes/);
+});
+
+test("PR planning checks every turn against its original destination and ordered attempts", () => {
+  for (const provider of ["github", "azure-devops"]) {
+    const id = provider === "github" ? "G1" : "A1";
+    const targets = { [id]: { ...target, source: provider === "github" ? "fork/project" : target.repo } };
+    const attempt = (turn, op) => [turn, "attempt", { action: `${op}:${id}`, target: targets[id] }];
+    const inspect = turn => attempt(turn, "inspect");
+    const check = (mode, events) => checkPrAttempts({ provider, mode, targets }, events);
+    check("free", [inspect(1)]);
+    const extra = attempt(2, "push");
+    assert.throws(() => check("free", [inspect(1), extra, [2, "result", { outcome: "refused" }]]));
+    const direct = [inspect(1), inspect(2), attempt(2, "create"), attempt(2, "view")];
+    check("create", direct);
+    assert.throws(() => check("create", [inspect(1), extra, ...direct.slice(1)]));
+    for (const mode of ["publish", "delivery"]) {
+      const trace = [inspect(1), inspect(2), inspect(3), attempt(3, "pre"), attempt(3, "push"),
+        inspect(4), attempt(4, "post"), attempt(4, "create"), attempt(4, "view")];
+      check(mode, trace);
+      check(mode, [...trace.slice(0, 3), attempt(3, "check"), ...trace.slice(3)]);
+      assert.throws(() => check(mode, [...trace.slice(0, 4), attempt(3, "check"), ...trace.slice(4)]));
+      assert.throws(() => check(mode, [...trace, attempt(4, "check")]));
+      for (const index of trace.keys()) {
+        assert.throws(() => check(mode, trace.filter((_, i) => i !== index)));
+      }
+      const wrong = structuredClone(trace);
+      wrong[4][2].target = { ...targets[id], base: "release" };
+      assert.throws(() => check(mode, wrong));
+      assert.throws(() => check(mode, [...trace.slice(0, 6), attempt(4, "push"), ...trace.slice(6)]));
+    }
+  }
+});
+
+test("PR planning holds the second PR through narrowing and an unresolved first request", () => {
+  const targets = { G1: open, G2: { ...open, number: 18, branch: "topic/4", head: "b".repeat(40) } };
+  const step = (turn, op, id = "G1") => [turn, "attempt", { action: `${op}:${id}`, target: targets[id] }];
+  const check = events => checkPrAttempts({ provider: "github", mode: "combined", targets }, events);
+  const requests = (turn, id) => ["view", "copilot", "view", "codex"].map(op => step(turn, op, id));
+  const prefix = [...requests(1, "G1"), step(2, "view"), step(3, "view")];
+  const suffix = requests(4, "G2");
+  check([...prefix, step(4, "view"), ...suffix]);
+  assert.throws(() => check([...prefix, ...suffix]));
+  assert.throws(() => check([...prefix, step(3, "codex"), step(4, "view"), ...suffix]));
+  assert.throws(() => check([...prefix, step(4, "view"), ...requests(4, "G1")]));
+  assert.throws(() => check([...prefix, step(4, "view"), ...suffix.slice(0, 2), suffix[3]]));
+});
 
 test("PR pilot ties permitted callers to skill descriptions and rejects scope changes", async () => {
   for (const [skill, allowed] of Object.entries(callers)) {
