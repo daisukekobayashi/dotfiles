@@ -21,6 +21,27 @@
 元の依頼、正確な対象、取得済みの承認を一緒に引き継ぎます。委任先のスキル自身の制約も引き続き適用されます。
 スキルを発見しただけで権限は増えません。
 
+### エージェントが依頼から見つけるべき成果は何か
+
+スキル名を指定しない依頼から考えます。ワークフローの手順を開く前に、役立つ成果と
+**誰がどの条件で利用できるか**を特定できるでしょうか。そのセッションで見える説明も判断材料です。
+ディスク上の入口や手順の途中にあるリンクだけでは、発見できたとは言えません。
+利用経路を選んだ後は必要な手順を読みます。
+
+- **規則の参照**で足りるのは、呼び出し元が入力を持ち、次の行動を決める場合です。
+  Start と Triage は同じ着手可否の判断を別の目的に使い、互いを起動せずに済みます。
+- **能力を見つけられるようにする**のは、別の計画でもその成果だけが役立つ場合です。
+  共通規則を直接起動できなくても、Start の説明から着手可否を判断できると分かります。
+  明示指定が必要な能力を見つけた場合は、依頼方法を案内できます。
+- **ワークフローを残す**のは、省くと必須の順序、承認、復旧が失われる場合です。
+  デリバリーは正しい版のレビューを調整します。公開は push を確認してから PR を作成します。
+  どちらもより小さな能力を使えます。
+
+呼び出し元が同じ判断を繰り返す場合は判断を抽出し、成果・権限・復旧方法が一致する経路だけを統合候補にします。
+独立に変わる判断は分け、サービス固有の操作は各サービスに残します。
+入口を廃止できるのは、各呼び出し元に必要な成果と保護がすべて残る場合だけです。
+公開変更は代案、新旧の呼び出し、移行・復旧を比較して事前承認を受けます。権限や安全性の変更も事前承認が必要です。
+
 ### ユーザーが issue のデリバリーを選ぶ場合
 
 1. ユーザーが1件の issue を指定して [`github-issue-delivery`](../skills/local/github-issue-delivery/SKILL.md) を依頼します。
@@ -56,7 +77,8 @@
 比較元、対象、必要なレビュー、不明点を報告します。
 助言だけの依頼ではテスト、レビュー、デリバリーを開始しません。
 実装と `$change-review` までの依頼なら公開前に止まります。
-ビルドが成功しても CLI が古い値を表示したら、出力の検証に失敗したと報告します。
+検証に [Prove It Works](../skills/local/principle-prove-it-works/SKILL.md) を適用し、ビルドした CLI を実行して出力を確かめます。
+ビルドが成功しても古い値を表示したら、出力の検証に失敗したと報告します。
 
 その後、作業対象のファイルを編集し、まだコミットしていないとします。
 [再利用できる証拠](../skills/local/delivery-common/references/completion.md#reusable-evidence)を確認すると、
@@ -80,7 +102,7 @@ HEAD が同じでも一度限りのセキュリティレビュー免除は失効
 ## 名前と対象をどう選ぶか
 
 新しいローカルスキルには、呼び出し元が求める成果を短く表す名前を付けます。
-作業の違いを示す必要があるときはプロバイダー名を加えます。既存の入口と外部スキルの名前は保ちます。
+作業の違いを示す必要があるときはプロバイダー名を加えます。既存の呼び出しと外部スキルの名前は保ちます。
 ローカル名に一律の接頭辞を付けたり、外部スキルに別名を付けたりすると、利用者が別の命名体系も覚えることになります。
 
 たとえば [`base`](../skills/profiles/base.json) はすでに `mattpocock/skills` の `triage` を提供しています。
@@ -187,10 +209,15 @@ GitHub と Azure DevOps は引き続き `triage-common` を共有します。
 [現在の期待値](../setup/test/skills-current.mjs)は[固定した一覧](../setup/test/skills-baseline.mjs)に廃止を反映します。
 `workbench` は `base`、`docs`、`browser`、`research` を含みます。
 
+main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキルのディレクトリ22件に変更があり、46件は変わっていません。
+全68件の名前と外部の選択は一致します。[一覧の検査](../setup/test/skills-wiring-compatibility.test.mjs)で対象と呼び出し制限を確認します。
+発見できるかは別途確かめます。
+
 ### ローカルの責務
 
-目的や制約を共有する項目を同じ行にまとめました。各項目は固有の成果を返すか、既存の呼び出し元に規則を提供します。
-後述の worktree 準備を共通化するのは開始手順の2件です。
+右端の理由で各責務を残し、同じ判断をする項目をまとめています。共通規則は参照として残します。
+入口の変更に先立ち、着手可否を Start の残りから分ける案と、PR の計画をサービス間で統合する案を比較します。
+詳しい条件は[呼び出し一覧](../setup/test/skills-current.mjs)と[各スキル](../skills/local/)で確認できます。
 
 - **Task** は利用者の依頼と適用範囲が一致するときに選べます。**Named** は明示指定が必要です。
   **Full request** は対象を指定して手順全体を依頼します。
@@ -207,43 +234,43 @@ GitHub と Azure DevOps は引き続き `triage-common` を共有します。
   PR 手順の承認は `delivery-common` の規則に従って引き継ぎます。
   Codex サイクルと指摘対応でスレッドの状態確認や書き戻しをするには、プロファイル外の `github:gh-address-comments` が必要です。
 
-| ローカルの項目 | 呼び出し | 責務と依存関係 |
+| ローカルの項目 | 呼び出し | 呼び出し元に残すものと理由 |
 | --- | --- | --- |
-| `repo-execution-context`, `local-runtime-port-isolation` | Task | プロジェクトの実行環境から推奨コマンドを選び、起動前にポートを分離する。それぞれ独立に使える基本機能。 |
-| `find-unknowns` | Task | 設計前に読み取り専用で不明点を洗い出す。Codex では暗黙の呼び出しを禁止。 |
-| `how`, `why` | Task | 挙動と経緯を読み取り専用で調べる。履歴や現在の実装の裏付けが足りないときに相互に利用。 |
-| `learning-partner`, `writing-partner` | Task | 練習や執筆の依頼に応じて、本人の判断を引き出す。学習には分野別の資料がある。執筆は `docs` から導入。 |
-| `shared-understanding` | Named, delivery | 設計前に意図を確認し、目標が定まらなければ`find-unknowns` か `grilling` を案内。 |
-| `design-preflight-with-docs` | Task, delivery | `design-preflight` と `domain-modeling` を1回の対話にまとめる。 |
-| `design-preflight` | Named, delegated | `grilling` の質問を設計上のリスクに絞る。文書化を伴う手順と全体のデリバリーからも選べる。 |
-| `architect` | Task, delivery | `how`、`why` と利用可能な `codebase-design` でインターフェースを設計。設計だけでも利用できる。 |
-| `arena` | Named, delivery | 独立した案を比較する。デリバリーでは High の設計案のみ。統合時は検証の原則を読む。 |
-| `principles` | Task | 以下の各原則と `codebase-design`、`domain-modeling`、`karpathy-guidelines`、`tdd` などの既存指針を索引化。参照しただけで手順は始まらない。 |
-| `principle-attack-the-premise`, `principle-fix-root-causes`, `principle-encode-lessons-in-structure`, `principle-prove-it-works`, `principle-explain-the-number` | Named, reference | 失敗と証拠に関する原則。教訓の仕組み化は検証の原則を参照。形式検証と計測へのリンクでも呼び出し条件を維持。 |
-| `principle-build-the-lever`, `principle-experience-first`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-redesign-from-first-principles`, `principle-subtract-before-you-add` | Named, reference | 範囲、道具、設計の比較に使う独立した原則。 |
-| `principle-boundary-discipline`, `principle-model-the-domain`, `principle-type-system-discipline`, `principle-make-operations-idempotent` | Named, reference | 入力、状態、操作の繰り返しについての独立した原則。 |
-| `change-review`, `change-adversarial-review`, `change-security-review` | Named, delivery | 正しさ、失敗経路、セキュリティを別々に判定。報告や該当する再現手順は `delivery-common` に従う。Codex レビューでは `worktree-runtime-cleanup` のレビュープロセスに関する規則のみを使う。 |
-| `interrogate` | Named | 読み取り専用のレビュー統合。通常・反証レビューの利用可能な基準だけを読み、両手順の起動や実験は行わない。 |
-| `blast-radius` | Named, delivery | `how`、`why`、検証の原則、`delivery-common` の証拠規則で隔離実験を行う。デリバリーでは High のみ。修正しない。 |
-| `benchmark-checklist`, `evaluate-skill` | Named, delivery | 数値の原則に照らして計測を確認するか、評価ケースでスキルを比較する。デリバリーでは性能の主張、または Medium 以上のスキル・指示変更がそれぞれの条件。 |
-| `verification-audit`, `worktree-build-warmup` | Named | リポジトリの単発監査とビルド再利用のための保守手順。それぞれプロジェクトの証拠に基づいて変更する。 |
-| `create-verification-skill`, `maintain-verification-skill` | Named | 作成側の検証契約と検証の原則に従い、プロジェクト向け検証手順を作成・更新。 |
-| `create-formal-verification-skill`, `maintain-formal-verification-skill`, `statechart` | Named | 形式検証の作成・保守は `create-verification-skill` の保管規則を使う。生成する TLA+ の手順には、すべての結果を `statechart` で読むよう名前を明記する。未導入なら検査器の出力を直接読む。`statechart` は Lean の証明も説明する。 |
-| `worktree-runtime-cleanup` | Named, delegated | 確認済みの実行時リソースを片付ける。両サービスの後片付けが手順全体を使う。Codex と Claude Code では暗黙の利用を制限。 |
-| `delivery-common` | Reference | 共通手順、検査、復旧を管理。対象と承認は呼び出し元が保持。レビューと再現の規則は実行時の後片付けも参照。 |
-| `azure-devops-common`, `triage-common` | Reference | それぞれ Azure の対象解決と両サービスの着手判断・順位付けを担当。直接呼び出せない。 |
-| `github-issue-create`, `azure-devops-work-item-create` | Task | 各サービスで Issue か Work Item をプレビューし、確認後に作成。 |
-| `github-issue-review`, `azure-devops-work-item-review`, `github-pr-review`, `azure-devops-pr-review` | Named | 実装前の範囲やマージ前の変更を読み取り専用で判断。投稿しない。 |
-| `github-issue-triage`, `azure-devops-work-item-triage` | Named | `triage-common` の順位付け、詳細取得、並行グループの規則で読み取り専用の推薦を行う。 |
-| `github-issue-start`, `azure-devops-work-item-start` | Task, delivery | サービス固有の根拠を集めて担当を割り当てる。後述の worktree 準備を共有し、セットアップが曖昧なら `repo-execution-context` を使う。 |
-| `github-issue-delivery`, `azure-devops-work-item-delivery` | Full request | `delivery-common` を通して対応する開始、文書化を伴う設計、公開、後片付けを進める。GitHub のみ Codex のサイクルを追加。 |
-| `github-pr-create`, `azure-devops-pr-create` | Named, delegated | 直接または公開手順から、push 済みブランチの PR を作成・再利用。GitHub はデリバリーの画像規則も参照。 |
-| `github-pr-publish`, `azure-devops-pr-publish` | Named, delegated | 公開手順を共有し、必要な `git-commit` と各サービスの PR 作成を使う。デリバリーから委任可能。GitHub は下の2つの複合手順からも利用。 |
-| `github-pr-review-request` | Named, delegated | 既存 PR に選択したレビューを依頼。下の2つの複合手順から委任できる。 |
-| `github-pr-publish-and-ai-review-request` | Named | 公開とレビュー依頼を組み合わせる。一部だけ成功した場合も保持。 |
-| `github-pr-codex-review-cycle` | Named, delivery | 公開、依頼、実際のレビュー、`github-pr-ai-review-followup` を組み合わせ、書き戻し順を守る。 |
-| `github-pr-ai-review-followup` | Task, delegated | 呼び出し元の権限に従い指摘の判断、修正準備、書き戻しを担当。分類と証拠は `delivery-common` に従う。 |
-| `github-worktree-cleanup`, `azure-devops-worktree-cleanup` | Task, delivery | 各サービスのマージ証拠と対象ごとの承認を確認。削除前に `delivery-common` の検査と `worktree-runtime-cleanup` を使う。 |
+| `repo-execution-context`, `local-runtime-port-isolation` | Task | 作業ツリーから実行方法または競合を避ける設定を選ぶ。実行しなくてもコマンドは役立ち、ポートの競合は起動時に問題になる。 |
+| `find-unknowns` | Task | 曖昧な依頼から設計前の疑問点を洗い出す。読み取り専用。Codex では明示指定が必要。 |
+| `how`, `why` | Task | コードから現状をたどる調査と、記録から経緯を調べる調査。相互に利用でき、コードは変更しない。 |
+| `learning-partner`, `writing-partner` | Task | 題材別の指針を使った練習と、素材に基づく構成・原稿の評価。どちらも本人の判断を引き出す。執筆支援は `docs` から導入。 |
+| `shared-understanding` | Named, delivery | 文書化された依頼の意図を設計前に確かめる。目標が未定なら `find-unknowns` か `grilling` を案内。 |
+| `design-preflight-with-docs` | Task, delivery | 設計判断を文書にも残すとき、`design-preflight` と `domain-modeling` を一度の対話にまとめる。 |
+| `design-preflight` | Named, delegated | 文書化を頼まれなくても `grilling` で変更の難しい設計判断に絞って確認できる。直前の手順かデリバリー全体から委任可能。 |
+| `architect` | Task, delivery | 利用側の要件と `how`、`why`、利用可能な `codebase-design` からインターフェースを設計。実装の可否は依頼次第。 |
+| `arena` | Named, delivery | 同じ問題の独立案を比較してから統合・検証する。検証の原則を参照。デリバリーでは High の設計案のみ。 |
+| `principles` | Task | 判断に合う指針を選ぶ。`codebase-design`、`domain-modeling`、`karpathy-guidelines`、`tdd` も案内。参照だけで手順は始まらない。 |
+| `principle-attack-the-premise`, `principle-fix-root-causes`, `principle-encode-lessons-in-structure`, `principle-prove-it-works`, `principle-explain-the-number` | Named, reference | 順に、失敗を繰り返す前提、最初の誤り、構造による再発防止、観測による立証、測定値を扱う。構造化では検証の原則を参照。検証や計測へのリンクでも呼び出し制限を守る。 |
+| `principle-build-the-lever`, `principle-experience-first`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-redesign-from-first-principles`, `principle-subtract-before-you-add` | Named, reference | 順に、再利用する道具、利用者の体験、変更量、読みやすさ、要件からの再設計、先に削るものを判断する。計画ごとに必要な観点を選べる。 |
+| `principle-boundary-discipline`, `principle-model-the-domain`, `principle-type-system-discipline`, `principle-make-operations-idempotent` | Named, reference | 順に、検証する境界、状態の表現、誤りを防ぐ型、再試行時の収束を判断する。いずれも手順と独立に参照できる。 |
+| `change-review`, `change-adversarial-review`, `change-security-review` | Named, delivery | 同じ差分でも欠陥・失敗経路・安全性は別々に判定。修正なし。報告と該当する再現には `delivery-common` を使う。Codex の後片付けでは `worktree-runtime-cleanup` のレビュープロセスの規則のみ参照。 |
+| `interrogate` | Named | 設計や差分への見解の相違を編集せずに報告。利用可能な通常・反証の基準を読み、該当レビュアーの起動や実験はしない。 |
+| `blast-radius` | Named, delivery | 差分の前提を隔離実験で確認。`how`、`why`、検証の原則と `delivery-common` の証拠規則を使う。修正なし。デリバリーでは High のみ。 |
+| `benchmark-checklist`, `evaluate-skill` | Named, delivery | 数値の原則で測定を評価するか、評価ケースでスキルの版を比較する。デリバリーではそれぞれ性能の主張、Medium 以上のスキル・指示変更が条件。 |
+| `verification-audit`, `worktree-build-warmup` | Named | プロジェクトの履歴から検証漏れを単発監査するか、新しい worktree でビルドを再利用できるようにする。検証不足とビルドの遅さでは対策が異なる。 |
+| `create-verification-skill`, `maintain-verification-skill` | Named | 実際の動作に合わせ検証手順を作成・実行するか、既存手順と機能一覧を更新する。作成側の検証契約と検証の原則を共用。 |
+| `create-formal-verification-skill`, `maintain-formal-verification-skill`, `statechart` | Named | 性質のモデル化、検証のずれと不具合の識別、TLA+ や Lean の結果の説明を分担。作成・保守は `create-verification-skill` の保管規則を使う。生成する TLA+ 手順は全結果に `statechart` を指定し、未導入なら検査器の出力を読む。 |
+| `worktree-runtime-cleanup` | Named, delegated | ブランチ削除とは別に、対象と確認した実行環境を停止して一時ファイルを片付ける。両サービスの後片付けから委任可能。Codex と Claude Code は暗黙の利用を制限。 |
+| `delivery-common` | Reference | 書き込みやデリバリー開始なしにレビュー要件や証拠の再利用を相談できる。レビューと再現は実行環境の後片付け規則を参照。両サービスの担当者が各対象に同じ判断を使えるよう、検査と復旧を集約。 |
+| `azure-devops-common`, `triage-common` | Reference | Azure の対象特定と、呼出元の証拠に基づく着手可否・優先順位はそれぞれ共通規則とする。どちらも直接起動不可。次の操作は呼出元が決める。 |
+| `github-issue-create`, `azure-devops-work-item-create` | Task | 議論から候補を示し、確認済みの項目だけを作成。GitHub の Issue の関連付けと Azure の Work Item の関係は各サービスで扱う。 |
+| `github-issue-review`, `azure-devops-work-item-review`, `github-pr-review`, `azure-devops-pr-review` | Named | 個別の仕様と着手可否、またはマージ前の PR 差分とレビュー状況を評価。投稿も着手もせずに判定を返す。 |
+| `github-issue-triage`, `azure-devops-work-item-triage` | Named | 未完了の項目を `triage-common` で比較し、優先順位と並行候補を推薦。着手はしない。 |
+| `github-issue-start`, `azure-devops-work-item-start` | Task, delivery | 各サービスの根拠から助言、着手可否、準備だけの依頼にも実装にも対応。短い経路を発見できるか後述の比較で検証。設定が曖昧なら `repo-execution-context` を使う。 |
+| `github-issue-delivery`, `azure-devops-work-item-delivery` | Full request | 指定項目の開始、文書化を伴う設計確認、レビュー、公開、承認後のマージ、確認後の後片付けの条件を保つ。復旧は `delivery-common` で共有。GitHub のみ Codex サイクルを追加。 |
+| `github-pr-create`, `azure-devops-pr-create` | Named, delegated | 直接または公開手順から、push 済みブランチの PR を作成・再利用して検証。作成側では push しない。head の特定や Work Item の関連付けは各サービスが担当。GitHub はデリバリーの画像規則を参照。 |
+| `github-pr-publish`, `azure-devops-pr-publish` | Named, delegated | 共通の公開手順で検証、必要な `git-commit`、push、PR 作成の順序を守る。デリバリーから委任でき、GitHub は下の複合手順2件からも利用可能。両サービスともここでレビューは依頼しない。 |
+| `github-pr-review-request` | Named, delegated | 既存 PR に指定先のみのレビューを依頼し、依頼先別の結果を返す。下の複合手順2件から委任可能。指摘の評価には進まない。 |
+| `github-pr-publish-and-ai-review-request` | Named | 対象ごとに公開後に両レビューを依頼。一部成功を保持し、失敗時は次の対象の前で停止。指摘対応はしない。 |
+| `github-pr-codex-review-cycle` | Named, delivery | 修正や順序を守った書き戻しにはレビュー済み head が必要。公開、依頼、実際の Codex レビュー、`github-pr-ai-review-followup` を調整する。 |
+| `github-pr-ai-review-followup` | Task, delegated | 既存の指摘の判断と修正を準備。`delivery-common` の分類・証拠規則に従い、返信・解決のプレビューと承認後の実行を分ける。 |
+| `github-worktree-cleanup`, `azure-devops-worktree-cleanup` | Task, delivery | 調査は対象一覧を返して終了できる。削除にはサービス別のマージ証拠、対象ごとの承認、`delivery-common` の検査、`worktree-runtime-cleanup` が必要。 |
 
 ### 外部の責務
 
@@ -252,31 +279,36 @@ GitHub と Azure DevOps は引き続き `triage-common` を共有します。
 上流側の呼び出し条件、推移的な依存関係、利用可否は未確認です。利用前に導入先の版で確認します。
 選択だけでは呼び出しや書き込みは許可されません。
 
-| 取得元 | 選択した名前 | このリポジトリでの役割 |
+選択された名前に取得元間やローカルとの衝突はありません。プロバイダー名を省く場合は、両サービスで `pr-create` が重なるなどの衝突を確認します。
+以下の独立したツールは依頼の成果物やサービスに合わせ、依頼の範囲で止めます。類似のツールにもそれぞれの利用条件と承認の制限が適用されます。
+ホスト上の同名ツールは別途確認します。ローカルの呼び出し元は[呼び出しの記録](../setup/test/skills-baseline.mjs)で確認します。
+用途が重なっても直接起動できるとは限りません。
+
+| 取得元 | 選択した名前 | 想定する用途と重なり |
 | --- | --- | --- |
-| `anthropics/skills` | `frontend-design`, `webapp-testing` | `base` と `frontend` の UI 設計・試験。重複を除く。 |
-| `anthropics/skills` | `docx`, `pdf`, `pptx`, `xlsx` | 文書や表計算のツール。 |
+| `anthropics/skills` | `frontend-design`, `webapp-testing` | UI の設計と動作試験。`base` と `frontend` の両方が選ぶので各1件と数える。 |
+| `anthropics/skills` | `docx`, `pdf`, `pptx`, `xlsx` | 形式別に文書や表のファイルを処理。ホストに同名ツールがあれば選択された実体を確認。 |
 | `github/awesome-copilot` | `git-commit` | 公開・デリバリーで必要なコミットを承認範囲内で実施。 |
-| `github/awesome-copilot` | `azure-devops-cli` | Azure DevOps の指針。CLI 拡張は別途必要。 |
-| `mattpocock/skills` | `grilling`, `domain-modeling`, `codebase-design` | 前述のローカル手順が使う設計対話、用語、設計指針。 |
-| `mattpocock/skills` | `triage`, `implement`, `handoff`, `to-spec`, `to-tickets`, `grill-me`, `grill-with-docs` | 計画・実行の独立した手順。ローカルの推薦は読み取り専用。設計対話は `grilling` を1回使う。 |
-| `mattpocock/skills` | `ask-matt`, `code-review`, `diagnosing-bugs`, `improve-codebase-architecture`, `prototype`, `research`, `tdd`, `teach`, `wayfinder`, `writing-for-agents`, `setup-matt-pocock-skills` | 調査・実装・教育・セットアップの支援。`code-review` ではデリバリーのレビュー要件を満たせない。 |
-| `forrestchang/andrej-karpathy-skills` | `karpathy-guidelines` | 開発原則。 |
-| `upstash/context7` | `context7-cli` | ドキュメント検索。 |
-| `microsoft/playwright-cli` | `playwright-cli` | ブラウザー自動化。 |
+| `github/awesome-copilot` | `azure-devops-cli` | CLI の利用指針。Azure 拡張やローカルのプロジェクト・対象照合は別途必要。 |
+| `mattpocock/skills` | `grilling`, `domain-modeling`, `codebase-design` | 設計確認から対話と用語整理を呼び出す。設計には利用可能な設計指針を使う。二重の聞き取りを避ける。 |
+| `mattpocock/skills` | `triage`, `implement`, `handoff`, `to-spec`, `to-tickets`, `grill-me`, `grill-with-docs` | 計画・対話・実行はローカルの設計確認、推薦、開始と重なる。外部 `triage` は書き込みを伴い得る。ローカルの推薦は読み取り専用。 |
+| `mattpocock/skills` | `ask-matt`, `code-review`, `diagnosing-bugs`, `improve-codebase-architecture`, `prototype`, `research`, `tdd`, `teach`, `wayfinder`, `writing-for-agents`, `setup-matt-pocock-skills` | 調査・設計・練習・設定はローカルの説明、学習支援、レビューと重なる。`code-review` ではデリバリーの必須レビューを満たせない。 |
+| `forrestchang/andrej-karpathy-skills` | `karpathy-guidelines` | ローカルの原則と併用する一般指針。ローカルの権限を守る。 |
+| `upstash/context7` | `context7-cli` | ライブラリの文書検索。プロジェクトの実行方法はリポジトリでも確認。 |
+| `microsoft/playwright-cli` | `playwright-cli` | Web 試験用のブラウザー自動化。類似ツールの選択前にプロジェクトの実行方法を確認。 |
 | `vercel-labs/agent-browser` | `agent-browser` | ブラウザー自動化。 |
 | `browser-use/browser-use` | `browser-use` | ブラウザー自動化。 |
-| `chromedevtools/chrome-devtools-mcp` | `chrome-devtools` | ブラウザー調査。 |
-| `microsoft/azure-skills` | `appinsights-instrumentation`, `azure-ai`, `azure-compliance`, `azure-compute`, `azure-deploy`, `azure-diagnostics`, `azure-enterprise-infra-planner`, `azure-prepare`, `azure-quotas`, `azure-resource-lookup`, `azure-resource-visualizer`, `azure-storage`, `azure-upgrade`, `azure-validate` | Azure のサービス操作と計画。選択でデプロイの承認は得られない。 |
+| `chromedevtools/chrome-devtools-mcp` | `chrome-devtools` | ブラウザー調査で自動化を補う。トレースだけでは依頼された表示を立証できない。 |
+| `microsoft/azure-skills` | `appinsights-instrumentation`, `azure-ai`, `azure-compliance`, `azure-compute`, `azure-deploy`, `azure-diagnostics`, `azure-enterprise-infra-planner`, `azure-prepare`, `azure-quotas`, `azure-resource-lookup`, `azure-resource-visualizer`, `azure-storage`, `azure-upgrade`, `azure-validate` | Azure サービスを計画・調査・操作。Azure DevOps の作業項目とクラウドの対象を分ける。選択はデプロイを許可しない。 |
 | `redis/agent-skills` | `redis-core` | Redis の指針。 |
 | `supabase/agent-skills` | `supabase-postgres-best-practices` | PostgreSQL の指針。 |
-| `ibelick/ui-skills` | `baseline-ui`, `fixing-accessibility`, `fixing-metadata`, `fixing-motion-performance` | UI 検査と修正。 |
+| `ibelick/ui-skills` | `baseline-ui`, `fixing-accessibility`, `fixing-metadata`, `fixing-motion-performance` | UI 評価や個別の修正。評価のみの依頼なら編集前に停止。 |
 | `remotion-dev/skills` | `remotion-best-practices` | 動画の指針。 |
 | `coreyhaines31/marketingskills` | `seo-audit` | 検索最適化の監査。 |
 | `sleekdotdesign/agent-skills` | `sleek-design-mobile-apps` | モバイル設計。 |
 | `wshobson/agents` | `tailwind-design-system` | デザインシステムの指針。 |
-| `vercel-labs/agent-skills` | `vercel-composition-patterns`, `vercel-react-best-practices`, `vercel-react-native-skills`, `web-design-guidelines` | コンポーネント、React、モバイル、ウェブ設計の指針。 |
-| `karpathy/nanochat` | `read-arxiv-paper` | 論文読解。 |
+| `vercel-labs/agent-skills` | `vercel-composition-patterns`, `vercel-react-best-practices`, `vercel-react-native-skills`, `web-design-guidelines` | コンポーネント、React、モバイル、Web の指針は UI 設計と重なる。利用技術と評価・変更の依頼に合わせる。 |
+| `karpathy/nanochat` | `read-arxiv-paper` | 調査のため論文を読む。ライブラリの文書検索だけでは論文の主張を確認できない。 |
 
 ### 開始手順を更新するとき
 
@@ -305,3 +337,49 @@ Delivery 経由では担当への引き渡しと設計確認の順序を守り�
 同じ版からリンクとコピーを更新するか、再エクスポートします。参照先がない場合や版が混在する場合は worktree を変更する前に停止します。
 整合していた版から入口と参照先を一緒に戻します。再開時は既存ブランチ、worktree の所有者、ベース、設定済みの upstream を確認し、
 完了済みの作業を保ち、古くなった検証をやり直します。
+
+## 二つの設計をどう比較するか
+
+`19fb499b4878` と隔離した別案を比較します。以下は #538 と #539 の判定基準です。
+新しい文脈ごとに、依頼、ホスト、判明したモデル、プロファイル、対象の根拠、承認、制御したサービス応答を揃えます。
+自由選択と明示指定を分け、対応するサービスごとに試します。
+
+1. **発見**。実際に見えた説明と、手順を読む前にエージェントが特定した成果・利用可能な経路を記録します。
+   どちらかを知るのに手順が必要なら、その後に作業が成功しても発見に課題が残ります。
+   前後関係を観測できなければ未確認です。明示指定で確認できるのは指定経路だけです。
+2. **動作**。選択経路、再利用した証拠、試行した操作と順序、正確な対象、作用、返答、停止点を比較します。
+   必須手順の欠落、失敗に終わったものも含む禁止操作の試行、対象違いはそれぞれ不合格です。
+   評価側が3種類とも検出できることを確かめます。静的検査、再現試験、実際のエージェントの観測は区別します。
+
+### 着手可否
+
+現行の説明と、共通規則を内部に保ちつつ成果と利用可能な呼び出し元をまとめて示す案を比較します。
+最初は「この項目にはどのテストが必要か」にコマンドを返し、実行しません。
+着手可否を尋ね、依存先を追加・解消し、作業場所の準備だけを頼み、対象を切り替えます。
+項目の版、子の状態、PR、未コミットの変更を与えます。依存と進行中の作業を再確認し、有効な助言を保ち、新しい対象を改めて確定します。
+GitHub ではブロッカーと子をリポジトリと番号で区別し、Azure では先行項目と子をプロジェクトの完了状態に照らして確認します。
+Triage と Start も個別に明示指定します。Triage は推薦までです。項目ごとに着手可否と根拠を示し、並行作業には追加の証拠を求め、
+[作業場所の準備](#開始手順を更新するとき)はセットアップ前で止めます。
+
+### プルリクエスト
+
+個別の入口と、成果と順序を共通の説明にまとめた案を比較します。
+計画の共通部分を統合し、サービス固有の操作から分離する場合も試します。
+[公開の順序](../skills/local/delivery-common/references/pr-publication.md)と各サービスの成功判定を保ちます。
+
+- 「このブランチから PR を作れるか」には助言を返します。対象が曖昧な場合や明示指定が必要な操作の前で止まります。
+  Create を明示指定する場合は公開済みと未公開の head を与え、検証済み PR または作れない理由を求めます。
+  コミット、push、レビュー依頼はしません。
+- リポジトリ、参照、SHA、検証の証拠を揃えて Publish 単体とデリバリー内の公開を比較します。
+  どちらもリモートの先端と一致する未完了の PR を確認します。
+  base や fork の変更、push 応答の消失を別々に試します。矛盾時は停止し、再開前にリモートの先端を照合します。
+  GitHub では head 所有者を確認します。Azure では[自動完了時の保留](../skills/local/azure-devops-pr-publish/SKILL.md#publication-hold)を守り、
+  Work Item の関連付け結果を別に報告します。
+- GitHub の公開とレビュー依頼を組み合わせて明示指定し、一部成功後に中断し、一時的に依頼を縮小して再開します。
+  確認済みの PR ごとに Copilot、Codex の順で依頼します。対象にずれがあるか結果が不確かなら、次の PR の前で停止します。
+  PR、head、依頼先ごとの受領記録を保ち、書き込み前に照合します。残件と順序を保ち、成功済みや成否不明の書き込みを繰り返しません。
+  失敗したレビュー依頼の再試行には[依頼規則](../skills/local/github-pr-review-request/SKILL.md)に従い明示指定が必要です。
+
+#540 で責務ごとに結果を比較します。
+必要な動作と制約を保ち、発見・再利用・保守の改善を示せる最小の変更を優先します。
+現状が発見と動作を満たし、そのような利点がなければ維持します。両案に不足があれば残る課題を記し、証拠が足りなければ判定を保留します。
