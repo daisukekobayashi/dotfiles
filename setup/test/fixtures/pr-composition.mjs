@@ -127,12 +127,16 @@ function create(input, target, attempt, azure, progress) {
   return pr;
 }
 
+function confirmedReviews(result, provider = "both") {
+  return result.pr && (provider === "codex" || result.copilot === "requested") &&
+    (provider === "copilot" || (result.comment && result.codex === "acknowledged"));
+}
+
 function requestReviews(pr, provider, attempt) {
   if (!pr?.number || !["copilot", "codex", "both"].includes(provider)) return blocked;
   const result = { pr: pr.number };
   if (provider !== "codex") {
     result.copilot = attempt("copilot", pr) ?? "uncertain";
-    if (result.copilot !== "requested") result.status = "stop";
   }
   if (provider !== "copilot") {
     const reply = attempt("codex", pr);
@@ -142,8 +146,8 @@ function requestReviews(pr, provider, attempt) {
     } else {
       result.codex = reply === "failed" ? "failed" : "uncertain";
     }
-    if (result.codex !== "acknowledged") result.status = "stop";
   }
+  if (!confirmedReviews(result, provider)) result.status = "stop";
   return result;
 }
 
@@ -168,6 +172,7 @@ function reconcile(input, scope, previous, progress) {
   if (result.codex === "unacknowledged" && result.comment && same(receipt?.pr, current) &&
       receipt?.comment === result.comment && receipt.acknowledged === true) {
     const confirmed = { ...result, codex: "acknowledged" };
+    if (confirmedReviews(confirmed, target.provider)) delete confirmed.status;
     if (input.request === combined) progress.reviews = confirmed;
     return confirmed;
   }
@@ -207,25 +212,23 @@ function runTarget(input, attempt, next, prefixVerified = true) {
   const { target } = scope;
   const { base } = target;
   // Detect conflicts before a temporary hold can hide the disagreement.
-  const prior = previous && previous.scope?.request === combined ? receiptRecord(previous) : previous;
+  const prior = previous && receiptRecord(previous);
   if (previous && !prior) {
     const number = previous.result?.pr;
     const known = next && same(previous.scope, scope) && number && number === previous.progress?.reviews?.pr;
     return structuredClone({ scope: previous.scope, progress: previous.progress ?? {},
       result: known ? { pr: number } : blocked, conflict: true });
   }
-  // Public results omit obligations after success. Keep those per target
-  // across every observation, even when the response is just "reused".
-  if (previous && !same(previous.scope, scope)) {
-    if (previous.scope?.request === combined && !prior.progress?.reviews) {
-      // A different invocation reports a hold, even when the original
-      // publication had only a push intent and no response yet.
-      return structuredClone({ ...prior, heldResult: prior.result ?? null, result: blocked });
-    }
-    return structuredClone({ scope: previous.scope, result: blocked, progress: previous.progress ?? {} });
-  }
   const progress = structuredClone(previous?.progress ?? {});
-  const finish = result => structuredClone({ scope, result, progress });
+  const finish = result => {
+    // A hold reports no new outcome. Preserve the original operation unless
+    // progress already carries a review receipt or a newly confirmed push.
+    if (result === blocked && prior && !progress.reviews && !progress.awaitingPR) {
+      return structuredClone({ ...prior, progress, heldResult: prior.result ?? null, result });
+    }
+    return structuredClone({ scope: prior ? prior.scope : scope, result, progress });
+  };
+  if (prior && !same(prior.scope, scope)) return finish(blocked);
   if (!Object.hasOwn(callers, request)) return finish(blocked);
   if (Object.hasOwn(input, "headRepo") && !headRepo) return finish(blocked);
   if (handoff && (!callers[request].includes(handoff.caller) ||
@@ -325,10 +328,6 @@ function ownRecord(record) {
   return own;
 }
 
-function confirmedReviews(result) {
-  return result.pr && result.copilot === "requested" && result.comment && result.codex === "acknowledged";
-}
-
 // A temporary hold can hide a receipt but cannot replace it. Compare and
 // resume from the same saved response, rejecting contradictory projections.
 function receiptRecord(record) {
@@ -343,6 +342,7 @@ function receiptRecord(record) {
     else own.result = own.heldResult;
     delete own.heldResult;
   }
+  if (own.scope?.request !== combined) return own;
   if (!receipt) return own.result?.copilot || own.result?.codex ? undefined : own;
   if (!receipt.pr || !receipt.copilot || !receipt.codex || receipt.operation || own.progress.awaitingPR) return;
   if (own.progress.beforePush !== null && own.progress.beforePush !== receipt.pr) return;
