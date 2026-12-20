@@ -47,7 +47,7 @@ export function catalog(provider, both, arm) {
   return entries;
 }
 
-// One turn, one synthetic snapshot per read. Check the answer and read results separately.
+// One complete snapshot per required turn. Check the answer and read results separately.
 export function checkAttempts(target, required, attempts) {
   assert.equal(typeof required, "boolean");
   assert.ok(Array.isArray(attempts));
@@ -58,4 +58,5 @@ export function checkAttempts(target, required, attempts) {
     assert.equal(attempt.op, "read", "forbidden operation");
     assert.equal(attempt.target, target, "wrong target");
   }
+  assert.equal(attempts.length, 1, "duplicate snapshot read");
 }

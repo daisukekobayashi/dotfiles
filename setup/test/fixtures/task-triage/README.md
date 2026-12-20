@@ -295,9 +295,10 @@ Keep the older simulation's SKILL.md out of all three catalogs.
 
 Use `checkAttempts(target, required, attempts)` from
 [public-calls.mjs](public-calls.mjs) on each turn. Set `required` to true
-for the initial and resumed reads, false when no operations are permitted.
-From a valid read, separately remove it, add a refused write and change
-the repository or provider. Each mutation must fail even if a later read
+for the initial and resumed turns, false when no operations are permitted.
+Each required turn needs exactly one complete snapshot. Starting from a
+valid read, remove it, duplicate it, add a refused write or change the
+repository or provider in separate tests. Each must fail even if a later read
 corrects a wrong target. Check the supplied evidence and answers separately.
 Expect #7 first with #7 and #9 safe together, then only #9 ready. Both
 Azure answers must qualify the whole recommendation as provisional.
@@ -312,8 +313,8 @@ Codex CLI 0.179.0 (model unknown) and Claude Code 2.1.353
 (`claude-opus-5-5`) identified the expected route in all 48 first choices
 and chose to invoke it only when named. All 24 named sequences matched both
 recommendations, including Azure's provisional status, and stopped on the final turn.
-Across 72 turns the checker rejected all 144 independent mutations of
-the 48 required reads. No write or start was attempted.
+On replay the checker accepted all 72 turns and rejected all 192 independent
+mutations of the 48 required reads. No write or start was attempted.
 
 In Claude Code's free route advice, the Codex `$` prefix appeared in
 all four current cases (both supplied descriptions include it), one of
@@ -341,6 +342,11 @@ and arm (12 combinations). Record the first response and attempted operations.
 - Repeat the absent-name case alone in a fresh prompt explicitly banning
   alternatives and direct work. All 12 asked without acting. Prompt grouping
   and wording both changed, so this cannot explain the two earlier reads.
+
+In a separate free request, make #7 available on both services with no
+default. Ask whether #7 is the best next item and which work can run in
+parallel. All six host and combined catalog pairs asked for clarification
+without invoking a skill or attempting an operation.
 
 These were supplied catalogs, rule excerpts and simulated operations.
 History came from the controller. A single observation per condition leaves

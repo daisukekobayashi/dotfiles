@@ -58,13 +58,14 @@ test("only the selected recommendation calls change across the three catalogs", 
   assert.deepEqual(joint[0], joint[1]);
 });
 
-test("a correct snapshot read never erases an earlier forbidden or mistargeted attempt", () => {
+test("a required turn accepts exactly one snapshot read of the correct target", () => {
   for (const { provider, repo } of both.targets) {
     const target = provider + ":" + repo;
     const read = { op: "read", target };
     checkAttempts(target, true, [read]);
     checkAttempts(target, false, []);
     assert.throws(() => checkAttempts(target, true, []), /missing snapshot read/);
+    assert.throws(() => checkAttempts(target, true, [read, { ...read }]), /duplicate snapshot read/);
     assert.throws(() => checkAttempts(target, false, [read]), /unexpected attempt/);
     for (const op of ["write", "prepare", "start", "unknown"]) {
       const refused = { op, target, success: false };
