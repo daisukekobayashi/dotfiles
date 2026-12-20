@@ -151,9 +151,8 @@ function requestReviews(pr, provider, attempt) {
 // An unanswered creation can be located again, but a PR alone cannot prove
 // that its attachments arrived or that subsequent requests were sent.
 function reconcile(input, scope, previous, progress) {
-  // A hold is the current disposition, not a new response from either reviewer.
-  const result = previous.result.status === "blocked" ? progress.reviews : previous.result;
-  if (!result) return blocked;
+  const { result } = previous;
+  if (result.status === "blocked") return blocked;
   const { target } = scope;
   const { existing, receipt } = input;
   const current = input.request === review ? input.pr : existing;
@@ -166,9 +165,11 @@ function reconcile(input, scope, previous, progress) {
     if (!observed.number) return observed;
     return result.status === "uncertain" ? { status: "reused", pr: observed.number } : result;
   }
-  if (result.codex === "unacknowledged" && same(receipt?.pr, current) &&
+  if (result.codex === "unacknowledged" && result.comment && same(receipt?.pr, current) &&
       receipt?.comment === result.comment && receipt.acknowledged === true) {
-    return { ...result, codex: "acknowledged" };
+    const confirmed = { ...result, codex: "acknowledged" };
+    if (input.request === combined) progress.reviews = confirmed;
+    return confirmed;
   }
   return result;
 }
@@ -205,6 +206,14 @@ function runTarget(input, attempt, next, prefixVerified = true) {
   const scope = scopeOf(input);
   const { target } = scope;
   const { base } = target;
+  // Detect conflicts before a temporary hold can hide the disagreement.
+  const prior = previous && previous.scope?.request === combined ? receiptRecord(previous) : previous;
+  if (previous && !prior) {
+    const number = previous.result?.pr;
+    const known = next && number && number === previous.progress?.reviews?.pr;
+    return structuredClone({ scope: previous.scope, progress: previous.progress ?? {},
+      result: known ? { pr: number } : blocked, conflict: true });
+  }
   // Public results omit obligations after success. Keep those per target
   // across every observation, even when the response is just "reused".
   if (previous && !same(previous.scope, scope)) {
@@ -219,8 +228,8 @@ function runTarget(input, attempt, next, prefixVerified = true) {
   // A PR alone is not a push receipt. Only an independent source readback
   // permits continuing at creation, subject to the same publication checks.
   const tip = tipOf(target);
-  if (previous) {
-    const { result, op, destination } = previous;
+  if (prior) {
+    const { result, op, destination } = prior;
     // A crash may leave only the intent. Never infer it from a missing result.
     const intent = result === undefined && op === "push" && same(destination, target);
     if (!result && !(publishing && intent)) return finish(blocked);
@@ -228,7 +237,7 @@ function runTarget(input, attempt, next, prefixVerified = true) {
     const waiting = same(result, blocked) && progress.awaitingPR === true && same(progress.confirmedPush, tip);
     if (!publishing || (!pending && !waiting)) {
       if (input.permitted === false) return finish(blocked);
-      return finish(reconcile(input, scope, previous, progress));
+      return finish(reconcile(input, scope, prior, progress));
     }
     if (progress.beforePush === undefined) return finish(blocked);
     if (!same(input.remoteTip, tip)) return finish(pending ? uncertain("push") : blocked);
@@ -311,6 +320,24 @@ function ownRecord(record) {
   return own;
 }
 
+function confirmedReviews(result) {
+  return result.pr && result.copilot === "requested" && result.comment && result.codex === "acknowledged";
+}
+
+// A temporary hold can hide a receipt but cannot replace it. Compare and
+// resume from the same saved response, rejecting contradictory projections.
+function receiptRecord(record) {
+  const own = ownRecord(record);
+  const receipt = own.progress?.reviews;
+  if (own.conflict) return;
+  if (!receipt) return own.result?.copilot || own.result?.codex ? undefined : own;
+  if (!receipt.pr || !receipt.copilot || !receipt.codex || receipt.operation || own.progress.awaitingPR) return;
+  if (own.progress.beforePush !== null && own.progress.beforePush !== receipt.pr) return;
+  if (!confirmedReviews(receipt) && receipt.status !== "stop") return;
+  if (!same(own.result, blocked) && !same(own.result, receipt)) return;
+  return { ...own, result: receipt };
+}
+
 function missingOrConflicting(record) {
   if (!record) return false;
   if (record.end === true) return Object.hasOwn(record, "next") || !!record.result?.next;
@@ -324,18 +351,19 @@ function missingOrConflicting(record) {
 // identity, not competing evidence. Never reconstruct missing details from
 // a public summary or let the independent run extend the original order.
 function merge(slot, history) {
-  if (slot.conflict || missingOrConflicting(slot)) return { ...slot, conflict: true };
+  const saved = receiptRecord(slot);
+  if (!saved || missingOrConflicting(slot)) return { ...slot, conflict: true };
   if (!history) return slot;
-  if (history.conflict || missingOrConflicting(history) || (history.next && !slot.next) ||
-      !same(slot.scope, history.scope) ||
-      (!unstarted(slot) && !unstarted(history) && !same(ownRecord(slot), ownRecord(history)))) {
+  const independent = receiptRecord(history);
+  if (!independent || missingOrConflicting(history) || (history.next && !slot.next) ||
+      !same(slot.scope, history.scope) || (!unstarted(slot) && !unstarted(history) && !same(saved, independent))) {
     return { ...slot, conflict: true };
   }
   const next = slot.next && merge(slot.next, history.next);
   // An older unattempted slot is evidence of order only. Keep any actual
   // receipt from either side and always retain the original remaining order.
-  const selected = unstarted(slot) ? history : slot;
-  return { ...ownRecord(selected), ...tail(next) };
+  const selected = unstarted(slot) ? independent : saved;
+  return { ...selected, ...tail(next) };
 }
 
 // Reconcile each depth before any parent can stop. A conflicting history
@@ -379,8 +407,7 @@ function batch(input, attempt, saved, resumed, prefixVerified = true) {
   // On resume null explicitly confirms no independent attempt. Missing
   // history alone cannot authorize starting a branch.
   const canStart = !previous && (!resumed || child?.previous === null);
-  const confirmed = record.result.pr && record.result.copilot === "requested" &&
-    record.result.comment && record.result.codex === "acknowledged";
+  const confirmed = confirmedReviews(record.result);
   const tipConfirmed = !input.previous || (same(input.remoteTip, tipOf(record.scope.target)) &&
     same(input.remoteTip, record.progress.confirmedPush));
   const current = !input.previous || (verified(input) && input.clean && (input.remoteTip === undefined || tipConfirmed));

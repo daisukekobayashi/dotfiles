@@ -789,6 +789,81 @@ test("PR pilot keeps later confirmations when a prior unattempted slot is presen
   }
 });
 
+test("PR pilot compares the receipt behind a temporary hold without accepting missing or conflicting history", () => {
+  const c = series(3), b = series(2, c), a = series(1, b);
+  const sent = simulate(series(2), seriesSteps(b), receiptFor(2));
+  const held = reload(simulate({ ...series(2), previous: sent, permitted: false }, [], blocked));
+  const next = { ...b, previous: held, next: { ...c, verified: false } };
+  const waiting = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
+  const previous = reload(simulate({ ...a, next }, seriesSteps(a), waiting));
+  const complete = { ...receiptFor(1), next: { ...receiptFor(2), next: receiptFor(3) } };
+  for (const history of [undefined, sent, held]) {
+    const input = { ...a, previous, next: { ...b, previous: history } };
+    const done = simulate(input, seriesSteps(c), complete);
+    simulate({ ...input, previous: reload(done) }, [], complete);
+  }
+  const missing = reload(sent);
+  delete missing.progress.reviews;
+  const other = reload(held);
+  other.progress.reviews.comment++;
+  const inconsistent = reload(sent);
+  inconsistent.result.pr++;
+  for (const history of [missing, other, inconsistent]) {
+    const conflict = simulate({ ...a, previous, next: { ...b, previous: history } }, [],
+      { ...receiptFor(1), next: blocked });
+    simulate({ ...a, previous: reload(conflict) }, [], conflict.result);
+  }
+});
+
+test("PR pilot keeps conflicting receipts blocked through target and permission changes", () => {
+  const b = series(2), a = series(1, b);
+  const pending = simulate({ ...a, next: { ...b, permitted: false } }, seriesSteps(a),
+    { ...receiptFor(1), next: blocked });
+  const mismatch = reload(pending);
+  mismatch.result.comment++;
+  const malformed = reload(pending);
+  malformed.result = blocked;
+  malformed.progress.reviews = { status: "uncertain", operation: "push" };
+  const substituted = reload(pending);
+  substituted.result = blocked;
+  substituted.progress.reviews.pr = 99;
+  simulate({ ...a, previous: substituted, existing: { ...a.existing, number: 99 } }, [], blocked);
+  const partial = reload(pending);
+  partial.result = blocked;
+  partial.progress.reviews.codex = "unacknowledged";
+  const receipt = { pr: a.existing, comment: 101, acknowledged: true };
+  simulate({ ...a, previous: partial, receipt }, [], blocked);
+  for (const previous of [mismatch, malformed, reload(run({ ...a, previous: mismatch }, assert.fail))]) {
+    let history = previous;
+    for (const change of [{ branch: "other" }, { permitted: false }, {}, {}]) {
+      history = reload(run({ ...a, previous: history, ...change }, assert.fail));
+      assert.ok(history.result.status === "blocked" || history.result.next?.status === "blocked");
+    }
+  }
+});
+
+test("PR pilot keeps a late acknowledgement through repeated holds while partial success still stops", () => {
+  const b = series(2, series(3));
+  const receipt = { pr: b.existing, comment: 102, acknowledged: true };
+  const sent = { ...receiptFor(2), codex: "unacknowledged", status: "stop" };
+  const confirmed = { ...sent, codex: "acknowledged" };
+  for (const input of [series(2), b]) {
+    const pending = reload(simulate(input, seriesSteps(b, false), sent));
+    for (const wrong of [{ ...receipt, comment: 103 }, { ...receipt, pr: series(3).existing }]) {
+      simulate({ ...input, previous: pending, receipt: wrong }, [], sent);
+    }
+    let previous = reload(simulate({ ...input, previous: pending, receipt }, [], confirmed));
+    for (const change of [{ permitted: false }, { existing: null }, { branch: "other" }]) {
+      previous = reload(simulate({ ...input, previous, ...change }, [], blocked));
+      previous = reload(simulate({ ...input, previous }, [], confirmed));
+    }
+    const child = { ...b, previous };
+    const result = { ...receiptFor(1), next: confirmed };
+    const joined = simulate(series(1, child), seriesSteps(series(1)), result);
+    simulate({ ...series(1, child), previous: reload(joined) }, [], result);
+  }
+});
+
 test("PR pilot never discards a child's independent history when composing a batch", () => {
   const child = { ...combined.next, request: combined.request, branch: combined.nextBranch };
   const second = { ...target, head: child.head, branch: child.branch, number: 18 };
