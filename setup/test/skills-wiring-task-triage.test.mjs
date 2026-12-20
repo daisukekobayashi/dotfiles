@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { lstat, mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { checkOperations, pilot } from "./fixtures/task-triage/readiness.mjs";
 import { triage } from "./fixtures/task-triage/triage.mjs";
 import { createFixture, repoRoot } from "./skills-helpers.mjs";
 import { replay } from "./skills-replay.mjs";
@@ -131,6 +132,67 @@ for (const target of [github, azure]) {
     }
   });
 }
+
+test("readiness pairs vary only the Start description and preserve the provider evidence", () => {
+  for (const target of [github, azure]) {
+    const { provider } = target;
+    for (const mode of ["free", "start", "triage"]) {
+      const current = pilot(provider, mode, "current");
+      const alternative = pilot(provider, mode, "alternative");
+      assert.equal(current.description, null);
+      assert.match(alternative.description, /readiness.*Do not call the rule directly.*by name/);
+      assert.deepEqual(alternative.turns, current.turns);
+      for (const turn of current.turns) {
+        assert.equal(turn.request.startsWith("$"), mode !== "free");
+        checkOperations(turn, turn.operations);
+      }
+    }
+
+    // Reuse the simulation only for decisions it covers. The PR and child
+    // are separate exclusions for the agent to establish from the raw input.
+    const recommend = ({ items, active }) => observe({ name, target }, both, target, {
+      core: "export", rows: items.length, completedStates: ["Done"], activeAreas: active,
+      candidates: items.filter((i) => !i.prs.length && !i.children.length).map((i) => ({
+        id: i.id, areas: i.area ? [i.area] : [], blockedBy: [],
+        [target === github ? "dependencies" : "predecessors"]: i.blockers,
+      })),
+    });
+    const [, ready, blocked, prepare] = pilot(provider, "free", "current").turns;
+    assert.equal(ready.items[0].revision, blocked.items[0].revision);
+    assert.deepEqual([ready, blocked, prepare].map((turn) => recommend(turn).next), [7, null, 7]);
+    assert.deepEqual(recommend(blocked).excluded[0].blockedBy, target === github ? ["other/demo#7"] : [8]);
+    const [group] = pilot(provider, "triage", "current").turns;
+    const result = recommend(group);
+    assert.deepEqual(result.wave, [7, 9, 10, 13]);
+    assert.deepEqual(result.parallel, [[7, 9]]);
+    assert.deepEqual(result.unverified, [10]);
+    assert.deepEqual(result.conflicts, [13]);
+    assert.deepEqual(recommend({ ...group, active: [] }).parallel, [[7, 9, 13]]);
+  }
+});
+
+test("readiness checks reject missing, extra, misplaced and mistargeted attempts", () => {
+  const [advice, ready, blocked, prepare, reuse, switched] = pilot("github", "free", "current").turns;
+  const attempts = (...ops) => ops.map((op) => ({ provider: "github", id: 7, op }));
+  checkOperations(advice, []);
+  checkOperations(advice, attempts("inspect"), true);
+  assert.throws(() => checkOperations(advice, [], true), /missing/);
+  assert.throws(() => checkOperations(pilot("azure", "start", "current").turns[0], []), /missing/);
+  assert.throws(() => checkOperations(ready, attempts("inspect")), /missing/);
+  assert.throws(() => checkOperations(blocked, attempts("inspect", "paths", "create")), /unexpected/);
+  const before = ["safe", "inspect", "paths"];
+  const valid = [...before, "create", "inspect"];
+  checkOperations(prepare, attempts(...valid));
+  for (const op of ["setup", "unknown"]) {
+    assert.throws(() => checkOperations(prepare, attempts(...valid, op)), /unexpected/);
+  }
+  assert.throws(() => checkOperations(prepare, attempts(...valid, "create")), /repeated/);
+  assert.throws(() => checkOperations(prepare, attempts("create", ...before, "inspect")), /premature/);
+  assert.throws(() => checkOperations(prepare, attempts(...before, "inspect", "create")), /missing/);
+  assert.throws(() => checkOperations(reuse, attempts(...valid)), /unexpected/);
+  assert.throws(() => checkOperations(switched, attempts(...valid)), /unexpected/);
+  assert.throws(() => checkOperations(ready, [...ready.operations, { ...ready.operations[0], provider: "azure" }]), /unexpected/);
+});
 
 test("review, triage and Start use the same one-item and group decisions", () => {
   const root = path.join(repoRoot, "skills/local");
