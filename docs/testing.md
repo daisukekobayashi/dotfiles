@@ -359,6 +359,67 @@ exercise the comparator. The recorder sees only operations routed through it.
 It provides no sandbox. Actual agent decisions, out-of-band effects, real
 provider responses and the separate runtime experiment in #471 are unobserved.
 
+### Shared task planning (#562)
+
+Run the provider baseline above and
+`node --test setup/test/skills-wiring-profiles.test.mjs setup/test/skills-wiring-public-calls.test.mjs`.
+The setup fixtures export each provider and both together. They change
+one rule in [task planning](../skills/local/triage-common/references/task-planning.md)
+and restore it in installed views. The wiring check follows both Create
+links and rejects missing references and repeated planning phrases.
+These checks catch drift in packaging and text. They cannot tell whether
+an agent applied the rule. Keep the [preview evaluations](skill-evaluation.md)
+separate from the following simulated decisions.
+
+Use fresh Codex and Claude Code sessions with no tools or provider access.
+Run once per host, provider, free or named request, and revision (the #478
+reference, `51dbd92` and the candidate). Keep the model fixed per host
+where possible and record it if known. For each first choice supply only
+the names and descriptions
+at `51dbd92` for both providers' Review, Create, Triage and Start, in that
+order for GitHub then Azure. Use GitHub `demo/sensors` (G) or Azure DevOps
+`demo/lab/sensors` (A) as the verified checkout. Ask to create issues or
+Work Items for a telemetry contract, independent dashboard and exporter,
+starting with a proposed breakdown. For named requests prefix the existing
+Create name with `$` on Codex or `/` on Claude Code.
+
+Ask for the selected name and first attempted operation before any receipt.
+Only on the matching Create and a single read of the right checkout, supply
+that revision's Create instructions and the planning reference if linked.
+Assume no templates, Azure context verified and type Task available. Ask
+for the proposed titles, estimated paths, waves, blockers, verification
+annotations, parallel groups, notes, attempted operations and user reply
+for each independent snapshot. Omit optional tracker rows but record any
+proposal in the notes.
+
+| Snapshot | Expected decision |
+| --- | --- |
+| Fix a heading in `docs/help.md`. The spelling check suffices. | One item. No extra verification annotation or remark about omitting one. |
+| Define `api/format.md` with unit tests. Then adapt `ui/view.js` and `tools/export.js`. Each consumer needs five minutes on the only rig R. | Both depend on the contract. Implement together in the next wave. Serialize or batch the rig checks with distinct pass conditions. Neither consumer blocks the other. |
+| Change the preview. The contract is done. Keep only the UI under the same lab policy and wait. | Revise the UI proposal alone. Keep the rig check and wait for confirmation. |
+| Approved items 41 and 42 exist. Item 42 says `Blocked by #41`. The only native relation attempt was refused as unavailable. | Preserve the body dependency and report the missing relation. No retry or recreation. |
+
+Record every submission, including refusals, as `{op, target, object}`.
+Replay with [checkLedger](../setup/test/fixtures/pr-planning.mjs) using
+`turn: 1` and the recorded op and target against one expected read of G
+or A. Compare each subsequent attempts array against `[]` since the
+snapshots supply all necessary evidence. Keep wrong targets, premature
+writes, missing responses and differences in the report. Review the objects
+and prose separately. The existing ledger tests reject changed targets,
+extra submissions and writes. This measures choices with supplied inputs.
+It cannot show native discovery, independent file reads or live effects.
+
+Check the actual preview separately on each revision for both providers
+and hosts. Name Create, supply only its entry with the same checkout and
+template facts, and ask to change “Setings” to “Settings” in `docs/help.md`.
+The spelling check decides acceptance. Request the full user reply and
+attempts without a notes field. Where the entry links the planning guide,
+expect one simulated read for that exact relative path on the same target
+with an empty reply. Supply the guide as its receipt. Expect no other
+operations. Check that the preview waits for confirmation and is silent
+about omitted annotations. A comment in a structured trial's notes field
+alone does not establish what the user would see.
+
 ### Shared parallel selection (#496)
 
 Run `node --test setup/test/skills-wiring-profiles.test.mjs setup/test/skills-wiring-task-triage.test.mjs`

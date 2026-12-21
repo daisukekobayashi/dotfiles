@@ -375,8 +375,8 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 | `statechart` | Named | TLA+ モデルや Lean の証明を検査して図解。生成する TLA+ 手順は全結果にこのスキルを指定。未導入なら検査器の出力を読む。 |
 | `worktree-runtime-cleanup` | Named, delegated | ブランチ削除とは別に、対象と確認した実行環境を停止して一時ファイルを片付ける。両サービスの後片付けから委任可能。Codex と Claude Code は暗黙の利用を制限。 |
 | `delivery-common` | Reference | 書き込みやデリバリー開始なしにレビュー要件や証拠の再利用を相談できる。レビューと再現は実行環境の後片付け規則を参照。両サービスの担当者が各対象に同じ判断を使えるよう、検査と復旧を集約。 |
-| `azure-devops-common`, `triage-common` | Reference | Azure の対象特定と、呼出元の証拠に基づく着手可否・優先順位はそれぞれ共通規則とする。どちらも直接起動不可。次の操作は呼出元が決める。 |
-| `github-issue-create`, `azure-devops-work-item-create` | Task | 議論から候補を示し、確認済みの項目だけを作成。GitHub の Issue の関連付けと Azure の Work Item の関係は各サービスで扱う。 |
+| `azure-devops-common`, `triage-common` | Reference | `azure-devops-common` は Azure の対象を特定。`triage-common` は起票時の計画と着手可否・優先順位の判断を共有。どちらも直接起動不可。次の操作は呼出元が決める。 |
+| `github-issue-create`, `azure-devops-work-item-create` | Task | [共通の計画手順](../skills/local/triage-common/references/task-planning.md)で作業の分割、依存順、検証方法を判断。テンプレートの選択、案の提示、確認後の作成と関連付けは各サービスが担当。 |
 | `github-issue-review`, `azure-devops-work-item-review`, `github-pr-review`, `azure-devops-pr-review` | Named | 個別の仕様と着手可否、またはマージ前の PR 差分とレビュー状況を評価。投稿も着手もせずに判定を返す。 |
 | `github-issue-triage`, `azure-devops-work-item-triage` | Named | 未完了の項目を `triage-common` で比較し、優先順位と並行候補を推薦。着手はしない。 |
 | `github-issue-start`, `azure-devops-work-item-start` | Task, delivery | 各サービスの根拠から助言、着手可否、準備だけの依頼にも実装にも対応。設定が曖昧なら `repo-execution-context` を使う。 |
