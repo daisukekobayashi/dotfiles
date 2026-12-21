@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { cp, lstat, mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { resolveProfiles } from "../skill-profiles.js";
 import { catalog, checkAttempts } from "./fixtures/task-triage/public-calls.mjs";
 import { checkOperations, pilot } from "./fixtures/task-triage/readiness.mjs";
 import { triage } from "./fixtures/task-triage/triage.mjs";
@@ -113,6 +114,35 @@ for (const providers of [["github"], ["azure"], ["github", "azure"]]) {
     }
   });
 }
+
+test("both profiles share one local task-triage and reject a second owner or a missing entry", async t => {
+  const fixture = await createFixture();
+  t.after(fixture.cleanup);
+  const root = path.join(fixture.dotfiles, "skills");
+  const profiles = ["github", "azure-devops"];
+  for (const profile of profiles) {
+    await writeFile(path.join(root, "profiles", profile + ".json"), JSON.stringify({
+      local: [profile === "github" ? calls.github : calls.azure],
+    }));
+  }
+  await preparePair(fixture, ["github", "azure"], true);
+  const resolve = (scope, selected) => resolveProfiles(fixture.dotfiles, selected, ["codex", "claude-code"], scope);
+  await writeFile(path.join(root, "profiles", "other.json"), JSON.stringify({
+    external: [{ source: "example/skills", skills: [name] }],
+  }));
+  await writeFile(path.join(root, "profiles", "legacy.json"), JSON.stringify({ local: [calls.github] }));
+  for (const scope of ["project", "export"]) {
+    assert.deepEqual(resolve(scope, profiles).local.map(entry => entry.name), [name]);
+    assert.throws(() => resolve(scope, [...profiles, "other"]), /skill name collision: task-triage/);
+    assert.throws(() => resolve(scope, ["legacy"]), /unknown local skill github-issue-triage/);
+  }
+  await rename(path.join(root, "local", name), path.join(fixture.root, "retired"));
+  await cp(path.join(repoRoot, "skills/local", calls.github), path.join(root, "local", calls.github), { recursive: true });
+  for (const scope of ["project", "export"]) {
+    assert.deepEqual(resolve(scope, ["legacy"]).local.map(entry => entry.name), [calls.github]);
+    assert.throws(() => resolve(scope, profiles), /unknown local skill task-triage/);
+  }
+});
 
 test("attempt checker rejects even the first operation on a stopped turn", () => {
   for (const target of both.targets) {

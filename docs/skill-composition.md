@@ -126,8 +126,8 @@ For example, [`base`](../skills/profiles/base.json) already supplies `triage`
 from `mattpocock/skills`. That workflow can update issues. The local
 [`github-issue-triage`](../skills/local/github-issue-triage/SKILL.md)
 recommends work without changing issues or starting implementation.
-`task-triage` is a candidate for a shared recommendation skill. It avoids
-the name collision but still needs to say that it only recommends work.
+`task-triage` is a candidate for a shared recommendation skill. Its name
+differs from `triage` but it still needs to say that it only recommends work.
 It is not an installed entry point.
 
 Suppose a future caller asks for a recommendation across the open items
@@ -388,9 +388,45 @@ more required reads and stopped on interruption more often. Their explicit
 stop wording also changed, so this gain cannot be attributed to the split
 alone. Keep both calls for now. A shared name saved one name change when
 switching verified targets, but one shared trial needed a format correction
-and resumption with changed blockers remains unverified on both hosts.
+and that trial did not verify resumption with changed blockers.
 See the [comparison and
 recovery checks](../setup/test/fixtures/task-triage/README.md#comparing-provider-designs-570).
+
+### What would moving to task-triage require?
+
+The [Markdown trials](../setup/test/fixtures/task-triage/README.md#triage-migration-575)
+support two separate decisions.
+
+- **Defer internal reuse.** Design 3 met the maintenance threshold but
+  completed the initial operation checks in two of four cases against
+  three for clearer descriptions alone. Clarifying the announcement
+  and target in the prompt helped. Retest with unambiguous instructions
+  and verify which evidence stays valid across interruption.
+- **Keep both names.** Design 4 saved one name edit in both directions
+  on both hosts. It shared the initial failures of 3 and showed no gain
+  in native discovery. All four prompted resumptions reflected a new
+  blocker, but none demonstrated a full refresh. The switching benefit
+  does not yet justify migration and recovery costs.
+
+Before any separately approved public change, compare these paths.
+
+- **Coordinated replacement.** Account for both named calls on both hosts,
+  scripts and prompts outside the repository, profiles, examples, the
+  GitHub evaluation, compatibility tests and sensitive path rules. Check
+  for existing owners of the new name before installing. Finish or stop
+  old requests before switching callers and packages together.
+- **Temporary compatibility.** If known callers need time, test a limited
+  overlap with each old name still bound to its own provider, explicit
+  invocation and read-only scope. Agree on an owner and a retirement check.
+  A missing old name must stop the request.
+- **Deferral.** Keep current packages when downstream use is unknown or
+  either host cannot demonstrate safe recovery. Retest after closing the gaps.
+
+Preserve each host's pre-switch backup. If the switch fails, restore callers
+and profiles with the original packages from the same source path. Recover
+missing local entries and edits separately from the verified backup.
+Stop on conflicts. Verify both catalogs and a fresh export before restarting
+with the original target and fresh evidence.
 
 ## Testing the six roles
 
