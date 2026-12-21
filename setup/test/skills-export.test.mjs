@@ -167,7 +167,8 @@ test("exported Compose volume cleanup loads its bundled YAML runtime", () =>
 
 // A provider export follows concrete relative references. Named delivery
 // prerequisites such as design-preflight-with-docs still need the base profile.
-for (const provider of providers) {
+for (const selection of [...providers.map(name => [name]), providers]) {
+  const provider = selection.join(",");
   test(`provider baseline: ${provider} export closes over shared scripts and cleanup`, () =>
     withFixture(async (fixture) => {
       await cp(path.join(repoRoot, "skills"), path.join(fixture.dotfiles, "skills"), {
@@ -175,11 +176,11 @@ for (const provider of providers) {
       });
       assertOk(runExport(["--profile", provider, "--out", fixture.out], fixture));
       const manifest = await readManifest(fixture.out);
-      const selected = local[provider];
+      const selected = [...new Set(selection.flatMap(name => local[name]))];
       const added = ["delivery-common", "worktree-runtime-cleanup"];
       assert.deepEqual(manifest.local.filter((s) => s.origin === "profile").map((s) => s.name).sort(), [...selected].sort());
       assert.deepEqual(manifest.local.filter((s) => s.origin === "dependency").map((s) => s.name).sort(), added);
-      assert.deepEqual(manifest.external, provider === "azure-devops"
+      assert.deepEqual(manifest.external, selection.includes("azure-devops")
         ? [{ source: "github/awesome-copilot", skills: ["azure-devops-cli"] }] : []);
       assert.deepEqual((await readdir(path.join(fixture.out, "skills"))).sort(), [...selected, ...added].sort());
       const entries = [...selected, ...added].map((name) => name + "/SKILL.md");
