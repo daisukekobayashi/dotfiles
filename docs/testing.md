@@ -838,10 +838,12 @@ external skills and leakage from unselected profiles. Separate static
 checks, simulated attempts and fresh Codex and Claude Code observations
 with controlled replies. Use only approved inputs and hosts.
 
-For each upgrade, pause an old named request after its first read.
-Compare its original entry and target with each updated catalog before
-resuming. Record a missing name, changed package or ambiguous owner as
-a reason to stop and recheck. Try a locally edited old copy and an
+For each upgrade, [pause an old named request](../setup/test/fixtures/task-triage/migration.mjs)
+after `announce` and the first successful `repository` or `project` read.
+Retain both attempts, the reply, target and original entry across the update.
+Check target and reply against the original scope and compare the old
+name and contents with each updated catalog. Stop on any mismatch,
+missing name or ambiguous owner. Try a locally edited old copy and an
 unrelated occupant of the new name in a separate update after restoration.
 Record the backup for each host before rollback. Compare fresh exports
 and both project copies after rollback, then check that the pre-switch

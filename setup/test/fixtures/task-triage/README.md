@@ -122,12 +122,21 @@ and a fresh export. Keep the external declarations for export and use
 inert local stand-ins for installs. All 12 round trips restored the original
 names and triage file hashes.
 
-For each selected provider and project copy, retain the original entry,
-target and first [scripted read](cases.mjs) across the update. In 1 the
-entry stayed identical. In 2 and 3 the name remained but its text changed.
-In 4 the old entry disappeared. After rollback its original text returned.
-This checks what a paused caller could read. It does not establish how
-a running host handles cached instructions or a changed blocker.
+The first pass stopped at `announce` and discarded its reply. It checked
+files but missed the first target read. Repeat all 12 round trips with
+[pauseOldCall and compareOldCall](migration.mjs). For each selected
+provider in each project copy, map installed names to their `SKILL.md`
+text. Retain the old name and text, original target, both attempts
+(`announce` then `repository` or `project`) and the successful target
+reply. Rebuild the map after each install.
+
+Across 32 simulated calls the comparison required a fresh access check
+for the unchanged entry in 1. It stopped on changed text in 2 and 3
+and on the missing old name in 4 despite the available shared entry.
+Changing the repository, switching provider or altering the reply's host
+also stopped every case. Rollback restored the original entries. These
+are scripted decisions on installed files. No running host was upgraded
+and no persisted session resumed.
 
 In an extra combined update to 4 after restoration, add a file to the
 GitHub copy and put an unrelated local `task-triage` in both project views.
