@@ -10,6 +10,7 @@ export const triageGuides = [
   "triage-common/references/lenses.md",
   "triage-common/references/detail-reads.md",
   "triage-common/references/parallel-work.md",
+  "triage-common/references/recommendation.md",
   "triage-common/references/readiness.md",
 ];
 export const deliveryGuides = [

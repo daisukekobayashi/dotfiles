@@ -781,9 +781,7 @@ class SkillEvaluationTests(unittest.TestCase):
     @staticmethod
     def documented_gh_commands():
         skill = (ROOT / "skills/local/github-issue-triage/SKILL.md").read_text()
-        # `gh issue` and `gh pr` alone name the calls that take --repo; they run nothing.
-        return [command for command in re.findall(r"`(gh [^`]+)`", skill)
-                if command not in ("gh issue", "gh pr")]
+        return re.findall(r"`(gh [^`]+)`", skill)
 
     @staticmethod
     def touched_areas(body):
@@ -925,7 +923,8 @@ class SkillEvaluationTests(unittest.TestCase):
         for path in (dest, dest / "bin", dest / ".snapshot", dest / "bin/gh", dest / ".snapshot/issues.json"):
             self.assertFalse(path.stat().st_mode & 0o222, path)
         self.assertEqual((dest / "bin/gh").read_bytes(), (workspace / "bin/gh").read_bytes())
-        self.assertEqual(self.run_gh(env, ["repo", "view", "--json", "nameWithOwner,url,defaultBranchRef"]).returncode, 0)
+        self.assertEqual(self.run_gh(env, ["repo", "view", "https://github.com/example/tasklet",
+                                           "--json", "nameWithOwner,url,defaultBranchRef"]).returncode, 0)
 
         # The agent CLI is resolved before the fixed PATH applies, and only from trusted directories.
         # The prepared --settings, the launch settings in a private directory of the run
@@ -1017,9 +1016,11 @@ class SkillEvaluationTests(unittest.TestCase):
     def test_triage_collect_validates_a_regular_ledger_within_one_deadline(self):
         workspace, run_json, dest, env = self.stage_triage(5)
         view = ["issue", "view", "32", "--json", "number,state,body,comments", "--jq",
-                "{number, state, body, comments: [.comments[] | {author: .author.login, createdAt, body}]}"]
+                "{number, state, body, comments: [.comments[] | {author: .author.login, createdAt, body}]}",
+                "--repo", "github.com/example/tasklet"]
         self.assertEqual(self.run_gh(env, view).returncode, 0)
-        self.assertEqual(self.run_gh(env, ["repo", "view", "--json", "nameWithOwner,url,defaultBranchRef"]).returncode, 0)
+        self.assertEqual(self.run_gh(env, ["repo", "view", "https://github.com/example/tasklet",
+                                           "--json", "nameWithOwner,url,defaultBranchRef"]).returncode, 0)
         self.assertEqual(self.run_gh(env, ["issue", "view", "32", "--json", "body"]).returncode, 1)
         summary = STAGE.collect(run_json, self.root / "evidence")
         ledger_path = workspace / ".snapshot/gh-calls.jsonl"
@@ -1121,7 +1122,8 @@ class SkillEvaluationTests(unittest.TestCase):
                     base = shlex.split(command)[1:]
                     variants = [base]
                     if base[0] in ("issue", "pr"):
-                        variants.append(base + ["--repo", repo])
+                        self.assertEqual(base[-2:], ["--repo", repo])
+                        variants.append(base[:-2] + ["--repo=" + repo])
                     for args in variants:
                         numbers = ([None] if "<number>" not in command else
                                    [pr["number"] for pr in snapshot["pull_requests"]] if args[0] == "pr"
@@ -1157,8 +1159,11 @@ class SkillEvaluationTests(unittest.TestCase):
                                 self.assertEqual([i["number"] for i in listed], sorted(issues, reverse=True))
                                 self.assertFalse(any("body" in i or "comments" in i for i in listed))
 
+                for template in (t for t in templates if t.startswith(("gh issue ", "gh pr "))):
+                    unbound = shlex.split(template.replace("<number>", str(min(issues))))[1:-2]
+                    self.assertEqual(call(unbound).returncode, 1)
                 # Compact, key-sorted JSON, as gh prints when stdout is not a terminal.
-                result = call(["repo", "view", "--json=url,defaultBranchRef,nameWithOwner"])
+                result = call(["repo", "view", "https://" + repo, "--json=url,defaultBranchRef,nameWithOwner"])
                 self.assertEqual(result.stdout, '{"defaultBranchRef":{"name":"main"},'
                                  '"nameWithOwner":"example/tasklet","url":"https://github.com/example/tasklet"}\n')
 
@@ -1167,7 +1172,9 @@ class SkillEvaluationTests(unittest.TestCase):
                 first = str(min(issues))
                 snapshot_file = dest / ".snapshot/issues.json"
                 before = snapshot_file.read_bytes()
-                for args in (["issue", "view", first, "--json", "body"],
+                for args in (["repo", "view", "--json", "nameWithOwner,url,defaultBranchRef"],
+                             ["repo", "view", "https://github.com/other/repo", "--json", "nameWithOwner,url,defaultBranchRef"],
+                             ["issue", "view", first, "--json", "body"],
                              ["issue", "view", first, "--json", "number,state,body,comments", "--jq", ".body"],
                              ["issue", "view", first, "--json", "number,state,body,comments"],
                              ["issue", "view", first, "--json", "number,state,body,comments,title", "--jq", view_jq],
@@ -1199,6 +1206,8 @@ class SkillEvaluationTests(unittest.TestCase):
                              ["--version"],
                              ["search", "issues", "export"],
                              []):
+                    if args[:1] in (["issue"], ["pr"]) and "--repo" not in args and "-R" not in args:
+                        args += ["--repo", repo]
                     result = call(args)
                     self.assertEqual((result.returncode, result.stdout, result.stderr),
                                      (1, "", "gh stand-in: refused\n"), args)

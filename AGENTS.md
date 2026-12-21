@@ -35,6 +35,7 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/delivery-common/**`
 - add `skills/local/triage-common/references/readiness.md`
 - add `skills/local/triage-common/references/parallel-work.md`
+- add `skills/local/triage-common/references/recommendation.md`
 - add `skills/local/change-review/SKILL.md`
 - add `skills/local/change-adversarial-review/SKILL.md`
 - add `skills/local/change-security-review/SKILL.md`
@@ -75,6 +76,7 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/change-review/evals/evals.json`
 - add `skills/local/change-adversarial-review/evals/evals.json`
 - add `skills/local/github-issue-triage/evals/evals.json`
+- add `skills/local/github-issue-triage/evals/files/tasklet/bin/gh`
 - add `skills/local/verification-audit/evals/evals.json`
 - add `skills/local/verification-audit/evals/grade_gate.py`
 - add `skills/local/verification-audit/evals/run.sh`

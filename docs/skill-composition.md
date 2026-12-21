@@ -227,8 +227,8 @@ stop that path. Keep partial results. On resume, recheck the prerequisite
 and original target before reconciling earlier attempts. Never switch targets,
 delegate more authority or substitute an installed namesake.
 
-- **Recommendation** shares ranking rules in `triage-common` while
-  each provider checks its own dependencies. This keeps one copy of the
+- **Recommendation** shares the procedure for comparing and reporting
+  items in `triage-common` while each provider checks its own dependencies. This keeps one copy of the
   rules behind two names. [#552](../setup/test/fixtures/task-triage/README.md#observed-choices-and-limits)
   found no selection gain to offset migrating callers. Revisit `task-triage`
   if it consistently beats clearer descriptions on both hosts. Require
@@ -335,46 +335,47 @@ and live rollout. No router or permanent alias is assumed.
 
 ## Which triage decisions can be shared?
 
-**Trial only.** Compare thin entries under the two [current names](#ask-for-an-outcome-or-name-a-workflow)
-with one explicitly named `task-triage` entry. Both would use the same
-procedure. A provider supplies evidence and interprets its own states.
-The procedure decides what to read next and what to recommend. Neither
-design needs a general router. Keep [internal reuse and naming](testing.md#compare-triage-providers)
+[GitHub](../skills/local/github-issue-triage/SKILL.md) and
+[Azure DevOps](../skills/local/azure-devops-work-item-triage/SKILL.md)
+share the [recommendation procedure](../skills/local/triage-common/references/recommendation.md).
+Each entry supplies the target checks, reads, interpretation and report
+format for its service. Keep [internal reuse and naming](testing.md#compare-triage-providers)
 as separate decisions.
 
-The numbers trace the shipped [GitHub](../skills/local/github-issue-triage/SKILL.md)
-and [Azure DevOps](../skills/local/azure-devops-work-item-triage/SKILL.md)
-steps. Review and Start also consult [readiness](../skills/local/triage-common/references/readiness.md)
+Review and Start also consult [readiness](../skills/local/triage-common/references/readiness.md)
 without invoking triage. Triage requires the user to name the entry.
 `triage-common` stays internal.
 
 | Shared decision | GitHub evidence | Azure DevOps evidence |
 | --- | --- | --- |
-| Before step 1, check the [lens](../skills/local/triage-common/references/lenses.md). Use `deliver` (default) for core work or `stabilize` for severity and regressions. Stop on an unknown value. | 1. Verify host, owner, current repository and default branch. Scope later reads to that target. | 1. Check [context](../skills/local/azure-devops-common/references/context.md), including organization, project, repository, remotes and defaults. |
-| Inspect branch, dirty state and all worktrees. Gather candidates, dependencies, active work and coverage gaps. | 1–2. Open issues and PRs, list limits, paged blockers and children. Keep each related repository and number, even for external blockers. | 1–3. Project query and fields, predecessors, parents, children, PR links and paged active PRs. Report provisional results at 1,000 or more raw rows or when the count cannot be checked. |
-| Use local guidance and list data first. Expand the [detail band](../skills/local/triage-common/references/detail-reads.md) until stable. Reassess blockers as placements change. | 3–4. Body, comments, text blockers and touched areas. On blocker API failure retain children, use text and disclose the gap. | 4–5. Type-specific fields, paged comments, text blockers and touched areas. Keep items with unread comments in the band. |
-| Combine text and native blockers, flag disagreements and classify before ranking. Separate trackers, active or duplicate work, blocked, unresolved and out-of-scope items. | 4–5. Resolve missing states. An open blocker remains blocking even if a local issue with the same number closed. | 5–6. Verify the linked project and its completion states. Unknown status cannot clear a dependency. |
-| Rank actionable items only. Ask before ranking if the basis is unclear. The lens changes only ranking. | 6. Labels, milestones and body supply feature, severity, priority and release signals. | 7. Tags, iteration, parent Epics or Features, severity and priority fields and description supply the signals. |
-| Show the whole current wave. Verify [parallel groups](../skills/local/triage-common/references/parallel-work.md) against dependencies, shared resources, PRs and committed and local changes from the default branch. | 4, 7. Compare possible PR matches and check returned files against `changedFiles`. | 3, 5, 8. Resolve PR matches with full descriptions as needed. Diff only after both exact live refs match local IDs in the right repositories and history checks pass. |
+| Before any operation, check the [lens](../skills/local/triage-common/references/lenses.md). Use `deliver` (default) for core work or `stabilize` for severity and regressions. Stop on an unknown value. | Verify host, owner, current repository and default branch. Scope later reads to that target. | Check [context](../skills/local/azure-devops-common/references/context.md), including organization, project, repository, remotes and defaults. |
+| Inspect branch, dirty state and all worktrees. Gather candidates, dependencies, active work and coverage gaps. | Open issues and PRs, list limits, paged blockers and children. Keep each related repository and number, even for external blockers. | Project query and fields, predecessors, parents, children, PR links and paged active PRs. Report provisional results at 1,000 or more raw rows or when the count cannot be checked. |
+| Use local guidance and list data first. Expand the [detail band](../skills/local/triage-common/references/detail-reads.md) until stable. Reassess blockers as placements change. | Body, comments, text blockers and touched areas. On blocker API failure retain children, use text and disclose the gap. | Type-specific fields, paged comments, text blockers and touched areas. Keep items with unread comments in the band. |
+| Combine text and native blockers, flag disagreements and classify before ranking. Separate trackers, active or duplicate work, blocked, unresolved and out-of-scope items. | Resolve missing states. An open blocker remains blocking even if a local issue with the same number closed. | Verify the linked project and its completion states. Unknown status cannot clear a dependency. |
+| Rank actionable items only. Ask before ranking if the basis is unclear. The lens changes only ranking. | Labels, milestones and body supply feature, severity, priority and release signals. | Tags, iteration, parent Epics or Features, severity and priority fields and description supply the signals. |
+| Show the whole current wave. Verify [parallel groups](../skills/local/triage-common/references/parallel-work.md) against dependencies, shared resources, PRs and committed and local changes from the default branch. | Compare possible PR matches and check returned files against `changedFiles`. | Resolve PR matches with full descriptions as needed. Diff only after both exact live refs match local IDs in the right repositories and history checks pass. |
 
 Report counts and gaps, branch and worktrees, lens and basis, exclusions,
 detail versus list-only coverage, order and reasons, overlaps, unverified
 items, groups and next wave. A missing path comparison excludes the
 affected item from verified groups only.
 An uncertain implementation match leaves the item unresolved. End with
-one next item or why none qualifies (GitHub 8 and both output formats).
+one next item or why none qualifies.
 A suggested provider Start command never runs.
 
-For either trial, an available profile alone grants no reads. After explicit
-selection, apply the [target checks](#choosing-a-name-and-a-target) before
-contacting a provider. A shared call may use one verified target. Ask if
-ambiguous. Stop on conflict, a missing provider or blocked access. Keep
-successful reads and identify missing sources. Never
-substitute external `triage`, install, sign in, fetch for comparisons, edit,
-write remotely or start work. On resume recheck access, the original target,
-links, states and active changes even at the same revision. Resolve a changed
-scope afresh, recheck invocation limits and reuse only evidence still
-valid for it. Never transfer approvals.
+On the initial call and every resume, resolve the
+[target](#choosing-a-name-and-a-target) locally. Ask on ambiguity and
+stop on conflict. Tell the user in one line, for example “Checking GitHub
+github.com/example/demo.” For Azure DevOps give the organization, project
+and repository. Only then connect to verify access and identity. This
+needs no extra confirmation. On interruption or denial, stop and report
+completed reads and gaps. Never substitute external `triage`, install, sign in, fetch for comparisons, edit,
+write remotely or start work. On resume refresh the overview,
+links (including external blockers), states, PRs and committed and local
+worktree changes even at the same revision. If #7 now depends on #9,
+exclude #7 until #9 completes even if #7 still has the old revision.
+Resolve a changed scope afresh, recheck invocation limits and reuse
+only evidence still valid for it. Never transfer approvals.
 
 ### What the provider trial showed
 
@@ -397,11 +398,12 @@ recovery checks](../setup/test/fixtures/task-triage/README.md#comparing-provider
 The [Markdown trials](../setup/test/fixtures/task-triage/README.md#triage-migration-575)
 support two separate decisions.
 
-- **Defer internal reuse.** Design 3 met the maintenance threshold but
+- **Why the trial deferred internal reuse.** Design 3 met the maintenance threshold but
   completed the initial operation checks in two of four cases against
   three for clearer descriptions alone. Clarifying the announcement
-  and target in the prompt helped. Retest with unambiguous instructions
-  and verify which evidence stays valid across interruption.
+  and target in the prompt helped. The shared procedure now spells out
+  the initial and resumed sequence and requires fresh reads when the
+  remaining evidence cannot be verified.
 - **Keep both names.** Design 4 saved one name edit in both directions
   on both hosts. It shared the initial failures of 3 and showed no gain
   in native discovery. All four prompted resumptions reflected a new
