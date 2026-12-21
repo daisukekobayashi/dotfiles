@@ -25,7 +25,8 @@ discover what issues should be created.
    - If the best template for an issue is unclear, ask instead of guessing.
 4. Decide the issue breakdown.
    - Read and apply [task planning](../triage-common/references/task-planning.md) to the proposed issues.
-   - Prefer one issue for one clear outcome and implementation path. Split issues with different owners or subsystems.
+   - Prefer one issue for one clear outcome and implementation path.
+   - Always split issues for independent deliverables, different owners or subsystems, meaningful sequencing, or parts that can be implemented in parallel. This applies even when a combined review would be easier.
    - Propose a tracker issue only when there are 3 or more child issues, or when dependencies/order make a coordination issue useful.
 5. Draft each issue title and body from the chosen template.
    - Carry over template defaults such as labels or assignees when the template makes them clear and they fit the issue.

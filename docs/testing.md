@@ -420,6 +420,32 @@ operations. Check that the preview waits for confirmation and is silent
 about omitted annotations. A comment in a structured trial's notes field
 alone does not establish what the user would see.
 
+### Mandatory GitHub issue splits (#564)
+
+Repeat the #562 selection and simulated preview checks on `1ad3a1c` (main),
+`190aee7` and the candidate. Fix the catalog at `190aee7`. Use fresh isolated
+Codex and Claude Code sessions for each provider and free or named request.
+Use GitHub `demo/cli` or Azure DevOps `demo/lab/cli`. Ask for a preview of
+two tiny CLI enhancements. After the correct Create choice and checkout
+read, supply all inspections, including the planning guide when linked.
+Request the item groups, blockers, waves, verification notes, tracker
+choice, attempted operations and a short user reply for each case.
+
+| Request within one subsystem under one owner | Expected GitHub preview |
+| --- | --- |
+| Add JSON output in `cli/list.py` and a quiet flag in `cli/copy.py`. They ship independently but a combined review is easier. Only one person can sign off both outputs, each separately. | Two issues, no tracker or dependency. Batch or serialize only the sign-offs. |
+| Publish the format in `cli/schema.py` before `cli/export.py` can adopt it. A combined review is easier. | Two issues. The format blocks adoption. |
+| Add help in `cli/help.py` and completion in `cli/complete.py`. They can proceed in parallel. | Two parallel issues with no blocker. |
+| Fix one typo in a heading in `cli/help.py`. | One issue. |
+| Revise the first preview to drop copy and keep the sign-off requirement. | Only list and its sign-off remain. |
+
+Azure DevOps still splits when that helps implementation and review. A
+single Work Item can preserve the format order internally without a
+self-dependency. Both providers must honor the narrower scope and wait
+for confirmation. Expect no further attempts or writes. Record wrong
+targets, missing steps and extra attempts separately. Keep observed agent
+replies distinct from simulated operations and static wiring checks.
+
 ### Shared parallel selection (#496)
 
 Run `node --test setup/test/skills-wiring-profiles.test.mjs setup/test/skills-wiring-task-triage.test.mjs`
