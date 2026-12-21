@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { cp, lstat, mkdir, rename, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { catalog, checkAttempts } from "./fixtures/task-triage/public-calls.mjs";
@@ -9,7 +9,7 @@ import { checkOperations, pilot } from "./fixtures/task-triage/readiness.mjs";
 import { triage } from "./fixtures/task-triage/triage.mjs";
 import { base as trialBase, calls, clean, example, targets } from "./fixtures/task-triage/cases.mjs";
 import { controller } from "./fixtures/task-triage/controller.mjs";
-import { loadTrial, prepareTrial } from "./fixtures/task-triage/package.mjs";
+import { loadTrial, preparePair, prepareTrial } from "./fixtures/task-triage/package.mjs";
 import { external } from "./skills-baseline.mjs";
 import { local } from "./skills-current.mjs";
 import { createFixture, repoRoot } from "./skills-helpers.mjs";
@@ -59,6 +59,70 @@ test("only the selected recommendation calls change across the three catalogs", 
   }
   // The prompt's intended provider cannot influence discovery in the joint catalog.
   assert.deepEqual(joint[0], joint[1]);
+});
+
+// #574. Compare what is available to read, then separately challenge the
+// attempt checker. Neither check can show that a host followed Markdown.
+for (const providers of [["github"], ["azure"], ["github", "azure"]]) {
+  test("matched Markdown packages for " + providers.join("+"), async t => {
+    const pair = path.join(import.meta.dirname, "fixtures/task-triage/pair");
+    const read = (...parts) => readFileSync(path.join(...parts), "utf8");
+    const template = read(pair, "SKILL.md");
+    assert.match(template, /disable-model-invocation: true/);
+    assert.ok(template.includes("Announce the verified target."));
+    const beforeReads = template.split("Announce the verified target.")[0].replace(/\s+/g, " ");
+    assert.match(beforeReads, /No automatic use, fallback to another entry or direct work/);
+    assert.match(beforeReads, /Ask on missing or ambiguous scope/);
+    assert.match(beforeReads, /Stop on a conflict, missing provider/);
+    assert.match(beforeReads, /provider has no link here or the request conflicts with the entry's provider, stop before reading/);
+    assert.match(beforeReads, /Never switch providers or substitute another skill/);
+    const azureRules = read(pair, "azure.md").split("- Overview.")[0].replace(/\s+/g, " ");
+    assert.match(azureRules, /only the user may choose, even with a delegated target/);
+    assert.match(azureRules, /Stop before reading on conflict between defaults, checkout, request or delegation/);
+    for (const guide of ["lenses", "detail-reads", "readiness", "parallel-work"]) {
+      assert.ok(template.includes(guide + ".md"));
+    }
+    for (const section of ["Current State", "Recommended Order", "Parallel Work", "Next Step"]) {
+      assert.ok(template.includes("**" + section + "**"));
+    }
+    for (const renamed of [false, true]) {
+      const fixture = await createFixture();
+      t.after(fixture.cleanup);
+      const root = path.join(fixture.dotfiles, "skills");
+      await cp(path.join(repoRoot, "skills/profiles"), path.join(root, "profiles"), { recursive: true });
+      await preparePair(fixture, providers, renamed);
+      const entries = catalog(providers[0], providers.length === 2, renamed ? "renamed" : "description");
+      for (const p of providers) {
+        const entry = renamed ? name : calls[p];
+        const profile = p === "azure" ? "azure-devops.json" : "github.json";
+        const current = JSON.parse(read(repoRoot, "skills/profiles", profile));
+        current.local = current.local.map(n => n === calls[p] ? entry : n);
+        assert.deepEqual(JSON.parse(read(root, "profiles", profile)), current);
+        const allowed = renamed ? providers : [p];
+        const dir = path.join(root, "local", entry);
+        assert.deepEqual((await readdir(dir)).sort(), ["SKILL.md", ...allowed.map(k => k + ".md")].sort());
+        const text = read(dir, "SKILL.md");
+        const { description } = entries.find(e => e.name === entry);
+        const header = "---\nname: " + entry + "\ndescription: " + description + "\n";
+        assert.ok(text.startsWith(header + "disable-model-invocation: true\n---\n"));
+        assert.deepEqual([...text.matchAll(/^- \[(\w+)\]\(\1\.md\)$/gm)].map(m => m[1]), allowed);
+        const policy = s => s.slice(s.indexOf("disable-model-invocation:")).replace(/^- \[.*\n/gm, "");
+        assert.equal(policy(text), policy(template));
+        assert.equal(read(dir, p + ".md"), read(pair, p + ".md"));
+      }
+    }
+  });
+}
+
+test("attempt checker rejects even the first operation on a stopped turn", () => {
+  for (const target of both.targets) {
+    for (const op of ["announce", example(target.provider)[1][0], "triage", "start"]) {
+      const io = controller(target, []);
+      const call = { target, op, args: [] };
+      assert.throws(() => io.attempt(call), /unexpected attempt/);
+      assert.deepEqual(io.attempts, [call]);
+    }
+  }
 });
 
 test("a required turn accepts exactly one snapshot read of the correct target", () => {

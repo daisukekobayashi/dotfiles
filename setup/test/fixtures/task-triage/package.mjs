@@ -11,6 +11,34 @@ const profile = { github: "github", azure: "azure-devops" };
 const shared = "task-triage";
 const read = (file) => readFile(file, "utf8");
 
+// #574. Only in a fresh disposable copy, before resolving its profiles.
+// Both variants carry the same Markdown, with no executable procedure.
+export async function preparePair(fixture, providers, renamed) {
+  assert.ok(providers.length && providers.every(p => Object.hasOwn(entries, p)));
+  const root = path.join(fixture.dotfiles, "skills");
+  const pair = path.join(import.meta.dirname, "pair");
+  const template = await read(path.join(pair, "SKILL.md"));
+  const catalogArm = renamed ? "renamed" : "description";
+  const descriptions = catalog(providers[0], providers.length === 2, catalogArm);
+  for (const p of providers) {
+    const file = path.join(root, "profiles", profile[p] + ".json");
+    const original = await read(file);
+    assert.ok(JSON.parse(original).local.includes(entries[p]));
+    if (renamed) await writeFile(file, original.replace('"' + entries[p] + '"', '"' + shared + '"'));
+  }
+  for (const name of renamed ? [shared] : providers.map(p => entries[p])) {
+    const allowed = providers.filter(p => renamed || entries[p] === name);
+    const dir = path.join(root, "local", name);
+    await mkdir(dir, { recursive: true });
+    const { description } = descriptions.find(entry => entry.name === name);
+    const entry = template.replace(/^name: .+$/m, "name: " + name)
+      .replace(/^description: .+$/m, "description: " + description)
+      .replace(/^- \[(github|azure)\].*\n/gm, (line, p) => allowed.includes(p) ? line : "");
+    await writeFile(path.join(dir, "SKILL.md"), entry);
+    for (const p of allowed) await cp(path.join(pair, p + ".md"), path.join(dir, p + ".md"));
+  }
+}
+
 // Prepare only a fresh createFixture copy of the repository skills.
 export async function prepareTrial(fixture, providers, renamed) {
   const root = path.join(fixture.dotfiles, "skills");

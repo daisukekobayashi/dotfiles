@@ -10,6 +10,110 @@ after [setup](../../../../docs/testing.md#skill-compatibility-before-migration),
 node --test setup/test/skills-wiring-task-triage.test.mjs setup/test/skills-wiring-compatibility.test.mjs
 ```
 
+## Matched Markdown entries (#574)
+
+This comparison changes the two split designs from [#570](#comparing-provider-designs-570).
+It leaves that executable trial and the shipped entries intact. The
+[template](pair/SKILL.md) uses the existing lenses, detail band, readiness
+and parallel work guides. [GitHub](pair/github.md) and [Azure](pair/azure.md)
+own target checks, reads, state interpretation and provider-specific display.
+
+### Repeat the comparison
+
+Start with `83cbdf85d912` (skills tree `e8cc18d03f9c`) and this fixture.
+Use one fresh copy per condition. Copy `skills` and `ai-rules` without
+development `evals/` directories. Use base with GitHub, Azure or both.
+Keep designs 1 and 2 from [the controls](#inputs-and-controls). For 3 and
+4 call [preparePair](package.mjs) on separate copies, for example:
+
+```js
+await preparePair(fixture, ["github", "azure"], false); // 3, current names
+await preparePair(otherFixture, ["github", "azure"], true); // 4, task-triage
+```
+
+Compare profile registrations, entry names, descriptions and evidence links.
+Only the shared entry may list both selected providers. Compare the remaining
+instructions and each selected guide byte for byte. The wiring tests above
+check these source packages, including the stop instructions before reads.
+The maintenance exercises below additionally use [disposable installs and
+exports](#separate-providers-in-disposable-profiles-569). Export first. For
+project copies use inert local stand-ins for external entries and verify
+the resolved external list is empty before installing.
+
+### Maintenance observations
+
+Apply [each exercise](../../../../docs/testing.md#matched-maintenance-exercises)
+on a new copy. Keep a private diff before substituting external entries.
+Compare names and triage file hashes in each fresh export and both project
+copies before the edit, after the update and after restoring from the same
+managed path. Count independently maintained sites in the loadable sources.
+Exclude the test driver, generated copies, examples and initial migration.
+
+All 28 comparisons restored the original names and triage file hashes.
+Each design covered three profile updates from current, both shared-report
+and draft edits on the combined selection, and Board alone and alongside
+both. Design 1 used unchanged updates. The batch reached its time limit
+after 26 complete comparisons. The two remaining Board comparisons ran
+separately. The interrupted patch matched the completed one.
+
+| Exercise | 1 current | 2 descriptions | 3 current names | 4 shared name |
+| --- | ---: | ---: | ---: | ---: |
+| Unverified count | 1 | 1 | 1 | 1 |
+| GitHub draft status | 2 | 2 | 2 | 2 |
+| Board alongside both | 18 | 18 | 11 | 10 |
+
+- **Report.** Insert one instruction above Conflicts in
+  `triage-common/references/parallel-work.md`. Check that each entry uses
+  the edited guide. Require distinct unverified current-wave IDs, including
+  a list-only item with unchecked paths once, a checked conflict contributing
+  zero and zero for the empty wave.
+- **Draft.** Change the existing open PR field list and the exclusion
+  instruction in GitHub step 2 (1–2) or `github.md` Overview (3–4).
+  Require `isDraft` true, false and missing to keep #9 excluded for
+  matching PR #31 with draft, non-draft and unknown respectively. Check
+  that all other files, including common policy and Azure, stay identical.
+- **Board.** Register a temporary profile with `triage-common`. Use project
+  `demo` at `board.invalid`, keys by project and number, `open` and `done`.
+  In 1–2 use the [same accounting as #570](#maintenance-and-recovery)
+  for a standalone `board-triage` adapted from GitHub. Count profile, name,
+  description, invocation limits and lens selection, eight workflow steps,
+  four report sections and guardrails (5 + 8 + 4 + 1). In 3–4 add the profile,
+  description and evidence link, plus the entry name only in 3. Adapt the
+  seven instructions in `github.md` into `board.md` for target identity,
+  overview and PR claims, relationships and completion, details and blocker
+  states, ranking signals, PR paths and report wording. Keep the common
+  procedure and both existing provider guides unchanged. Check Board alone
+  and with both providers, then remove it and recheck the original selection.
+
+In each design the draft field request is also one caller argument change.
+No other existing caller or unaffected provider needs an edit. The new
+Board invocation is a test input. Initial migration is separate. Design 2
+changes two descriptions, 3 also replaces two bodies and packages the
+guides, and 4 substitutes two profile registrations and changes both public
+calls in the copies. See [affected callers](#maintenance-and-recovery).
+Downstream caller counts remain unknown.
+
+### Evidence limits
+
+Keep static and simulated results separate. Inspect the actual changed
+instructions, then use [the controller](controller.mjs) to check supplied
+sequences. For Board adapt [the GitHub example](cases.mjs) to project
+keys, keeping #7 ahead of blocked #8 and #9 first under `stabilize` as the
+expected recommendations. For draft add the field to the existing list
+operation only. Reject an omitted field, missing or extra reads, wrong
+targets and forbidden operations, retaining refused attempts. On a stopped
+turn even the announcement must fail.
+
+The edit counts meet the maintenance threshold for 3 against 2.
+Board reuses the decision procedure, neither other row costs more, and
+the draft edit stays local.
+These counts describe the recorded patches, not implementation effort.
+The checker tests supplied attempts. No host interpreted the new Markdown,
+produced the count or exclusions, selected a name or resumed a request.
+Preservation of complete recommendations and caller behavior, and any
+user benefit from the shared name, remain inconclusive pending #575.
+Keep both public calls.
+
 ## Comparing provider designs (#570)
 
 Use the [four designs and decision criteria](../../../../docs/testing.md#compare-triage-providers).

@@ -806,6 +806,10 @@ unobserved. Report gaps and migration costs for each proposal before the
 
 See the [four-design results and recovery checks](../setup/test/fixtures/task-triage/README.md#comparing-provider-designs-570)
 for the tested revisions, operation checks, edits and coverage limits.
+The [matched Markdown entries](../setup/test/fixtures/task-triage/README.md#matched-markdown-entries-574)
+repeat the maintenance exercises with provider-specific display kept beside
+the evidence. Keep those package checks separate from #570's executable
+results and #575's host comparison.
 
 Use the [triage responsibilities](skill-composition.md#which-triage-decisions-can-be-shared)
 ([Japanese](skill-composition.ja.md#トリアージのどの判断を共有できるか)) as the
