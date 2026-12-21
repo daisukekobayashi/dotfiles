@@ -3,8 +3,8 @@ import test from "node:test";
 import { checkLedger } from "./fixtures/pr-planning.mjs";
 import { catalog } from "./fixtures/public-calls/catalog.mjs";
 import { catalog as original } from "./fixtures/task-triage/public-calls.mjs";
-import { explicit, external } from "./skills-baseline.mjs";
-import { calls, local } from "./skills-current.mjs";
+import { explicit, external, local } from "./skills-baseline.mjs";
+import { calls } from "./skills-current.mjs";
 
 const outcomes = {
   "task-create": /Preview first.*only confirmed/,

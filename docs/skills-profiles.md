@@ -80,6 +80,14 @@ User-scope regeneration preserves externally synchronized skills under `synced/`
 
 ## Updating and rolling back local skills
 
+For the coordinated [task-triage switch](skill-composition.md#what-would-moving-to-task-triage-require),
+follow its staging order before changing any source files. Updating sources
+first can break both hosts' old links. A skills-only install leaves host
+rules untouched. Save both source and installed rules before switching.
+Shell setup composes `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
+Check named environments too, including Codex's `AGENTS.md` and Claude
+Code's `rules/10-claude.md` link or copy.
+
 Before updating dotfiles, record the current commit and your setup command.
 Save local edits separately. Project setup replaces selected copies and
 reports the backup path for edited managed copies.
@@ -127,7 +135,7 @@ Custom skills live under `skills/local/<name>`.
 
 ### GitHub Workflow Composition
 
-Issue tasks use `github-issue-create`, `github-issue-triage`,
+Issue tasks use `github-issue-create`, `task-triage`,
 `github-issue-review`, and `github-issue-start` as needed. The start skill
 prepares an isolated worktree and continues implementation.
 `github-worktree-cleanup` removes completed local worktrees and branches after
@@ -435,9 +443,20 @@ remote branch and cleanup continues without it, while `manifest --preview` and
 `compare` stop the cleanup. Any other status means the check could not run and
 stops the cleanup. `tests/check_cleanup_targets.bats` covers the script.
 
+### Request a recommendation
+
+In this development version, explicitly name `task-triage` on either service.
+Try `$task-triage GitHub github.com/example/demo` on Codex or
+`/task-triage Azure DevOps example/demo/export` on Claude Code.
+Selecting both profiles installs one entry. Read only the selected service's
+`references/triage.md` in its Review package. Never invoke Review. Excluding
+that package from an export makes recommendations for that service unavailable.
+Do not fall back to another install or the sources behind a link.
+Before an ordinary update, check the [switch and recovery procedure](skill-composition.md#what-would-moving-to-task-triage-require).
+
 ### Triage Lenses
 
-`github-issue-triage` and `azure-devops-work-item-triage` rank actionable
+`task-triage` ranks actionable
 items by a lens passed at invocation as
 `lens=<name>`: `deliver` (the default) puts core features first without
 undermining long-term foundations, and `stabilize` puts severity, user impact,
@@ -457,10 +476,9 @@ shared by every lens (alignment with repository guidance, clear acceptance
 criteria, moderate blast radius, deferring broad, ambiguous, high-risk, or
 future-scope work, and trackers as coordination items), each lens's rules, and
 the report lines. How foundation, contract, or policy-setting items rank
-belongs to the lens. Each provider triage skill owns only where it reads the
+belongs to the lens. Each provider guide specifies where to read the
 signals on its provider, such as labels and milestones on GitHub or the
-Severity and Priority fields on Azure DevOps, and
-links `triage-common` instead of restating its rules. A priority signal counts
+Severity and Priority fields on Azure DevOps. A priority signal counts
 as severity when no severity signal exists; otherwise severity is inferred from
 the item body and marked inferred.
 
@@ -475,7 +493,7 @@ that no triage skill restates the shared ranking rules.
 
 ### Triage Detail Reads
 
-The triage skills place every open item from list data first: list fields,
+The triage procedure places every open item from list data first: list fields,
 native blocking and parent-child relationships reduced to IDs and states, and
 the repository guidance. They read an item's full text, description and
 comments, only for the detail band: the next item, the items that run in
@@ -492,14 +510,14 @@ The selection uses no description template, so it works for projects that
 write items differently. A dependency or severity written only in the text of
 an item outside the band stays unread, and can change a ranking only through
 that item; the list-only items in the report show where. `triage-common` owns
-these rules in `references/detail-reads.md`, and each provider triage skill
+these rules in `references/detail-reads.md`, and each provider guide
 owns only its fetch commands.
 
 ### Standalone Read-Only Skills
 
 The read-only skills of each provider profile work when that profile is
-installed alone, without `base`: `github-issue-triage`, `github-issue-create`,
-and `github-issue-review` in `github` and `azure-devops-work-item-triage`,
+installed alone, without `base`: `task-triage`, `github-issue-create`,
+and `github-issue-review` in `github` and `task-triage`,
 `azure-devops-work-item-create`, and `azure-devops-work-item-review` in
 `azure-devops`.
 They may create issues or Work Items but never push or open a pull request, so
@@ -918,7 +936,7 @@ Azure DevOps workflow skills:
 - `azure-devops-common`
 - `azure-devops-work-item-create`
 - `azure-devops-work-item-review`
-- `azure-devops-work-item-triage`
+- `task-triage`
 - `triage-common`
 - `azure-devops-work-item-start`
 - `azure-devops-work-item-delivery`
@@ -964,7 +982,7 @@ GitHub to Azure DevOps workflow mapping:
 |---|---|
 | `github-issue-create` | `azure-devops-work-item-create` |
 | `github-issue-review` | `azure-devops-work-item-review` |
-| `github-issue-triage` | `azure-devops-work-item-triage` |
+| `task-triage` | `task-triage` |
 | `github-issue-start` | `azure-devops-work-item-start` |
 | `github-issue-delivery` | `azure-devops-work-item-delivery` |
 | `github-pr-create` | `azure-devops-pr-create` |
@@ -1083,6 +1101,13 @@ Threat model: the person running export and the dotfiles checkout are trusted. E
   README.md            # Where each part goes, external install commands
   skills-bundle.json   # Manifest
 ```
+
+For standalone use, install the matching rules separately before activating
+the skills. Merge the exported `AGENTS.md` or `CLAUDE.md` into that host's
+instructions, preserving local edits. Copying only `skills/` omits the rule
+to stop on unavailable explicit calls. Restore the prior rules with the
+prior skills on rollback. Check the loaded rules in a fresh session after
+either change.
 
 The bundle is built only from `skills/local/<name>/`, `skills/profiles/`, and `ai-rules/`. It never contains `claude/settings.json`, `codex/config.toml`, `codex/profiles/`, MCP configuration, or any other file.
 

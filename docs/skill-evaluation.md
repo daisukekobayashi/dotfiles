@@ -167,7 +167,9 @@ by mechanism and severity and groups verified off-list defects across both
 reviewers. The decision rule is fixed before any run and counts only valid runs. `tests/skill_evals_test.py` checks that the named cases exist
 and share their inputs. Results stay in ignored storage and are not committed.
 
-The `github-issue-triage` suite checks that triage under the detail band, which
+The `task-triage` suite supplies `triage-common` and the GitHub evidence guide
+in `github-issue-review` without invoking Review. It checks that triage under
+the detail band, which
 reads issue text only where the recommendation depends on it, keeps the
 recommendation of a triage that reads every issue in full. Each of its four
 scenarios is an offline snapshot of list data, native relationships, and issue
@@ -176,8 +178,8 @@ supersedes an item, a list-only item whose touched areas overlap the next item,
 and a control in which no read changes a placement. Each scenario has a
 `default` case and a `full-read` case with the same files and expected answer;
 the full-read prompt names every open issue for a detail read. The fixture's
-`bin/gh` answers only the `gh` command forms that the skill's `SKILL.md`
-documents, from `.snapshot/issues.json`, with their exact `--json` field sets
+`bin/gh` answers only the `gh` command forms that the GitHub guide
+`references/triage.md` documents, from `.snapshot/issues.json`, with their exact `--json` field sets
 and `--jq` expressions, which it evaluates itself; it refuses everything else
 with exit 1, no stdout, and a fixed stderr line. Only the documented
 `gh issue view` form returns an issue's body and comments, so the call log

@@ -18,7 +18,7 @@ import {
 const githubLocalSkills = [
   "github-issue-create",
   "github-issue-review",
-  "github-issue-triage",
+  "task-triage",
   "triage-common",
   "github-issue-start",
   "github-issue-delivery",
@@ -35,7 +35,7 @@ const azureDevOpsLocalSkills = [
   "azure-devops-common",
   "azure-devops-work-item-create",
   "azure-devops-work-item-review",
-  "azure-devops-work-item-triage",
+  "task-triage",
   "triage-common",
   "azure-devops-work-item-start",
   "azure-devops-work-item-delivery",
@@ -319,14 +319,15 @@ test("every shared delivery-common script link resolves and runs in copied base 
 });
 
 const triageSkills = [
-  ["github", "github-issue-triage"],
-  ["azure-devops", "azure-devops-work-item-triage"],
+  ["github", "github-issue-review"],
+  ["azure-devops", "azure-devops-work-item-review"],
 ];
 const recommendation = "../triage-common/references/recommendation.md";
 async function readRecommendation(triage) {
-  const dir = path.join(repoRoot, "skills", "local", triage);
+  const dir = path.join(repoRoot, "skills", "local", "task-triage");
   const entry = await readText(path.join(dir, "SKILL.md"));
   assert.ok(entry.includes("[Recommendation](" + recommendation + ")"), triage);
+  assert.ok(entry.includes("`" + triage + "` → `references/triage.md`"), triage);
   return readText(path.join(dir, recommendation));
 }
 
@@ -345,8 +346,8 @@ function markdownAnchors(content) {
 // another workflow skill's SKILL.md exists: that link names where a rule
 // lives, not something the read-only skill reads.
 const readOnlySkills = [
-  ["github", ["github-issue-triage", "github-issue-create", "github-issue-review"]],
-  ["azure-devops", ["azure-devops-work-item-triage", "azure-devops-work-item-create", "azure-devops-work-item-review"]],
+  ["github", ["task-triage", "github-issue-create", "github-issue-review"]],
+  ["azure-devops", ["task-triage", "azure-devops-work-item-create", "azure-devops-work-item-review"]],
 ];
 
 function skillReferences(content) {
@@ -378,6 +379,10 @@ test("read-only skills resolve in each copied provider profile without base", as
         assert.equal(profile.local.includes(skill), true, `${provider}: ${skill} missing`);
         const skillDir = path.join(skillsDir, skill);
         const pending = [path.join(skillDir, "SKILL.md")];
+        if (skill === "task-triage") {
+          const owner = triageSkills.find(([p]) => p === provider)[1];
+          pending.push(path.join(skillsDir, owner, "references/triage.md"));
+        }
         const visited = new Set();
         while (pending.length > 0) {
           const file = pending.pop();
@@ -463,7 +468,7 @@ test("triage skills rank through the shared lenses without restating them", asyn
   }
 
   for (const [, triage] of triageSkills) {
-    const skill = await readText(path.join(repoRoot, "skills", "local", triage, "SKILL.md"));
+    const skill = await readText(path.join(repoRoot, "skills", "local", triage, "references/triage.md"));
     const procedure = await readRecommendation(triage);
     assert.ok(procedure.includes("[lens](lenses.md#choose-the-lens)"), triage);
     assert.ok(procedure.includes("under the lens, following [Rank](lenses.md#rank)"), triage);
@@ -489,7 +494,7 @@ test("both triage workflows check dirty worktrees and apply the shared parallel 
   assert.match(rules, /Require disjoint touched areas\..*shared resources/);
   assert.match(rules, /Exclude ordering dependencies/);
   for (const [, triage] of triageSkills) {
-    const skill = await readText(path.join(root, triage, "SKILL.md"));
+    const skill = await readText(path.join(root, triage, "references/triage.md"));
     const procedure = await readRecommendation(triage);
     assert.ok(procedure.includes("[active work](readiness.md#active-work)"), triage);
     assert.ok(procedure.includes("[Readiness](readiness.md#group)"), triage);
@@ -510,13 +515,13 @@ test("triage skills read item text only for the shared detail band", async () =>
 
   const reportLine = /- Local branch\/state: <short note>\n- Detail reads: <[^>]+ read in full>; list only: <[^>]+ placed from list data, or "none">\n/;
   for (const [, triage] of triageSkills) {
-    const skill = await readText(path.join(repoRoot, "skills", "local", triage, "SKILL.md"));
+    const skill = await readText(path.join(repoRoot, "skills", "local", triage, "references/triage.md"));
     assert.ok((await readRecommendation(triage)).includes("[Detail Reads](detail-reads.md)"), triage);
     assert.match(skill, reportLine, `${triage} lost the detail reads report line`);
     assert.doesNotMatch(skill, /plausible candidates|each plausible|detail band|adds no item/, `${triage} restates or bypasses the detail-read rules`);
   }
 
-  const github = await readText(path.join(repoRoot, "skills", "local", "github-issue-triage", "SKILL.md"));
+  const github = await readText(path.join(repoRoot, "skills", "local", "github-issue-review", "references/triage.md"));
   assert.match(github, /`gh issue view <number> --json number,state,body,comments --jq '\{number, state, body, comments: \[\.comments\[\] \| \{author: \.author\.login, createdAt, body\}\]\}' --repo <host>\/<owner>\/<repo>`/);
   for (const api of ["dependencies/blocked_by", "sub_issues"]) {
     assert.match(
@@ -525,7 +530,7 @@ test("triage skills read item text only for the shared detail band", async () =>
       `${api} is not bound to the host, paginated, and reduced to number and state`,
     );
   }
-  const azure = await readText(path.join(repoRoot, "skills", "local", "azure-devops-work-item-triage", "SKILL.md"));
+  const azure = await readText(path.join(repoRoot, "skills", "local", "azure-devops-work-item-review", "references/triage.md"));
   assert.match(azure, /--expand relations --query "relations\[\?rel=='System\.LinkTypes\.Dependency-Reverse'/);
   assert.match(azure, /`az boards work-item show --id <id> --org <org-url> --expand none --fields System\.State,System\.Description,Microsoft\.VSTS\.TCM\.ReproSteps,Microsoft\.VSTS\.Common\.AcceptanceCriteria,System\.CommentCount`,/);
   assert.doesNotMatch(azure, /work-item show --id <[a-z-]+> --fields/, "azure --fields without --expand none conflicts with the default expansion");
@@ -546,7 +551,7 @@ test("triage skills read item text only for the shared detail band", async () =>
 });
 
 test("Azure triage reports an incomplete overview before relying on returned candidates", async () => {
-  const skill = await readText(path.join(repoRoot, "skills", "local", "azure-devops-work-item-triage", "SKILL.md"));
+  const skill = await readText(path.join(repoRoot, "skills", "local", "azure-devops-work-item-review", "references/triage.md"));
   const overviewStep = skill.match(/\n## Overview\n([\s\S]*?)\n## Details/)?.[1];
   assert.ok(overviewStep, "missing overview step");
   const overview = overviewStep.replace(/\s+/g, " ");

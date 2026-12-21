@@ -1,18 +1,12 @@
----
-name: azure-devops-work-item-triage
-description: Use only when the user explicitly invokes `$azure-devops-work-item-triage` or names `azure-devops-work-item-triage` to triage Azure DevOps Work Items in the current project.
----
+# Azure DevOps evidence for task-triage
 
-# Azure DevOps Work Item Triage
-
-Recommend work in the current project only. Follow the shared
-[Recommendation](../triage-common/references/recommendation.md) from
-the beginning, including its read-only limits, before any operation.
-Use the Azure DevOps evidence below at the indicated steps.
+Read this guide only from the explicitly requested, read-only `task-triage`
+procedure. It supplies evidence and the report format for Azure DevOps.
+Do not invoke Review or start work.
 
 ## Target
 
-Apply [Azure DevOps Context](../azure-devops-common/references/context.md).
+Apply [Azure DevOps Context](../../azure-devops-common/references/context.md).
 First check the local extension, defaults and remotes. For the shared
 notification use Azure DevOps and the organization, project and repository.
 Only after that notification, verify access, repository and default branch
@@ -102,7 +96,7 @@ calls to this scope and check each returned identity before using it.
   Match each to a local or remote-tracking ref in `git show-ref` without
   putting branch names in commands. Only if both full commit IDs match
   their respective live `objectId` values and the
-  [local history check](../triage-common/references/readiness.md#local-history)
+  [local history check](../../triage-common/references/readiness.md#local-history)
   passes (non-shallow and no grafts), run
   `git diff --name-only --no-renames -z <target-id>...<source-id> --`
   with those IDs and read NUL-delimited paths.

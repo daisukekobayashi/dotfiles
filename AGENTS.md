@@ -32,6 +32,8 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - exclude `skills/**/LICENSE` from agent instruction files
 - exclude `setup/test/**` from install, setup, and bootstrap scripts
 - exclude `setup/tsconfig.json` from install, setup, and bootstrap scripts
+- add `ai-rules/agents/codex.md`
+- add `ai-rules/agents/claude.md`
 - add `skills/local/delivery-common/**`
 - add `skills/local/triage-common/references/readiness.md`
 - add `skills/local/triage-common/references/parallel-work.md`
@@ -75,8 +77,9 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/*/evals/claude-settings.json`
 - add `skills/local/change-review/evals/evals.json`
 - add `skills/local/change-adversarial-review/evals/evals.json`
-- add `skills/local/github-issue-triage/evals/evals.json`
-- add `skills/local/github-issue-triage/evals/files/tasklet/bin/gh`
+- add `skills/local/task-triage/SKILL.md`
+- add `skills/local/task-triage/evals/evals.json`
+- add `skills/local/task-triage/evals/files/tasklet/bin/gh`
 - add `skills/local/verification-audit/evals/evals.json`
 - add `skills/local/verification-audit/evals/grade_gate.py`
 - add `skills/local/verification-audit/evals/run.sh`
@@ -86,12 +89,12 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/architect/SKILL.md`
 - add `skills/local/arena/SKILL.md`
 - add `skills/local/azure-devops-work-item-review/SKILL.md`
-- add `skills/local/azure-devops-work-item-triage/SKILL.md`
+- add `skills/local/azure-devops-work-item-review/references/triage.md`
 - add `skills/local/design-preflight-with-docs/SKILL.md`
 - add `skills/local/design-preflight/SKILL.md`
 - add `skills/local/find-unknowns/SKILL.md`
 - add `skills/local/github-issue-review/SKILL.md`
-- add `skills/local/github-issue-triage/SKILL.md`
+- add `skills/local/github-issue-review/references/triage.md`
 - add `skills/local/how/SKILL.md`
 - add `skills/local/interrogate/SKILL.md`
 - add `skills/local/learning-partner/SKILL.md`

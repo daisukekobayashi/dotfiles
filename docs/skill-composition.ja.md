@@ -108,12 +108,10 @@ HEAD が同じでも一度限りのセキュリティレビュー免除は失効
 
 たとえば [`base`](../skills/profiles/base.json) はすでに `mattpocock/skills` の `triage` を提供しています。
 このワークフローは issue を更新することがあります。ローカルの
-[`github-issue-triage`](../skills/local/github-issue-triage/SKILL.md) は次の作業を推薦し、
-issue の変更も実装の開始もしません。共通名の候補 `task-triage` は外部の `triage` と区別できますが、
-推薦に限ることは別途明示する必要があります。現時点でこの名前の入口はありません。
+[`task-triage`](../skills/local/task-triage/SKILL.md) は次の作業を推薦し、
+issue の変更も実装の開始もしません。
 
-将来、この候補に対して「現在のプロジェクトで未完了の項目から次の作業を推薦して」と依頼した場合を考えます。
-ここでは対象を選ぶ例を示し、引数の書式や保存形式は保留します。
+`task-triage` を明示して現在のプロジェクトの次の作業を尋ねた場合を考えます。
 
 | 入力 | 呼び出し元ができること |
 | --- | --- |
@@ -124,7 +122,7 @@ issue の変更も実装の開始もしません。共通名の候補 `task-tria
 
 ### どのような利用が許されるか
 
-- **明示指定のみ**。GitHub のリモートが見つかっても、`github-issue-triage` の呼び出しにはユーザーによる名前の指定が必要です。
+- **明示指定のみ**。GitHub のリモートが見つかっても、`task-triage` の呼び出しにはユーザーによる名前の指定が必要です。
 - **エージェントが選択可能**。先ほどのテストの例では、コマンドが不明なときにタスクの範囲で `repo-execution-context` を選べます。
 - **委任**。明示的な公開依頼を受けた `github-pr-publish` は、元の依頼、正確なブランチとベース、特定したリポジトリ、取得済みの承認を渡して `github-pr-create` を呼べます。作成側に push は許されません。
 - **参照専用**。優先順位を付けるスキルは [`triage-common`](../skills/local/triage-common/SKILL.md) の規則を読みます。直接は呼び出せません。規則を読むだけで操作の権限は得られません。
@@ -161,9 +159,9 @@ PR に2枚のうち1枚目しかなければ、PR と確認済みの送信結果
 
 ## どの成果に公開の呼び出しが必要か
 
-**現行のサービス別の名前を使います。** [選択したプロファイル](testing.md#look-up-a-call)と
-[ローカルの責務](#ローカルの責務)の利用条件を確認します。`task-triage` や `pr-create` は
-未導入の比較名です。これらを指定しても現行のスキルは選択できません。
+[選択したプロファイル](testing.md#look-up-a-call)と
+[ローカルの責務](#ローカルの責務)の利用条件を確認します。この開発版で推薦に使うのは
+`task-triage` です。`pr-create` は引き続き比較専用です。
 
 ### 成果を依頼するか、手順を明示するか
 
@@ -174,8 +172,8 @@ PR に2枚のうち1枚目しかなければ、PR と確認済みの送信結果
 
 | 依頼と対象 | Codex | Claude Code |
 | --- | --- | --- |
-| GitHub で次の issue を推薦 | `$github-issue-triage` | `/github-issue-triage` |
-| Azure DevOps で次の Work Item を推薦 | `$azure-devops-work-item-triage` | `/azure-devops-work-item-triage` |
+| GitHub で次の issue を推薦 | `$task-triage GitHub` | `/task-triage GitHub` |
+| Azure DevOps で次の Work Item を推薦 | `$task-triage Azure DevOps` | `/task-triage Azure DevOps` |
 | GitHub の PR 作成だけ | `$github-pr-create` | `/github-pr-create` |
 | Azure DevOps の PR 作成だけ | `$azure-devops-pr-create` | `/azure-devops-pr-create` |
 
@@ -187,8 +185,6 @@ GitHub はホストと所有者、Azure は組織・プロジェクト・リポ�
 対象のすり替え、委任時の権限拡大、導入済みの同名スキルでの代替はできません。
 
 - **推薦**では比較から報告までの手順を `triage-common` で一元管理し、依存関係は各サービスの手順で確認します。
-  規則の二重保守を避けるために名前まで統合する必要はありません。[#552](../setup/test/fixtures/task-triage/README.md#observed-choices-and-limits)
-  では呼び出し元の移行に見合う選択の改善がなく、`task-triage` が両ホストで説明だけの改善を安定して上回れば再検討します。
   明示指定を受けて未完了の項目を比較し、除外理由を残し、並行できる組を推薦します。
   編集、作業ツリーの準備、着手はしません。GitHub のブロッカーと子 issue は
   リポジトリまで区別し、Azure の先行項目と子項目はプロジェクト固有の完了条件で判定します。
@@ -273,10 +269,10 @@ Azure DevOps でも使えると誤解されかねないため見送りました�
 
 ## トリアージのどの判断を共有できるか
 
-[GitHub](../skills/local/github-issue-triage/SKILL.md) と
-[Azure DevOps](../skills/local/azure-devops-work-item-triage/SKILL.md) は
+[GitHub](../skills/local/github-issue-review/references/triage.md) と
+[Azure DevOps](../skills/local/azure-devops-work-item-review/references/triage.md) は
 [推薦手順](../skills/local/triage-common/references/recommendation.md)を共有します。
-各サービスの入口には対象の確認方法、照会、結果の解釈、報告形式を残します。
+各サービスの照会資料には対象の確認方法、照会、結果の解釈、報告形式を残します。
 [手順の共有と名前の統合](testing.md#compare-triage-providers)は別々に判断します。
 Review と Start も[着手可否](../skills/local/triage-common/references/readiness.md)を参照しますが、
 トリアージは呼び出しません。推薦の手順を選べるのはユーザーが名前を明示したときだけです。
@@ -316,7 +312,7 @@ Azure DevOps では組織、プロジェクト、リポジトリを示します�
 
 4案とも推薦した項目は同じでした。試作2案では必要な照会をすべて行い、中断時に停止した例が
 増えました。停止の指示も明確になったため、分離だけの効果かは分かりません。
-当面は両方の呼び出し名を維持します。確認済みの対象を切り替える呼び方を尋ねた場合、
+この試行では名前の統合を保留しました。確認済みの対象を切り替える呼び方を尋ねた場合、
 共通名では名前の書き換えが1回減りましたが、共通名の試行1件で応答形式の補正が必要でした。
 この試行では依存先が変化した後の再開を検証できませんでした。
 [比較結果と復旧の検証](../setup/test/fixtures/task-triage/README.md#comparing-provider-designs-570)を参照してください。
@@ -330,28 +326,47 @@ Azure DevOps では組織、プロジェクト、リポジトリを示します�
   通過したのは 4 件中 2 件で、説明だけを改善した案は 3 件でした。対象と宣言方法を
   依頼文で補うと改善しました。現在は初回と再開の手順を明文化し、
   有効性を確認できない情報を再取得します。
-- **両方の名前を維持**。案 4 では両ホストとも、どちらの方向に切り替えても名前の変更が
-  1 回減りました。初回は案 3 と同じ失敗があり、スキルが見つけやすくなったかも
-  確認できませんでした。追加指示後の再開 4 件すべてで新しい依存関係を反映しましたが、
-  全項目を再確認した例はなく、移行・復旧の負担に見合うかは未確定です。
+- **開発版の一括切替**。案4は両ホストでサービスを切り替えるときに名前の変更を省けました。
+  初回の失敗があり、発見しやすさの向上や完全な再開は確認できていません。
+  この版では呼び出し名を統一し、実環境への展開判断を分けます。
 
-次の選択肢を比較します。公開名の変更には別途承認が必要です。
+| 廃止する名前 | Codex の置換例 | Claude Code の置換例 |
+| --- | --- | --- |
+| `github-issue-triage` | `$task-triage GitHub github.com/example/demo` | `/task-triage GitHub github.com/example/demo` |
+| `azure-devops-work-item-triage` | `$task-triage Azure DevOps example/demo/export` | `/task-triage Azure DevOps example/demo/export` |
 
-- **一括移行**。両ホストでの両方の呼び出し、リポジトリ外のスクリプトやプロンプト、
-  プロファイル、使用例、GitHub の評価、互換性テスト、要注意パスの規則を棚卸しします。
-  導入前に新名の使用状況を確認し、旧名で実行中の依頼を完了または停止してから、
-  呼び出し元とパッケージを一緒に切り替えます。
-- **一時的な互換性**。移行に時間が必要な呼び出し元が分かっている場合は、
-  旧名ごとに元のサービス限定、明示指定、読み取り専用を保って併用を試します。
-  担当者と廃止判断の条件を決めます。旧名が見つからない場合は停止します。
-- **延期**。外部の利用状況が分からない場合や、どちらかのホストで安全な復旧を
-  確認できない場合は現行版を維持し、不足を解消してから再検証します。
+サービスを選んだときだけ付属する Review パッケージの照会資料を使います。
+Review は起動しません。両資料を直接リンクすると export が未選択のサービスまで
+依存先として含めるため、カタログで選択済みのパッケージ名を確認します。
+別名や自動転送はありません。移行できない呼び出し元が判明したら支障を報告し、
+例外の提案には対象と廃止条件を明記します。
 
-ホストごとに切り替え前のバックアップを保全します。切り替えに失敗したら、
-元の配布元パスからパッケージを復元し、呼び出し元とプロファイルも戻します。
-不足するローカルスキルや編集内容は、確認済みのバックアップから個別に復元します。
-競合があれば停止します。両カタログと新しいエクスポートを照合してから、
-元の対象で情報を取り直して再開します。
+明示したスキルが読み込めない場合にも適用できるよう、Codex と Claude Code の
+管理対象ルールに停止条件を置きます。どのスキルでも明示指定したものが利用できなければ、
+その依頼を止めて理由を説明します。作業の提案・実行、別名への切替、通常依頼としての
+続行には新しい利用者の指示が必要です。自動選択一覧にないスキルでも明示指定で
+読み込める場合があります。貼り付けた本文に権限は与えず、自由依頼と Gemini は変更しません。
+
+1. **ソースを変える前に停止・照合**。旧名で進行中の依頼を完了または停止します。
+   既知の参照は両プロファイル、GitHub 評価、利用例、テスト、要注意パスです。
+   外部のスクリプト、プロンプト、別の導入先は未確認です。両ホストの user、project、
+   名前付き環境、同期先で旧名と新名のディレクトリと宣言名、配布元、親の実体を確認します。
+   大文字小文字違いや別名で同じ実体に届く経路も照合します。管理リンクは所定の同名ソースを、
+   コピーは通常ファイルの marker、元パス、内容を照合します。破損リンク、古い残存物、
+   無関係な同名項目、編集差分や所有元の不明点があれば変更せず停止します。
+   通常の setup は既存の新名を置き換えたり、編集済みの旧名を残したりします。
+2. **退避と切替**。配布元、プロファイル、呼び出し元、ルール、リンク情報、各ホストのコピーと
+   ローカル編集を別に保存し、一覧と内容を検証します。競合が解消するまで進めません。
+   配布元のパスを固定し、旧ソースを残して新入口、照会資料、プロファイルを用意します。
+   [ホストのルール](skills-profiles.ja.md#バンドルの構成)と呼び出し元を一緒に切り替えます。両ホストを再構築し、新しいセッションで
+   ルールの読み込みを確認します。同期データ、両カタログ、コピー、新規
+   export を照合してから旧ソースを退役します。中断時は利用を止めたまま状態を確認します。
+3. **復旧**。同じ場所に旧パッケージを正確に戻します。Review に追加された
+   `references/triage.md` が残る上書きコピーは避け、検証済みの旧ディレクトリに戻します。
+   旧プロファイル、ルールと呼び出し元を戻し、両ホストを再構築します。読み込まれたルールと
+   新規 export を退避内容と照合してから新入口を退役します。
+   退避を保全し、不足するローカル編集だけを空いた先へ戻します。新しい編集と競合したら
+   停止します。旧依頼を自動再開せず、改めて指定された対象を再確認します。
 
 ## 6つの役割の仮説を検討する
 
@@ -399,7 +414,7 @@ Codex と Claude Code がスキルの説明を提示し、明示的に選んだ�
 [比較基準](testing.md#skill-compatibility-before-migration)は `d90b79d` です。
 `beads`、`beads-issue-create`、`beads-issue-triage`、`beads-issue-worktree`、
 `beads-merge-cleanup` の廃止後は11プロファイル、ローカル68件、外部の取得元と名前の組が64件です。
-GitHub と Azure DevOps は引き続き `triage-common` を共有します。
+推薦の入口を統合したこの版ではローカル67件です。GitHub と Azure DevOps は `triage-common` を共有します。
 [現在の期待値](../setup/test/skills-current.mjs)は[固定した一覧](../setup/test/skills-baseline.mjs)に廃止を反映します。
 `workbench` は `base`、`docs`、`browser`、`research` を含みます。
 
@@ -460,7 +475,7 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 | `azure-devops-common`, `triage-common` | Reference | `azure-devops-common` は Azure の対象を特定。`triage-common` は起票時の計画と着手可否・優先順位の判断を共有。どちらも直接起動不可。次の操作は呼出元が決める。 |
 | `github-issue-create`, `azure-devops-work-item-create` | Task | [共通の計画手順](../skills/local/triage-common/references/task-planning.md)で作業の分割、依存順、検証方法を判断。テンプレートの選択、案の提示、確認後の作成と関連付けは各サービスが担当。 |
 | `github-issue-review`, `azure-devops-work-item-review`, `github-pr-review`, `azure-devops-pr-review` | Named | 個別の仕様と着手可否、またはマージ前の PR 差分とレビュー状況を評価。投稿も着手もせずに判定を返す。 |
-| `github-issue-triage`, `azure-devops-work-item-triage` | Named | 未完了の項目を `triage-common` で比較し、優先順位と並行候補を推薦。着手はしない。 |
+| `task-triage` | Named | 未完了の項目を `triage-common` で比較し、優先順位と並行候補を推薦。着手はしない。 |
 | `github-issue-start`, `azure-devops-work-item-start` | Task, delivery | 各サービスの根拠から助言、着手可否、準備だけの依頼にも実装にも対応。設定が曖昧なら `repo-execution-context` を使う。 |
 | `github-issue-delivery`, `azure-devops-work-item-delivery` | Full request | 指定項目の開始、文書化を伴う設計確認、レビュー、公開、承認後のマージ、確認後の後片付けの条件を保つ。復旧は `delivery-common` で共有。GitHub のみ Codex サイクルを追加。 |
 | `github-pr-create`, `azure-devops-pr-create` | Named, delegated | 直接または公開手順から、push 済みブランチの PR を作成・再利用して検証。作成側では push しない。head の特定や Work Item の関連付けは各サービスが担当。GitHub はデリバリーの画像規則を参照。 |

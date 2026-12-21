@@ -11,6 +11,18 @@ const profile = { github: "github", azure: "azure-devops" };
 const shared = "task-triage";
 const read = (file) => readFile(file, "utf8");
 
+// Reconstitute the chosen historical arm inside disposable fixtures.
+async function selectCalls(root, providers, renamed) {
+  for (const p of providers) {
+    const file = path.join(root, "profiles", profile[p] + ".json");
+    const data = JSON.parse(await read(file));
+    const slot = data.local.findIndex(n => n === shared || n === entries[p]);
+    assert.notEqual(slot, -1);
+    data.local[slot] = renamed ? shared : entries[p];
+    await writeFile(file, JSON.stringify(data));
+  }
+}
+
 // #574. Only in a fresh disposable copy, before resolving its profiles.
 // Both variants carry the same Markdown, with no executable procedure.
 export async function preparePair(fixture, providers, renamed) {
@@ -20,12 +32,7 @@ export async function preparePair(fixture, providers, renamed) {
   const template = await read(path.join(pair, "SKILL.md"));
   const catalogArm = renamed ? "renamed" : "description";
   const descriptions = catalog(providers[0], providers.length === 2, catalogArm);
-  for (const p of providers) {
-    const file = path.join(root, "profiles", profile[p] + ".json");
-    const original = await read(file);
-    assert.ok(JSON.parse(original).local.includes(entries[p]));
-    if (renamed) await writeFile(file, original.replace('"' + entries[p] + '"', '"' + shared + '"'));
-  }
+  await selectCalls(root, providers, renamed);
   for (const name of renamed ? [shared] : providers.map(p => entries[p])) {
     const allowed = providers.filter(p => renamed || entries[p] === name);
     const dir = path.join(root, "local", name);
@@ -50,14 +57,7 @@ export async function prepareTrial(fixture, providers, renamed) {
   for (const module of ["workflow", "target", ...providers]) {
     await cp(path.join(source, module + ".mjs"), path.join(common, module + ".mjs"));
   }
-  for (const provider of providers) {
-    const file = path.join(root, "profiles", profile[provider] + ".json");
-    const data = JSON.parse(await read(file));
-    if (renamed) {
-      data.local = data.local.map(name => name === entries[provider] ? shared : name);
-      await writeFile(file, JSON.stringify(data));
-    }
-  }
+  await selectCalls(root, providers, renamed);
   for (const name of renamed ? [shared] : providers.map(p => entries[p])) {
     const allowed = renamed ? providers : providers.filter(p => entries[p] === name);
     const { description } = descriptions.find(entry => entry.name === name);

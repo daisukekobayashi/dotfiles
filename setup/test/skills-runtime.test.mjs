@@ -77,7 +77,9 @@ for (const selection of [...providers.map(name => [name]), providers, ["base", .
       const install = copy && scope === "user" ? runSkillsWithSymlinkError : runSkills;
       const root = scope === "user" ? fixture.home : fixture.project;
       const source = path.join(fixture.dotfiles, "skills/local");
-      const guides = selection.includes("base") ? [...triageGuides, ...deliveryGuides] : triageGuides;
+      const guides = [...triageGuides, ...(selection.includes("base") ? deliveryGuides : []),
+        ...names.filter(n => ["github-issue-review", "azure-devops-work-item-review"].includes(n))
+          .map(n => n + "/references/triage.md")];
       const externals = selection.flatMap((profile) => Object.values(external[profile] ?? {}).flat());
       for (const round of ["fresh", "refresh", "restore"]) {
         if (round !== "fresh") {

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Task Triage"
+  short_description: "Recommend work on a single GitHub or Azure DevOps target"
+
+policy:
+  allow_implicit_invocation: false

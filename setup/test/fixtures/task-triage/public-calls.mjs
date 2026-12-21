@@ -8,6 +8,13 @@ const root = path.resolve(import.meta.dirname, "../../../..");
 const github = "github-issue-triage";
 const azure = "azure-devops-work-item-triage";
 
+// Frozen #578 descriptions for the earlier selection controls. Never
+// resolve a retired call through the installed task-triage entry.
+const previous = {
+  "github-issue-triage": "Use only when the user explicitly invokes $github-issue-triage or names github-issue-triage. Triage open GitHub issues in the current repository, recommend the next issue to handle, and identify safe parallel work candidates without starting implementation.",
+  "azure-devops-work-item-triage": "Use only when the user explicitly invokes `$azure-devops-work-item-triage` or names `azure-devops-work-item-triage` to triage Azure DevOps Work Items in the current project."
+};
+
 // Supply only the catalog to the agent. No installed skills or external files.
 export function catalog(provider, both, arm) {
   assert.ok(["github", "azure"].includes(provider));
@@ -18,7 +25,14 @@ export function catalog(provider, both, arm) {
   if (both || provider === "azure") profiles.push("azure-devops");
   const plan = resolveProfiles(root, profiles, ["codex", "claude-code"], "validate");
   const entries = [];
-  for (const { name, path: dir } of plan.local) {
+  const selected = [github, azure].filter(key => both || key === (provider === "github" ? github : azure));
+  const names = plan.local.flatMap(s => s.name === "task-triage" ? selected : s.name).sort();
+  for (const name of names) {
+    if (arm === "current" && Object.hasOwn(previous, name)) {
+      entries.push({ name, description: previous[name] });
+      continue;
+    }
+    const dir = path.join(root, "skills/local", name);
     if (arm === "current" || (name !== github && name !== azure)) {
       const source = readFileSync(path.join(dir, "SKILL.md"), "utf8");
       const metadata = parse(source.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)[1]);

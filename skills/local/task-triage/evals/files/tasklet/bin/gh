@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Offline, read-only stand-in for the gh commands that github-issue-triage documents.
+"""Offline, read-only stand-in for the gh commands that task-triage documents.
 
-It answers only the command forms written in that skill's SKILL.md, from
+It answers only the command forms written in its GitHub evidence guide, from
 ../.snapshot/issues.json relative to this file:
 
   gh repo view https://<host>/<owner>/<repo> --json nameWithOwner,url,defaultBranchRef

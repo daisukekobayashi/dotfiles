@@ -12,8 +12,7 @@ import { base as trialBase, calls, clean, example, targets } from "./fixtures/ta
 import { controller } from "./fixtures/task-triage/controller.mjs";
 import { compareOldCall, pauseOldCall } from "./fixtures/task-triage/migration.mjs";
 import { loadTrial, preparePair, prepareTrial } from "./fixtures/task-triage/package.mjs";
-import { external } from "./skills-baseline.mjs";
-import { local } from "./skills-current.mjs";
+import { external, local } from "./skills-baseline.mjs";
 import { createFixture, repoRoot } from "./skills-helpers.mjs";
 import { replay } from "./skills-replay.mjs";
 
@@ -21,6 +20,22 @@ const name = "task-triage";
 const github = { provider: "github", repo: "example/demo" };
 const azure = { provider: "azure", repo: "example/demo/export" };
 const both = { targets: [github, azure] };
+
+test("the shipped recommendation entry stops before substitution and keeps the selected scope", () => {
+  const dir = path.join(repoRoot, "skills/local");
+  const entry = readFileSync(path.join(dir, name, "SKILL.md"), "utf8").replace(/\s+/g, " ");
+  assert.match(entry, /explicit request for `task-triage`.*free request, delegation or an unavailable named call cannot invoke it/i);
+  assert.match(entry, /Never redirect.*substitute.*retired name.*original request, scope and target/);
+  assert.match(entry, /lens check before any operation.*local remotes.*one supported service/);
+  assert.match(entry, /Ask before connecting.*Stop on conflicting evidence.*missing provider/);
+  assert.match(entry, /Never invoke Review.*installed catalog.*Stop if excluded, missing, stale.*uncertain ownership/);
+  assert.match(entry, /Announce.*before the first connection, even on resume.*verify access and identity/);
+  for (const old of Object.values(calls)) {
+    assert.equal(entry.includes(old), false);
+    assert.equal(readFileSync(path.join(dir, old.replace("-triage", "-review"), "references/triage.md"), "utf8")
+      .includes("Do not invoke Review or start work."), true);
+  }
+});
 
 test("only the selected recommendation calls change across the three catalogs", () => {
   const gh = "github-issue-triage";
@@ -47,8 +62,8 @@ test("only the selected recommendation calls change across the three catalogs", 
       assert.equal(candidate.includes("GitHub issue"), combined || provider === "github");
       assert.equal(candidate.includes("Azure DevOps Work Item"), combined || provider === "azure");
       for (const entry of current.filter((e) => [gh, az].includes(e.name))) {
-        const source = readFileSync(path.join(repoRoot, "skills/local", entry.name, "SKILL.md"), "utf8");
-        assert.ok(source.split(/\r?\n/).includes("description: " + entry.description));
+        assert.ok(entry.description.includes("explicitly invokes"));
+        assert.ok(entry.description.includes(entry.name));
         const control = improved.find((e) => e.name === entry.name).description;
         assert.notEqual(control, entry.description);
         assert.ok(control.startsWith("Only when the user explicitly names " + entry.name + "."));
@@ -98,7 +113,7 @@ for (const providers of [["github"], ["azure"], ["github", "azure"]]) {
         const entry = renamed ? name : calls[p];
         const profile = p === "azure" ? "azure-devops.json" : "github.json";
         const current = JSON.parse(read(repoRoot, "skills/profiles", profile));
-        current.local = current.local.map(n => n === calls[p] ? entry : n);
+        current.local = current.local.map(n => n === name ? entry : n);
         assert.deepEqual(JSON.parse(read(root, "profiles", profile)), current);
         const allowed = renamed ? providers : [p];
         const dir = path.join(root, "local", entry);
@@ -138,7 +153,8 @@ test("both profiles share one local task-triage and reject a second owner or a m
     assert.throws(() => resolve(scope, ["legacy"]), /unknown local skill github-issue-triage/);
   }
   await rename(path.join(root, "local", name), path.join(fixture.root, "retired"));
-  await cp(path.join(repoRoot, "skills/local", calls.github), path.join(root, "local", calls.github), { recursive: true });
+  await preparePair(fixture, ["github"], false);
+  await writeFile(path.join(root, "profiles/github.json"), JSON.stringify({ local: [name] }));
   for (const scope of ["project", "export"]) {
     assert.deepEqual(resolve(scope, ["legacy"]).local.map(entry => entry.name), [calls.github]);
     assert.throws(() => resolve(scope, profiles), /unknown local skill task-triage/);
@@ -421,7 +437,7 @@ test("review, triage and Start use the same one-item and group decisions", () =>
   const guide = path.join(root, "triage-common/references/readiness.md");
   for (const prefix of ["github-issue", "azure-devops-work-item"]) {
     for (const role of ["review", "triage", "start"]) {
-      const dir = path.join(root, prefix + "-" + role);
+      const dir = path.join(root, role === "triage" ? name : prefix + "-" + role);
       const skill = readFileSync(path.join(dir, "SKILL.md"), "utf8").replace(/\s+/g, " ");
       let procedure = skill;
       let source = dir;
@@ -439,7 +455,9 @@ test("review, triage and Start use the same one-item and group decisions", () =>
       const link = procedure.match(/\[Readiness\]\(([^)]+)\)/);
       assert.ok(link, dir);
       assert.equal(path.resolve(source, link[1]), guide);
-      const reads = (role === "triage" ? skill : "") + procedure.slice(0, link.index);
+      const evidence = role === "triage"
+        ? readFileSync(path.join(root, prefix + "-review/references/triage.md"), "utf8").replace(/\s+/g, " ") : "";
+      const reads = evidence + procedure.slice(0, link.index);
       assert.match(reads, /git worktree list --porcelain/);
       if (prefix === "github-issue") {
         assert.match(reads, /dependencies\/blocked_by.*sub_issues/);
@@ -484,7 +502,8 @@ const commit = (run) => run("-c", "user.name=Fixture", "-c", "user.email=test@ex
 
 for (const role of ["start", "triage"]) {
   test("Azure " + role + " compares only the active PR's current source and target", async (t) => {
-    const file = path.join(repoRoot, "skills/local/azure-devops-work-item-" + role, "SKILL.md");
+    const file = path.join(repoRoot, "skills/local", role === "triage"
+      ? "azure-devops-work-item-review/references/triage.md" : "azure-devops-work-item-start/SKILL.md");
     const skill = readFileSync(file, "utf8").replace(/\s+/g, " ").split("[Readiness]")[0];
     const list = skill.slice(skill.indexOf("List active PRs"), skill.indexOf("Match PR descriptions"));
     assert.match(list, /Do not request PR paths until both commit IDs match/);
