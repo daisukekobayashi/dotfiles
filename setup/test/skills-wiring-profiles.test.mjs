@@ -407,6 +407,7 @@ test("both creation steps use the same task planning rules exactly once", async 
   const link = "../triage-common/references/task-planning.md";
   const guide = (await readText(path.join(root, "triage-common/references/task-planning.md"))).replace(/\s+/g, " ");
   assert.doesNotMatch(guide, /GitHub|Azure DevOps|\.\.\//);
+  assert.match(guide, /workstreams make implementation and review easier/i);
   // Check distinctive phrases in the shared rules and their former inline versions.
   const rules = [
     /separate deliverables/i, /otherwise parallel/i, /shared resources such as/i,
@@ -422,6 +423,17 @@ test("both creation steps use the same task planning rules exactly once", async 
     assert.equal(skillReferences(text).filter(target => target === link).length, 1, name);
     const flat = text.replace(/\s+/g, " ");
     for (const rule of rules) assert.doesNotMatch(flat, rule, name);
+    if (name === "github-issue-create") {
+      const breakdown = steps[step].replace(/\s+/g, " ");
+      assert.match(breakdown, /Prefer one issue for one clear outcome and implementation path/i);
+      assert.match(
+        breakdown,
+        /- Always split issues for independent deliverables, different owners or subsystems, meaningful sequencing, or parts that can be implemented in parallel\./i,
+      );
+      assert.match(breakdown, /only when there are 3 or more child issues, or when dependencies\/order/i);
+    } else {
+      assert.doesNotMatch(flat, /always split/i);
+    }
     assert.match(steps[6], /Show a preview/);
     assert.match(steps[7], /Wait for explicit user confirmation/);
     assert.match(steps[8].replace(/\s+/g, " "), /keep the body text as the source of truth, continue, and report/);
