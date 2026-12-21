@@ -333,6 +333,49 @@ and live rollout. No router or permanent alias is assumed.
    and copies, check both catalogs for stale entries and [resume from
    evidence](#before-moving-a-skill). Reverting a name does not undo a write.
 
+## Which triage decisions can be shared?
+
+**Trial only.** Compare thin entries under the two [current names](#ask-for-an-outcome-or-name-a-workflow)
+with one explicitly named `task-triage` entry. Both would use the same
+procedure. A provider supplies evidence and interprets its own states.
+The procedure decides what to read next and what to recommend. Neither
+design needs a general router. Keep [internal reuse and naming](testing.md#compare-triage-providers)
+as separate decisions.
+
+The numbers trace the shipped [GitHub](../skills/local/github-issue-triage/SKILL.md)
+and [Azure DevOps](../skills/local/azure-devops-work-item-triage/SKILL.md)
+steps. Review and Start also consult [readiness](../skills/local/triage-common/references/readiness.md)
+without invoking triage. Triage requires the user to name the entry.
+`triage-common` stays internal.
+
+| Shared decision | GitHub evidence | Azure DevOps evidence |
+| --- | --- | --- |
+| Before step 1, check the [lens](../skills/local/triage-common/references/lenses.md). Use `deliver` (default) for core work or `stabilize` for severity and regressions. Stop on an unknown value. | 1. Verify host, owner, current repository and default branch. Scope later reads to that target. | 1. Check [context](../skills/local/azure-devops-common/references/context.md), including organization, project, repository, remotes and defaults. |
+| Inspect branch, dirty state and all worktrees. Gather candidates, dependencies, active work and coverage gaps. | 1–2. Open issues and PRs, list limits, paged blockers and children. Keep each related repository and number, even for external blockers. | 1–3. Project query and fields, predecessors, parents, children, PR links and paged active PRs. Report provisional results at 1,000 or more raw rows or when the count cannot be checked. |
+| Use local guidance and list data first. Expand the [detail band](../skills/local/triage-common/references/detail-reads.md) until stable. Reassess blockers as placements change. | 3–4. Body, comments, text blockers and touched areas. On blocker API failure retain children, use text and disclose the gap. | 4–5. Type-specific fields, paged comments, text blockers and touched areas. Keep items with unread comments in the band. |
+| Combine text and native blockers, flag disagreements and classify before ranking. Separate trackers, active or duplicate work, blocked, unresolved and out-of-scope items. | 4–5. Resolve missing states. An open blocker remains blocking even if a local issue with the same number closed. | 5–6. Verify the linked project and its completion states. Unknown status cannot clear a dependency. |
+| Rank actionable items only. Ask before ranking if the basis is unclear. The lens changes only ranking. | 6. Labels, milestones and body supply feature, severity, priority and release signals. | 7. Tags, iteration, parent Epics or Features, severity and priority fields and description supply the signals. |
+| Show the whole current wave. Verify [parallel groups](../skills/local/triage-common/references/parallel-work.md) against dependencies, shared resources, PRs and committed and local changes from the default branch. | 4, 7. Compare possible PR matches and check returned files against `changedFiles`. | 3, 5, 8. Resolve PR matches with full descriptions as needed. Diff only after both exact live refs match local IDs in the right repositories and history checks pass. |
+
+Report counts and gaps, branch and worktrees, lens and basis, exclusions,
+detail versus list-only coverage, order and reasons, overlaps, unverified
+items, groups and next wave. A missing path comparison excludes the
+affected item from verified groups only.
+An uncertain implementation match leaves the item unresolved. End with
+one next item or why none qualifies (GitHub 8 and both output formats).
+A suggested provider Start command never runs.
+
+For either trial, an available profile alone grants no reads. After explicit
+selection, apply the [target checks](#choosing-a-name-and-a-target) before
+contacting a provider. A shared call may use one verified target. Ask if
+ambiguous. Stop on conflict, a missing provider or blocked access. Keep
+successful reads and identify missing sources. Never
+substitute external `triage`, install, sign in, fetch for comparisons, edit,
+write remotely or start work. On resume recheck access, the original target,
+links, states and active changes even at the same revision. Resolve a changed
+scope afresh, recheck invocation limits and reuse only evidence still
+valid for it. Never transfer approvals.
+
 ## Testing the six roles
 
 A [profile](skills-profiles.md) selects what to install. These roles describe

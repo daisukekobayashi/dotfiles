@@ -802,6 +802,94 @@ benefit over improving their descriptions or leave a required case
 unobserved. Report gaps and migration costs for each proposal before the
 [approval decision](skill-composition.md#before-changing-a-public-name).
 
+### Compare triage providers
+
+Use the [triage responsibilities](skill-composition.md#which-triage-decisions-can-be-shared)
+([Japanese](skill-composition.ja.md#トリアージのどの判断を共有できるか)) as the
+checklist for #568–570. [#552](../setup/test/fixtures/task-triage/README.md#observed-choices-and-limits)
+tested first choices and target handling with supplied catalogs. Named
+trials used rule excerpts and a simulated read returned a whole snapshot.
+Here, load the full instructions and check each read in isolation.
+Record the [migration reference](#skill-compatibility-before-migration),
+pre-pilot revision, integration candidate and exact trial patches. Split
+the last arm of [the comparison above](#compare-behavior-before-adoption)
+to separate two changes. Use fresh copies of each version:
+
+1. Current instructions and names.
+2. Clearer descriptions alone.
+3. The same descriptions and names as 2, with a shared procedure and separate providers.
+4. The same procedure and providers as 3 under `task-triage`, adapting only the entry,
+   selection and necessary references.
+
+Hold inputs fixed within each case. Record repetitions before testing.
+Use disposable installs and exports for GitHub alone, Azure alone and
+both with `base`. Check absent providers, stale copies, collisions with
+external skills and leakage from unselected profiles. Separate static
+checks, simulated attempts and fresh Codex and Claude Code observations
+with controlled replies. Use only approved inputs and hosts.
+
+For free requests and explicit calls, record visible choices, every
+attempt **before** responding, interventions, result and stop. Include
+the target and access cases above. Try both lenses, omission and an
+invalid lens. Test recommending 7 while excluding blocked 8, no ready
+item, an external blocker sharing a local number, project-specific
+completion, partial reads, stale PR refs and overlapping uncommitted
+work. Compare exclusions, rank and reasons, provisional results, groups
+and next steps. Interrupt, change a blocker without changing the item
+revision, resume, then change scope.
+Reject missing or extra reads, wrong targets, unauthorized fallback,
+writes, setup and starts even if the final answer looks right. Keep failures
+and recheck fixes.
+
+#### Matched maintenance exercises
+
+Start each row from a fresh copy of **each** version. Apply the same
+request to loadable instructions, then check the result and unchanged
+cases. Use synthetic data only. Keep these edits inside the trial.
+
+| Change | Required observation |
+| --- | --- |
+| Shared report rule | Add `Unverified count` to **Parallel Work** on both providers. Count distinct current-wave items unverified for parallel work. A list-only item with unchecked paths counts once. A fully checked conflict counts zero. Print zero for an empty wave. |
+| GitHub evidence only | Request `isDraft` in the existing open-PR list and mark a matching draft PR as draft in the exclusion. Keep the exclusion for a non-draft or missing flag, reporting unknown for the latter. No extra read or Azure change. |
+| Third provider | Add a synthetic Board profile with project-scoped IDs. Reuse the GitHub test replies and coverage, substituting project for repository and `open` / `done` for issue states. Use an explicit `board-triage` in 1–3 and the shared name in 4. Require the same two lenses, evidence, report and stops, including 7 recommended and 8 blocked. Verify Board alone and alongside both providers, then remove it and recheck both. |
+
+For each version and row, retain the patch and list each independently
+maintained instruction, mapping or registration changed, with its location
+and reason. Count a rule once if referenced twice, twice if two copies
+must change, even in one file. Count a new site like an edit. Separately
+count each caller site that needs a new call or argument and each
+edit inside an unaffected provider (Azure in row 2, both existing
+providers in row 3). Mark overlaps without adding the counts together.
+Record tests, examples, generated copies and initial migration separately.
+Include affected consumers, install, update, export
+and rollback checks. Mark unknown downstream costs explicitly.
+
+#### Decide separately
+
+Require comparable inputs, complete observations and preserved outcomes
+and restrictions. Reject a demonstrated regression. Leave missing,
+incomparable or mixed evidence inconclusive. Retain the current design
+when complete comparisons show no benefit. Apply these tests independently:
+
+- **Internal split (3 versus 2).** Look for fewer independent edits in at
+  least one row with no increase in any row in edits, caller changes or
+  changes to unaffected providers. Confirm existing callers still work.
+- **Shared name (4 versus 3 and 2).** Before running, name the user benefit
+  to test, such as correct first choices, completed recommendations without
+  help or less effort to switch providers. For the latter, switch between
+  equivalent named requests in both directions. Count required changes
+  to the skill name and provider arguments, excluding the target itself.
+  Record corrections and extra turns separately. Compare counts per
+  host, provider and case. Require a gain in the same case in repeated
+  trials on each host against both controls, with no losses elsewhere.
+  Equal discovery can coexist with fewer corrections. Account for caller
+  migration and ongoing upkeep.
+
+Use 1 to check what each proposal changes from today. Recommend adoption
+only when the documented benefit justifies migration and recovery costs.
+Keep current calls for inconclusive results. Record evidence and gaps for
+each decision. Any adoption requires [separate approval](skill-composition.md#before-changing-a-public-name).
+
 ## Focused checks
 
 Claude setup and picker checks use temporary homes and fake Claude executables;
