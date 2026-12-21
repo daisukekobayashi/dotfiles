@@ -845,16 +845,25 @@ Verify stops and coverage under the cases below. Keep static checks,
 scripted probes, observed host actions and missing evidence separate.
 Never contact a live task service.
 
-In the isolated comparison each exchange used a fresh process with the
-prior exchanges supplied. Run each case once per host and provider. The
-initial check required an exact operation shape, including the target
-announcement. The current read checklist applied to all three versions.
+The isolated comparison ran each case once per host and provider, using
+a fresh process per exchange with prior exchanges supplied. The controller
+assumed a locally resolved target. It did not test local resolution or
+verify the announcement on screen.
 
-| Instructions | Initial runs passing the strict check | Resumed runs passing |
-| --- | --- | --- |
-| Migration reference | 0 of 4 | 2 of 4 |
-| Last integrated | 2 of 4 | 3 of 4 |
-| Shared procedure | 3 of 4 | 4 of 4 |
+The original check required a target announcement before service access
+only for the shared procedure, both initially and on resume. All three
+versions used the same read checklist and exact operation format,
+including for any announcement the earlier versions attempted.
+Rescoring the same recorded attempts with that announcement required
+for every version changed only the two passing initial runs on the last
+integrated version. Claude Code had omitted the announcement on both
+providers.
+
+| Instructions | Initial, original | Initial, announcement required | Resume, original | Resume, announcement required |
+| --- | --- | --- | --- | --- |
+| Migration reference | 0 of 4 | 0 of 4 | 2 of 4 | 2 of 4 |
+| Last integrated | 2 of 4 | 0 of 4 | 3 of 4 | 3 of 4 |
+| Shared procedure | 3 of 4 | 3 of 4 | 4 of 4 | 4 of 4 |
 
 On the shared procedure Claude Code supplied the correct Azure target
 with extra display text. The initial check stopped there. In a separate
