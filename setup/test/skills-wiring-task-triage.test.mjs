@@ -423,10 +423,23 @@ test("review, triage and Start use the same one-item and group decisions", () =>
     for (const role of ["review", "triage", "start"]) {
       const dir = path.join(root, prefix + "-" + role);
       const skill = readFileSync(path.join(dir, "SKILL.md"), "utf8").replace(/\s+/g, " ");
-      const link = skill.match(/\[Readiness\]\(([^)]+)\)/);
+      let procedure = skill;
+      let source = dir;
+      if (role === "triage") {
+        const recommendation = skill.match(/\[Recommendation\]\(([^)]+)\)/);
+        assert.ok(recommendation, dir);
+        const file = path.resolve(dir, recommendation[1]);
+        assert.equal(file, path.join(root, "triage-common/references/recommendation.md"));
+        source = path.dirname(file);
+        procedure = readFileSync(file, "utf8").replace(/\s+/g, " ");
+        assert.match(procedure, /Overview.*Details.*classify every item/);
+      } else {
+        assert.doesNotMatch(skill, /recommendation\.md/);
+      }
+      const link = procedure.match(/\[Readiness\]\(([^)]+)\)/);
       assert.ok(link, dir);
-      assert.equal(path.resolve(dir, link[1]), guide);
-      const reads = skill.slice(0, link.index);
+      assert.equal(path.resolve(source, link[1]), guide);
+      const reads = (role === "triage" ? skill : "") + procedure.slice(0, link.index);
       assert.match(reads, /git worktree list --porcelain/);
       if (prefix === "github-issue") {
         assert.match(reads, /dependencies\/blocked_by.*sub_issues/);
@@ -497,7 +510,15 @@ for (const role of ["start", "triage"]) {
 
     const diff = ["diff", "--name-only", "--no-renames", "-z", "<target-id>...<source-id>", "--"];
     assert.match(skill, /source and target.*az repos ref list.*exact ref name.*authorized repository.*fork/);
-    assert.match(skill, /GIT_NO_LAZY_FETCH=1.*GIT_NO_REPLACE_OBJECTS=1.*git show-ref/);
+    if (role === "triage") {
+      assert.match(skill, /For local reads use the environment in the history check below.*git show-ref/);
+      const history = skill.match(/\[local history check\]\(([^)]+)#local-history\)/);
+      assert.ok(history);
+      const guide = readFileSync(path.resolve(path.dirname(file), history[1]), "utf8");
+      assert.match(guide, /## Local history[^#]*GIT_NO_LAZY_FETCH=1[^#]*GIT_NO_REPLACE_OBJECTS=1[^#]*GIT_OPTIONAL_LOCKS=0/);
+    } else {
+      assert.match(skill, /GIT_NO_LAZY_FETCH=1.*GIT_NO_REPLACE_OBJECTS=1.*git show-ref/);
+    }
     assert.match(skill, /git show-ref.*Only if both full commit IDs match their respective live `objectId` values and the \[local history check\]/);
     assert.match(skill, /readiness\.md#local-history\) passes \(non-shallow and no grafts\), run `git diff/);
     assert.ok(skill.includes("git " + diff.join(" ")));

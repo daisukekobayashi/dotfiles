@@ -10,6 +10,7 @@ import { isPathComponentName, resolveProfiles } from "../skill-profiles.js";
 import { repoRoot, skillsRuntime, createFixture, runSkills } from "./skills-helpers.mjs";
 import { calls, targets, example } from "./fixtures/task-triage/cases.mjs";
 import { controller } from "./fixtures/task-triage/controller.mjs";
+import { checkCommands } from "./fixtures/task-triage/commands.mjs";
 import { loadTrial, prepareTrial } from "./fixtures/task-triage/package.mjs";
 import { catalog } from "./fixtures/task-triage/public-calls.mjs";
 import { deliveryGuides, local, providers, triageGuides } from "./skills-current.mjs";
@@ -193,7 +194,36 @@ for (const selection of [...providers.map(name => [name]), providers]) {
         assert.equal(await readFile(path.join(fixture.out, "skills", file), "utf8"),
           await readFile(path.join(repoRoot, "skills/local", file), "utf8"), file);
       }
+      for (const service of selection) {
+        await checkCommands(path.join(fixture.out, "skills"), service === "github" ? "github" : "azure");
+      }
     }));
+}
+
+// Full history is optional in routine CI. Request both snapshots explicitly
+// for the migration comparison and fail if either cannot be exported.
+if (process.env.TRIAGE_COMPARE === "1") {
+  for (const rev of ["d90b79d7a6792786ebb91dd84e5ee2257fdfbe12", "1279e1c40a32867e7b1fb9d35380f5e5a025ed51"]) {
+    test("provider baseline: compare triage commands " + rev, () => withFixture(async fixture => {
+      const archive = spawnSync("git", ["archive", rev, "skills"], {
+        cwd: repoRoot, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" },
+      });
+      assert.equal(archive.status, 0, archive.stderr.toString());
+      const unpack = spawnSync("tar", ["-xf", "-"], { input: archive.stdout, cwd: fixture.dotfiles });
+      assert.equal(unpack.status, 0, unpack.stderr.toString());
+      assertOk(runExport(["--profile", "github,azure-devops", "--out", fixture.out], fixture));
+      const root = path.join(fixture.out, "skills");
+      const historical = rev.startsWith("d90b");
+      const gh = await checkCommands(root, "github", rev);
+      const az = await checkCommands(root, "azure", rev);
+      assert.deepEqual(gh, { missing: historical ? ["gh repo view", "gh pr list", "gh pr view"] : ["gh repo view"],
+        unmatched: historical ? 3 : 1 });
+      const missing = ["az repos show", "az boards query", "az boards work-item"];
+      if (historical) missing.push("az boards work-item", "az repos pr", "az repos pr");
+      missing.push("az boards work-item", "az devops invoke", "az repos ref");
+      assert.deepEqual(az, { missing, unmatched: historical ? 6 : 5 });
+    }));
+  }
 }
 
 test("provider baseline: the retired Beads profile cannot be exported", () =>

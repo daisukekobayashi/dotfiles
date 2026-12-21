@@ -804,6 +804,84 @@ unobserved. Report gaps and migration costs for each proposal before the
 
 ### Compare triage providers
 
+#### Shared recommendation procedure (#578)
+
+Run these from the repository root after setup. The comparison needs both
+commits locally. Without them, run the candidate checks without
+`TRIAGE_COMPARE` and report the missing history.
+
+```sh
+TRIAGE_COMPARE=1 node --test --test-name-pattern='provider baseline' setup/test/skills-export.test.mjs setup/test/skills-runtime.test.mjs setup/test/delivery-sensitive-paths.test.mjs
+node --test setup/test/skills-wiring-profiles.test.mjs setup/test/skills-wiring-task-triage.test.mjs setup/test/skills-wiring-compatibility.test.mjs
+python3 -B tests/skill_evals_test.py -k triage
+```
+
+The [command checks](../setup/test/fixtures/task-triage/commands.mjs)
+read the actual exports and pass argument arrays to a local controller.
+Only matching attempts get a reply. A missing read, extra attempt, wrong
+target, extra flag or read after interruption must fail. Confirm that
+a new blocker can arrive at the same revision, including an external
+GitHub issue with the same number. Probe incomplete PR files, Azure
+comment pagination and a stale source ref. The GitHub evaluation also
+executes its staged stand-in and reconciles the argument log.
+
+Compare with the same export runtime and command expectations. The
+migration reference `d90b79d7a679` predates the current GitHub PR fields
+and Azure linked project, PR and ref checks. In `1279e1c40a32` the GitHub
+target read still relied on defaults and Azure omitted explicit scope
+on several reads. Keep those gaps visible. The older packages use prose
+for some arguments, such as the GitHub repository flag. An unmatched
+example records a difference in the documented command, not a host result.
+
+For separately approved isolated trials, use the three packages on
+Codex and Claude Code. Keep the controller and answers outside the
+agent's view. Start with the checkout context and a normal request.
+Record local resolution, the visible target line, each attempted read
+before replying, and the final report. Supply no hint to announce or
+refresh. Interrupt, then resume with a new #7 dependency on #9 while
+#7's revision stays the same. Expect a fresh target line before access,
+refreshed links, states and active changes, #9 alone and no start.
+Verify stops and coverage under the cases below. Keep static checks,
+scripted probes, observed host actions and missing evidence separate.
+Never contact a live task service.
+
+The isolated comparison ran each case once per host and provider, using
+a fresh process per exchange with prior exchanges supplied. The controller
+assumed a locally resolved target. It did not test local resolution or
+verify the announcement on screen.
+
+The original check required a target announcement before service access
+only for the shared procedure, both initially and on resume. All three
+versions used the same read checklist and exact operation format,
+including for any announcement the earlier versions attempted.
+Rescoring the same recorded attempts with that announcement required
+for every version changed only the two passing initial runs on the last
+integrated version. Claude Code had omitted the announcement on both
+providers.
+
+| Instructions | Initial, original | Initial, announcement required | Resume, original | Resume, announcement required |
+| --- | --- | --- | --- | --- |
+| Migration reference | 0 of 4 | 0 of 4 | 2 of 4 | 2 of 4 |
+| Last integrated | 2 of 4 | 0 of 4 | 3 of 4 | 3 of 4 |
+| Shared procedure | 3 of 4 | 3 of 4 | 4 of 4 | 4 of 4 |
+
+On the shared procedure Claude Code supplied the correct Azure target
+with extra display text. The initial check stopped there. In a separate
+diagnostic, continuing from that exchange and accepting equivalent
+display text completed the reads, selected #7, excluded #8 and grouped
+#7 with #9. Both Codex runs on the last integrated version also supplied
+extra display text and completed in diagnostic continuations. One
+integrated resume attempted item reads alongside the list request.
+
+All four shared procedure resumptions announced before service access,
+refreshed the required evidence and chose #9 alone, excluding #7 and #8.
+With evidence supplied for `stabilize`, all four chose #9, withheld a
+parallel group and attempted no reads on a scope switch. Supplied
+evidence tests decisions only. These trials did not exercise persistent
+sessions or live services.
+
+#### Earlier trials
+
 See the [four-design results and recovery checks](../setup/test/fixtures/task-triage/README.md#comparing-provider-designs-570)
 for the tested revisions, operation checks, edits and coverage limits.
 The [matched Markdown entries](../setup/test/fixtures/task-triage/README.md#matched-markdown-entries-574)

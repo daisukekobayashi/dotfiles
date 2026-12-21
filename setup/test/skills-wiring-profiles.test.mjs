@@ -322,7 +322,13 @@ const triageSkills = [
   ["github", "github-issue-triage"],
   ["azure-devops", "azure-devops-work-item-triage"],
 ];
-const lensesLink = "../triage-common/references/lenses.md";
+const recommendation = "../triage-common/references/recommendation.md";
+async function readRecommendation(triage) {
+  const dir = path.join(repoRoot, "skills", "local", triage);
+  const entry = await readText(path.join(dir, "SKILL.md"));
+  assert.ok(entry.includes("[Recommendation](" + recommendation + ")"), triage);
+  return readText(path.join(dir, recommendation));
+}
 
 function markdownAnchors(content) {
   return new Set(
@@ -458,13 +464,14 @@ test("triage skills rank through the shared lenses without restating them", asyn
 
   for (const [, triage] of triageSkills) {
     const skill = await readText(path.join(repoRoot, "skills", "local", triage, "SKILL.md"));
-    assert.match(skill, new RegExp(`\\[Triage Lenses\\]\\(${lensesLink.replace(/\./g, "\\.")}#choose-the-lens\\)`), triage);
-    assert.match(skill, new RegExp(`under the lens,? following\\s+\\[Rank\\]\\(${lensesLink.replace(/\./g, "\\.")}#rank\\)`), triage);
+    const procedure = await readRecommendation(triage);
+    assert.ok(procedure.includes("[lens](lenses.md#choose-the-lens)"), triage);
+    assert.ok(procedure.includes("under the lens, following [Rank](lenses.md#rank)"), triage);
     assert.match(skill, /\*\*Current State\*\*\n- Lens: <lens>\n- Basis: <the lens's report basis>\n/, triage);
-    assert.match(skill, /If product intent or the lens basis is unclear/, triage);
-    assert.match(skill, /\n\d\. Classify (?:each open issue|Work Items)/, `${triage} lost its classification step`);
+    assert.match(procedure, /If product intent or the lens basis is\s+unclear/, triage);
+    assert.match(procedure, /classify every item\s+under \[Readiness\]\(readiness\.md\) before ranking/, triage);
     assert.doesNotMatch(
-      skill,
+      skill + procedure,
       /unblock later work|Prefer unblocking work|moderate blast radius|thin vertical|Deferred foundation|Valid lenses|policy-setting/,
       `${triage} restates ranking rules owned by triage-common`,
     );
@@ -483,14 +490,13 @@ test("both triage workflows check dirty worktrees and apply the shared parallel 
   assert.match(rules, /Exclude ordering dependencies/);
   for (const [, triage] of triageSkills) {
     const skill = await readText(path.join(root, triage, "SKILL.md"));
-    const classification = skill.split(/^\d+\. Classify /m)[1]?.split(/^\d+\. Rank /m)[0];
-    assert.ok(classification?.includes("[Readiness](../triage-common/references/readiness.md)"), triage);
-    assert.ok(skill.includes("- Apply [Parallel Work](../triage-common/references/parallel-work.md)"), triage);
-    assert.doesNotMatch(skill, /Build the current wave|Within the current wave, group/, triage);
+    const procedure = await readRecommendation(triage);
+    assert.ok(procedure.includes("[active work](readiness.md#active-work)"), triage);
+    assert.ok(procedure.includes("[Readiness](readiness.md#group)"), triage);
+    assert.ok(procedure.includes("[Parallel Work](parallel-work.md)"), triage);
+    assert.doesNotMatch(skill + procedure, /Build the current wave|Within the current wave, group/, triage);
   }
 });
-
-const detailReadsLink = "../triage-common/references/detail-reads.md";
 
 test("triage skills read item text only for the shared detail band", async () => {
   const detailReads = await readText(path.join(repoRoot, "skills", "local", "triage-common", "references", "detail-reads.md"));
@@ -505,13 +511,13 @@ test("triage skills read item text only for the shared detail band", async () =>
   const reportLine = /- Local branch\/state: <short note>\n- Detail reads: <[^>]+ read in full>; list only: <[^>]+ placed from list data, or "none">\n/;
   for (const [, triage] of triageSkills) {
     const skill = await readText(path.join(repoRoot, "skills", "local", triage, "SKILL.md"));
-    assert.match(skill, new RegExp(`\\n\\d\\. Read details under \\[Detail Reads\\]\\(${detailReadsLink.replace(/\./g, "\\.")}\\)\\.`), triage);
+    assert.ok((await readRecommendation(triage)).includes("[Detail Reads](detail-reads.md)"), triage);
     assert.match(skill, reportLine, `${triage} lost the detail reads report line`);
     assert.doesNotMatch(skill, /plausible candidates|each plausible|detail band|adds no item/, `${triage} restates or bypasses the detail-read rules`);
   }
 
   const github = await readText(path.join(repoRoot, "skills", "local", "github-issue-triage", "SKILL.md"));
-  assert.match(github, /`gh issue view <number> --json number,state,body,comments --jq '\{number, state, body, comments: \[\.comments\[\] \| \{author: \.author\.login, createdAt, body\}\]\}'`/);
+  assert.match(github, /`gh issue view <number> --json number,state,body,comments --jq '\{number, state, body, comments: \[\.comments\[\] \| \{author: \.author\.login, createdAt, body\}\]\}' --repo <host>\/<owner>\/<repo>`/);
   for (const api of ["dependencies/blocked_by", "sub_issues"]) {
     assert.match(
       github,
@@ -521,11 +527,11 @@ test("triage skills read item text only for the shared detail band", async () =>
   }
   const azure = await readText(path.join(repoRoot, "skills", "local", "azure-devops-work-item-triage", "SKILL.md"));
   assert.match(azure, /--expand relations --query "relations\[\?rel=='System\.LinkTypes\.Dependency-Reverse'/);
-  assert.match(azure, /`az boards work-item show --id <id> --expand none --fields System\.State,System\.Description,Microsoft\.VSTS\.TCM\.ReproSteps,Microsoft\.VSTS\.Common\.AcceptanceCriteria,System\.CommentCount`,/);
+  assert.match(azure, /`az boards work-item show --id <id> --org <org-url> --expand none --fields System\.State,System\.Description,Microsoft\.VSTS\.TCM\.ReproSteps,Microsoft\.VSTS\.Common\.AcceptanceCriteria,System\.CommentCount`,/);
   assert.doesNotMatch(azure, /work-item show --id <[a-z-]+> --fields/, "azure --fields without --expand none conflicts with the default expansion");
   assert.match(azure, /rel=='System\.LinkTypes\.Hierarchy-Forward' \|\| rel=='System\.LinkTypes\.Hierarchy-Reverse' \|\| rel=='ArtifactLink'/);
   assert.match(azure, /--id <linked-id> --org <org-url> --expand none --fields System\.TeamProject,System\.State/);
-  assert.match(azure, /az devops invoke --area wit --resource comments [^`]*--api-version 7\.1-preview --query/);
+  assert.match(azure, /az devops invoke --org <org-url> --area wit --resource comments [^`]*--api-version 7\.1-preview --query/);
   assert.doesNotMatch(azure, /--api-version \d+\.\d+-preview\.\d/, "az devops invoke cannot parse a resource version");
   assert.match(
     azure,
@@ -541,10 +547,10 @@ test("triage skills read item text only for the shared detail band", async () =>
 
 test("Azure triage reports an incomplete overview before relying on returned candidates", async () => {
   const skill = await readText(path.join(repoRoot, "skills", "local", "azure-devops-work-item-triage", "SKILL.md"));
-  const overviewStep = skill.match(/\n2\. Fetch the overview data\.\n([\s\S]*?)\n3\./)?.[1];
+  const overviewStep = skill.match(/\n## Overview\n([\s\S]*?)\n## Details/)?.[1];
   assert.ok(overviewStep, "missing overview step");
   const overview = overviewStep.replace(/\s+/g, " ");
-  assert.match(overview, /Prefer repository or project guidance when it defines the query\. Keep any CLI output options it specifies, including a `--query` filter, and triage the candidates it returns\. - Otherwise use `az boards query --wiql`/);
+  assert.match(overview, /Prefer repository or project guidance when it defines the query\. Require the same organization and project\. Keep any CLI output options it specifies, including a `--query` filter, and triage the candidates it returns\. - Otherwise use `az boards query --org <org-url> --wiql <wiql>`/);
   const select = overview.match(/`SELECT ([^`]+)`/)?.[1];
   assert.ok(select, "the default overview must name its full projection");
   const fields = [...select.matchAll(/\[([^\]]+)\]/g)].map(([, field]) => field);
