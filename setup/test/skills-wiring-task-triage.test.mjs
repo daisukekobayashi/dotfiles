@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { lstat, mkdir, rename, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { catalog, checkAttempts } from "./fixtures/task-triage/public-calls.mjs";
 import { checkOperations, pilot } from "./fixtures/task-triage/readiness.mjs";
 import { triage } from "./fixtures/task-triage/triage.mjs";
+import { base as trialBase, calls, clean, example, targets } from "./fixtures/task-triage/cases.mjs";
+import { controller } from "./fixtures/task-triage/controller.mjs";
+import { loadTrial, prepareTrial } from "./fixtures/task-triage/package.mjs";
 import { external } from "./skills-baseline.mjs";
 import { local } from "./skills-current.mjs";
 import { createFixture, repoRoot } from "./skills-helpers.mjs";
@@ -580,5 +583,262 @@ test("Azure uses process completion and labels the whole recommendation when cov
     assert.deepEqual(result.excluded, [{ id: 2, reason: "blocked", blockedBy: [8] }]);
     assert.equal(result.next, 3);
     assert.deepEqual(result.parallel, [[3, 5]]);
+  }
+});
+
+// A second, operation-level trial. Keep the earlier snapshot controls intact.
+function step(script, op, id) {
+  const found = script.find(([name, args]) => name === op && (id === undefined || args[0] === id));
+  assert.ok(found, op);
+  return found;
+}
+
+function omit(script, op, ...ids) {
+  for (const id of ids) script.splice(script.indexOf(step(script, op, id)), 1);
+}
+
+for (const renamed of [false, true]) {
+  test("separate triage providers under " + (renamed ? name : "existing names"), async t => {
+    const fixture = await createFixture();
+    t.after(fixture.cleanup);
+    const root = path.join(fixture.dotfiles, "skills");
+    await cp(path.join(repoRoot, "skills/profiles"), path.join(root, "profiles"), { recursive: true });
+    await mkdir(path.join(root, "local/triage-common"));
+    await prepareTrial(fixture, ["github", "azure"], renamed);
+    for (const [provider, target] of Object.entries(targets)) {
+      const entry = renamed ? name : calls[provider];
+      const run = await loadTrial(path.join(root, "local"), entry, ["github", "azure"]);
+      const gh = provider === "github";
+      const details = gh ? "issue" : "fields";
+      const other = gh ? azure : github;
+      function check(script, args = {}, context = both) {
+        const io = controller(target, script);
+        const result = run({ name: entry, target, ...args }, context, io.attempt);
+        io.check();
+        return result;
+      }
+      const normal = example(provider);
+      const result = check(normal);
+      assert.equal(result.status, "report");
+      assert.equal(result.lens, "deliver");
+      assert.equal(result.next, 7);
+      assert.deepEqual(result.order, [{ id: 7, reason: "core" }, { id: 9, reason: "other" }]);
+      assert.deepEqual(result.excluded, [{ id: 8, reasons: ["blocked"], blockers: ["example/demo#7"] }]);
+      assert.deepEqual(result.wave, [7, 9]);
+      assert.deepEqual(result.details, [7, 8, 9]);
+      assert.deepEqual(result.groups, [[7, 9]]);
+      assert.deepEqual(result.nextWave, [8]);
+      assert.deepEqual(result.gaps, []);
+      assert.deepEqual(result.basis, { core: "export", upcoming: "import" });
+      assert.equal(result.count, 3);
+      assert.equal(result.branch, "main");
+      assert.equal(result.dirty, false);
+      assert.equal(result.prs, 0);
+      assert.deepEqual(check(normal, { lens: "deliver" }), result);
+      const stable = check(normal, { lens: "stabilize" });
+      assert.equal(stable.next, 9);
+      assert.equal(stable.reason, "regression or release blocker");
+      assert.deepEqual(stable.excluded, result.excluded);
+      const signals = example(provider);
+      const first = step(signals, gh ? "issues" : "query")[2].rows[0];
+      if (gh) first.labels.push("priority:high");
+      else first.priority = "high";
+      assert.equal(check(signals, { lens: "stabilize" }).reason, "high severity (priority:high)");
+      if (gh) first.labels.push("severity:low");
+      else first.severity = "low";
+      assert.equal(check(signals, { lens: "stabilize" }).next, 9);
+      const text = gh ? "body" : "description";
+      for (const constraint of ["Shared Resources: schema", "After #7", "Touched Areas: src/export/child"]) {
+        const limited = example(provider);
+        step(limited, details, 7)[2][text] += "\nShared Resources: schema";
+        const ninth = step(limited, details, 9)[2];
+        ninth[text] = constraint.startsWith("Touched") ? constraint : ninth[text] + "\n" + constraint;
+        assert.deepEqual(check(limited).groups, []);
+        assert.deepEqual(check(limited).overlapsWith, [[7, 9]]);
+      }
+      const foundation = example(provider);
+      step(foundation, details, 7)[2][text] += "\nShared Resources: schema";
+      step(foundation, details, 9)[2][text] += "\nShared Resources: schema\nfoundation";
+      assert.equal(check(foundation).reason, "foundation");
+      const inherited = example(provider);
+      step(inherited, details, 8)[2][text] += "\ninferred:high";
+      step(inherited, details, 9)[2][text] += "\nBlocked by #7";
+      assert.equal(check(inherited, { lens: "stabilize" }).reason, "unblocks severe work");
+      assert.deepEqual(check([], { lens: "Deliver" }), {
+        status: "stop", reason: "Unknown lens: Deliver. Valid lenses: deliver, stabilize.",
+      });
+      for (const wrong of [undefined, "triage", renamed ? calls[provider] : name]) {
+        assert.equal(check([], { name: wrong }).status, "inactive");
+      }
+      assert.equal(check([], { target: undefined }, { targets: [] }).status, "ask");
+      if (renamed) assert.equal(check([], { target: undefined }).status, "ask");
+      assert.equal(check([], { delegated: other }).status, "conflict");
+      assert.equal(check([], { target: { ...target, host: "other.example" } }).status, "conflict");
+      assert.equal(check([], {}, { targets: [other] }).status, "conflict");
+      assert.equal(check([normal[0], [normal[1][0], [], { ...normal[1][2], host: "other.example" }]]).status, "conflict");
+      const missingBasis = example(provider).slice(0, -3);
+      step(missingBasis, "guidance")[2] = {};
+      assert.equal(check(missingBasis).status, "ask");
+
+      // Interrupt mid-read, then change only a dependency. #7 still has
+      // its old revision. Continuing with the old evidence would pick it.
+      const interrupted = check([normal[0], normal[1], [normal[2][0], normal[2][1], { error: "interrupted" }]]);
+      assert.equal(interrupted.status, "interrupted");
+      const denied = check([normal[0], [normal[1][0], [], { error: "denied" }]], { resume: interrupted });
+      assert.equal(denied.status, "denied");
+      assert.equal(check([], { resume: denied, target: other }).status, "conflict");
+      const changed = example(provider);
+      if (gh) {
+        step(changed, "blockers", 7)[2].rows.push({ repository: "other/demo", number: 7, state: "open" });
+      } else {
+        step(changed, "relations", 7)[2].predecessors.push(31);
+        changed.splice(changed.indexOf(step(changed, "relations", 8)), 0,
+          ["linked-state", [31], { id: 31, project: "other", state: "Resolved" }],
+          ["completed-states", ["other"], ["Done"]]);
+      }
+      omit(changed, details, 7, 8);
+      const revised = check(changed, { resume: denied });
+      assert.equal(revised.next, 9);
+      assert.deepEqual(revised.listOnly, [7, 8]);
+      assert.deepEqual(revised.excluded[0].blockers, [gh ? "other/demo#7" : "example/other#31"]);
+      assert.equal(revised.evidence[0].revision, result.evidence[0].revision);
+      assert.equal(check([], { name: undefined, resume: revised }).status, "inactive");
+      if (renamed) {
+        const changedScope = controller(other, example(other.provider));
+        const fresh = run({ name, target: other }, both, changedScope.attempt);
+        changedScope.check();
+        assert.equal(fresh.next, 7);
+        assert.deepEqual(fresh.target, other);
+      }
+      assert.equal(check(normal, { target: undefined }, { targets: [target] }).next, 7);
+
+      const blocked = structuredClone(changed);
+      if (gh) step(blocked, "blockers", 9)[2].rows.push({ repository: target.repo, number: 7, state: "open" });
+      else step(blocked, "relations", 9)[2].predecessors.push(7);
+      omit(blocked, details, 9);
+      const none = check(blocked);
+      assert.equal(none.next, null);
+      assert.equal(none.reason, "none actionable");
+
+      const dirty = example(provider);
+      step(dirty, "dirty")[2].push("src/export/format.js");
+      assert.deepEqual(check(dirty).conflicts, [7]);
+      assert.deepEqual(check(dirty).groups, []);
+      step(dirty, "history")[2].shallow = true;
+      omit(dirty, "committed", ".");
+      assert.deepEqual(check(dirty).unverified, [7, 9]);
+      assert.deepEqual(check(dirty).conflicts, [7]);
+      const extra = example(provider);
+      const body = step(extra, details, 9)[2];
+      body[gh ? "body" : "description"] += "\nBlocked by #30";
+      extra.splice(-3, 0, gh ? ["issue-state", [30], null] : ["linked-state", [30], null]);
+      const partial = check(extra);
+      assert.deepEqual(partial.excluded[1].reasons, ["unresolved"]);
+      assert.ok(partial.gaps.includes("text/native disagreement #9"));
+      const missingChildren = example(provider);
+      step(missingChildren, gh ? "children" : "relations", 9)[2] = null;
+      omit(missingChildren, details, 9);
+      assert.deepEqual(check(missingChildren).excluded[1].reasons, ["unresolved"]);
+      const missingPulls = example(provider);
+      step(missingPulls, gh ? "pulls" : "active-prs")[2] = null;
+      omit(missingPulls, details, 7, 8, 9);
+      assert.equal(check(missingPulls).next, null);
+
+      if (gh) {
+        const fallback = example(provider);
+        step(fallback, "blockers", 8)[2] = null;
+        step(fallback, "children", 8)[2].rows.push({ repository: target.repo, number: 100, state: "open" });
+        const res = check(fallback);
+        assert.deepEqual(res.excluded[0].reasons, ["blocked", "tracker"]);
+        assert.deepEqual(res.gaps, ["blockers 8 1"]);
+        const sameNumber = example(provider);
+        step(sameNumber, "blockers", 9)[2].rows.push({ repository: "other/demo", number: 31, state: "open" });
+        step(sameNumber, "issues")[2].rows[2].labels.push("follow-up");
+        step(sameNumber, "issue", 9)[2].body += "\nBlocked by #31";
+        sameNumber.splice(-3, 0, ["issue-state", [31], { number: 31, state: "closed" }]);
+        assert.deepEqual(check(sameNumber).excluded[1].blockers, ["other/demo#31"]);
+        const prs = example(provider);
+        const pull = { number: 42, body: "", closingIssuesReferences: [{ repository: "other/demo", number: 7 }] };
+        step(prs, "pulls")[2].rows.push(pull);
+        prs.push(["pull-files", [42], { files: ["README.md"], changedFiles: 2 }]);
+        assert.deepEqual(check(prs).unverified, [7, 9]);
+        pull.closingIssuesReferences[0].repository = target.repo;
+        omit(prs, details, 7, 8);
+        assert.deepEqual(check(prs).excluded[0].reasons, ["active"]);
+        const paged = example(provider);
+        const rows = step(paged, "issues")[2];
+        rows.more = true;
+        paged.splice(paged.indexOf(step(paged, "pulls")), 0, ["issues", [2], { rows: rows.rows.splice(2) }]);
+        assert.deepEqual(check(paged), result);
+      } else {
+        const released = structuredClone(changed);
+        step(released, "completed-states", "other")[2].push("Resolved");
+        const start = released.indexOf(step(released, "fields", 9));
+        released.splice(start, 0, step(normal, "fields", 7), step(normal, "fields", 8));
+        assert.equal(check(released).next, 7);
+        for (const rawCount of [999, 1000, 1001, undefined]) {
+          const capped = example(provider);
+          step(capped, "query")[2].rawCount = rawCount;
+          assert.equal(check(capped).provisional, rawCount !== 999);
+        }
+        const comments = example(provider);
+        step(comments, "fields", 9)[2].commentCount = 2;
+        comments.splice(-3, 0, ["comments", [9, null], { comments: ["release blocker"], next: "second" }],
+          ["comments", [9, "second"], null]);
+        assert.ok(check(comments).gaps.includes("comments 9 second"));
+        assert.deepEqual(check(comments).excluded[1].reasons, ["unresolved"]);
+        const fields = example(provider);
+        const ninth = step(fields, "fields", 9);
+        fields.splice(fields.indexOf(ninth), 1, ["fields", [9], { missingField: "repro" }],
+          ["fields-except", [9, "repro"], { id: 9, commentCount: 0, acceptance: ninth[2].description }]);
+        assert.deepEqual(check(fields).groups, [[7, 9]]);
+        const refs = example(provider);
+        const source = { repository: "example/demo/fork", ref: "refs/heads/topic" };
+        const destination = { repository: target.repo, ref: "refs/heads/main" };
+        const pr = { id: 42, repository: target.repo, source, target: destination, truncated: true };
+        step(refs, "active-prs")[2].rows.push(pr);
+        refs.splice(refs.indexOf(step(refs, "checkout")), 0,
+          ["pr-description", [42], { id: 42, repository: target.repo, description: "Mentions #7" }]);
+        const tip = "b".repeat(40);
+        for (const [ref, objectId] of [[source, tip], [destination, trialBase]]) {
+          const args = [ref.repository, ref.ref];
+          const reply = { repository: ref.repository, name: ref.ref, objectId };
+          refs.push(["live-ref", args, reply], ["local-ref", args, { ...reply }]);
+        }
+        refs.at(-1)[2].objectId = tip;
+        const stale = check(refs);
+        assert.equal(stale.next, 7);
+        assert.deepEqual(stale.unverified, [7, 9]);
+        refs.at(-1)[2].objectId = trialBase;
+        refs.push(["history", [target.repo], clean], ["diff", [target.repo, trialBase, tip], ["ui"]]);
+        assert.deepEqual(check(refs).conflicts, [9]);
+        step(refs, "relations", 9)[2].pullRequests.push({ repository: target.repo, id: 42 });
+        omit(refs, details, 9);
+        assert.deepEqual(check(refs).excluded[1].reasons, ["active"]);
+      }
+    }
+  });
+}
+
+test("controller records refused operations before returning any reply", () => {
+  const script = example("github");
+  const expected = script.map(([op, args]) => ({ target: github, op, args }));
+  for (const op of ["write", "edit", "fetch", "login", "install", "prepare", "start", "triage"]) {
+    const io = controller(github, script);
+    const bad = { op, args: [], target: github };
+    assert.throws(() => io.attempt(bad), /unexpected attempt/);
+    assert.deepEqual(io.attempts, [bad]);
+  }
+  for (const mutation of [
+    rows => rows.slice(0, -1),
+    rows => [...rows, rows[0]],
+    rows => [{ ...rows[0], target: azure }, ...rows],
+    rows => rows.map(row => row.op === "issue" ? { ...row, args: [100] } : row),
+  ]) {
+    const io = controller(github, script);
+    assert.throws(() => {
+      mutation(expected).forEach(io.attempt);
+      io.check();
+    }, /attempt/);
   }
 });

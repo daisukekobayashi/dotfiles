@@ -10,6 +10,59 @@ after [setup](../../../../docs/testing.md#skill-compatibility-before-migration),
 node --test setup/test/skills-wiring-task-triage.test.mjs setup/test/skills-wiring-compatibility.test.mjs
 ```
 
+## Separate providers in disposable profiles (#569)
+
+Run the two trial variants and their packaging checks from the repository
+root after setup. The existing snapshot controls remain below.
+
+```sh
+node --test setup/test/skills-wiring-task-triage.test.mjs setup/test/skills-export.test.mjs
+```
+
+The [entry template](trial/SKILL.md) leads to a common [procedure](trial/workflow.mjs)
+and separate [GitHub](trial/github.mjs) and [Azure](trial/azure.mjs) reads.
+Keep the same trial inputs for arms 3 and 4 of the
+[comparison](../../../../docs/testing.md#compare-triage-providers).
+
+1. As in the [export tests](../../skills-export.test.mjs), start with a
+   fresh fixture copy of the repository skills for each selection. Use
+   [prepareTrial](package.mjs) with `["github"]`, `["azure"]` or both,
+   and `false` for the existing names or `true` for the shared name.
+   Install or export only that selection with `base`. The tests use a local
+   stand-in for external skill installation. Never point the helper at
+   a real checkout or user installation.
+2. Use `loadTrial(view, name, providers)` on the resulting skills directory
+   for a scripted run. It checks that the entry links only to the expected
+   modules and loads the copies in that view. Pass the named request,
+   local target candidates and a [controller](controller.mjs) attempt
+   function. Supply the previous result as `resume` only when continuing
+   the same request. Start a new invocation on scope change.
+3. Keep the [case script](cases.mjs) outside the installation. Each row
+   specifies an operation, its arguments and one reply. The controller
+   records the attempt before checking target, arguments and order.
+   Call `check()` at the stop to detect omissions. Check the actual report
+   separately against independent expectations in the
+   [wiring tests](../../skills-wiring-task-triage.test.mjs). In a later
+   approved host trial supply just the controlled replies one at a time
+   and retain the host's choices, interventions, result and stop separately.
+
+The synthetic data uses canonical owner/repository or organization/project/repository
+keys on fixed hosts. The controller supplies projected fields, pages, pre-parsed
+relation lists, the unfiltered query count when available, checked-out branch
+metadata and decoded committed and dirty paths. Worktree task keys represent
+confirmed matches. A PR can claim an item through a scoped link or an exact
+`Implements <key>` line. Text uses one signal per line, `Blocked by #7`,
+`Touched Areas: src/export, docs`, `Shared Resources: schema` and `After #7`.
+The last two prevent grouping even across different paths. Every actionable
+list row in these cases is a potential parallel candidate. The procedure
+checks the detail band and selects one disjoint group. Both lenses use
+controlled labels and fields, including explicit high/low severity signals.
+
+This exercises the installed procedure through Node. It does not measure
+host discovery, natural language interpretation, provider CLI parsing,
+real authorization or behavior outside the recorded interface. The
+comparison and adoption decisions remain separate.
+
 ## Observed in the simulation
 
 The [test](../../skills-wiring-task-triage.test.mjs) maps each explicit

@@ -1,0 +1,56 @@
+// Check the host, owner/repository and default branch, then page from 1.
+// Keep external relationships keyed by their own repository. A failed
+// blocker read falls back to text without losing successful child reads.
+// Check PR claims against this repository and file counts against changedFiles.
+export function open(repo, read, gaps) {
+  const context = read("repository");
+  if (context?.host !== "github.com" || context.nameWithOwner !== repo || !context.defaultBranch) return;
+  const link = ({ repository, number, state }) => ({
+    key: repository + "#" + number,
+    done: !repository || !number ? undefined : state === "closed" ? true : state === "open" ? false : undefined,
+  });
+  function pages(op, ...args) {
+    const rows = [];
+    let page = 1;
+    while (true) {
+      const result = read(op, ...args, page++);
+      if (!result) return { rows, incomplete: true };
+      rows.push(...result.rows);
+      if (!result.more) return { rows, incomplete: false };
+    }
+  }
+
+  const issues = pages("issues");
+  const prs = pages("pulls");
+  const items = issues.rows.map(({ number, title, updatedAt, labels, milestone }) => {
+    const blockers = pages("blockers", number);
+    const children = pages("children", number);
+    return {
+      id: number, key: repo + "#" + number, title, revision: updatedAt,
+      signals: [...labels, milestone].filter(Boolean),
+      dependencies: blockers.rows.map(link), children: children.rows.map(link),
+      fallback: blockers.incomplete, uncertain: children.incomplete,
+    };
+  });
+  return {
+    context, items, prs: prs.rows, incomplete: issues.incomplete, missingPRs: prs.incomplete,
+    represents(pr, item) {
+      return pr.closingIssuesReferences.some(ref => ref.repository === repo && ref.number === item.id) ||
+        pr.body.split("\n").includes("Implements " + item.key);
+    },
+    detail(id) {
+      const issue = read("issue", id);
+      if (issue?.number === id && issue.state === "open") return { text: issue.body, comments: issue.comments };
+      if (issue) gaps.push("changed issue #" + id);
+    },
+    blocker(id) {
+      const state = read("issue-state", id);
+      return link({ repository: repo, number: id, state: state?.number === id ? state.state : undefined });
+    },
+    paths(pr) {
+      const result = read("pull-files", pr.number);
+      if (result && result.files.length === result.changedFiles) return result.files;
+      gaps.push("incomplete PR files #" + pr.number);
+    },
+  };
+}

@@ -6,7 +6,11 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
-import { repoRoot, skillsRuntime, createFixture } from "./skills-helpers.mjs";
+import { repoRoot, skillsRuntime, createFixture, runSkills } from "./skills-helpers.mjs";
+import { calls, targets, example } from "./fixtures/task-triage/cases.mjs";
+import { controller } from "./fixtures/task-triage/controller.mjs";
+import { loadTrial, prepareTrial } from "./fixtures/task-triage/package.mjs";
+import { catalog } from "./fixtures/task-triage/public-calls.mjs";
 import { deliveryGuides, local, providers, triageGuides } from "./skills-current.mjs";
 
 const require = createRequire(import.meta.url);
@@ -1862,3 +1866,85 @@ test("an override holding only a byte order mark is composed like compose-rules.
     assert.deepEqual(await readFile(path.join(fixture.out, "AGENTS.md")), await readFile(expected));
     assert.match(await readFile(path.join(fixture.out, "AGENTS.md"), "utf8"), /\n---\n/);
   }));
+
+for (const renamed of [false, true]) {
+  for (const selected of [["github"], ["azure"], ["github", "azure"]]) {
+    const profiles = ["base", ...selected.map(p => p === "azure" ? "azure-devops" : p)].join(",");
+    test("trial install and export " + profiles + (renamed ? " shared" : " existing"), () =>
+      withFixture(async fixture => {
+        await useRepositorySources(fixture);
+        await prepareTrial(fixture, selected, renamed);
+        const args = ["--profile", profiles];
+        const install = () => runSkills(["--scope", "project", "--copy", ...args],
+          fixture, { cwd: fixture.project });
+        assertOk(install());
+        assertOk(runExport([...args, "--out", fixture.out], fixture));
+        const manifest = await readManifest(fixture.out);
+        const entries = catalog(selected[0], selected.length === 2, renamed ? "renamed" : "description");
+        const external = new Set(manifest.external.flatMap(source => source.skills));
+        const expected = entries.map(e => e.name);
+        const bundled = expected.filter(name => !external.has(name)).sort();
+        assert.deepEqual(manifest.local.map(e => e.name).sort(), bundled);
+        const projectViews = [".agents", ".claude"].map(dir => path.join(fixture.project, dir, "skills"));
+        const exported = path.join(fixture.out, "skills");
+        for (const view of [...projectViews, exported]) {
+          const names = (await readdir(view)).filter(name => !name.startsWith(".")).sort();
+          assert.deepEqual(names, view === exported ? bundled : expected.sort());
+          assert.deepEqual((await readdir(path.join(view, "triage-common/trial"))).sort(),
+            ["target", "workflow", ...selected].map(f => f + ".mjs").sort());
+          for (const guide of triageGuides) {
+            assert.equal(await readFile(path.join(view, guide), "utf8"),
+              await readFile(path.join(repoRoot, "skills/local", guide), "utf8"));
+          }
+          for (const provider of selected) {
+            const name = renamed ? "task-triage" : calls[provider];
+            const entry = await readFile(path.join(view, name, "SKILL.md"), "utf8");
+            assert.ok(entry.includes(entries.find(e => e.name === name).description));
+            assert.match(entry, /Never contact services,[\s\S]*substitute another skill/);
+            const run = await loadTrial(view, name, selected);
+            const target = targets[provider];
+            const io = controller(target, example(provider));
+            const result = run({ name }, { targets: [target] }, io.attempt);
+            io.check();
+            assert.equal(result.next, 7);
+            assert.deepEqual(result.wave, [7, 9]);
+            if (selected.length === 1) {
+              const absent = provider === "github" ? "azure" : "github";
+              assert.ok(!entry.includes(absent + ".mjs"));
+              assert.equal(run({ name }, { targets: [targets[absent]] }, assert.fail).status,
+                renamed ? "unavailable" : "conflict");
+            }
+          }
+        }
+        const name = renamed ? "task-triage" : calls[selected[0]];
+        const file = path.join(projectViews[0], "triage-common/trial/workflow.mjs");
+        await writeFile(file, "// stale copy\n");
+        await assert.rejects(loadTrial(projectViews[0], name, selected), /stale workflow/);
+        assertOk(install());
+        await loadTrial(projectViews[0], name, selected);
+        if (renamed && selected.length === 2) {
+          await assert.rejects(loadTrial(projectViews[0], name, ["github"]), /unexpected or missing link azure/);
+        }
+
+        // Simulate a stale module from a joint copy left beside a new
+        // single-provider entry. Its mere presence cannot select it.
+        if (renamed && selected.length === 1) {
+          const absent = selected[0] === "github" ? "azure" : "github";
+          await cp(path.join(repoRoot, "setup/test/fixtures/task-triage/trial", absent + ".mjs"),
+            path.join(projectViews[0], "triage-common/trial", absent + ".mjs"));
+          const run = await loadTrial(projectViews[0], name, selected);
+          assert.equal(run({ name }, { targets: [targets[absent]] }, assert.fail).status, "unavailable");
+        }
+        const base = path.join(fixture.dotfiles, "skills/profiles/base.json");
+        const data = JSON.parse(await readFile(base, "utf8"));
+        data.external.push({ source: "example/skills", skills: [name] });
+        await writeFile(base, JSON.stringify(data));
+        const collision = path.join(fixture.outParent, "collision");
+        for (const result of [install(), runExport([...args, "--out", collision], fixture)]) {
+          assert.notEqual(result.status, 0);
+          assert.match(result.stderr, /skill name collision/);
+        }
+        assert.equal(existsSync(collision), false);
+      }));
+  }
+}
