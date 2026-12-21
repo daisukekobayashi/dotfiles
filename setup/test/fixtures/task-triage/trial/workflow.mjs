@@ -11,12 +11,7 @@ export function run({ request, context, fixed, modules, attempt }) {
   if (request.provider !== undefined && !["github", "azure"].includes(request.provider)) return { status: "conflict" };
   const provider = fixed ?? request.provider;
   if (provider && !modules[provider]?.open) return { status: "unavailable" };
-  const original = request.resume?.target;
-  if (original && request.delegated &&
-      (original.provider !== request.delegated.provider || original.repo !== request.delegated.repo)) {
-    return { status: "conflict" };
-  }
-  const selection = modules.target.select({ ...request, provider, delegated: original ?? request.delegated }, context);
+  const selection = modules.target.select({ ...request, provider }, context);
   if (!selection.target) return selection;
   const { target } = selection;
   const adapter = modules[target.provider];
@@ -50,13 +45,15 @@ export function run({ request, context, fixed, modules, attempt }) {
 
 function classify(item, represented, uncertain) {
   const reasons = [];
+  if (item.done) reasons.push("completed");
   const blockers = item.dependencies.filter(link => link.done === false).map(link => link.key);
   if (blockers.length) reasons.push("blocked");
   if (item.children.some(link => link.done === false)) reasons.push("tracker");
   if (represented) reasons.push("active");
   if (item.signals.includes("duplicate")) reasons.push("duplicate");
   if (item.signals.includes("future")) reasons.push("out of scope");
-  if (uncertain || item.uncertain || [...item.dependencies, ...item.children].some(link => link.done == null)) {
+  if (uncertain || item.uncertain || item.done == null ||
+      [...item.dependencies, ...item.children].some(link => link.done == null)) {
     reasons.push("unresolved");
   }
   return { id: item.id, reasons, blockers };
@@ -70,22 +67,49 @@ function detail(item, data, gaps) {
   }
   item.full = !full.unread;
   item.uncertain ||= full.unread;
+  if (full.done !== item.done) {
+    gaps.push("state changed #" + item.id);
+    item.done = full.done;
+  }
   const { text, comments } = full;
   item.signals.push(...text.split("\n"), ...comments);
   item.areas = text.match(/^Touched Areas: (.+)$/m)?.[1].split(", ");
   item.resources = text.match(/^Shared Resources: (.+)$/m)?.[1].split(", ") ?? [];
-  item.after = [...text.matchAll(/^After #(\d+)$/gm)].map(match => Number(match[1]));
+  item.after = [...new Set([...text.matchAll(/^After #(\d+)$/gm)].map(match => Number(match[1])))];
   const native = new Set(item.dependencies.map(link => link.key));
   const written = new Set();
-  for (const match of text.matchAll(/^Blocked by #(\d+)$/gm)) {
-    const id = Number(match[1]);
+  const ids = new Set([...text.matchAll(/^Blocked by #(\d+)$/gm)].map(match => Number(match[1])));
+  for (const id of ids) {
     const listed = data.items.find(other => other.id === id);
-    const link = listed ? { key: listed.key, done: false } : data.blocker(id);
+    const link = listed ? { key: listed.key, done: listed.done } : data.blocker(id);
     written.add(link.key);
-    if (!item.dependencies.some(other => other.key === link.key)) item.dependencies.push(link);
+    item.dependencies.push(link);
   }
   if (!item.fallback && (native.size !== written.size || [...native].some(key => !written.has(key)))) {
     gaps.push("text/native disagreement #" + item.id);
+  }
+}
+
+// Reconcile all observations of each scoped dependency, including children
+// and the candidates themselves. Only unanimous completion clears a link.
+function reconcile(items, gaps) {
+  const states = new Map();
+  for (const item of items) {
+    for (const { key, done } of [item, ...item.dependencies, ...item.children]) {
+      if (!states.has(key)) states.set(key, new Set());
+      states.get(key).add(done);
+    }
+  }
+  const resolved = new Map();
+  for (const [key, observed] of states) {
+    if (observed.size > 1 && !gaps.includes("state disagreement " + key)) gaps.push("state disagreement " + key);
+    const done = observed.has(false) ? false : observed.has(undefined) ? undefined : true;
+    resolved.set(key, { key, done });
+  }
+  const unique = links => [...new Set(links.map(link => resolved.get(link.key)))];
+  for (const item of items) {
+    item.dependencies = unique(item.dependencies);
+    item.children = unique(item.children);
   }
 }
 
@@ -93,13 +117,15 @@ function detail(item, data, gaps) {
 // The same classification and parallel checks apply to both lenses.
 function rank(item, items, lens, guidance) {
   const has = signal => item.signals.includes(signal);
-  const dependents = items.filter(other => other.dependencies.some(link => link.key === item.key && link.done === false));
+  const dependents = items.filter(other => other !== item && !other.done &&
+    other.dependencies.some(link => link.key === item.key && link.done === false));
   let reason;
   let order;
   if (lens === "deliver") {
-    const core = other => other.signals.includes(guidance.core);
+    const core = other => other.signals.includes(guidance.core) || other.features?.includes(guidance.core);
     const foundation = has("foundation") && (dependents.some(core) || has("preempts contract") ||
-      items.some(other => core(other) && item.resources.some(resource => other.resources?.includes(resource))));
+      items.some(other => other !== item && !other.done && core(other) &&
+        item.resources.some(resource => other.resources?.includes(resource))));
     const choices = [
       [foundation, "foundation"],
       [core(item) && has("vertical slice"), "core slice"],
@@ -134,16 +160,20 @@ function overlaps(a, b) {
   return a.some(x => b.some(y => key(x).startsWith(key(y)) || key(y).startsWith(key(x))));
 }
 
-function parallel(wave, changes, resources) {
+function parallel(wave, items, changes, resources) {
   const group = [], conflicts = [], unverified = [], overlapsWith = [];
   for (const item of wave) {
-    if (!item.full || !item.areas?.length || changes.some(paths => !paths)) unverified.push(item.id);
-    if (item.resources.some(resource => resources.includes(resource)) ||
+    const required = item.after.map(id => items.find(other => other.id === id));
+    if (!item.full || !item.areas?.length || changes.some(paths => !paths) ||
+        required.some(other => other?.done == null)) unverified.push(item.id);
+    const waiting = required.filter(other => other?.done === false);
+    for (const other of waiting) overlapsWith.push([other.id, item.id]);
+    if (waiting.length ||
+        item.resources.some(resource => resources.includes(resource)) ||
         item.areas && changes.some(paths => paths && overlaps(item.areas, paths))) conflicts.push(item.id);
     if (unverified.includes(item.id) || conflicts.includes(item.id)) continue;
     const other = group.find(member => overlaps(item.areas, member.areas) ||
-      item.resources.some(resource => member.resources.includes(resource)) ||
-      item.after.includes(member.id) || member.after.includes(item.id));
+      item.resources.some(resource => member.resources.includes(resource)));
     if (other) overlapsWith.push([other.id, item.id]);
     else group.push(item);
   }
@@ -159,10 +189,13 @@ function recommend({ target, lens, data, checkout, guidance, gaps, read }) {
   // In these cases every actionable row may run in parallel. Expand to
   // the next wave, native dependents and rows whose text can change class.
   while (true) {
-    const ready = items.filter(item => !classifyNow(item).reasons.length);
-    const band = items.filter(item => !attempted.has(item) && (
-      ready.includes(item) || item.fallback || item.signals.includes("follow-up") ||
-      item.dependencies.some(link => ready.some(other => other.key === link.key))));
+    reconcile(items, gaps);
+    const seeds = items.filter(item => !item.done && (!classifyNow(item).reasons.length ||
+      item.fallback || item.signals.includes("follow-up")));
+    const sources = new Set([...attempted, ...seeds].map(item => item.key));
+    const band = items.filter(item => !item.done && !attempted.has(item) && (
+      sources.has(item.key) ||
+      item.dependencies.some(link => link.done === false && sources.has(link.key))));
     if (!band.length) break;
     for (const item of band) {
       attempted.add(item);
@@ -200,7 +233,7 @@ function recommend({ target, lens, data, checkout, guidance, gaps, read }) {
     gaps, excluded, evidence: items, details: items.filter(item => item.full).map(item => item.id),
     listOnly: items.filter(item => !attempted.has(item)).map(item => item.id),
     order: ranked.map(({ id, reason }) => ({ id, reason })),
-    wave: wave.map(item => item.id), ...parallel(wave, changes, resources), nextWave,
+    wave: wave.map(item => item.id), ...parallel(wave, items, changes, resources), nextWave,
     next: next?.id ?? null, reason: ranked[0]?.reason ?? "none actionable",
   };
 }

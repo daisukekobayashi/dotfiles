@@ -35,9 +35,9 @@ export function example(provider) {
     ["project", [], azureContext],
     ["query", ["demo"], { rawCount: 3, rows: tasks.map(([id, title, tags]) =>
       ({ id, title, tags, rev: 1, project: "demo", state: "Active" })) }],
+    ["completed-states", ["demo"], ["Done"]],
     ["relations", [7], links()],
     ["relations", [8], links([7])],
-    ["completed-states", ["demo"], ["Done"]],
     ["relations", [9], links()],
     ["active-prs", [0], { rows: [] }],
   ];
@@ -46,7 +46,7 @@ export function example(provider) {
   for (const [id, , , area] of tasks) {
     const text = (id === 8 ? "Blocked by #7\n" : "") + "Touched Areas: " + area;
     script.push(github ? ["issue", [id], { number: id, state: "open", body: text, comments: [] }] :
-      ["fields", [id], { id, description: text, commentCount: 0 }]);
+      ["fields", [id], { id, project: "demo", state: "Active", description: text, commentCount: 0 }]);
   }
   script.push(["history", ["."], clean], ["committed", [".", base], []], ["dirty", ["."], []]);
   return structuredClone(script);

@@ -7,15 +7,13 @@ function validTarget(t) {
   return parts.length === length && parts.every((part) => /^[a-z0-9_-]+$/.test(part));
 }
 
-export function select({ provider, target, delegated }, { targets = [], azureDefault }) {
+export function select({ provider, target, delegated, resume }, { targets = [], azureDefault }) {
   if (provider !== undefined && !["github", "azure"].includes(provider)) return { status: "conflict" };
-  if (!targets.every(validTarget) || (target !== undefined && !validTarget(target)) ||
-      (delegated !== undefined && !validTarget(delegated))) {
-    return { status: "conflict" };
-  }
+  const bindings = [target, delegated, resume?.target].filter(value => value !== undefined);
+  if (!targets.every(validTarget) || !bindings.every(validTarget)) return { status: "conflict" };
   const same = (a, b) => a.provider === b.provider && a.repo === b.repo;
-  if (target && delegated && !same(target, delegated)) return { status: "conflict" };
-  const bound = target ?? delegated;
+  const [bound] = bindings;
+  if (bindings.some(value => !same(bound, value))) return { status: "conflict" };
   if (provider && bound && provider !== bound.provider) return { status: "conflict" };
 
   const matches = targets.filter((t) => (!provider || t.provider === provider) && (!bound || same(t, bound)));
@@ -23,7 +21,9 @@ export function select({ provider, target, delegated }, { targets = [], azureDef
   const first = matches[0];
   if (!matches.every((t) => same(t, first))) return { status: "ask" };
   if (first.provider === "azure") {
-    if (azureDefault && !same(azureDefault, first)) return { status: "conflict" };
+    if (azureDefault !== undefined && (!validTarget(azureDefault) || !same(azureDefault, first))) {
+      return { status: "conflict" };
+    }
     // Delegation binds the target but cannot choose between distinct Azure remotes.
     if (!target && targets.some((t) => t.provider === "azure" && !same(t, first))) return { status: "ask" };
   }

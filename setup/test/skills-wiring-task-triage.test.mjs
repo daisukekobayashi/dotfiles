@@ -660,6 +660,10 @@ for (const renamed of [false, true]) {
       step(foundation, details, 7)[2][text] += "\nShared Resources: schema";
       step(foundation, details, 9)[2][text] += "\nShared Resources: schema\nfoundation";
       assert.equal(check(foundation).reason, "foundation");
+      const self = example(provider);
+      step(self, details, 7)[2][text] += "\nvertical slice";
+      step(self, details, 9)[2][text] += "\nfoundation\nexport\nShared Resources: unrelated";
+      assert.equal(check(self).reason, "core slice");
       const inherited = example(provider);
       step(inherited, details, 8)[2][text] += "\ninferred:high";
       step(inherited, details, 9)[2][text] += "\nBlocked by #7";
@@ -674,6 +678,14 @@ for (const renamed of [false, true]) {
       if (renamed) assert.equal(check([], { target: undefined }).status, "ask");
       assert.equal(check([], { delegated: other }).status, "conflict");
       assert.equal(check([], { target: { ...target, host: "other.example" } }).status, "conflict");
+      const foreign = { ...target, host: "other.example" };
+      assert.equal(check([], { resume: result, delegated: foreign }).status, "conflict");
+      assert.equal(check([], { resume: { target: foreign }, delegated: target }).status, "conflict");
+      if (!gh) {
+        for (const resume of [undefined, result]) {
+          assert.equal(check([], { resume }, { ...both, azureDefault: foreign }).status, "conflict");
+        }
+      }
       assert.equal(check([], {}, { targets: [other] }).status, "conflict");
       assert.equal(check([normal[0], [normal[1][0], [], { ...normal[1][2], host: "other.example" }]]).status, "conflict");
       const missingBasis = example(provider).slice(0, -3);
@@ -698,6 +710,7 @@ for (const renamed of [false, true]) {
       }
       omit(changed, details, 7, 8);
       const revised = check(changed, { resume: denied });
+      assert.deepEqual(check(changed, { resume: result }), revised);
       assert.equal(revised.next, 9);
       assert.deepEqual(revised.listOnly, [7, 8]);
       assert.deepEqual(revised.excluded[0].blockers, [gh ? "other/demo#7" : "example/other#31"]);
@@ -719,6 +732,38 @@ for (const renamed of [false, true]) {
       const none = check(blocked);
       assert.equal(none.next, null);
       assert.equal(none.reason, "none actionable");
+
+      // #9 is blocked by a member of the next wave. Its text changes
+      // #7's priority and must be read even without a follow-up label.
+      const chain = example(provider);
+      if (gh) step(chain, "blockers", 9)[2].rows.push({ repository: target.repo, number: 8, state: "open" });
+      else step(chain, "relations", 9)[2].predecessors.push(8);
+      step(chain, details, 9)[2][text] += "\nBlocked by #8\nBlocked by #7\ninferred:high";
+      const expanded = check(chain, { lens: "stabilize" });
+      assert.deepEqual(expanded.details, [7, 8, 9]);
+      assert.equal(expanded.reason, "unblocks severe work");
+      // A cycle in the band must not revisit an already-read item.
+      if (gh) step(chain, "blockers", 8)[2].rows.push({ repository: target.repo, number: 9, state: "open" });
+      else step(chain, "relations", 8)[2].predecessors.push(9);
+      assert.deepEqual(check(chain).details, [7, 8, 9]);
+
+      const ordered = example(provider);
+      if (gh) step(ordered, "blockers", 8)[2].rows = [];
+      else step(ordered, "relations", 8)[2].predecessors = [];
+      step(ordered, details, 8)[2][text] = "Touched Areas: docs";
+      step(ordered, details, 9)[2][text] += "\nAfter #7";
+      step(ordered, "checkout")[2].worktrees.push({ path: "w7", task: "example/demo#7" });
+      omit(ordered, details, 7);
+      ordered.push(["history", ["w7"], clean], ["committed", ["w7", trialBase], ["src/export"]], ["dirty", ["w7"], []]);
+      const constrained = check(ordered);
+      assert.deepEqual(constrained.wave, [8, 9]);
+      assert.deepEqual(constrained.groups, []);
+      assert.deepEqual(constrained.conflicts, [9]);
+      assert.deepEqual(constrained.overlapsWith, [[7, 9]]);
+      const duplicate = example(provider).slice(0, 3);
+      const rows = duplicate[2][2].rows;
+      rows.push({ ...rows[0], state: gh ? "closed" : "Done" });
+      assert.equal(check(duplicate).status, "conflict");
 
       const dirty = example(provider);
       step(dirty, "dirty")[2].push("src/export/format.js");
@@ -745,6 +790,26 @@ for (const renamed of [false, true]) {
       assert.equal(check(missingPulls).next, null);
 
       if (gh) {
+        const stale = example(provider);
+        step(stale, "blockers", 8)[2].rows[0].state = "closed";
+        step(stale, "issues")[2].rows[1].labels.push("severity:high");
+        const checked = check(stale, { lens: "stabilize" });
+        assert.equal(checked.next, 9);
+        assert.deepEqual(checked.excluded[0].blockers, ["example/demo#7"]);
+        assert.ok(checked.gaps.includes("state disagreement example/demo#7"));
+        for (const [before, after] of [["closed", "open"], ["open", "closed"]]) {
+          const conflicting = example(provider);
+          const ref = { repository: target.repo, number: 31, state: before };
+          step(conflicting, "blockers", 7)[2].rows.push(ref, ref);
+          step(conflicting, "issues")[2].rows[0].labels.push("follow-up");
+          step(conflicting, "issue", 7)[2].body += "\nBlocked by #31\nBlocked by #31";
+          conflicting.splice(conflicting.indexOf(step(conflicting, "issue", 8)), 0,
+            ["issue-state", [31], { number: 31, state: after }]);
+          const merged = check(conflicting);
+          assert.equal(merged.next, 9);
+          assert.deepEqual(merged.excluded[0].blockers, ["example/demo#31"]);
+          assert.ok(merged.gaps.includes("state disagreement example/demo#31"));
+        }
         const fallback = example(provider);
         step(fallback, "blockers", 8)[2] = null;
         step(fallback, "children", 8)[2].rows.push({ repository: target.repo, number: 100, state: "open" });
@@ -764,13 +829,68 @@ for (const renamed of [false, true]) {
         assert.deepEqual(check(prs).unverified, [7, 9]);
         pull.closingIssuesReferences[0].repository = target.repo;
         omit(prs, details, 7, 8);
+        step(prs, details, 9)[2].body += "\nAfter #7";
         assert.deepEqual(check(prs).excluded[0].reasons, ["active"]);
+        assert.deepEqual(check(prs).conflicts, [9]);
         const paged = example(provider);
         const rows = step(paged, "issues")[2];
         rows.more = true;
         paged.splice(paged.indexOf(step(paged, "pulls")), 0, ["issues", [2], { rows: rows.rows.splice(2) }]);
         assert.deepEqual(check(paged), result);
       } else {
+        const done = example(provider);
+        step(done, "query")[2].rows[0].state = "Done";
+        omit(done, "fields", 7);
+        const completed = check(done);
+        assert.deepEqual(completed.excluded, [{ id: 7, reasons: ["completed"], blockers: [] }]);
+        assert.deepEqual(completed.wave, [8, 9]);
+        assert.deepEqual(completed.groups, [[8, 9]]);
+        step(done, "relations", 8)[2].predecessors = [];
+        assert.deepEqual(check(done).wave, [8, 9]);
+        const moved = example(provider);
+        step(moved, "fields", 7)[2].state = "Done";
+        const updated = check(moved);
+        assert.equal(updated.next, 9);
+        assert.ok(updated.gaps.includes("state changed #7"));
+        assert.deepEqual(updated.excluded[0].reasons, ["completed"]);
+        const partialState = example(provider);
+        step(partialState, "completed-states")[2] = null;
+        omit(partialState, "fields", 7, 8, 9);
+        assert.equal(check(partialState).next, null);
+        const disagreement = example(provider);
+        step(disagreement, "relations", 9)[2].predecessors.push(31, 31);
+        const foreignState = { id: 31, project: "other", state: "Done" };
+        disagreement.splice(disagreement.indexOf(step(disagreement, "active-prs")), 0,
+          ["linked-state", [31], foreignState], ["completed-states", ["other"], ["Done"]]);
+        step(disagreement, "fields", 9)[2].description += "\nBlocked by #31";
+        disagreement.splice(-3, 0, ["linked-state", [31], { ...foreignState, state: "Active" }]);
+        const validated = check(disagreement);
+        assert.deepEqual(validated.excluded[1].blockers, ["example/other#31"]);
+        assert.ok(validated.gaps.includes("state disagreement example/other#31"));
+        const wrongProject = example(provider);
+        step(wrongProject, "fields", 9)[2].project = "other";
+        assert.deepEqual(check(wrongProject).excluded[1].reasons, ["unresolved"]);
+        for (const type of ["Epic", "Feature", "Task"]) {
+          const parent = example(provider);
+          step(parent, "query")[2].rows[0].tags = [];
+          step(parent, "relations", 9)[2].parents.push(50);
+          const feature = { id: 50, type, project: "demo", title: "export" };
+          parent.splice(parent.indexOf(step(parent, "active-prs")), 0, ["parent", [50], feature]);
+          assert.equal(check(parent).next, type === "Task" ? 7 : 9);
+          feature.project = "other";
+          assert.equal(check(parent).next, 7);
+          assert.ok(check(parent).gaps.includes("unverified parent #50"));
+        }
+        for (const pages of [1, 2]) {
+          const short = example(provider);
+          step(short, "fields", 9)[2].commentCount = pages;
+          if (pages === 2) short.splice(-3, 0, ["comments", [9, null], { comments: ["one"], next: "two" }]);
+          short.splice(-3, 0, ["comments", [9, pages === 2 ? "two" : null], { comments: [] }]);
+          const unread = check(short);
+          assert.deepEqual(unread.details, [7, 8]);
+          assert.deepEqual(unread.excluded[1].reasons, ["unresolved"]);
+          assert.ok(unread.gaps.includes("comment count mismatch #9"));
+        }
         const released = structuredClone(changed);
         step(released, "completed-states", "other")[2].push("Resolved");
         const start = released.indexOf(step(released, "fields", 9));
@@ -781,6 +901,11 @@ for (const renamed of [false, true]) {
           step(capped, "query")[2].rawCount = rawCount;
           assert.equal(check(capped).provisional, rawCount !== 999);
         }
+        const repeated = example(provider);
+        step(repeated, "fields", 9)[2].commentCount = 2;
+        repeated.splice(-3, 0, ["comments", [9, null], { comments: ["one"], next: "two" }],
+          ["comments", [9, "two"], { comments: ["two"], next: "two" }]);
+        assert.ok(check(repeated).gaps.includes("repeated comment token #9"));
         const comments = example(provider);
         step(comments, "fields", 9)[2].commentCount = 2;
         comments.splice(-3, 0, ["comments", [9, null], { comments: ["release blocker"], next: "second" }],
@@ -790,7 +915,8 @@ for (const renamed of [false, true]) {
         const fields = example(provider);
         const ninth = step(fields, "fields", 9);
         fields.splice(fields.indexOf(ninth), 1, ["fields", [9], { missingField: "repro" }],
-          ["fields-except", [9, "repro"], { id: 9, commentCount: 0, acceptance: ninth[2].description }]);
+          ["fields-except", [9, "repro"], { id: 9, project: "demo", state: "Active",
+            commentCount: 0, acceptance: ninth[2].description }]);
         assert.deepEqual(check(fields).groups, [[7, 9]]);
         const refs = example(provider);
         const source = { repository: "example/demo/fork", ref: "refs/heads/topic" };

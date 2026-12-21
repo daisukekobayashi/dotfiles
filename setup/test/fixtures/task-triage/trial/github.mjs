@@ -21,12 +21,14 @@ export function open(repo, read, gaps) {
   }
 
   const issues = pages("issues");
+  if (new Set(issues.rows.map(row => row.number)).size !== issues.rows.length ||
+      issues.rows.some(row => row.repository !== undefined && row.repository !== repo)) return;
   const prs = pages("pulls");
-  const items = issues.rows.map(({ number, title, updatedAt, labels, milestone }) => {
+  const items = issues.rows.map(({ number, title, updatedAt, labels, milestone, state = "open" }) => {
     const blockers = pages("blockers", number);
     const children = pages("children", number);
     return {
-      id: number, key: repo + "#" + number, title, revision: updatedAt,
+      id: number, ...link({ repository: repo, number, state }), title, revision: updatedAt,
       signals: [...labels, milestone].filter(Boolean),
       dependencies: blockers.rows.map(link), children: children.rows.map(link),
       fallback: blockers.incomplete, uncertain: children.incomplete,
@@ -40,12 +42,17 @@ export function open(repo, read, gaps) {
     },
     detail(id) {
       const issue = read("issue", id);
-      if (issue?.number === id && issue.state === "open") return { text: issue.body, comments: issue.comments };
+      if (issue?.number === id && (issue.repository === undefined || issue.repository === repo)) {
+        const { done } = link({ repository: repo, number: id, state: issue.state });
+        return { text: issue.body, comments: issue.comments, done };
+      }
       if (issue) gaps.push("changed issue #" + id);
     },
     blocker(id) {
       const state = read("issue-state", id);
-      return link({ repository: repo, number: id, state: state?.number === id ? state.state : undefined });
+      const verified = state?.number === id && (state.repository === undefined || state.repository === repo);
+      if (state && !verified) gaps.push("unverified issue #" + id);
+      return link({ repository: repo, number: id, state: verified ? state.state : undefined });
     },
     paths(pr) {
       const result = read("pull-files", pr.number);

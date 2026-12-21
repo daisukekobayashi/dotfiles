@@ -9,26 +9,43 @@ export function open(repo, read, gaps) {
       context.project !== project || context.repository !== repository || !context.defaultBranch) return;
   const query = read("query", project);
   const rows = query?.rows ?? [];
-  if (rows.some(row => row.project !== project)) return;
+  const inOrg = item => item.organization === undefined || item.organization === org;
+  if (rows.some(row => !inOrg(row) || row.project !== project) ||
+      new Set(rows.map(row => row.id)).size !== rows.length) return;
   const states = new Map();
-  function link(id) {
-    const item = rows.find(row => row.id === id) ?? read("linked-state", id);
-    const scope = item?.id === id ? item.project : undefined;
+  function completion(scope, state) {
     if (scope && !states.has(scope)) states.set(scope, read("completed-states", scope));
     const completed = states.get(scope);
+    return state && Array.isArray(completed) && completed.length ? completed.includes(state) : undefined;
+  }
+  function link(id) {
+    const item = rows.find(row => row.id === id) ?? read("linked-state", id);
+    const scope = item?.id === id && inOrg(item) ? item.project : undefined;
+    if (!scope) gaps.push("unverified linked Work Item #" + id);
     return {
       key: org + "/" + (scope ?? "?") + "#" + id,
-      done: item?.state && completed ? completed.includes(item.state) : undefined,
+      done: completion(scope, item?.state),
     };
   }
+  function parentFeatures(id) {
+    const parent = rows.find(row => row.id === id && row.type) ?? read("parent", id);
+    if (parent?.id !== id || !inOrg(parent) || parent.project !== project || !parent.type) {
+      gaps.push("unverified parent #" + id);
+      return [];
+    }
+    return ["Epic", "Feature"].includes(parent.type) ? [parent.title, ...(parent.tags ?? [])] : [];
+  }
   const items = rows.map(row => {
+    const done = completion(project, row.state);
     const relations = read("relations", row.id);
     return {
-      id: row.id, key: org + "/" + project + "#" + row.id, revision: row.rev, title: row.title,
+      id: row.id, key: org + "/" + project + "#" + row.id, done, revision: row.rev, title: row.title,
       signals: [...row.tags, row.iteration, row.severity && "severity:" + row.severity,
         row.priority && "priority:" + row.priority].filter(Boolean),
-      dependencies: relations?.predecessors.map(link) ?? [], children: relations?.children.map(link) ?? [],
-      parents: relations?.parents, pullRequests: relations?.pullRequests, uncertain: !relations,
+      dependencies: [...new Set(relations?.predecessors)].map(link),
+      children: [...new Set(relations?.children)].map(link),
+      parents: relations?.parents, features: [...new Set(relations?.parents)].flatMap(parentFeatures),
+      pullRequests: relations?.pullRequests, uncertain: !relations,
     };
   });
   const prs = [];
@@ -56,22 +73,31 @@ export function open(repo, read, gaps) {
     detail(id) {
       let fields = read("fields", id);
       if (fields?.missingField) fields = read("fields-except", id, fields.missingField);
-      if (fields?.id !== id) {
+      if (fields?.id !== id || !inOrg(fields) || fields.project !== project) {
         if (fields) gaps.push("changed Work Item #" + id);
         return;
       }
       const text = [fields.description, fields.repro, fields.acceptance].filter(Boolean).join("\n");
+      const done = completion(project, fields.state);
       const comments = [];
+      const seen = new Set();
       let token = null;
       if (fields.commentCount > 0) {
         do {
+          if (seen.has(token)) {
+            gaps.push("repeated comment token #" + id);
+            return { text, comments, done, unread: true };
+          }
+          seen.add(token);
           const page = read("comments", id, token);
-          if (!page) return { text, comments, unread: true };
+          if (!page) return { text, comments, done, unread: true };
           comments.push(...page.comments);
           token = page.next;
         } while (token);
       }
-      return { text, comments };
+      const unread = comments.length !== fields.commentCount;
+      if (unread) gaps.push("comment count mismatch #" + id);
+      return { text, comments, done, unread };
     },
     paths(pr) {
       const ids = [];

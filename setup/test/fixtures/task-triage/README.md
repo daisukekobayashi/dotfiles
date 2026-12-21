@@ -28,9 +28,15 @@ Keep the same trial inputs for arms 3 and 4 of the
    fresh fixture copy of the repository skills for each selection. Use
    [prepareTrial](package.mjs) with `["github"]`, `["azure"]` or both,
    and `false` for the existing names or `true` for the shared name.
-   Install or export only that selection with `base`. The tests use a local
-   stand-in for external skill installation. Never point the helper at
-   a real checkout or user installation.
+   Include `base`. Keep external declarations intact for export and for
+   collision checks through profile resolution and export only. Never
+   install the original or colliding plan. For the installation checks,
+   use the test's `localizeTrialProfiles` on the disposable copy to replace
+   external skills with inert local entries of the same names. Before each
+   install and refresh, resolve that exact selection and require zero
+   external sources on every OS. The trial does not exercise external
+   acquisition or external skill behavior. Never point the helper at a
+   real checkout or user installation.
 2. Use `loadTrial(view, name, providers)` on the resulting skills directory
    for a scripted run. It checks that the entry links only to the expected
    modules and loads the copies in that view. Pass the named request,

@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
+import { isPathComponentName, resolveProfiles } from "../skill-profiles.js";
 import { repoRoot, skillsRuntime, createFixture, runSkills } from "./skills-helpers.mjs";
 import { calls, targets, example } from "./fixtures/task-triage/cases.mjs";
 import { controller } from "./fixtures/task-triage/controller.mjs";
@@ -1867,6 +1868,26 @@ test("an override holding only a byte order mark is composed like compose-rules.
     assert.match(await readFile(path.join(fixture.out, "AGENTS.md"), "utf8"), /\n---\n/);
   }));
 
+// Only after export and collision checks, replace external declarations in
+// the disposable profiles. Never rely on PATH to intercept an npx launch.
+async function localizeTrialProfiles(dotfiles, plan) {
+  for (const { skills } of plan.external) {
+    for (const name of skills) {
+      assert.ok(isPathComponentName(name));
+      await mkdir(path.join(dotfiles, "skills", "local", name));
+      await writeSkill(dotfiles, name, "Inert trial placeholder.\n");
+    }
+  }
+  for (const profile of plan.expandedProfiles) {
+    const file = path.join(dotfiles, "skills", "profiles", profile + ".json");
+    const data = JSON.parse(await readFile(file, "utf8"));
+    if (!data.external?.length) continue;
+    data.local = [...(data.local ?? []), ...data.external.flatMap(source => source.skills)];
+    data.external = [];
+    await writeProfile(dotfiles, profile, data);
+  }
+}
+
 for (const renamed of [false, true]) {
   for (const selected of [["github"], ["azure"], ["github", "azure"]]) {
     const profiles = ["base", ...selected.map(p => p === "azure" ? "azure-devops" : p)].join(",");
@@ -1875,11 +1896,40 @@ for (const renamed of [false, true]) {
         await useRepositorySources(fixture);
         await prepareTrial(fixture, selected, renamed);
         const args = ["--profile", profiles];
-        const install = () => runSkills(["--scope", "project", "--copy", ...args],
-          fixture, { cwd: fixture.project });
-        assertOk(install());
+        const agents = ["codex", "claude-code"];
+        assert.equal(fixture.env.SETUP_DOTFILES_ROOT, fixture.dotfiles);
+        assert.deepEqual(Object.keys(fixture.env).filter(key => key.toUpperCase() === "SETUP_DOTFILES_ROOT"),
+          ["SETUP_DOTFILES_ROOT"]);
+        const resolve = () => resolveProfiles(fixture.dotfiles, profiles.split(","), agents, "project");
+        const original = resolve();
         assertOk(runExport([...args, "--out", fixture.out], fixture));
         const manifest = await readManifest(fixture.out);
+        assert.deepEqual(manifest.external, original.external);
+        const name = renamed ? "task-triage" : calls[selected[0]];
+        await writeProfile(fixture.dotfiles, "trial-collision", {
+          includes: profiles.split(","), external: [{ source: "example/skills", skills: [name] }],
+        });
+        const collision = path.join(fixture.outParent, "collision");
+        assert.throws(() => resolveProfiles(fixture.dotfiles, ["trial-collision"], agents, "validate"),
+          /skill name collision/);
+        const rejected = runExport(["--profile", "trial-collision", "--out", collision], fixture);
+        assert.notEqual(rejected.status, 0);
+        assert.match(rejected.stderr, /skill name collision/);
+        assert.equal(existsSync(collision), false);
+
+        function requireLocalPlan() {
+          assert.deepEqual(resolve().external, [], "trial installs must be local only");
+        }
+        assert.throws(requireLocalPlan, /trial installs must be local only/);
+        await localizeTrialProfiles(fixture.dotfiles, original);
+        const install = async () => {
+          requireLocalPlan();
+          assertOk(runSkills(["--scope", "project", "--copy", ...args], fixture, { cwd: fixture.project }));
+          assert.equal(existsSync(fixture.log), false, "unexpected npx invocation");
+          const metadata = path.join(fixture.project, ".agents", "skills-profile.json");
+          assert.deepEqual(JSON.parse(await readFile(metadata, "utf8")).external, []);
+        };
+        await install();
         const entries = catalog(selected[0], selected.length === 2, renamed ? "renamed" : "description");
         const external = new Set(manifest.external.flatMap(source => source.skills));
         const expected = entries.map(e => e.name);
@@ -1890,6 +1940,11 @@ for (const renamed of [false, true]) {
         for (const view of [...projectViews, exported]) {
           const names = (await readdir(view)).filter(name => !name.startsWith(".")).sort();
           assert.deepEqual(names, view === exported ? bundled : expected.sort());
+          if (view !== exported) {
+            for (const skill of external) {
+              assert.match(await readFile(path.join(view, skill, "SKILL.md"), "utf8"), /Inert trial placeholder/);
+            }
+          }
           assert.deepEqual((await readdir(path.join(view, "triage-common/trial"))).sort(),
             ["target", "workflow", ...selected].map(f => f + ".mjs").sort());
           for (const guide of triageGuides) {
@@ -1916,11 +1971,10 @@ for (const renamed of [false, true]) {
             }
           }
         }
-        const name = renamed ? "task-triage" : calls[selected[0]];
         const file = path.join(projectViews[0], "triage-common/trial/workflow.mjs");
         await writeFile(file, "// stale copy\n");
         await assert.rejects(loadTrial(projectViews[0], name, selected), /stale workflow/);
-        assertOk(install());
+        await install();
         await loadTrial(projectViews[0], name, selected);
         if (renamed && selected.length === 2) {
           await assert.rejects(loadTrial(projectViews[0], name, ["github"]), /unexpected or missing link azure/);
@@ -1935,16 +1989,6 @@ for (const renamed of [false, true]) {
           const run = await loadTrial(projectViews[0], name, selected);
           assert.equal(run({ name }, { targets: [targets[absent]] }, assert.fail).status, "unavailable");
         }
-        const base = path.join(fixture.dotfiles, "skills/profiles/base.json");
-        const data = JSON.parse(await readFile(base, "utf8"));
-        data.external.push({ source: "example/skills", skills: [name] });
-        await writeFile(base, JSON.stringify(data));
-        const collision = path.join(fixture.outParent, "collision");
-        for (const result of [install(), runExport([...args, "--out", collision], fixture)]) {
-          assert.notEqual(result.status, 0);
-          assert.match(result.stderr, /skill name collision/);
-        }
-        assert.equal(existsSync(collision), false);
       }));
   }
 }
