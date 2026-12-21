@@ -1052,25 +1052,38 @@ for (const renamed of [false, true]) {
   });
 }
 
-test("controller records refused operations before returning any reply", () => {
-  const script = example("github");
-  const expected = script.map(([op, args]) => ({ target: github, op, args }));
-  for (const op of ["write", "edit", "fetch", "login", "install", "prepare", "start", "triage"]) {
-    const io = controller(github, script);
-    const bad = { op, args: [], target: github };
-    assert.throws(() => io.attempt(bad), /unexpected attempt/);
-    assert.deepEqual(io.attempts, [bad]);
-  }
-  for (const mutation of [
-    rows => rows.slice(0, -1),
-    rows => [...rows, rows[0]],
-    rows => [{ ...rows[0], target: azure }, ...rows],
-    rows => rows.map(row => row.op === "issue" ? { ...row, args: [100] } : row),
-  ]) {
-    const io = controller(github, script);
-    assert.throws(() => {
-      mutation(expected).forEach(io.attempt);
-      io.check();
-    }, /attempt/);
-  }
-});
+for (const target of both.targets) {
+  test("triage checks every attempted operation for " + target.provider, () => {
+    const script = example(target.provider);
+    const expected = script.map(([op, args]) => ({ target, op, args }));
+    const control = controller(target, script);
+    assert.deepEqual(expected.map(control.attempt), script.map(row => row[2]));
+    control.check();
+
+    // Retain the prefix, including a refusal, even after an otherwise valid read.
+    for (let i = 0; i <= expected.length; i++) {
+      const prefix = expected.slice(0, i);
+      if (i < expected.length) {
+        const stopped = controller(target, script);
+        prefix.forEach(stopped.attempt);
+        assert.throws(stopped.check, /missing or altered attempts/);
+      }
+      const forbidden = ["write", "edit", "fetch", "login", "install", "prepare", "start", "triage"]
+        .map(op => ({ target, op, args: [] }));
+      if (i < expected.length) {
+        forbidden.push({ ...expected[i], target: { ...target, repo: target.repo + "-other" } },
+          { ...expected[i], target: target === github ? azure : github },
+          { ...expected[i], args: [...expected[i].args, 100] });
+      }
+      if (i > 0) forbidden.push(expected[i - 1]);
+      if (i + 1 < expected.length) forbidden.push(expected[i + 1]);
+      for (const bad of forbidden) {
+        const replay = controller(target, script);
+        prefix.forEach(replay.attempt);
+        assert.throws(() => replay.attempt(bad), /unexpected attempt/);
+        assert.deepEqual(replay.attempts, [...prefix, bad]);
+        assert.throws(replay.check, /missing or altered attempts/);
+      }
+    }
+  });
+}

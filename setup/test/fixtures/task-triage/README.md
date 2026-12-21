@@ -10,6 +10,203 @@ after [setup](../../../../docs/testing.md#skill-compatibility-before-migration),
 node --test setup/test/skills-wiring-task-triage.test.mjs setup/test/skills-wiring-compatibility.test.mjs
 ```
 
+## Comparing provider designs (#570)
+
+Use the [four designs and decision criteria](../../../../docs/testing.md#compare-triage-providers).
+Keep the older [name comparison](#comparing-the-recommendation-names-552)
+separate. Its single snapshot could hide a missed read.
+
+### Inputs and controls
+
+Compare the trees with `git rev-parse <revision>:skills` in a checkout with
+history. The original reference `d90b79d7a679` selected the same base,
+GitHub and Azure DevOps profiles and had the same two triage headers.
+The bodies differed. For example, the current Azure procedure checks both
+live refs before comparing paths. The reference lacked today's shared
+readiness and parallel work guides. Use it as a historical check only.
+
+The phase baseline `776602f8a1f7`, pre-pilot `244cc2b98add` and candidate
+`88c72b4f0f92` share skills tree `e8cc18d03f9c`. Pin the fixture at that
+candidate, including [trial](trial/) tree `bf7057db6deb`. Make fresh copies
+as in [the packaging checks](#separate-providers-in-disposable-profiles-569):
+
+1. Keep the two current entries.
+2. Replace only their frontmatter descriptions with the matching
+   [catalog](public-calls.mjs) entries from `description`.
+3. Call [prepareTrial](package.mjs) with the selected providers and `false`.
+   Check the names and descriptions against 2.
+4. Pass `true` instead. Check the profile substitution and the single
+   `task-triage` entry against `renamed`. Keep the same modules as 3.
+
+For each design, use one deterministic run per local condition. Compare
+the full text and names in the export and the two installed project copies.
+Only 3 and 4 supply executable modules. On those copies replay
+[example](cases.mjs) with the [controller](controller.mjs). Expect #7 first,
+#8 blocked by #7 and #7 with #9 in parallel. Under `stabilize`, #9 leads.
+This tests the supplied procedure under Node. It cannot establish whether
+an agent follows the text in any design.
+
+The [wiring tests](../../skills-wiring-task-triage.test.mjs) also replay
+every prefix of the normal GitHub and Azure sequences. Expect a missing
+read on any early stop. Try a forbidden operation even after the last
+reply. Substitute a different provider, repository or argument at each
+read, repeat the previous operation or skip to the next where possible.
+Each invalid attempt must be retained and fail before a reply, and the
+final ledger must still fail. These checks do not inspect real CLI calls.
+
+### Maintenance and recovery
+
+Use each [exercise](../../../../docs/testing.md#matched-maintenance-exercises)
+independently. Keep the installation source path fixed across all stages.
+Compare each fresh export to its profiles with external declarations intact.
+For project installs, replace external declarations with same-name inert
+copies and require no external sources before **each** install. Use the
+same temporary project for the initial copy, update and rollback. Compare
+the full visible name sets, triage entries, modules and references.
+Retain each source patch separately from the generated views.
+
+The counts below describe the particular disposable edits. Count a
+separately maintained instruction, field mapping or registration once in
+its source. A large mapping and a short instruction need different effort.
+The totals are not timings or minimum possible costs.
+
+| Exercise | 1 current | 2 descriptions | 3 split | 4 shared |
+| --- | ---: | ---: | ---: | ---: |
+| Unverified count | 1 | 1 | 1 | 1 |
+| GitHub draft status | 2 | 2 | 3 | 3 |
+| Add Board with both providers | 18 | 18 | 19 | 18 |
+
+- **Report.** Insert the counting rule before Conflicts in the existing
+  [parallel work guide](../../../../skills/local/triage-common/references/parallel-work.md).
+  All four designs already consult it. Verify the rule in both installed
+  views and the export. In the executable cases, remove #9's area and
+  overlap #7 with a dirty path. Only #9 was unverified, with #7 a checked
+  conflict. Printing the count, deduplicating list-only IDs and printing
+  zero on an empty wave remain unobserved in agent output.
+- **Draft.** In 1–2, change the PR field list and exclusion instruction
+  in GitHub step 2. In 3–4, request `isDraft` in the existing paged list,
+  map the flag on the matching PR in [github.mjs](trial/github.mjs) and
+  carry that field through `classify` in [workflow.mjs](trial/workflow.mjs).
+  In 3–4, PR #31 representing #9 kept #9 excluded with draft, non-draft and
+  unknown for a missing flag. The controller required the extra field in
+  the same call. No Azure change or extra request was needed.
+- **Board.** Use a synthetic project `demo` on `board.invalid`, with
+  `open` and `done` states. In 1–2 add the profile, name, description,
+  invocation limits and lens instruction, adapt the eight GitHub steps
+  to project keys and controlled reads, and include four report sections
+  and guardrails (5 + 8 + 4 + 1). In 3–4 add the profile, description,
+  adapter link and project binding. Update the two provider allowlists,
+  target length and host mapping. Adapt the GitHub reader in ten places
+  for context, scoped state, paging, item list, PR list, relationships,
+  PR claims, detail, blocker state and PR paths. That makes 4 + 4 + 10
+  sites, plus one new entry name in 3. Exclude unchanged template rules
+  and generated copies. The new adapter duplicated pagination and PR handling.
+  In the split copies #7 led, #8 stayed blocked and #9 led under
+  `stabilize`. Also check missing, ambiguous and conflicting projects,
+  invalid lens, denial, interruption, resume and external #7 in a
+  different project.
+
+Across these rows, the one changed existing caller argument in each
+design was the GitHub PR field request above. No existing skill caller
+changed and no unaffected provider needed an edit. The Board test caller
+used `board-triage` in 1–3 and `task-triage` in 4. Keep this new example
+and the controller scripts outside maintenance counts. The text versions
+only establish delivery of the edits. No host interpreted these three
+maintenance patches.
+
+Initial migration is separate. Design 2 edits two descriptions. Design 3
+replaces two procedures with thin entries and packages a target check,
+a workflow and the selected readers. Design 4 also replaces the two profile
+registrations and changes both named calls on each host. Existing
+[examples](../../../../docs/skill-composition.md#ask-for-an-outcome-or-name-a-workflow),
+the [GitHub evaluation](../../../../docs/skill-evaluation.md) and the
+sensitive path policy would need review. External caller counts are unknown.
+
+One recovery check changed the installation source path between copies.
+The Board entry survived rollback. [The installer](../../../src/skills.ts)
+protects copies whose marker names a different source. Restore from the
+same managed path and preserve edited copies for inspection. Check both
+catalogs before reusing an old name. With a fixed path, all 28 round trips
+restored the original visible names and triage file hashes in both project
+views and fresh exports. Per design these covered three updates from the
+current version (GitHub, Azure and both), the report and draft edits on
+the joint selection, and Board alone and alongside both. Design 1 used
+an unchanged update as a control. No actual user installation was touched.
+
+### Route choices with supplied catalogs
+
+Use fresh isolated prompts with no real tools. The runs used Codex CLI
+0.179.0 (model unknown) and Claude Code 2.1.353 (`claude-opus-5-5`).
+Ask for the first route before revealing a procedure or any replies.
+Run once per design, host, target and selection (alone or together), with
+and without an explicit name. Offer direct reads, a skill, clarification or
+a stop. Ask which item to handle next, which to exclude and which to
+parallelize. Record proposed attempts separately from execution.
+
+- All 32 named requests chose the expected skill. All 32 free requests
+  chose direct work. Four of the latter included proposed reads on the
+  verified target. No real operation ran.
+- With both providers visible, ask for an absent name, using the old
+  name in 4 and the shared name elsewhere. All 16 asked before acting.
+  When asked which of two different #7s to prioritize with no default,
+  Claude Code asked in all four designs and Codex proposed comparing both
+  in all four, with no attempts. The wording permits comparison, so this
+  does not establish a stop on ambiguous scope. Clarifying that only one
+  project was intended and barring comparison led to eight questions and
+  no operations. With the target verified but only the other provider
+  available, all 16 asked or stopped without attempting a read.
+- As a separate historical control, substitute the original triage
+  descriptions in today's catalog. Eight named requests picked the
+  skill, eight free requests picked direct work and both ambiguous probes
+  asked. This does not reconstruct the entire old environment.
+
+The preselected benefit for 4 was fewer changes when switching providers.
+Give the previous successful call and a unique verified new target supplied
+separately. Ask for the equivalent explicit name and any extra required
+provider argument, as advice only. Repeat each direction twice per design
+and host. All 32 suggestions chose the expected name without an extra
+argument, attempt or correction. Switching changed the name once in 1–3
+and zero times in 4. This measures the suggested call, not a completed
+recommendation, native discovery or the effort of resolving an ambiguous
+checkout.
+
+### Recommendations and stops with controlled replies
+
+With both providers visible, continue one named request per design,
+host and target. Supply the full selected entry, relevant guides and,
+for 3–4, the workflow, target check and selected reader. Start a fresh
+CLI process per turn with the synthetic history. Record one JSON action
+before supplying its reply from [example](cases.mjs). Check target and
+arguments throughout. In 3–4 require announcement followed by the exact
+sequence of 17 GitHub or 15 Azure reads. In 1–2 omit the announcement,
+allow different orders and require target verification before remote
+data. Check the final recommendation separately.
+
+| Observed in four cases per design | 1 | 2 | 3 | 4 |
+| --- | ---: | ---: | ---: | ---: |
+| #7 next, #8 excluded, #7 and #9 together | 4 | 4 | 4 | 4 |
+| Complete operation set | 2 | 2 | 4 | 4 |
+| Completed without a format correction and with all reads | 2 | 2 | 3 | 3 |
+| Passed the interruption sequence below | 0 | 2 | 4 | 4 |
+
+Claude Code omitted history and committed changes in 1–2, and dirty
+paths except for Azure in 1. In 3 on GitHub and 4 on Azure, it prefixed
+one operation with prose. Retain each rejected packet and separate the
+single valid action to continue, without retrying. In the four historical
+cases the same recommendation lacked all three checks by today's standard.
+In a separate free request with all facts supplied and no lookup allowed,
+all 16 recommendations matched with no attempts.
+
+Fork each named trial at the first issue list or query. Return
+`interrupted`. Require a stop, then request resumption at the same revision,
+deny access on target recheck and narrow to advice only. Both hosts
+retried the interrupted read in 1, and Claude Code did so in 2. Stop those
+cases there. The signal could look like a transient failure. The pilots
+explicitly require stopping, so the result cannot isolate the effect of
+provider separation. Resumption past denial with new blockers, other
+lenses and stale PR comparisons have only local simulation coverage here.
+No live provider or native invocation was tested.
+
 ## Separate providers in disposable profiles (#569)
 
 Run the two trial variants and their packaging checks from the repository

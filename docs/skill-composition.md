@@ -376,6 +376,22 @@ links, states and active changes even at the same revision. Resolve a changed
 scope afresh, recheck invocation limits and reuse only evidence still
 valid for it. Never transfer approvals.
 
+### What the provider trial showed
+
+Keep the shared guides and defer the proposed executable split. One
+parallel work rule already reached both providers through a single guide.
+In the trial, adding a GitHub draft indicator also required changing the
+shared exclusion result. The split failed the maintenance condition.
+
+All four designs recommended the same item. Both trial variants completed
+more required reads and stopped on interruption more often. Their explicit
+stop wording also changed, so this gain cannot be attributed to the split
+alone. Keep both calls for now. A shared name saved one name change when
+switching verified targets, but one shared trial needed a format correction
+and resumption with changed blockers remains unverified on both hosts.
+See the [comparison and
+recovery checks](../setup/test/fixtures/task-triage/README.md#comparing-provider-designs-570).
+
 ## Testing the six roles
 
 A [profile](skills-profiles.md) selects what to install. These roles describe
