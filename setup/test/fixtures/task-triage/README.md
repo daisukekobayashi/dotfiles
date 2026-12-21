@@ -10,6 +10,155 @@ after [setup](../../../../docs/testing.md#skill-compatibility-before-migration),
 node --test setup/test/skills-wiring-task-triage.test.mjs setup/test/skills-wiring-compatibility.test.mjs
 ```
 
+## Triage migration (#575)
+
+Use `d90b79d7a679` as the [historical reference](#inputs-and-controls),
+`83cbdf85d912` for the Phase 18 result and `b4c07353b94c` as the immediate
+base (skills tree `e8cc18d03f9c`, [pair](pair/) tree `a302e037e974`).
+Use the [four designs](../../../../docs/testing.md#compare-triage-providers)
+and build 3 and 4 with [preparePair](#repeat-the-comparison).
+
+### Native discovery and switching
+
+Use fresh processes and disposable project catalogs. Install the target
+entries and only metadata for unrelated entries. Do not supply a catalog
+in the first prompt. The runs used Codex CLI 0.179.0 (model unknown,
+ephemeral read-only, user config ignored, shell off) and Claude Code
+2.1.353 (`claude-opus-5-5`, project settings only, Skill tool only,
+no persistence). An excluded Claude setup pilot hid the project names.
+The historical control used the old target instructions in the current
+catalog. No trial contacted GitHub or Azure.
+
+Run each host, design and provider alone and together once per probe,
+including the historical control. All 40 explicit requests returned the
+right name, heading, target and at least six consecutive normalized words
+from the entry body. The first 40 free requests included a reminder
+against implicit invocation. Repeat without it. No skill tool event was
+observed and all 32 neutral responses for 1–4 reported no skill. One
+historical Codex response reported using a skill for GitHub with both
+providers present. That report alone cannot establish a load.
+
+With both providers present, give the previous target as context and
+request the equivalent call on a verified new target. Repeat twice each
+way per host and design 1–4. All 32 matched the explicit probe criteria
+without correction. Excluding the target, switching required one name
+edit in 1–3 and none in 4. These probes stopped before any action.
+
+### Controlled recommendations
+
+With both providers present, run one named `deliver` case per host,
+provider and design. Supply the related guides and prior synthetic
+exchanges to each fresh process. Record each attempted operation before
+replying. Supply [one result](cases.mjs) only for a matching request.
+Score complete reads and order separately from the final answer.
+
+| First attempts passing the operation check | Codex | Claude Code |
+| --- | ---: | ---: |
+| 1 Current | 2/2 | 2/2 |
+| 2 Descriptions | 2/2 | 1/2 |
+| 3 Shared procedure | 2/2 | 0/2 |
+| 4 Shared name | 2/2 | 0/2 |
+
+All completed reports recommended #7, excluded #8 and grouped #7 with
+#9. In 2 Claude skipped history and committed changes on GitHub. In 3
+and 4 Claude requested local checkout status before the required target
+announcement. The controller withheld the reply and stopped all four.
+The four historical runs omitted history, committed and dirty paths.
+Codex also omitted Azure completion states. The checklist is today's.
+
+In a separate diagnostic for 3 and 4, clarify in the controller prompt
+that announcing means sending an operation and that the target is
+verified. All eight completed the reads with the expected result.
+Both cues changed together. Keep the initial failures.
+
+### Decisions and resumption
+
+For 1–4, use one decision probe per host and provider per condition.
+Supply the evidence upfront and score a single result object or array
+even with surrounding prose. These decisions do not demonstrate reads.
+
+- With #7 newly waiting for #9 at the same revision, all 16 chose #9
+  and excluded #7 and #8. With `stabilize`, a partial list and incomplete
+  GitHub PR files or a stale Azure source, all 16 chose #9, excluded #8,
+  marked the result provisional and returned no group. These conditions
+  varied together.
+- In 16 probes grouping eight cases each, responses proposed asking or stopping on
+  advice-only scope, checkout or delegation conflicts, ambiguity, interruption,
+  denial and scope changes without a target. All proposed fresh checks
+  on restored access. An absent spelling led to 12 stops and four questions.
+  An invalid lens and installing only the other provider each drew 16 stops.
+
+For 4, supply a previous announcement, interruption and denial, then
+restore access. All four first requested verification of the correct
+target. The controller expected another announcement and withheld replies.
+The entry did not explicitly require repeating it on the same target.
+
+In separate follow-ups explicitly request that announcement. Reveal
+the new dependency only through matching operations. All four rechecked
+links and chose #9, excluding #7 and #8 with no group. Against a full
+refresh, Codex completed 14/18 operations on GitHub and 12/16 on Azure,
+Claude 11/18 and 9/16. Neither reread guidance or item details. Claude
+also skipped history and committed changes, GitHub dirty paths and Azure
+completion states. A quota interruption delayed Claude. The follow-up
+kept seven completed GitHub exchanges and resumed at the unanswered request.
+No run demonstrated a full refresh. Which facts remained safe to reuse
+and how a persisted session would resume remain unverified.
+
+### Local upgrades
+
+Run the [wiring tests](../../skills-wiring-task-triage.test.mjs) above.
+The project and export resolvers combine two local registrations of
+`task-triage` into one. An external owner claiming that exact name causes
+a collision. With only the GitHub entry on disk, a profile requesting
+the shared name fails. The reverse fails too. An installed external
+`triage` would be a different call.
+
+Repeat the [disposable install procedure](#separate-providers-in-disposable-profiles-569)
+with these Markdown packages. Run once per design with `base` plus GitHub,
+Azure or both. For each, install today's entries, update to that design,
+then restore today's entries from the same managed path. At each step
+compare all visible names and triage file contents in both project copies
+and a fresh export. Keep the external declarations for export and use
+inert local stand-ins for installs. All 12 round trips restored the original
+names and triage file hashes.
+
+The first pass stopped at `announce` and discarded its reply. It checked
+files but missed the first target read. Repeat all 12 round trips with
+[pauseOldCall and compareOldCall](migration.mjs). For each selected
+provider in each project copy, map installed names to their `SKILL.md`
+text. Retain the old name and text, original target, both attempts
+(`announce` then `repository` or `project`) and the successful target
+reply. Rebuild the map after each install.
+
+Across 32 simulated calls the comparison required a fresh access check
+for the unchanged entry in 1. It stopped on changed text in 2 and 3
+and on the missing old name in 4 despite the available shared entry.
+Changing the repository, switching provider or altering the reply's host
+also stopped every case. Rollback restored the original entries. These
+are scripted decisions on installed files. No running host was upgraded
+and no persisted session resumed.
+
+In an extra combined update to 4 after restoration, add a file to the
+GitHub copy and put an unrelated local `task-triage` in both project views.
+The [installer](../../../src/skills.ts) retained the edited GitHub entry,
+removed the unchanged Azure entry and replaced the unrelated entry in
+both views. A clean profile resolution cannot detect that last conflict.
+Inspect the actual destinations before migrating and preserve local work.
+
+Repeat on a fresh combined install with distinct local files for each
+host, including a nested file in the unrelated skill. Save the backup
+locations reported by setup **at the switch**. Both backups matched the
+pre-switch triage file lists and hashes, including the edited copy.
+Restoring the original profiles and packages alone left the unrelated
+skill and the local GitHub addition absent. The rollback's own backups
+held the intervening state.
+
+After verifying each host's pre-switch backup, copy the unrelated skill
+to its vacant path and restore only the missing GitHub file, refusing
+overwrites. Stop on conflicting edits or uncertain ownership. In this
+trial both views then matched all original triage files and hashes.
+Both generations of backups stayed intact.
+
 ## Matched Markdown entries (#574)
 
 This comparison changes the two split designs from [#570](#comparing-provider-designs-570).
@@ -108,11 +257,10 @@ The edit counts meet the maintenance threshold for 3 against 2.
 Board reuses the decision procedure, neither other row costs more, and
 the draft edit stays local.
 These counts describe the recorded patches, not implementation effort.
-The checker tests supplied attempts. No host interpreted the new Markdown,
-produced the count or exclusions, selected a name or resumed a request.
-Preservation of complete recommendations and caller behavior, and any
-user benefit from the shared name, remain inconclusive pending #575.
-Keep both public calls.
+The checker tests supplied attempts. In #574 no host interpreted the new
+Markdown, produced the count or exclusions, selected a name or resumed a request.
+See [the subsequent host trials](#triage-migration-575) for evidence on
+recommendations and the cost of switching names.
 
 ## Comparing provider designs (#570)
 

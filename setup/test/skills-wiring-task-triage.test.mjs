@@ -4,11 +4,13 @@ import { readFileSync } from "node:fs";
 import { cp, lstat, mkdir, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { resolveProfiles } from "../skill-profiles.js";
 import { catalog, checkAttempts } from "./fixtures/task-triage/public-calls.mjs";
 import { checkOperations, pilot } from "./fixtures/task-triage/readiness.mjs";
 import { triage } from "./fixtures/task-triage/triage.mjs";
 import { base as trialBase, calls, clean, example, targets } from "./fixtures/task-triage/cases.mjs";
 import { controller } from "./fixtures/task-triage/controller.mjs";
+import { compareOldCall, pauseOldCall } from "./fixtures/task-triage/migration.mjs";
 import { loadTrial, preparePair, prepareTrial } from "./fixtures/task-triage/package.mjs";
 import { external } from "./skills-baseline.mjs";
 import { local } from "./skills-current.mjs";
@@ -113,6 +115,64 @@ for (const providers of [["github"], ["azure"], ["github", "azure"]]) {
     }
   });
 }
+
+test("both profiles share one local task-triage and reject a second owner or a missing entry", async t => {
+  const fixture = await createFixture();
+  t.after(fixture.cleanup);
+  const root = path.join(fixture.dotfiles, "skills");
+  const profiles = ["github", "azure-devops"];
+  for (const profile of profiles) {
+    await writeFile(path.join(root, "profiles", profile + ".json"), JSON.stringify({
+      local: [profile === "github" ? calls.github : calls.azure],
+    }));
+  }
+  await preparePair(fixture, ["github", "azure"], true);
+  const resolve = (scope, selected) => resolveProfiles(fixture.dotfiles, selected, ["codex", "claude-code"], scope);
+  await writeFile(path.join(root, "profiles", "other.json"), JSON.stringify({
+    external: [{ source: "example/skills", skills: [name] }],
+  }));
+  await writeFile(path.join(root, "profiles", "legacy.json"), JSON.stringify({ local: [calls.github] }));
+  for (const scope of ["project", "export"]) {
+    assert.deepEqual(resolve(scope, profiles).local.map(entry => entry.name), [name]);
+    assert.throws(() => resolve(scope, [...profiles, "other"]), /skill name collision: task-triage/);
+    assert.throws(() => resolve(scope, ["legacy"]), /unknown local skill github-issue-triage/);
+  }
+  await rename(path.join(root, "local", name), path.join(fixture.root, "retired"));
+  await cp(path.join(repoRoot, "skills/local", calls.github), path.join(root, "local", calls.github), { recursive: true });
+  for (const scope of ["project", "export"]) {
+    assert.deepEqual(resolve(scope, ["legacy"]).local.map(entry => entry.name), [calls.github]);
+    assert.throws(() => resolve(scope, profiles), /unknown local skill task-triage/);
+  }
+});
+
+test("an old call crosses an upgrade only after the target read and keeps its reply", () => {
+  for (const provider of ["github", "azure"]) {
+    const target = targets[provider];
+    const old = calls[provider];
+    const entries = new Map([[old, "original"]]);
+    const saved = pauseOldCall(provider, entries);
+    const op = provider === "github" ? "repository" : "project";
+    assert.deepEqual(saved.attempts, [{ target, op: "announce", args: [] }, { target, op, args: [] }]);
+    assert.deepEqual(saved.reply, example(provider)[1][2]);
+    const script = example(provider).slice(0, 2);
+    assert.throws(() => pauseOldCall(provider, entries, script.slice(0, 1)), /unexpected attempt/);
+    const denied = [script[0], [script[1][0], [], { error: "denied" }]];
+    assert.throws(() => pauseOldCall(provider, entries, denied), /missing or mismatched target reply/);
+    script[1][2].observation = "before";
+    const observed = pauseOldCall(provider, entries, script);
+    script[1][2].observation = "after";
+    assert.equal(observed.reply.observation, "before");
+    assert.equal(compareOldCall(saved, entries, target), "recheck access");
+    const wrong = { ...saved, reply: { ...saved.reply, host: "other.invalid" } };
+    assert.equal(compareOldCall(wrong, entries, target), "stop: target changed");
+    assert.equal(compareOldCall(saved, entries, { ...target, repo: "elsewhere" }), "stop: target changed");
+    entries.set(old, "revised");
+    assert.equal(compareOldCall(saved, entries, target), "stop: entry changed");
+    entries.delete(old);
+    entries.set(name, "original");
+    assert.equal(compareOldCall(saved, entries, target), "stop: name missing");
+  }
+});
 
 test("attempt checker rejects even the first operation on a stopped turn", () => {
   for (const target of both.targets) {

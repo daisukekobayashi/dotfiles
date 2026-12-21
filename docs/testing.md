@@ -808,8 +808,11 @@ See the [four-design results and recovery checks](../setup/test/fixtures/task-tr
 for the tested revisions, operation checks, edits and coverage limits.
 The [matched Markdown entries](../setup/test/fixtures/task-triage/README.md#matched-markdown-entries-574)
 repeat the maintenance exercises with provider-specific display kept beside
-the evidence. Keep those package checks separate from #570's executable
-results and #575's host comparison.
+the evidence. The [migration checks](../setup/test/fixtures/task-triage/README.md#triage-migration-575)
+cover name conflicts and recovery. For [native discovery](../setup/test/fixtures/task-triage/README.md#native-discovery-and-switching)
+use the installed catalog without supplying names in a free request.
+Keep the first response, prompted corrections, decisions from supplied
+evidence and attempted reads with withheld replies separate.
 
 Use the [triage responsibilities](skill-composition.md#which-triage-decisions-can-be-shared)
 ([Japanese](skill-composition.ja.md#トリアージのどの判断を共有できるか)) as the
@@ -834,6 +837,17 @@ both with `base`. Check absent providers, stale copies, collisions with
 external skills and leakage from unselected profiles. Separate static
 checks, simulated attempts and fresh Codex and Claude Code observations
 with controlled replies. Use only approved inputs and hosts.
+
+For each upgrade, [pause an old named request](../setup/test/fixtures/task-triage/migration.mjs)
+after `announce` and the first successful `repository` or `project` read.
+Retain both attempts, the reply, target and original entry across the update.
+Check target and reply against the original scope and compare the old
+name and contents with each updated catalog. Stop on any mismatch,
+missing name or ambiguous owner. Try a locally edited old copy and an
+unrelated occupant of the new name in a separate update after restoration.
+Record the backup for each host before rollback. Compare fresh exports
+and both project copies after rollback, then check that the pre-switch
+backups can recover local files without overwriting later work.
 
 For free requests and explicit calls, record visible choices, every
 attempt **before** responding, interventions, result and stop. Include
