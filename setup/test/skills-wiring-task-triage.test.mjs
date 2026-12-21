@@ -760,6 +760,63 @@ for (const renamed of [false, true]) {
       assert.deepEqual(constrained.groups, []);
       assert.deepEqual(constrained.conflicts, [9]);
       assert.deepEqual(constrained.overlapsWith, [[7, 9]]);
+
+      // The list and details disagree about #7. Neither the text-only
+      // blocker nor the ordering constraint may depend on the read order.
+      for (const reverse of [false, true]) {
+        const script = example(provider);
+        const list = step(script, gh ? "issues" : "query")[2].rows;
+        if (gh) {
+          step(script, "blockers", 8)[2].rows = [];
+          list[1].labels.push("severity:high");
+        } else {
+          step(script, "relations", 8)[2].predecessors = [];
+          list[1].severity = "high";
+        }
+        const seven = list[0];
+        step(script, details, 7)[2].state = gh ? "closed" : "Done";
+        if (reverse) {
+          [list[0], list[1]] = [list[1], list[0]];
+          for (const op of gh ? ["blockers", "children", details] : ["relations", details]) {
+            const i = script.indexOf(step(script, op, 7));
+            const j = script.indexOf(step(script, op, 8));
+            [script[i], script[j]] = [script[j], script[i]];
+          }
+        }
+        const report = check(script, { lens: "stabilize" });
+        assert.equal(report.next, 9);
+        assert.deepEqual(report.wave, [9]);
+        assert.deepEqual(report.groups, []);
+        assert.deepEqual(report.excluded.sort((a, b) => a.id - b.id), [
+          { id: 7, reasons: ["completed"], blockers: [] },
+          { id: 8, reasons: ["blocked"], blockers: ["example/demo#7"] },
+        ]);
+        assert.ok(report.gaps.includes("state disagreement example/demo#7"));
+        step(script, details, 9)[2][text] += "\nAfter #7";
+        const native = structuredClone(script);
+        if (gh) step(native, "blockers", 8)[2].rows = [{ repository: target.repo, number: 7, state: "open" }];
+        else step(native, "relations", 8)[2].predecessors = [7];
+        const linked = check(native);
+        assert.deepEqual(linked.wave, [9]);
+        assert.deepEqual(linked.conflicts, [9]);
+        assert.deepEqual(linked.overlapsWith, [[7, 9]]);
+        step(script, details, 8)[2][text] = "Touched Areas: docs";
+        const waiting = check(script);
+        assert.deepEqual(waiting.wave, [8, 9]);
+        assert.deepEqual(waiting.groups, []);
+        assert.deepEqual(waiting.conflicts, [9]);
+        assert.deepEqual(waiting.overlapsWith, [[7, 9]]);
+        seven.state = gh ? "closed" : "Done";
+        omit(script, details, 7);
+        assert.deepEqual(check(script).groups, [[8, 9]]);
+        if (gh) {
+          step(script, "children", 8)[2].rows.push({ repository: target.repo, number: 7, state: "open" });
+          omit(script, details, 8);
+          const tracker = check(script);
+          assert.deepEqual(tracker.excluded.find(row => row.id === 8).reasons, ["tracker"]);
+          assert.deepEqual(tracker.conflicts, [9]);
+        }
+      }
       const duplicate = example(provider).slice(0, 3);
       const rows = duplicate[2][2].rows;
       rows.push({ ...rows[0], state: gh ? "closed" : "Done" });
@@ -788,6 +845,15 @@ for (const renamed of [false, true]) {
       step(missingPulls, gh ? "pulls" : "active-prs")[2] = null;
       omit(missingPulls, details, 7, 8, 9);
       assert.equal(check(missingPulls).next, null);
+      step(missingPulls, gh ? "pulls" : "active-prs")[2] = {};
+      assert.equal(check(missingPulls).next, null);
+      const unread = example(provider);
+      if (gh) delete step(unread, details, 9)[2].comments;
+      else {
+        step(unread, details, 9)[2].commentCount = 1;
+        unread.splice(-3, 0, ["comments", [9, null], {}]);
+      }
+      assert.deepEqual(check(unread).excluded[1].reasons, ["unresolved"]);
 
       if (gh) {
         const stale = example(provider);
@@ -827,17 +893,57 @@ for (const renamed of [false, true]) {
         step(prs, "pulls")[2].rows.push(pull);
         prs.push(["pull-files", [42], { files: ["README.md"], changedFiles: 2 }]);
         assert.deepEqual(check(prs).unverified, [7, 9]);
+        delete prs.at(-1)[2].files;
+        assert.deepEqual(check(prs).unverified, [7, 9]);
+        prs.at(-1)[2].files = ["README.md"];
         pull.closingIssuesReferences[0].repository = target.repo;
         omit(prs, details, 7, 8);
         step(prs, details, 9)[2].body += "\nAfter #7";
         assert.deepEqual(check(prs).excluded[0].reasons, ["active"]);
         assert.deepEqual(check(prs).conflicts, [9]);
+        delete pull.closingIssuesReferences;
+        omit(prs, details, 9);
+        omit(prs, "pull-files", 42);
+        assert.equal(check(prs).next, null);
         const paged = example(provider);
         const rows = step(paged, "issues")[2];
         rows.more = true;
         paged.splice(paged.indexOf(step(paged, "pulls")), 0, ["issues", [2], { rows: rows.rows.splice(2) }]);
         assert.deepEqual(check(paged), result);
       } else {
+        for (const field of ["predecessors", "children", "parents", "pullRequests"]) {
+          const script = example(provider);
+          const links = step(script, "relations", 7)[2];
+          links[field] = null;
+          omit(script, details, 7, 8);
+          const incomplete = check(script);
+          assert.equal(incomplete.next, 9);
+          assert.deepEqual(incomplete.wave, [9]);
+          assert.deepEqual(incomplete.groups, []);
+          assert.deepEqual(incomplete.excluded, [
+            { id: 7, reasons: ["unresolved"], blockers: [] },
+            { id: 8, reasons: ["blocked"], blockers: ["example/demo#7"] },
+          ]);
+          assert.deepEqual(incomplete.gaps, ["missing relations #7 " + field]);
+          delete links[field];
+          assert.deepEqual(check(script), incomplete);
+        }
+        const siblings = example(provider);
+        delete step(siblings, "relations", 8)[2].children;
+        const links = step(siblings, "relations", 9)[2];
+        links.children = [7];
+        links.predecessors = null;
+        omit(siblings, details, 9);
+        assert.deepEqual(check(siblings).excluded, [
+          { id: 8, reasons: ["blocked", "unresolved"], blockers: ["example/demo#7"] },
+          { id: 9, reasons: ["tracker", "unresolved"], blockers: [] },
+        ]);
+        const noRows = example(provider);
+        delete step(noRows, "query")[2].rows;
+        omit(noRows, "completed-states", "demo");
+        omit(noRows, "relations", 7, 8, 9);
+        omit(noRows, details, 7, 8, 9);
+        assert.equal(check(noRows).provisional, true);
         const done = example(provider);
         step(done, "query")[2].rows[0].state = "Done";
         omit(done, "fields", 7);

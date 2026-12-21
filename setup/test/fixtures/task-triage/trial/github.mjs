@@ -14,7 +14,10 @@ export function open(repo, read, gaps) {
     let page = 1;
     while (true) {
       const result = read(op, ...args, page++);
-      if (!result) return { rows, incomplete: true };
+      if (!Array.isArray(result?.rows)) {
+        if (result) gaps.push("missing rows " + [op, ...args, page - 1].join(" "));
+        return { rows, incomplete: true };
+      }
       rows.push(...result.rows);
       if (!result.more) return { rows, incomplete: false };
     }
@@ -24,6 +27,13 @@ export function open(repo, read, gaps) {
   if (new Set(issues.rows.map(row => row.number)).size !== issues.rows.length ||
       issues.rows.some(row => row.repository !== undefined && row.repository !== repo)) return;
   const prs = pages("pulls");
+  for (const pr of prs.rows) {
+    if (!Array.isArray(pr.closingIssuesReferences)) {
+      gaps.push("missing closing references #" + pr.number);
+      pr.uncertain = true;
+      pr.closingIssuesReferences = [];
+    }
+  }
   const items = issues.rows.map(({ number, title, updatedAt, labels, milestone, state = "open" }) => {
     const blockers = pages("blockers", number);
     const children = pages("children", number);
@@ -44,7 +54,9 @@ export function open(repo, read, gaps) {
       const issue = read("issue", id);
       if (issue?.number === id && (issue.repository === undefined || issue.repository === repo)) {
         const { done } = link({ repository: repo, number: id, state: issue.state });
-        return { text: issue.body, comments: issue.comments, done };
+        const unread = !Array.isArray(issue.comments);
+        if (unread) gaps.push("missing comments #" + id);
+        return { text: issue.body, comments: unread ? [] : issue.comments, done, unread };
       }
       if (issue) gaps.push("changed issue #" + id);
     },
@@ -56,7 +68,7 @@ export function open(repo, read, gaps) {
     },
     paths(pr) {
       const result = read("pull-files", pr.number);
-      if (result && result.files.length === result.changedFiles) return result.files;
+      if (Array.isArray(result?.files) && result.files.length === result.changedFiles) return result.files;
       gaps.push("incomplete PR files #" + pr.number);
     },
   };

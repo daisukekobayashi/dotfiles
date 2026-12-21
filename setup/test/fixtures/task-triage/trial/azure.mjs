@@ -8,7 +8,9 @@ export function open(repo, read, gaps) {
   if (context?.host !== "dev.azure.com" || context.organization !== org ||
       context.project !== project || context.repository !== repository || !context.defaultBranch) return;
   const query = read("query", project);
-  const rows = query?.rows ?? [];
+  const incomplete = !Array.isArray(query?.rows);
+  if (query && incomplete) gaps.push("missing query rows");
+  const rows = incomplete ? [] : query.rows;
   const inOrg = item => item.organization === undefined || item.organization === org;
   if (rows.some(row => !inOrg(row) || row.project !== project) ||
       new Set(rows.map(row => row.id)).size !== rows.length) return;
@@ -38,21 +40,29 @@ export function open(repo, read, gaps) {
   const items = rows.map(row => {
     const done = completion(project, row.state);
     const relations = read("relations", row.id);
+    const missing = ["predecessors", "children", "parents", "pullRequests"]
+      .filter(field => !Array.isArray(relations?.[field]));
+    if (relations && missing.length) gaps.push("missing relations #" + row.id + " " + missing.join(", "));
+    const list = field => missing.includes(field) ? [] : relations[field];
     return {
       id: row.id, key: org + "/" + project + "#" + row.id, done, revision: row.rev, title: row.title,
       signals: [...row.tags, row.iteration, row.severity && "severity:" + row.severity,
         row.priority && "priority:" + row.priority].filter(Boolean),
-      dependencies: [...new Set(relations?.predecessors)].map(link),
-      children: [...new Set(relations?.children)].map(link),
-      parents: relations?.parents, features: [...new Set(relations?.parents)].flatMap(parentFeatures),
-      pullRequests: relations?.pullRequests, uncertain: !relations,
+      dependencies: [...new Set(list("predecessors"))].map(link),
+      children: [...new Set(list("children"))].map(link),
+      parents: list("parents"), features: [...new Set(list("parents"))].flatMap(parentFeatures),
+      pullRequests: list("pullRequests"), uncertain: missing.length > 0,
     };
   });
   const prs = [];
   let page;
   do {
     page = read("active-prs", prs.length);
-    for (const pr of page?.rows ?? []) {
+    if (!Array.isArray(page?.rows)) {
+      if (page) gaps.push("missing active-prs rows");
+      break;
+    }
+    for (const pr of page.rows) {
       if (pr.repository !== repo || pr.target?.repository !== repo) return;
       if (pr.truncated) {
         const full = read("pr-description", pr.id);
@@ -63,7 +73,7 @@ export function open(repo, read, gaps) {
     }
   } while (page?.more);
   return {
-    context, items, prs, rawCount: query?.rawCount, incomplete: !query, missingPRs: !page,
+    context, items, prs, rawCount: query?.rawCount, incomplete, missingPRs: !Array.isArray(page?.rows),
     provisional: query?.rawCount == null || query.rawCount >= 1000,
     blocker: link,
     represents(pr, item) {
@@ -90,7 +100,10 @@ export function open(repo, read, gaps) {
           }
           seen.add(token);
           const page = read("comments", id, token);
-          if (!page) return { text, comments, done, unread: true };
+          if (!Array.isArray(page?.comments)) {
+            if (page) gaps.push("missing comments #" + id);
+            return { text, comments, done, unread: true };
+          }
           comments.push(...page.comments);
           token = page.next;
         } while (token);

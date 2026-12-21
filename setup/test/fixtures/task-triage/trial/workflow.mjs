@@ -59,7 +59,7 @@ function classify(item, represented, uncertain) {
   return { id: item.id, reasons, blockers };
 }
 
-function detail(item, data, gaps) {
+function detail(item, data, gaps, states) {
   const full = data.detail(item.id);
   if (!full) {
     item.uncertain = true;
@@ -69,6 +69,8 @@ function detail(item, data, gaps) {
   item.uncertain ||= full.unread;
   if (full.done !== item.done) {
     gaps.push("state changed #" + item.id);
+    states.observe({ key: item.key, done: full.done });
+    item.listedDone = item.done;
     item.done = full.done;
   }
   const { text, comments } = full;
@@ -80,37 +82,36 @@ function detail(item, data, gaps) {
   const written = new Set();
   const ids = new Set([...text.matchAll(/^Blocked by #(\d+)$/gm)].map(match => Number(match[1])));
   for (const id of ids) {
-    const listed = data.items.find(other => other.id === id);
-    const link = listed ? { key: listed.key, done: listed.done } : data.blocker(id);
+    const link = states.listed.get(id) ?? states.observe(data.blocker(id));
     written.add(link.key);
-    item.dependencies.push(link);
+    if (!native.has(link.key)) item.dependencies.push(link);
   }
   if (!item.fallback && (native.size !== written.size || [...native].some(key => !written.has(key)))) {
     gaps.push("text/native disagreement #" + item.id);
   }
 }
 
-// Reconcile all observations of each scoped dependency, including children
-// and the candidates themselves. Only unanimous completion clears a link.
-function reconcile(items, gaps) {
-  const states = new Map();
-  for (const item of items) {
-    for (const { key, done } of [item, ...item.dependencies, ...item.children]) {
-      if (!states.has(key)) states.set(key, new Set());
-      states.get(key).add(done);
+// A candidate's current state decides its own eligibility. All references
+// to the same scoped key share one link and require unanimous completion.
+function trackStates(items, gaps) {
+  const links = new Map();
+  const listed = new Map();
+  function observe({ key, done }) {
+    if (!links.has(key)) links.set(key, { link: { key }, seen: new Set() });
+    const { link, seen } = links.get(key);
+    if (seen.size === 1 && !seen.has(done)) {
+      gaps.push("state disagreement " + key);
     }
+    seen.add(done);
+    link.done = seen.has(false) ? false : seen.has(undefined) ? undefined : true;
+    return link;
   }
-  const resolved = new Map();
-  for (const [key, observed] of states) {
-    if (observed.size > 1 && !gaps.includes("state disagreement " + key)) gaps.push("state disagreement " + key);
-    const done = observed.has(false) ? false : observed.has(undefined) ? undefined : true;
-    resolved.set(key, { key, done });
-  }
-  const unique = links => [...new Set(links.map(link => resolved.get(link.key)))];
   for (const item of items) {
-    item.dependencies = unique(item.dependencies);
-    item.children = unique(item.children);
+    listed.set(item.id, observe(item));
+    item.dependencies = [...new Set(item.dependencies.map(observe))];
+    item.children = [...new Set(item.children.map(observe))];
   }
+  return { observe, listed };
 }
 
 // Rank signals are synthetic labels, fields and individual lines of text.
@@ -160,14 +161,13 @@ function overlaps(a, b) {
   return a.some(x => b.some(y => key(x).startsWith(key(y)) || key(y).startsWith(key(x))));
 }
 
-function parallel(wave, items, changes, resources) {
+function parallel(wave, listed, changes, resources) {
   const group = [], conflicts = [], unverified = [], overlapsWith = [];
   for (const item of wave) {
-    const required = item.after.map(id => items.find(other => other.id === id));
     if (!item.full || !item.areas?.length || changes.some(paths => !paths) ||
-        required.some(other => other?.done == null)) unverified.push(item.id);
-    const waiting = required.filter(other => other?.done === false);
-    for (const other of waiting) overlapsWith.push([other.id, item.id]);
+        item.after.some(id => listed.get(id)?.done == null)) unverified.push(item.id);
+    const waiting = item.after.filter(id => listed.get(id)?.done === false);
+    for (const id of waiting) overlapsWith.push([id, item.id]);
     if (waiting.length ||
         item.resources.some(resource => resources.includes(resource)) ||
         item.areas && changes.some(paths => paths && overlaps(item.areas, paths))) conflicts.push(item.id);
@@ -182,6 +182,7 @@ function parallel(wave, items, changes, resources) {
 
 function recommend({ target, lens, data, checkout, guidance, gaps, read }) {
   const { items, prs } = data;
+  const states = trackStates(items, gaps);
   const uncertain = data.missingPRs || !checkout?.worktrees || prs.some(pr => pr.uncertain);
   const classifyNow = item => classify(item, prs.some(pr => data.represents(pr, item)) ||
     checkout?.worktrees?.some(work => work.task === item.key), uncertain);
@@ -189,7 +190,6 @@ function recommend({ target, lens, data, checkout, guidance, gaps, read }) {
   // In these cases every actionable row may run in parallel. Expand to
   // the next wave, native dependents and rows whose text can change class.
   while (true) {
-    reconcile(items, gaps);
     const seeds = items.filter(item => !item.done && (!classifyNow(item).reasons.length ||
       item.fallback || item.signals.includes("follow-up")));
     const sources = new Set([...attempted, ...seeds].map(item => item.key));
@@ -199,7 +199,7 @@ function recommend({ target, lens, data, checkout, guidance, gaps, read }) {
     if (!band.length) break;
     for (const item of band) {
       attempted.add(item);
-      detail(item, data, gaps);
+      detail(item, data, gaps, states);
     }
   }
   const excluded = items.map(classifyNow).filter(item => item.reasons.length);
@@ -233,7 +233,7 @@ function recommend({ target, lens, data, checkout, guidance, gaps, read }) {
     gaps, excluded, evidence: items, details: items.filter(item => item.full).map(item => item.id),
     listOnly: items.filter(item => !attempted.has(item)).map(item => item.id),
     order: ranked.map(({ id, reason }) => ({ id, reason })),
-    wave: wave.map(item => item.id), ...parallel(wave, items, changes, resources), nextWave,
+    wave: wave.map(item => item.id), ...parallel(wave, states.listed, changes, resources), nextWave,
     next: next?.id ?? null, reason: ranked[0]?.reason ?? "none actionable",
   };
 }
