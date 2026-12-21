@@ -804,6 +804,9 @@ unobserved. Report gaps and migration costs for each proposal before the
 
 ### Compare triage providers
 
+See the [four-design results and recovery checks](../setup/test/fixtures/task-triage/README.md#comparing-provider-designs-570)
+for the tested revisions, operation checks, edits and coverage limits.
+
 Use the [triage responsibilities](skill-composition.md#which-triage-decisions-can-be-shared)
 ([Japanese](skill-composition.ja.md#トリアージのどの判断を共有できるか)) as the
 checklist for #568–570. [#552](../setup/test/fixtures/task-triage/README.md#observed-choices-and-limits)
