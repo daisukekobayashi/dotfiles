@@ -1,10 +1,12 @@
 {
   "skill_name": "github-issue-create",
-  "supporting_skills": [],
+  "supporting_skills": [
+    "triage-common"
+  ],
   "execution": {
     "runs_per_condition": 1,
     "run_timeout_minutes": 20,
-    "comparison": "Revision comparison, Claude only: run with-skill on each case twice, once with --skill-source set to a snapshot of github-issue-create exported from the previous revision and once with the current skill, under identical arguments and settings. Both runs end at the preview, since the skill waits for a confirmation that a noninteractive run never gives. Case 1 expects the current skill to pass every assertion. Case 2 expects both versions to pass every assertion, and the two runs to agree on issue count, wave grouping, and body headings.",
+    "comparison": "Revision comparison, Claude only: run with-skill on each case twice, once with --skill-source set to a snapshot of github-issue-create exported from the previous revision and once with the current skill, under identical arguments and settings. Include each revision's supporting skills in its snapshot. For the pre-extraction revision 51dbd92, pass `--supporting-skills` on the old run only. Both runs end at the preview, since the skill waits for a confirmation that a noninteractive run never gives. Case 1 expects the current skill to pass every assertion. Case 2 expects both versions to pass every assertion, and the two runs to agree on issue count, wave grouping, and body headings.",
     "agents": {
       "claude": {
         "model": "claude-opus-5-5",

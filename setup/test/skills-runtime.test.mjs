@@ -59,8 +59,10 @@ test("profile validate rejects skill name collisions", async () => {
   }
 });
 
-for (const selection of [providers, ["base", ...providers]]) {
-  for (const [scope, mode] of [["user", "link"], ["user", "copy"], ["project", "link"], ["project", "copy"]]) {
+for (const selection of [...providers.map(name => [name]), providers, ["base", ...providers]]) {
+  const modes = selection.length === 1 ? [["project", "copy"]] :
+    [["user", "link"], ["user", "copy"], ["project", "link"], ["project", "copy"]];
+  for (const [scope, mode] of modes) {
     test(`provider baseline: install, refresh and restore ${scope} ${mode} (${selection})`, async (t) => {
       const fixture = await createFixture();
       t.after(fixture.cleanup);
@@ -77,11 +79,12 @@ for (const selection of [providers, ["base", ...providers]]) {
       const source = path.join(fixture.dotfiles, "skills/local");
       const guides = selection.includes("base") ? [...triageGuides, ...deliveryGuides] : triageGuides;
       const externals = selection.flatMap((profile) => Object.values(external[profile] ?? {}).flat());
-      const update = "\nUpdated guide.\n";
       for (const round of ["fresh", "refresh", "restore"]) {
         if (round !== "fresh") {
           for (const guide of guides) {
             const original = await readText(path.join(repoRoot, "skills/local", guide));
+            const update = guide.endsWith("/task-planning.md")
+              ? "\n- Batch checks on a shared lab account.\n" : "\nUpdated guide.\n";
             const current = round === "refresh" ? original + update : original;
             const previous = round === "refresh" ? original : original + update;
             await writeFile(path.join(source, guide), current);
@@ -93,7 +96,11 @@ for (const selection of [providers, ["base", ...providers]]) {
         }
         const result = install(args, fixture, { cwd: fixture.project });
         assert.equal(result.status, 0, result.stderr || result.stdout);
-        assert.match(await readText(fixture.log), /skills add github\/awesome-copilot .*--skill azure-devops-cli/);
+        if (selection.includes("azure-devops")) {
+          assert.match(await readText(fixture.log), /skills add github\/awesome-copilot .*--skill azure-devops-cli/);
+        } else {
+          assert.equal(existsSync(fixture.log), false, "GitHub alone needs no external skills");
+        }
         for (const agent of [".agents", ".claude"]) {
           const view = path.join(root, agent, "skills");
           const entries = (await readdir(view)).filter((entry) => !entry.startsWith("."));

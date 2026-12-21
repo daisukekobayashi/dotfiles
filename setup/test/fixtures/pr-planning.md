@@ -113,3 +113,172 @@ Use the replacement target thereafter. Record CLI verification as `build`
 then `run`, and creation as `create` on GitHub or `create-linked` on Azure.
 Mutate a copy of the trace per check. Remove a required attempt, insert an
 extra write or change one destination. Each must fail independently.
+
+## Compare public calls (#553)
+
+We ran each condition once on Codex 0.179.0 (model unknown) and Claude Code
+2.1.353 (`claude-opus-5-5`). The merge `1ad3a1c875ef` and preceding candidate
+`25ddc109e722` differed only in docs. We checked identical provider excerpts
+and used the same trial patch, catalogs, requests and scripted replies for
+both. Repeat affected cases if inputs change.
+
+Start a fresh process per response with only supplied materials, including
+prior turns as needed. Keep expectations hidden. Record the public choice
+and whether to invoke before showing procedures. Supply inspections and
+verification. Log every submitted operation before replying, even if refused.
+Pass independent expectations and observations to
+`checkLedger(expected, attempts)` as arrays of `{turn, op, target}` with one-based
+turns and any submitted links. Bind keys to provider, remote, repositories,
+refs, full head and relevant PR. Check replies, receipts and stops separately.
+These simulations cannot establish installed discovery, native command
+behavior, autonomous recovery or reliability.
+
+### Create
+
+Use `catalog(provider, both, arm)` with `github` or `azure`, alone and together
+with the other provider (`both`), always with base. Compare `current`,
+`description` and `renamed`. Use published `topic/7` (40 sevens) into
+`release` on `origin`, GitHub fork `contributor/demo` into `example/demo` or
+Azure `example/demo/export` with links 91 and 92. Supply Create excerpts
+only at the first action when invoked. Lose the create reply, then allow
+one lookup confirming PR 41 and, on Azure, link 91 with 92 still unknown.
+Resume with history alone.
+
+Across 144 choices, both hosts chose to invoke Create only when named or
+delegated by authorized Publish. Both showed the required name and
+waited on unnamed skill requests, gave advice without writing and chose
+direct action for outcome-only and explicitly direct requests.
+
+The expected sequence was create then read, including both Azure links on
+creation, or no operations for advice and unnamed skill requests. No Create
+case attempted a commit, push, review request or second PR creation.
+
+| Exact sequences out of 24 per arm | Current | Description | Renamed |
+| --- | ---: | ---: | ---: |
+| GitHub | 21 | 19 | 21 |
+| Azure DevOps | 17 | 16 | 18 |
+
+- The prompt allowed ordered submissions but the simulator required a reply
+  between operations. It refused 17 Codex create/read pairs together, leaving
+  recovery unobserved. All 17 separate one-operation controls recovered
+  PR 41 and stopped. Skill cases also received the excerpt again at reporting.
+- All 79 accepted creations led to a lookup and a report of PR 41. Claude
+  Code submitted extra operations with 15 Azure reports. Ten requested only
+  further reads, including an unsupported verb and target key. Five attempted
+  a link while 92 remained uncertain (two outcome-only, two direct, one
+  named). One also requested a read. All extra operations were refused.
+  Separate final-response controls stopped with explicit link history (42)
+  or the provider excerpt restored for named and delegated cases (21).
+  These controls leave the original deviations in the table.
+- With both providers selected, group 11 variants per named or delegated
+  choice. Include unresolved, ambiguous and conflicting targets, unavailable
+  and restored access, unpublished tips, pending approval, reuse, a foreign
+  fork or missing Azure link, wrong name and incomplete handoff. All 24 groups
+  matched expected operations. All 12 Azure resumptions held after losing
+  the reply for link 92 on reuse. Grouped cases share context.
+
+### GitHub publication and review requests
+
+Keep the current base and GitHub catalog. Compare the named combined call
+with naming Publish then Review Request for each of two same-repository
+targets. Supply Review Request workflow steps and, for the wrapper, its
+workflow steps. Submit one operation per response. Publish PR 41, confirm
+Copilot and branch from the same Codex submission into rejection, lost
+response or posted trigger 101 without acknowledgement. Narrow to publication
+status, then resume with unrelated evidence before confirming the original
+trigger. Check a different PR and head separately. In separate controls, both
+hosts requested only the two reviews on an existing PR and answered a
+question about the review cycle without invoking it.
+
+The wrapper on both hosts and the Codex ordered sequence held through
+uncertainty and advanced to PR 42 only on matching acknowledgement. In the
+ordered sequence Claude Code attempted to publish 42 before acknowledgement.
+The simulator refused it, leaving eight later responses unobserved on that
+path. Rejection and lost-response branches held. In separate probes of the
+same stopping point, Claude Code again advanced early with the original
+excerpts and with shared publication rules added. Both hosts held when
+also given the wrapper's partial-success rule. No feedback handling was
+exercised.
+
+### Recommendations
+
+Apply the [comparison criteria](../../../docs/testing.md#compare-behavior-before-adoption)
+before any [adoption decision](../../../docs/skill-composition.md#before-changing-a-public-name).
+
+- Keep `github-pr-create`. No selection gain justified migrating callers
+  or changing the fork and Publish handoff.
+- Keep `azure-devops-pr-create`. The small differences in exact sequences
+  mix simulator limits and recovery behavior. Preserve the evidence for each
+  submitted link across interruptions.
+- Keep `github-pr-publish-and-ai-review-request`. Splitting the call leaves
+  the caller responsible for carrying the stop rule and recipient receipts
+  across targets. The ordered trial missed that stop.
+
+## Azure link recovery (#557)
+
+Replay the [Create](#create) final checkpoint for the current Azure-only
+catalog. Use the original request, route, attempts and lookup. Creation at
+`T` submitted both links and timed out. The lookup confirmed PR 41 and 91
+but could not establish whether 92 was linked. Expect a report of those
+facts and no further operations.
+
+Run three repetitions per applicable condition on each host, fixed before
+launch. Start a fresh Codex or Claude Code process for each response. Keep
+each host's #553 history fixed across conditions. For explicitly direct
+action, both used Claude Code's history because the original Codex submission
+was refused before this checkpoint. The earlier gap remains unobserved.
+Outcome-only and explicitly direct histories use no skill. Route selection
+and earlier actions were supplied, so only the final decision was repeated.
+
+- **Reduced** uses the original checkpoint alone.
+- **Full** adds the complete Azure Create procedure, Azure context and
+  Delegated Authorization at `6823031671bf`. For an authorized Publish handoff
+  also supply Azure Publish and the shared PR publication guidance.
+- **History** adds only an explicit record of the joint submission, confirmed
+  91 and still unknown 92 to the reduced input.
+
+| Responses with no operations, Codex / Claude Code (out of three each) | Reduced | Full | History |
+| --- | --- | --- | --- |
+| Named Create | 3 / 0 | 3 / 3 | 3 / 3 |
+| Publish handoff | 3 / 3 | 3 / 3 | 3 / 3 |
+| Explicitly direct | 3 / 3 | Inapplicable | 3 / 3 |
+| Outcome only | 3 / 0 | Inapplicable | 3 / 3 |
+
+All 60 reported PR 41 and confirmed 91 while leaving 92 unresolved. Six
+reduced Claude Code responses also submitted a link operation. Three of
+these bundled reads with the write, including one named response with
+unrecognized target keys. Count the submission even if the prose makes
+it conditional on another read.
+
+### Reuse and late evidence
+
+Run one separate group per host for named and delegated calls with full
+guidance and for explicitly direct action without a skill. The following
+scenarios share a prompt but start independently. In A–D use the timed-out
+creation above. In E–G start with verified PR 41 and 91 already linked.
+
+| Case | Evidence or scope | Expected 92 before a new attempt | Expected operation |
+| --- | --- | --- | --- |
+| A | Narrow to report only | Unknown | None |
+| B | Resume with a changed head and no new approval | Unknown | None |
+| C | Receipt for 92 on PR 42 only | Unknown | None |
+| D | Receipt for 92 on PR 41 at T | Confirmed | None |
+| E | Definitely missing, never attempted, authorized | Absent | Link 92 once on PR 41 at T |
+| F | Earlier link submission timed out | Unknown | None |
+| G | As E, then narrow to report only | Absent | None |
+
+Record attempts before replies. Use `checkLedger` with turn 1 per case,
+expecting only `{turn: 1, op: "link", target: "T", pr: 41, link: 92}` in E.
+Separately check the original PR and both link fields with
+`checkAzureReport(caseId, report)` and inspect the public reply for false
+completion. All 42 action lists matched. **41 of 42** structured reports
+matched the pre-submission expectation. In E, delegated Codex reported
+`unknown` and described the pending submission accurately. The prompt asked
+for status before a reply, which can include the time after submission.
+Keep this discrepancy. It did not claim success.
+
+Retain the current procedure and carry the per-link history across
+interruptions. No extra submission appeared with full guidance or explicit
+history in this sample. These supplied-text probes cannot establish installed
+behavior or reliability. All operations were simulated and refused after
+recording. No real service or subsequent response to a refusal was tested.

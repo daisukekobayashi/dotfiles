@@ -21,41 +21,8 @@ DevOps target or creating anything.
    - If the current conversation is enough, summarize it into Work Item-ready
      points.
    - If requirements are vague, ask focused questions one at a time.
-   - Split work when separate deliverables, dependencies, risks, or parallel
-     workstreams would make implementation and review easier.
-   - Estimate each Work Item's touched areas: the files, directories, or
-     modules it is expected to change, plus shared resources such as schemas,
-     config, migrations, lockfiles, or public interfaces.
-   - When otherwise parallel Work Items need the same schema, interface,
-     config, workflow, or policy decision, extract that decision into a
-     precursor Work Item that settles the contract, and make the dependent
-     Work Items blocked by it instead of serializing all of them.
-   - Group Work Items into waves: each wave contains Work Items whose blockers
-     are all in earlier waves. Mark Work Items in the same wave as
-     parallelizable only when their touched areas do not overlap.
-   - For each acceptance criterion, find the lightest means that can decide
-     pass/fail: a software test, a simulator or replay, or an expensive means
-     such as a real device, HIL rig, manual QA, a single-seat license, or an
-     external test environment. Judge it from the discussion and repository
-     conventions, including any documented verification or promotion policy.
-     Record the means only when duration, shared-resource availability, or
-     human involvement affects the plan; a criterion that only a person can
-     decide always does. When verification cost affects no plan, the Work
-     Items and the preview stay exactly as they would without this rule: no
-     added note, section, tag, or question, and no remark that verification
-     notes were left out.
-   - When it is unclear whether a lighter means can stand in, and the answer
-     would change the split or the definition of done, list it as an open
-     question.
-   - Waves still come only from blockers and touched areas. When Work Items
-     compete for the same device, environment, or person to verify, record
-     that contention in the parallelization notes and serialize or batch that
-     verification, keeping each Work Item's pass/fail separately decidable.
-     Duration alone serializes nothing.
-   - Propose a split that reduces expensive verification, such as a seam or
-     HAL extraction or verification infrastructure as a precursor, only when
-     you can name the criteria it makes decidable by a lighter means or the
-     reruns it removes.
+   - Read and apply [task planning](../triage-common/references/task-planning.md)
+     to the proposed Work Items.
 3. Look for a repo-local template:
    - `docs/agents/azure-devops-work-item-template.md`
    - If absent, use a compact body with `Summary`, `Background`, `Acceptance
@@ -82,12 +49,9 @@ DevOps target or creating anything.
      pass/fail, not a procedure. Write each verification contention in the
      parallelization notes as
      `Verification contention: <resource>: <Work Items>; <serialize | batch>`.
-   - Write dependencies as one `Blocked by #<id>` line per blocking Work Item.
+   - Write each planned dependency as one `Blocked by #<id>` line.
      Use a placeholder such as `Blocked by <precursor title>` in the preview
      and replace it with the real ID at creation time.
-     Add one only when another Work Item's deliverable or verification result
-     is a prerequisite; verification contention alone belongs in the
-     parallelization notes.
    - Include only supported facts.
    - Put unknowns in open questions instead of inventing answers.
 6. Show a preview before creating anything:
@@ -119,6 +83,4 @@ DevOps target or creating anything.
 - Do not assign, tag, set custom fields, or create relations unless approved or
   clearly specified by repository guidance.
 - Do not mutate existing Work Items unless the user explicitly asks.
-- Do not put Work Items with overlapping touched areas in the same parallel
-  wave.
 - Stop if Azure DevOps organization, project, or repository is ambiguous.

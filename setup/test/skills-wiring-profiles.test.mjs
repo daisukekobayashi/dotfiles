@@ -402,6 +402,44 @@ test("read-only skills resolve in each copied provider profile without base", as
   }
 });
 
+test("both creation steps use the same task planning rules exactly once", async () => {
+  const root = path.join(repoRoot, "skills/local");
+  const link = "../triage-common/references/task-planning.md";
+  const guide = (await readText(path.join(root, "triage-common/references/task-planning.md"))).replace(/\s+/g, " ");
+  assert.doesNotMatch(guide, /GitHub|Azure DevOps|\.\.\//);
+  assert.match(guide, /workstreams make implementation and review easier/i);
+  // Check distinctive phrases in the shared rules and their former inline versions.
+  const rules = [
+    /separate deliverables/i, /otherwise parallel/i, /shared resources such as/i,
+    /verification result is a prerequisite/i, /in earlier waves/i, /overlapping touched areas/i,
+    /lightest means/i, /verification cost affects no plan/i, /duration alone/i,
+    /only a person can/i, /split (?:that reduces|to reduce) expensive verification/i,
+  ];
+  for (const rule of rules) assert.equal(guide.match(new RegExp(rule, "ig"))?.length, 1, rule.source);
+  for (const [name, step] of [["github-issue-create", 4], ["azure-devops-work-item-create", 2]]) {
+    const text = await readText(path.join(root, name, "SKILL.md"));
+    const steps = text.split(/^\d+\. /m);
+    assert.ok(steps[step].includes(`Read and apply [task planning](${link})`), name);
+    assert.equal(skillReferences(text).filter(target => target === link).length, 1, name);
+    const flat = text.replace(/\s+/g, " ");
+    for (const rule of rules) assert.doesNotMatch(flat, rule, name);
+    if (name === "github-issue-create") {
+      const breakdown = steps[step].replace(/\s+/g, " ");
+      assert.match(breakdown, /Prefer one issue for one clear outcome and implementation path/i);
+      assert.match(
+        breakdown,
+        /- Always split issues for independent deliverables, different owners or subsystems, meaningful sequencing, or parts that can be implemented in parallel\./i,
+      );
+      assert.match(breakdown, /only when there are 3 or more child issues, or when dependencies\/order/i);
+    } else {
+      assert.doesNotMatch(flat, /always split/i);
+    }
+    assert.match(steps[6], /Show a preview/);
+    assert.match(steps[7], /Wait for explicit user confirmation/);
+    assert.match(steps[8].replace(/\s+/g, " "), /keep the body text as the source of truth, continue, and report/);
+  }
+});
+
 test("triage skills rank through the shared lenses without restating them", async () => {
   const lenses = await readText(path.join(repoRoot, "skills", "local", "triage-common", "references", "lenses.md"));
   const valid = lenses.match(/Valid lenses: (.+), matched exactly/)[1].match(/`([a-z]+)`/g).map((name) => name.slice(1, -1));

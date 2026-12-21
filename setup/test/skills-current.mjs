@@ -6,6 +6,7 @@ import { calls as originalCalls, local as originalLocal } from "./skills-baselin
 export const { beads: removedProfile, ...local } = originalLocal;
 export const providers = ["github", "azure-devops"];
 export const triageGuides = [
+  "triage-common/references/task-planning.md",
   "triage-common/references/lenses.md",
   "triage-common/references/detail-reads.md",
   "triage-common/references/parallel-work.md",

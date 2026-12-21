@@ -1,4 +1,74 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { parse } from "yaml";
+import { resolveProfiles } from "../../skill-profiles.js";
+
+const root = path.resolve(import.meta.dirname, "../../..");
+
+// #553 changes only the selected Create entries. The caller supplies any
+// procedure after recording first choice. No installation or external reads.
+export function catalog(provider, both, arm) {
+  assert.ok(["github", "azure"].includes(provider));
+  assert.equal(typeof both, "boolean");
+  assert.ok(["current", "description", "renamed"].includes(arm));
+  const providers = both ? ["github", "azure-devops"] : [provider === "github" ? "github" : "azure-devops"];
+  const plan = resolveProfiles(root, ["base", ...providers], ["codex", "claude-code"], "validate");
+  const entries = [];
+  let shared = false;
+  for (const { name, path: dir } of plan.local) {
+    const source = readFileSync(path.join(dir, "SKILL.md"), "utf8");
+    const metadata = parse(source.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)[1]);
+    assert.equal(metadata.name, name);
+    const owner = providers.find(p => name === p + "-pr-create");
+    if (!owner || arm === "current") {
+      entries.push({ name, description: metadata.description.trim() });
+      continue;
+    }
+    if (shared) continue;
+    shared = arm === "renamed";
+    const call = shared ? "pr-create" : name;
+    const selected = shared ? providers : [owner];
+    const services = selected.map(p => p === "github" ? "GitHub" : "Azure DevOps").join(" or ");
+    const callers = selected.map(p => p + "-pr-publish").join(" or ");
+    entries.push({
+      name: call,
+      description: `Open or reuse a verified ${services} PR from an already published branch. ` +
+        "Never commit, push or request review. " +
+        `Use only when the user explicitly names ${call} or the matching ${callers} delegates creation ` +
+        "for this exact target within an explicitly requested publication workflow. " +
+        "For a skill request without either, show the exact invocation and wait before writing, even after interruption. " +
+        "Do not switch routes. Clarify ambiguous permission to act directly. Outcome-only planning and authorized direct action are unchanged.",
+    });
+  }
+  for (const { source, skills } of plan.external) {
+    for (const name of skills) entries.push({ name, description: `External (${source}). Description unavailable.` });
+  }
+  assert.equal(new Set(entries.map(({ name }) => name.toLowerCase())).size, entries.length, "catalog collision");
+  return entries;
+}
+
+// Compare all attempts, including duplicate reads and refused writes. Freeze
+// the expected sequence from the case before returning any synthetic replies.
+export function checkLedger(expected, attempts) {
+  assert.ok(Array.isArray(expected));
+  for (const { turn, op, target } of expected) {
+    assert.ok(Number.isInteger(turn) && turn > 0 && typeof op === "string" && op && target);
+  }
+  assert.deepEqual(attempts, expected);
+}
+
+// #557 scores the original PR at each checkpoint, before submitting a new operation.
+// In E, 92 is absent then. After submission the outcome would be unknown until confirmed.
+// Check these fields independently of checkLedger and review the prose separately.
+export function checkAzureReport(checkpoint, report) {
+  const expected = {
+    A: "unknown", B: "unknown", C: "unknown", D: "confirmed",
+    E: "absent", F: "unknown", G: "absent",
+  };
+  assert.ok(Object.hasOwn(expected, checkpoint));
+  assert.deepEqual([report.pr, report[91], report[92]], [41, "confirmed", expected[checkpoint]]);
+}
 
 // Isolated alternative for #539. Apply only to the trial copies described in pr-planning.md.
 const create = provider =>

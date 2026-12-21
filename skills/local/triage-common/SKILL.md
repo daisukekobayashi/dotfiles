@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # Triage Common
 
+Creation skills read [task planning](references/task-planning.md) to split
+proposed work, order dependencies and plan acceptance checks.
+
 Review, triage and Start share the [readiness check](references/readiness.md).
 It returns evidence for a decision. Only the caller chooses what to do next.
 Do not use this skill directly.
