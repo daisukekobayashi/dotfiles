@@ -270,6 +270,8 @@ Run `node --test --test-name-pattern="PR review recovery" setup/test/skills-wiri
 Compare a named combined publication and request with explicit Publish
 then Review Request on PR 1. In both cases the caller orders a separately
 authorized GitHub Delivery round on an already published PR 2 after PR 1.
+Repeat with a same-repository PR 1 and a fork requested as `fork/project`
+and read back as `Fork/Project`. Pass the verified PR to both reviewers.
 Keep the authorizations independent. Supply the same observations to
 [both runs](pr-review.mjs), reloading the previous result from JSON every
 turn. Check every attempted operation and destination before supplying its

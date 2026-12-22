@@ -12,17 +12,17 @@ export function resume({ first, second }, history, seen, attempt) {
 
   // The two explicit calls have to carry publication and enforce the same
   // stop as the combined workflow. Neither grants the second task's authority.
+  const previous = state.requests;
   let request = first;
   if (first.request === "pr-publish") {
     state.publication = run({ ...first, previous: state.publication }, attempt);
     if (state.publication.result.status !== "reused") return stop("publication");
-    // The pre-push lookup identifies the PR, but its head can be older.
-    const pr = { ...state.publication.scope.target, number: state.publication.result.pr };
+    // Pass the actual PR checked by publication. Re-entry checks the latest lookup.
+    const pr = !previous && Object.hasOwn(first, "afterPush") ? first.afterPush : first.existing;
     request = { request: "github-pr-review-request", provider: "both", pr };
   }
   // The caller recovered the response to this exact send, independently of
   // any later reaction. A reaction alone cannot reconstruct a lost ID.
-  const previous = state.requests;
   const post = seen.originalPost;
   if (previous?.result.codex === "uncertain" && state.attempt?.id && post?.attempt === state.attempt.id &&
       same(post.pr, state.attempt.pr) && same(post.pr, first.existing) && post.comment) {

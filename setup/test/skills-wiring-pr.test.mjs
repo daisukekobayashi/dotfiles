@@ -906,14 +906,23 @@ test("PR calls compare a combined batch with explicit publication and recipient 
   }
 });
 
-for (const route of [combined.request, publish.request]) {
-  test("PR review recovery carries both PRs through interruptions after " + route, () => {
+for (const [route, fork] of [[combined.request, false], [publish.request, false],
+  [combined.request, true], [publish.request, true]]) {
+  test("PR review recovery carries both PRs through interruptions after " + route + (fork ? " on a fork" : ""), () => {
     const first = { ...series(1), request: route, attempt: "request-1" };
+    const [push] = seriesSteps(first);
+    if (fork) {
+      first.headRepo = "fork/project";
+      first.remoteTip = { ...first.remoteTip, repo: first.headRepo };
+      first.existing = { ...first.existing, headRepo: "Fork/Project" };
+      first.afterPush = first.existing;
+      push[1].headRepo = first.headRepo;
+    }
     const beforePush = { ...first.existing, head: "a".repeat(40) };
     const current = series(2).existing;
     const second = { target: current, handoff: grant("github-pr-codex-review-cycle", { pr: current, provider: "codex" }) };
     const receipt = { pr: first.existing, comment: 101, acknowledged: true };
-    const [push, copilot] = seriesSteps(first);
+    const copilot = ["copilot", first.existing, "requested"];
     const review = { pr: current, trigger: 102, id: 23, thread: 24 };
     const fixed = { ...current, head: "f".repeat(40) };
     const item = { pr: fixed, thread: 24 };
@@ -924,7 +933,7 @@ for (const route of [combined.request, publish.request]) {
     // Check all attempts, including unanswered ones, before providing responses.
     function turn(previous, seen, expected, ...steps) {
       // Only the initial lookup sees the old tip. Every resume reads PR 1 again.
-      const lookup = previous.requests ? first : { ...first, existing: beforePush };
+      const lookup = previous.requests ? { ...first, afterPush: null } : { ...first, existing: beforePush };
       const outcome = resume({ first: lookup, second }, reload(previous), { current, ...seen }, (op, to) => {
         const [action, destination, response] = steps.shift() ?? [];
         assert.deepEqual([op, to], [action, destination]);
