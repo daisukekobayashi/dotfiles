@@ -12,7 +12,7 @@
     "task-spec-review",
     "task-triage",
     "triage-common",
-    "azure-devops-work-item-start",
+    "task-start",
     "azure-devops-work-item-delivery",
     "azure-devops-pr-create",
     "azure-devops-pr-publish",

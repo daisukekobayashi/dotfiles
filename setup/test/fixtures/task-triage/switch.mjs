@@ -1,4 +1,4 @@
-// Disposable #579 and #582 rehearsals. The normal installer has no migration mode.
+// Disposable #579, #582 and #587 rehearsals. The normal installer has no migration mode.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -16,6 +16,7 @@ import { catalog as trialCatalog } from "./public-calls.mjs";
 const originalBase = "4fabc33bc85d30ffa3d3143f7f3f17d88bddd40e";
 const triage = "756b7467daab7ee84df691ff100cf6765dd5a0d6";
 export const reviewBases = ["47ba49207bece337f73ef82f21c1f79eab5c966b", triage];
+export const startBase = "520e0d0529030ce45d06bda189d71e804712b9cb";
 const reviews = Object.values(calls).map(n => n.replace("-triage", "-review"));
 const agents = ["codex", "claude-code"];
 const read = file => readFileSync(file, "utf8");
@@ -149,13 +150,16 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
     ({ dir: path.join(parent, host, "skills"), project: parent === project })));
   unpackSources(previous, dotfiles);
   const historical = previous === originalBase;
-  const candidate = historical ? path.join(root, "triage-only") : repoRoot;
-  if (historical) {
+  const start = previous === startBase;
+  // Keep earlier rehearsals pinned to the catalog they originally installed.
+  const candidate = start ? repoRoot : path.join(root, "historical");
+  if (!start) {
     mkdirSync(candidate);
-    unpackSources(triage, candidate);
+    unpackSources(historical ? triage : startBase, candidate);
   }
-  const entry = historical ? "task-triage" : "task-spec-review";
-  const retired = historical ? Object.values(calls) : [...Object.values(calls), ...reviews];
+  const entry = start ? "task-start" : historical ? "task-triage" : "task-spec-review";
+  const retired = start ? Object.values(calls).map(n => n.replace("-triage", "-start")) :
+    historical ? Object.values(calls) : [...Object.values(calls), ...reviews];
   const ruleFiles = ["ai-rules/agents/codex.md", "ai-rules/agents/claude.md"];
   const profileFiles = profiles.map(p => path.join("skills/profiles", p + ".json"));
   const providers = profiles.map(p => p === "github" ? p : "azure");
@@ -173,7 +177,7 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
     const result = runExport([...args, "--out", out], fixture);
     assert.equal(result.status, 0, result.stderr);
     for (const file of ["AGENTS.md", "CLAUDE.md"]) {
-      assert.equal(read(path.join(out, file)).includes("## Explicit skill requests"), label === "candidate" || previous === triage);
+      assert.equal(read(path.join(out, file)).includes("## Explicit skill requests"), label === "candidate" || previous === triage || start);
     }
     const records = profileFiles.map(file => [path.join(dotfiles, file), read(path.join(dotfiles, file))]);
     // Preserve real external declarations for export. Install only the local packages.
@@ -205,7 +209,7 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
   check(original);
   const catalog = dir => new Map(readdirSync(dir).filter(n => !n.startsWith(".") && n !== "synced")
     .map(n => [n, read(path.join(dir, n, "SKILL.md"))]));
-  const paused = previous === triage ? [] : views.flatMap(({ dir }) => providers.map(p => ({ dir, call: pauseOldCall(p, catalog(dir)) })));
+  const paused = start || previous === triage ? [] : views.flatMap(({ dir }) => providers.map(p => ({ dir, call: pauseOldCall(p, catalog(dir)) })));
   const saved = path.join(root, "saved");
   copy(path.join(dotfiles, "skills"), path.join(saved, "skills"));
   copy(path.join(dotfiles, "ai-rules"), path.join(saved, "ai-rules"));
@@ -263,7 +267,8 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
   // Preserve old source paths until the installer has retired their links.
   const added = selected.filter(n => !original.includes(n));
   const removed = original.filter(n => !selected.includes(n));
-  const replacements = [...owners, "task-triage"].filter(n => original.includes(n));
+  const callers = start ? ["github-issue-create", "github-issue-delivery", "azure-devops-work-item-delivery"] : [];
+  const replacements = [...owners, "task-triage", ...callers].filter(n => original.includes(n));
   const swap = (from, retired) => {
     for (const file of [...ruleFiles, ...profileFiles, ...replacements.map(name => path.join("skills/local", name))]) {
       const target = path.join(dotfiles, file);
@@ -278,7 +283,7 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
   check(selected);
   for (const { dir, call } of paused) assert.equal(compareOldCall(call, catalog(dir), targets[call.target.provider]), "stop: name missing");
   for (const dir of [after, ...views.map(v => v.dir)]) {
-    for (const n of new Set([...owners, entry, "task-triage"])) {
+    for (const n of new Set([...owners, entry, ...replacements])) {
       const expected = snapshot(path.join(candidate, "skills/local", n));
       // Exports omit development fixtures. User links and project copies retain them.
       if (dir === after) {
@@ -289,6 +294,14 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
       assert.deepEqual(snapshot(realpathSync(path.join(dir, n))), expected);
     }
     for (const n of retired) assert.equal(stat(path.join(dir, n)), undefined);
+    if (start) {
+      for (const service of profiles) {
+        const guide = path.join(dir, service + "-common/references/start.md");
+        assert.ok(existsSync(guide));
+        const delivery = service === "github" ? "github-issue-delivery" : "azure-devops-work-item-delivery";
+        assert.match(read(path.join(dir, delivery, "SKILL.md")), /Use `task-start`/);
+      }
+    }
     if (!historical) {
       for (const p of ["github", "azure-devops"]) {
         assert.equal(existsSync(path.join(dir, p + "-common")), profiles.includes(p));

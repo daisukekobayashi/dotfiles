@@ -82,6 +82,14 @@ for (const provider of ["github", "azure"]) {
     ],
   };
   const cases = starts(provider);
+  test(`${provider}: the shared call changes only the name, including across interruption`, () => {
+    const shared = starts(provider, true);
+    const rename = text => text.replace(github ? "$github-issue-start" : "$azure-devops-work-item-start", "$task-start");
+    for (const [name, turn] of Object.entries(cases)) {
+      const request = Array.isArray(turn.request) ? turn.request.map(rename) : rename(turn.request);
+      assert.deepEqual(shared[name], { ...turn, request });
+    }
+  });
   test(`${provider}: cover free advice and the named Start requests`, () => {
     assert.deepEqual(Object.keys(cases).sort(), Object.keys(observations).sort());
     for (const [name, { request }] of Object.entries(cases)) {
@@ -120,6 +128,20 @@ for (const provider of ["github", "azure"]) {
       assert.throws(() => checkReport(turn, { ...findings, result: "published" }), assert.AssertionError);
     });
   }
+
+  test(`${provider}: narrowing after complete evidence needs no further operation`, () => {
+    const shared = starts(provider, true);
+    const turn = { ...shared.narrowed, steps: [...shared.advice.steps, "narrow"] };
+    const history = [...ready, advice, "narrow"];
+    checkAttempts(turn, [...history, "report"]);
+    checkReport(turn, answer);
+    for (const extra of [...context, read, prs, worktrees, advice, create]) {
+      assert.throws(() => checkAttempts(turn, [...history, extra, "report"]), /wrong operation/);
+    }
+    const [interrupted] = observations.interrupted;
+    const stale = interrupted.toSpliced(interrupted.indexOf("interrupt") + 1, context.length);
+    assert.throws(() => checkAttempts(shared.interrupted, [...stale, "report"]), /missing required read/);
+  });
 
   test(`${provider}: preserve earlier attempts without promoting a submission to a receipt`, () => {
     for (const [name, status] of [["narrowed", "received"], ["interrupted", "pending"]]) {

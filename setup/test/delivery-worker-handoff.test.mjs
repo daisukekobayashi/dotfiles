@@ -14,7 +14,7 @@ const handoff = read("delivery-common/references/report-handoff.md");
 
 test("both providers leave worker summaries in the report and use one checked copy", () => {
   const dialogue = read("delivery-common/references/worker-dialogue.md");
-  for (const file of [handoff, dialogue, read("github-issue-start/SKILL.md"), read("azure-devops-work-item-start/SKILL.md")]) {
+  for (const file of [handoff, dialogue, read("task-start/SKILL.md")]) {
     assert.match(file, /only the report path and its completion/);
     assert.doesNotMatch(file, /returns? (?:only )?its summary|only the .*?worker summary.*?in the reply/i);
   }

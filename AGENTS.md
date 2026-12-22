@@ -84,8 +84,7 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/verification-audit/evals/grade_gate.py`
 - add `skills/local/verification-audit/evals/run.sh`
 - add `skills/local/verification-audit/evals/codex-profile.txt`
-- add `skills/local/github-issue-start/SKILL.md`
-- add `skills/local/azure-devops-work-item-start/SKILL.md`
+- add `skills/local/task-start/SKILL.md`
 - add `skills/local/architect/SKILL.md`
 - add `skills/local/arena/SKILL.md`
 - add `skills/local/design-preflight-with-docs/SKILL.md`

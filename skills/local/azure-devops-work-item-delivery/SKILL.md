@@ -54,7 +54,7 @@ cycle.
    `change-security-review`. The normal installation is `base,azure-devops`. Apply
    [Missing Prerequisites](../delivery-common/SKILL.md#missing-prerequisites)
    when an affected target's phase requires an unavailable skill.
-2. Use `azure-devops-work-item-start` with the per-item workflow below as its
+2. Use `task-start` with the per-item workflow below as its
    implementation brief, under
    [Worker Dialogue](../delivery-common/references/worker-dialogue.md)'s Assign
    the worker.
@@ -62,7 +62,7 @@ cycle.
    [Delivery Completion](../delivery-common/references/completion.md) with the
    task key `work-item-<id>`, adding the organization, project and repository
    IDs, the PR ID and source/target refs, the policy and merge state, and the
-   Work Item state. After `azure-devops-work-item-start`'s initial fetch, read a
+   Work Item state. After `task-start`'s initial fetch, read a
    Work Item only with `az boards work-item show --id <id> --org <org-url>
    --expand none --fields` for the resolved organization and the fields the
    step needs, such as `System.State`.

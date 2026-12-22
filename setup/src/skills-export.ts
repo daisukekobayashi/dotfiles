@@ -476,7 +476,8 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
     }
     const review = manifest.local.some(skill => skill.name === "task-spec-review");
     const triage = manifest.local.some(skill => skill.name === "task-triage");
-    if (review || triage) {
+    const start = manifest.local.some(skill => skill.name === "task-start");
+    if (review || triage || start) {
       lines.push(
         "",
         "### Before copying shared task skills",
@@ -484,7 +485,7 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
         "1. Pause affected sessions. Check every user and project catalog, including named environments.",
         "   For updates, compare the previous bundle and install records to confirm ownership and unchanged contents.",
         "   Check declared names, physical paths, links and aliases. Stop on conflicts, edits or uncertainty.",
-        ...(!triage || !review ? [
+        ...(!triage || !review || !start ? [
           "   Leave excluded workflows and their callers alone. Stop before replacing or retiring a package",
           "   they still need, such as Review supplying guides for an earlier recommendation entry.",
         ] : []),
@@ -502,6 +503,10 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
         ] : []),
         ...(review ? [
           "   For `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.",
+        ] : []),
+        ...(start ? [
+          "   For `task-start`, retire `github-issue-start` and `azure-devops-work-item-start`.",
+          "   Switch `references/start.md` with Delivery, creation and recommendation callers.",
         ] : []),
         "   Verify retired names are absent even for one provider. Update callers and keep old requests stopped.",
         "4. To roll back, repeat the checks and set aside the verified replacements.",

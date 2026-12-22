@@ -58,7 +58,7 @@ discover what issues should be created.
    - dependencies or suggested implementation order
    - the waves and safe parallel groups, if any
    - any relationships that could not be registered natively
-   - the recommended next command, such as `$github-issue-start #<n>` or `$github-issue-start #<a> #<b>`
+   - the recommended next command, such as `$task-start #<n>` or `$task-start #<a> #<b>`
 
 ## Guardrails
 

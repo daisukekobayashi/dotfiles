@@ -139,5 +139,5 @@ Explain unverified items on the current wave line.
 - Or: "No safe parallel split right now"
 
 **Next Step**
-- Start with `$azure-devops-work-item-start <id>` if the user wants to implement the top recommendation.
+- Start with `$task-start <id>` if the user wants to implement the top recommendation.
 ```

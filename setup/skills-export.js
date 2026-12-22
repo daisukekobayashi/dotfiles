@@ -422,8 +422,9 @@ function readmeText(manifest, hasNodeScripts) {
         }
         const review = manifest.local.some(skill => skill.name === "task-spec-review");
         const triage = manifest.local.some(skill => skill.name === "task-triage");
-        if (review || triage) {
-            lines.push("", "### Before copying shared task skills", "", "1. Pause affected sessions. Check every user and project catalog, including named environments.", "   For updates, compare the previous bundle and install records to confirm ownership and unchanged contents.", "   Check declared names, physical paths, links and aliases. Stop on conflicts, edits or uncertainty.", ...(!triage || !review ? [
+        const start = manifest.local.some(skill => skill.name === "task-start");
+        if (review || triage || start) {
+            lines.push("", "### Before copying shared task skills", "", "1. Pause affected sessions. Check every user and project catalog, including named environments.", "   For updates, compare the previous bundle and install records to confirm ownership and unchanged contents.", "   Check declared names, physical paths, links and aliases. Stop on conflicts, edits or uncertainty.", ...(!triage || !review || !start ? [
                 "   Leave excluded workflows and their callers alone. Stop before replacing or retiring a package",
                 "   they still need, such as Review supplying guides for an earlier recommendation entry.",
             ] : []), "2. Keep a verified backup of skills, manifests, rules and local changes outside all catalogs.", "   Move aside only confirmed bundle directories being replaced or retired.", "   Copy whole packages into vacant paths only. Never overlay trees.", "   Leave unrelated entries untouched.", "3. Merge the matching rules below, preserving local instructions. In a fresh session on each host,", "   verify the loaded rules and selected guides for each included task skill.", "   Switch included entries and selected common packages together. Use guides only from this catalog.", "   If a service package is excluded, stop requests for that service. Never borrow a stale guide.", ...(triage ? [
@@ -431,6 +432,9 @@ function readmeText(manifest, hasNodeScripts) {
                 "   Its `references/triage.md` moves from Review to the service's common package.",
             ] : []), ...(review ? [
                 "   For `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.",
+            ] : []), ...(start ? [
+                "   For `task-start`, retire `github-issue-start` and `azure-devops-work-item-start`.",
+                "   Switch `references/start.md` with Delivery, creation and recommendation callers.",
             ] : []), "   Verify retired names are absent even for one provider. Update callers and keep old requests stopped.", "4. To roll back, repeat the checks and set aside the verified replacements.", "   Restore the exact prior trees and rules from backup. Restore callers and preserve later edits separately.", "   Verify each prior catalog and its loaded rules in fresh sessions. Restore `references/triage.md`", "   inside Review only if the backup contained it. Check that no replacement files remain.", "", "### Install");
         }
         lines.push("", "Copy every directory under `skills/` into one agent skill directory, side by side.", "Skills link to each other relative to their own directory, such as", "`../delivery-common/scripts/check-branch-name.mjs`, so keep them together.", "");

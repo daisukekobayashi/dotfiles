@@ -79,7 +79,7 @@ for (const selection of [...providers.map(name => [name]), providers, ["base", .
       const source = path.join(fixture.dotfiles, "skills/local");
       const guides = [...triageGuides, ...(selection.includes("base") ? deliveryGuides : []),
         ...selection.filter(p => providers.includes(p))
-          .flatMap(p => ["review", "triage"].map(role => p + "-common/references/" + role + ".md"))];
+          .flatMap(p => ["review", "triage", "start"].map(role => p + "-common/references/" + role + ".md"))];
       const externals = selection.flatMap((profile) => Object.values(external[profile] ?? {}).flat());
       for (const round of ["fresh", "refresh", "restore"]) {
         if (round !== "fresh") {
