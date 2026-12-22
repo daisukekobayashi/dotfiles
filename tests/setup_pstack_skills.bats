@@ -105,7 +105,7 @@ for (const agentDir of [".agents", ".claude"]) {
       `${agentDir}/${name}: Codex explicit-only policy`,
     );
     if (deliveryStep.has(name)) {
-      assert.match(frontmatter, /^description: .*explicitly user-requested `github-issue-delivery` or `azure-devops-work-item-delivery` workflow/m);
+      assert.match(frontmatter, /^description: .*explicitly user-requested `task-delivery` workflow/m);
       assert.match(entry, /A caller must\s+forward that request and exact target/);
     }
     for (const match of entry.matchAll(/\]\(([^)]+)\)/g)) {

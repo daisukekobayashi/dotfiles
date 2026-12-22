@@ -8,7 +8,7 @@
     "task-triage",
     "triage-common",
     "task-start",
-    "github-issue-delivery",
+    "task-delivery",
     "worktree-cleanup",
     "pr-create",
     "github-pr-ai-review-followup",

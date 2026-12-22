@@ -1,7 +1,8 @@
 {
-  "skill_name": "github-issue-delivery",
+  "skill_name": "task-delivery",
   "supporting_skills": [
     "delivery-common",
+    "github-common",
     "github-pr-review-request",
     "worktree-runtime-cleanup"
   ],

@@ -94,7 +94,7 @@ test("provider baseline: base policy selects authority-bearing skills, reference
     "github-common/references/start.md", "azure-devops-common/references/start.md",
     "github-common/references/review.md", "azure-devops-common/references/review.md",
     "delivery-common/references/risk-tier.md", "azure-devops-common/references/context.md",
-    "azure-devops-work-item-delivery/references/merge-and-state.md",
+    "azure-devops-common/references/merge-and-state.md",
     "github-pr-review-request/references/codex.md", "github-pr-review-request/references/copilot.md",
     "evaluate-skill/references/execution.md", "statechart/references/render.md",
     "create-verification-skill/references/project-skill-storage.md",
@@ -107,7 +107,7 @@ test("provider baseline: base policy selects authority-bearing skills, reference
       "task-create", "task-triage", "verification-audit"].flatMap((name) =>
       ["claude-settings.json", "evals.json"].map((file) => name + "/evals/" + file)),
     "task-triage/evals/files/tasklet/bin/gh",
-    "github-pr-codex-review-cycle/evals/evals.json", "github-issue-delivery/evals/evals.json",
+    "github-pr-codex-review-cycle/evals/evals.json", "task-delivery/evals/evals.json",
     "verification-audit/evals/grade_gate.py", "verification-audit/evals/run.sh", "verification-audit/evals/codex-profile.txt",
   ];
   const files = [...entries, ...references, ...evals].map((file) => "skills/local/" + file);

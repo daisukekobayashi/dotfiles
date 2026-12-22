@@ -29,7 +29,7 @@ Sources: [PR CLI](https://learn.microsoft.com/en-us/cli/azure/repos/pr?view=azur
 
 ## PR Overview comment
 
-For every completion method, use [Review decisions](../../delivery-common/references/review-decisions.md)
+For every completion method, use Review decisions from task-delivery
 to prepare one PR-wide Overview comment. Follow its **Post and verify** and
 **Already merged** procedures for preview, approval, edits, resume and an
 independently completed PR. Include the exact proposed Work Item transitions
@@ -76,7 +76,7 @@ Sources: [Complete PRs](https://learn.microsoft.com/en-us/azure/devops/repos/git
 ## Verify the Work Item independently
 
 Link and transition Work Items under the common context's
-[Work Item Links And State Transitions](../../azure-devops-common/references/context.md#work-item-links-and-state-transitions).
+[Work Item Links And State Transitions](context.md#work-item-links-and-state-transitions).
 Inspect the full linked set before proposing `--transition-work-items true`.
 
 Determine the intended completion state/category from the Work Item type and

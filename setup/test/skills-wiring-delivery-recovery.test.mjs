@@ -281,9 +281,9 @@ for (const target of [github, azure]) {
   test(provider + " resumes across publication without repeating a push or PR creation", () => {
     const { repo, base, branch } = target;
     const source = { repo, base, branch, head: original };
-    const caller = provider === "github" ? "github-issue-delivery" : "azure-devops-work-item-delivery";
+    const caller = "task-delivery";
     const request = "pr-publish";
-    const handoff = { caller, authorized: { request: caller, target: source } };
+    const handoff = { caller, service, authorized: { request: caller, target: source } };
     const before = { ...source, request, service, clean: true, verified: false, handoff };
     assert.equal(publish(before, assert.fail).result.status, "blocked");
     const ready = { ...before, verified: true };

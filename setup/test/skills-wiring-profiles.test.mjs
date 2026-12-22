@@ -22,7 +22,7 @@ const githubLocalSkills = [
   "task-triage",
   "triage-common",
   "task-start",
-  "github-issue-delivery",
+  "task-delivery",
   "worktree-cleanup",
   "pr-create",
   "github-pr-ai-review-followup",
@@ -39,7 +39,7 @@ const azureDevOpsLocalSkills = [
   "task-triage",
   "triage-common",
   "task-start",
-  "azure-devops-work-item-delivery",
+  "task-delivery",
   "pr-create",
   "pr-publish",
   "pr-review",
@@ -194,8 +194,8 @@ test("delivery references resolve in copied profiles without the other provider"
   try {
     const base = await readRepoProfile("base");
     for (const [provider, delivery] of [
-      ["github", "github-issue-delivery"],
-      ["azure-devops", "azure-devops-work-item-delivery"],
+      ["github", "task-delivery"],
+      ["azure-devops", "task-delivery"],
     ]) {
       const profile = await readRepoProfile(provider);
       const skillsDir = path.join(root, provider, "skills");
@@ -206,7 +206,9 @@ test("delivery references resolve in copied profiles without the other provider"
         });
       }
 
-      const pending = [path.join(skillsDir, delivery, "SKILL.md")];
+      const pending = [path.join(skillsDir, delivery, "SKILL.md"),
+        path.join(skillsDir, provider + "-common/references/task-delivery.md")];
+      assert.equal(existsSync(path.join(skillsDir, provider === "github" ? "azure-devops-common" : "github-common")), false);
       const visited = new Set();
       while (pending.length > 0) {
         const file = pending.pop();

@@ -1,6 +1,6 @@
 ---
 name: arena
-description: Use only when explicitly invoked with `$arena` to compare independent solutions to the same design or implementation problem, then synthesize and verify a result, or as the High-tier design preflight step of an explicitly user-requested `github-issue-delivery` or `azure-devops-work-item-delivery` workflow for named issues or Work Items.
+description: Use only when explicitly invoked with `$arena` to compare independent solutions to the same design or implementation problem, then synthesize and verify a result, or as the High-tier design preflight step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items.
 license: MIT
 ---
 
@@ -8,7 +8,7 @@ license: MIT
 
 Run only when the user explicitly invokes `arena`, such as `$arena` in Codex
 or `/arena` in Claude Code, or through the user's explicit request for the full
-`github-issue-delivery` or `azure-devops-work-item-delivery` workflow for named
+`task-delivery` workflow for named
 issues or Work Items, as its High-tier design preflight step. A caller must
 forward that request and exact target; a generic comparison request or a skill
 reference alone does not activate this workflow.

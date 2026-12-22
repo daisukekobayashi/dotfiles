@@ -156,7 +156,7 @@ head と一致する場合は、その削除も提案します。
 再レビュー依頼は自動では行いません。複合スキルは順序と引き継ぎを担当し、
 個別の処理手順は基本スキルに集約します。
 
-`github-issue-delivery` は、独立 worktree、各 issue の `shared-understanding`、
+`task-delivery` は、独立 worktree、各 issue の `shared-understanding`、
 `design-preflight-with-docs`、実装、
 ローカルレビュー、PR の公開、hosted review の要否判定、承認後のマージと
 ローカル cleanup を担当します。新しい hosted review を依頼するたびに、指定済みの
@@ -165,7 +165,7 @@ head と一致する場合は、その削除も提案します。
 省略します。同じ head でも、PR のマージ先が変われば以前の確認は使えなくなります。
 Codex のモデル ID が不明でも、確認済みの provider で系列を判定できます。
 ユーザーやリポジトリが hosted review を毎回要求する場合は、その指示を優先します。Claude Code では
-`/github-issue-delivery 12 36`、Codex では `$github-issue-delivery 12 36` のように
+`/task-delivery GitHub issues 12 36`、Codex では `$task-delivery GitHub issues 12 36` のように
 呼び出します。前提スキルを揃えるには `base,github` を使います。
 どちらのホストも `change-review` と `change-adversarial-review` スキルを使い、
 それぞれ現在のホストの新しい subagent で実行して独立性の低下を報告します。
@@ -236,15 +236,15 @@ delivery スキルは、共通のポリシー層と薄いプロバイダー別�
 - `delivery-common` は、両方のプロバイダーに共通する delivery のポリシー、つまり
   何を、いつ、どの深さで行うかの置き場所です。リスク tier、レビューの選択、
   完了とマージのゲート、人間レビューの推奨と承認が必要になる時点が含まれます。
-- プロバイダー別の delivery スキル（`github-issue-delivery` と
-  `azure-devops-work-item-delivery`）は、各フェーズをそのプロバイダーでどう実行するかを
+- `task-delivery` は対象ごとにサービスを固定します。`github-common` または
+  `azure-devops-common` の `references/task-delivery.md` が、各フェーズをそのプロバイダーでどう実行するかを
   担当します。公開、API や CLI の呼び出し、ホスト側のレビューサイクル、
   Work Item のリンクや状態遷移などのプロバイダー固有の状態が含まれます。共通の
   ポリシーは書き直さずに `delivery-common` を参照し、承認は `pr-publish` など
   呼び出す各スキルに委ねます。承認ルールはそれぞれのスキルが持ちます。
   hosted レビューのラウンド上限を含む tier ごとのレビュー量は、リスク tier の表にある
   共通のポリシーです。Codex のトリガーや material な差分の判定のように、hosted
-  レビューの実行方法と差分に次のラウンドが必要かの判断は、プロバイダーのスキルに残します。
+  レビューの実行方法と差分に次のラウンドが必要かの判断は、プロバイダーの手順に残します。
 - Publish は PR 作成を `pr-create` に委任します。作成・再利用・停止の判断を共通化し、
   読み取り、書き込み、結果の照合は各サービスの `references/pr-create.md` が担当します。
 
@@ -260,11 +260,11 @@ Completion（進捗記録、再開、公開前とマージ確認時に示す dec
 作成）を持ちます。その `SKILL.md` では、hosted レビューの実行方法と承認は呼び出し
 元のワークフローが持つとしています。その Delegated Authorization の節は、呼び出し元が
 ユーザーの依頼、正確な対象、既存の承認を呼び出すスキルに渡す方法を1か所で定めます。
-両方のプロバイダーの PR スキル、レビュー依頼スキル、delivery スキルはこれにリンクし、
+両方のプロバイダーの PR スキル、レビュー依頼スキル、`task-delivery` はこれにリンクし、
 それぞれ自身の承認モデルを持ちます。その Missing Prerequisites の節は、必要な
 スキル、reviewer、ツールが欠けているとき、それを必要とするフェーズを対象の task
 について止めてブロッカーとして報告し、インストール、代替、省略はしないことを1か所で
-定めます。両方のプロバイダー別 delivery スキルとローカルレビュー手順はこれにリンク
+定めます。`task-delivery` とローカルレビュー手順はこれにリンク
 します。必要なセキュリティレビューに対するユーザーの head ごとの例外は
 [Risk Tier](../skills/local/delivery-common/references/risk-tier.md#select-the-security-review)
 が定めます。その Optional Workflows の reference は、もう1つの例外を1か所で定めます。
@@ -276,10 +276,10 @@ registry に各 workflow を載せ、各 worker summary は `Optional workflows:
 その状態を書きます。その Phase Delegation の reference は、実装後のコンポーネントスキルの
 呼び出し（公開、hosted レビューのサイクル、cleanup の事前確認、cleanup）を
 コーディネーターがエージェントに渡し、ユーザーとの対話、指摘の評価、マージは自身で
-持つことを1か所で定めます。両方のプロバイダー別 delivery スキルはこれにリンク
+持つことを1か所で定めます。`task-delivery` はこれにリンク
 します。共通の記述はプロバイダーに依存せず、task と
 task の完了（task closure）という言葉を使い、呼び出し元のワークフローが項目を追加
-する箇所を示します。各プロバイダー別スキルは、GitHub の hosted レビューの結果や
+する箇所を示します。各プロバイダーの手順は、GitHub の hosted レビューの結果や
 Azure DevOps の Work Item 状態遷移の提案など、追加する項目だけをリンクの横に
 書きます。
 
@@ -300,14 +300,12 @@ Azure DevOps の Work Item 状態遷移の提案など、追加する項目だ�
 delivery は公開した head に合わせて PR 本文の[検証結果の要約](../skills/local/delivery-common/references/completion.md#after-publication)
 を更新します。画像やログなど証拠自体の公開には別途、明示的な承認が必要です。
 
-共通の delivery ポリシーは `delivery-common` に置き、プロバイダー別 delivery
-スキルで書き直すことはずれとして扱います。両方のプロバイダーに当てはまるポリシー
+共通の delivery ポリシーは `delivery-common` に置き、プロバイダー別の手順で書き直すことはずれとして扱います。両方のプロバイダーに当てはまるポリシー
 変更は `delivery-common` を1回だけ編集し、`delivery-common/SKILL.md` の担当範囲の
 記述と frontmatter の `description` もそれに合わせて更新します。片方のプロバイダー
-にしかないポリシーはプロバイダー別スキルに残します。両方のプロバイダー別スキルは、
-テストが固定している短い記述を1つだけ、ローカルの安全確認として意図的に残します。
-再開時の段落で、記録されたブランチをコマンドで使う前に、共有の安全なブランチ名
-チェック（[共有スクリプト](#共有スクリプト)）を1行で実行する確認です。再開のそれ以外の
+にしかないポリシーはプロバイダー別の手順に残します。`task-delivery` は
+再開時に記録されたブランチをコマンドで使う前に、共有の安全なブランチ名
+チェック（[共有スクリプト](#共有スクリプト)）を実行します。再開のそれ以外の
 手順は Delivery Completion に置き、shared understanding の状態の確認は Worker
 Dialogue だけに置きます。
 
@@ -322,9 +320,8 @@ Azure DevOps 側を後回しにできるのは、Azure DevOps の API やポリ�
   レビューのラウンド上限、hosted 再レビューの条件、hosted 側の修正からローカル
   レビューへ戻る手順はありません。
 
-両方のプロバイダー別 delivery スキルは同じ `delivery-common` のファイルにリンク
-します。片方だけがリンクを追加または削除すると
-`setup/test/skills-wiring-delivery.test.mjs` が失敗します。
+`setup/test/skills-wiring-delivery.test.mjs` は `task-delivery` の共通リンクと
+各プロバイダーの手順を確認します。
 
 pstack の原則と任意の pstack workflow を共有 delivery ポリシーにどう組み込むかは
 [ADR 0001](adr/0001-pstack-principles-in-delivery.ja.md) に、原則そのものの取り込み方は
@@ -718,8 +715,7 @@ ADR 0001 の残りは子 issue で管理しています。
 指定された delivery のステップ以外では、ユーザーによる明示起動に限定します。
 Codex は `policy.allow_implicit_invocation: false` を維持します。
 Claude Code では、`arena`・`blast-radius`・`evaluate-skill`・`benchmark-checklist` から
-`disable-model-invocation` を外し、ユーザーが明示依頼した `github-issue-delivery`
-または `azure-devops-work-item-delivery` の対象ステップで起動できるようにします。
+`disable-model-invocation` を外し、ユーザーが明示依頼した `task-delivery` の対象ステップで起動できるようにします。
 description と本文冒頭の条件で対象を限定します。他の skill には
 `disable-model-invocation: true` を設定します。
 Codex では `$skill-name`、Claude Code では `/skill-name` で呼び出します。
@@ -826,7 +822,7 @@ not adopted、deferred（昇格させる根拠を併記）です。採用済み�
 | `correct` | Deferred | `principle-encode-lessons-in-structure` と [#392](https://github.com/daisukekobayashi/dotfiles/issues/392) の経路が、繰り返す誤りをチェックに変えます。[#404](https://github.com/daisukekobayashi/dotfiles/issues/404) か後の監査が、それらでチェックにならなかった繰り返しの誤りを記録したら昇格します。 |
 | `create-formal-verification-skill` | Adopted | [`create-formal-verification-skill`](../skills/local/create-formal-verification-skill/SKILL.md#source)。明示起動、`verify-` 接頭辞を使わない共有の保存規則、リンクせず名前で指す `statechart`、既存の承認の下でのツールのダウンロード、使い捨ての worktree かコピーでの一時的な破壊。提案は `principle-prove-it-works` が担います。 |
 | `create-verification-skill` | Adopted | [`create-verification-skill`](../skills/local/create-verification-skill/SKILL.md#source)。明示起動、プロジェクトが所有する出力先、ユーザーのファイルの保護、範囲を限った証拠の保存。feature map の実例は証拠を明示した保存先に置きます。 |
-| `figure-it-out` | Covered | `github-issue-delivery` と `design-preflight`。Issue の外の作業向けの、判断を記録する playbook は取りこぼします。 |
+| `figure-it-out` | Covered | `task-delivery` と `design-preflight`。Issue の外の作業向けの、判断を記録する playbook は取りこぼします。 |
 | `how` | Adopted | [`how`](../skills/local/how/SKILL.md#source)。狭い質問は直接調べること、Cursor のモデル振り分けを使わない上限付きの委任、読み取り専用の範囲。 |
 | `in-your-own-words` | Covered | `shared-understanding` による、既存の書かれた依頼、Issue、Work Item の一文での読み返し。書かれた依頼がなく会話だけから目標を言い直すことは取りこぼします。 |
 | `interrogate` | Adopted | [`interrogate`](../skills/local/interrogate/SKILL.md#source)。明示起動と読み取り専用のレビュー。実行による証明は delivery の `change-adversarial-review` が担います。 |
@@ -860,7 +856,7 @@ GitHub workflow skill:
 
 - `gh-cli`
 - `skills/local/` 配下の自作 GitHub issue, pull request, AI review, merge cleanup skill
-- `worktree-cleanup`、`pr-publish`、`pr-create`、`pr-review`、`task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
+- `task-delivery`、`worktree-cleanup`、`pr-publish`、`pr-create`、`pr-review`、`task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
 - [Triage レンズ](#triage-レンズ) 用の `triage-common`
 
 Azure DevOps provider profile では, GitHub の `issue` skill に相当するものを `work-item` skill として扱います.
@@ -907,7 +903,7 @@ Azure DevOps workflow skill:
 - `task-triage`
 - `triage-common`
 - `task-start`
-- `azure-devops-work-item-delivery`
+- `task-delivery`
 - `pr-create`
 - `pr-publish`
 - `pr-review`
@@ -919,12 +915,12 @@ Azure DevOps workflow skill:
 `worktree-cleanup` は完了した作業のローカル branch と worktree を削除します。
 リモートの source branch の先頭が完了済み PR のマージ元と一致する場合は、その削除も提案します。
 
-`azure-devops-work-item-delivery` は Azure DevOps Services の Azure Boards と
+`task-delivery` は Azure DevOps Services の Azure Boards と
 Azure Repos Git を対象に、独立 worktree、`shared-understanding`、
 `design-preflight-with-docs`、実装、
 2種類のローカルレビュー、PR 公開、承認後のマージ、承認後のローカル cleanup
-までをまとめます。Claude Code では `/azure-devops-work-item-delivery 123 456`、
-Codex では `$azure-devops-work-item-delivery 123 456` のように Work Item ID を
+までをまとめます。Claude Code では `/task-delivery Azure DevOps Work Items 123 456`、
+Codex では `$task-delivery Azure DevOps Work Items 123 456` のように Work Item ID を
 指定します。前提スキルは `base,azure-devops` で揃えます。
 GitHub 版と Azure 版は、worker が草稿を作りコーディネーターがユーザーに質問する
 `delivery-common` の流れ、ローカルレビュー手順、完了ポリシー、ホスト別の reviewer を共有します。一括フローの明示依頼は preflight、adversarial review、
@@ -950,7 +946,7 @@ GitHub と Azure DevOps の workflow 対応:
 | `task-spec-review` | `task-spec-review` |
 | `task-triage` | `task-triage` |
 | `task-start` | `task-start` |
-| `github-issue-delivery` | `azure-devops-work-item-delivery` |
+| `task-delivery` | `task-delivery` |
 | `pr-create` | `pr-create` |
 | `pr-publish` | `pr-publish` |
 | `pr-review` | `pr-review` |
@@ -1091,11 +1087,16 @@ Profile add/remove の補助コマンドは初期実装の対象外にします�
    項目には触れません。空いた先へパッケージごとにコピーし、既存の指示を残して
    ルールを統合します。呼び出し元も更新します。
 3. 配布対象の入口と選択した内部パッケージを一緒に切り替えます。
+   `task-delivery` は `base`、Start、Publish、対象なら GitHub サイクル、各サービスの
+   `references/task-delivery.md` と一緒に切り替えます。GitHub は `scripts/compare-pr-diff.mjs`、
+   Azure は `scripts/pr-screenshots.mjs` と `references/merge-and-state.md` も含みます。
+   `github-issue-delivery` と `azure-devops-work-item-delivery` は別名を残さず退役します。
+   残す手順が旧名や旧版の資料・スクリプトを必要とする場合は停止します。
    `worktree-cleanup` は対象の Delivery、各サービスの `references/worktree-cleanup.md`、
    `delivery-common`、`worktree-runtime-cleanup` と一緒に切り替えます。
    `github-worktree-cleanup` と `azure-devops-worktree-cleanup` は別名を残さず退役します。
    一部だけの更新で呼び出し元が必要な手順を失う場合は、変更前に停止します。
-   `pr-publish` は両 Delivery、GitHub の複合手順、共通の公開手順、対象の
+   `pr-publish` は `task-delivery`、GitHub の複合手順、共通の公開手順、対象の
    `references/pr-publish.md`、`pr-create` と一緒に切り替えます。
    `github-pr-publish` と `azure-devops-pr-publish` は別名を残さず退役します。
    `pr-create` を含む場合は、対象の Publish と `references/pr-create.md` を同時に切り替え、
@@ -1146,8 +1147,8 @@ Profile add/remove の補助コマンドは初期実装の対象外にします�
   "expandedProfiles": ["github"],
   "agents": ["codex", "claude-code"],
   "local": [
-    { "name": "delivery-common", "origin": "dependency", "requiredBy": ["github-issue-delivery"] },
-    { "name": "github-issue-delivery", "origin": "profile" }
+    { "name": "delivery-common", "origin": "dependency", "requiredBy": ["task-delivery"] },
+    { "name": "task-delivery", "origin": "profile" }
   ],
   "excluded": [],
   "external": [{ "source": "owner/repo", "skills": ["name"] }],

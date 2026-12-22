@@ -198,13 +198,13 @@ const create = ["create", target, open];
 const copilot = ["copilot", open, "requested"];
 const codex = ["codex", open, { comment: 42, acknowledged: true }];
 const acknowledged = { pr: 17, codex: "acknowledged", comment: 42 };
-const grant = (caller, to = target) => ({ caller, authorized: { request: caller, target: to } });
+const grant = (caller, to = target, service = "github") => ({ caller, ...(caller === "task-delivery" && { service }), authorized: { request: caller, target: to } });
 
 test("PR calls isolate Create in single and joint catalogs without changing other choices", () => {
   for (const [provider, service] of [["github", "github"], ["azure", "azure-devops"]]) {
     for (const both of [false, true]) {
       const profiles = both ? ["base", "github", "azure-devops"] : ["base", service];
-      const names = new Set(profiles.flatMap(p => local[p].map(n => ["pr-create", "pr-publish"].includes(n) ? p + "-" + n : n)));
+      const names = new Set(profiles.flatMap(p => local[p].map(n => n === "task-delivery" ? (p === "github" ? "github-issue-delivery" : "azure-devops-work-item-delivery") : ["pr-create", "pr-publish"].includes(n) ? p + "-" + n : n)));
       const sources = new Set(profiles.flatMap(p => Object.entries(external[p] ?? {})
         .flatMap(([source, skills]) => skills.map(name => source + "/" + name))));
       const current = catalog(provider, both, "current");
@@ -257,7 +257,10 @@ test("PR planning describes the same entry points and callers in the isolated ca
   const { "pr-create": createCallers, "pr-publish": owners, ...prior } = callers;
   assert.deepEqual(createCallers, ["pr-publish"]);
   const publishers = ["github-pr-publish", "azure-devops-pr-publish"];
-  for (const name of publishers) prior[name] = owners.filter(c => c.startsWith(name.replace(/pr-publish$/, "")));
+  for (const name of publishers) {
+    prior[name] = owners.filter(c => c.startsWith(name.replace(/pr-publish$/, "")));
+    prior[name].push(name.startsWith("github-") ? "github-issue-delivery" : "azure-devops-work-item-delivery");
+  }
   for (const publish of publishers) prior[publish.replace(/-publish$/, "-create")] = [publish];
   assert.deepEqual(Object.keys(descriptions).sort(), Object.keys(prior).sort());
   for (const [skill, description] of Object.entries(descriptions)) {
@@ -349,7 +352,7 @@ test("PR pilot ties permitted callers to skill descriptions and rejects scope ch
     const text = await localSkill(skill, "SKILL.md");
     const description = text.match(/^description: (.*)$/m)[1];
     assert.match(description, /only when the user explicitly/i);
-    const names = description.match(/(?:azure-devops|github)-[a-z-]+|\bpr-publish\b/g);
+    const names = description.match(/(?:azure-devops|github)-[a-z-]+|\b(?:pr-publish|task-delivery)\b/g);
     assert.deepEqual([...new Set(names)].sort(), (skill === "pr-create" ? [...allowed] : [skill, ...allowed]).sort());
     if (skill === "pr-create") {
       assert.match(description, /explicitly requests pr-create.*stop before any service read if the prior PR lookup result is missing/);
@@ -367,12 +370,14 @@ test("PR pilot ties permitted callers to skill descriptions and rejects scope ch
     simulate({ ...input, permitted: false }, [], blocked);
   }
 
-  const caller = "github-issue-delivery";
+  const caller = "task-delivery";
   simulate({ ...publish, service: undefined }, [], blocked);
   for (const service of ["github", "azure-devops"]) {
     simulate({ ...publish, service, request: service + "-pr-publish" }, [], blocked);
     const other = service === "github" ? "azure-devops-work-item-delivery" : "github-issue-delivery";
     simulate({ ...publish, service, handoff: grant(other) }, [], blocked);
+    simulate({ ...publish, service, handoff: grant(caller, target, service === "github" ? "azure-devops" : "github") }, [], blocked);
+    simulate({ ...publish, service, handoff: { ...grant(caller), service: undefined } }, [], blocked);
   }
   simulate({ ...publish, handoff: grant(caller) }, [push, create], created);
   simulate({ ...publish, handoff: { caller } }, [], blocked);
@@ -399,12 +404,12 @@ for (const provider of ["github", "azure-devops"]) {
   test(provider + " checks the existing PR base before any publication write", () => {
     const existing = { ...open, links: [] };
     const input = { ...publish, request: "pr-publish", service: provider, existing };
-    const caller = provider === "github" ? "github-issue-delivery" : "azure-devops-work-item-delivery";
+    const caller = "task-delivery";
     for (const clean of [true, false]) {
       for (const base of ["release", "Main", undefined]) {
         const conflict = { ...input, clean, existing: { ...existing, base } };
         simulate(conflict, [], blocked);
-        simulate({ ...conflict, handoff: grant(caller) }, [], blocked);
+        simulate({ ...conflict, handoff: grant(caller, target, provider) }, [], blocked);
       }
     }
     simulate(input, [push], reused);
@@ -493,7 +498,7 @@ test("PR pilot adds only missing authorized Azure links and rechecks an uncertai
     pendingLink.result);
   simulate({ ...input, existing: { ...pr, links: undefined } }, [], blocked);
   const delegation = { ...input, request: "pr-publish", clean: true, verified: true,
-    handoff: grant("azure-devops-work-item-delivery", to) };
+    handoff: grant("task-delivery", to, "azure-devops") };
   simulate(delegation, [["push", to, to.head], link], reused);
   simulate({ ...delegation, verified: false }, [], blocked);
   simulate({ ...delegation, existing: { ...pr, autoComplete: true } }, [], blocked);
@@ -600,7 +605,7 @@ test("PR pilot limits images to new delivery PRs with separate approvals and a p
   simulate(input, [push, create], created);
   simulate({ ...input, request: "pr-create", service: "github", pushed: true }, [create], created);
 
-  const delegated = { ...input, handoff: grant("github-issue-delivery") };
+  const delegated = { ...input, handoff: grant("task-delivery") };
   const attach = ["create", { ...target, images }, { ...open, images }];
   const createdBoth = simulate(delegated, [push, attach], created);
   simulate({ ...input, handoff: grant(combined.request) }, [push, create], created);
@@ -1438,7 +1443,7 @@ test("an acknowledgement is not a completed review has one home", async () => {
   for (const [name, text] of Object.entries({
     "github-pr-codex-review-cycle": await localSkill("github-pr-codex-review-cycle", "SKILL.md"),
     "codex.md": await localSkill("github-pr-review-request", "references", "codex.md"),
-    "github-issue-delivery": await localSkill("github-issue-delivery", "SKILL.md"),
+    "task-delivery": await localSkill("github-common", "references/task-delivery.md"),
   })) {
     assert.doesNotMatch(flatText(text), /acknowledgement only|is not review completion|picked it up|not a completed review|unless the posted comment has an `eyes` reaction/, `${name} restates the acknowledgement rule`);
   }

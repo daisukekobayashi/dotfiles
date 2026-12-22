@@ -294,11 +294,10 @@ test("skills state the safe branch name rule only through the shared script", as
   }
 
   assert.deepEqual(callers.sort(), [
-    "azure-devops-work-item-delivery",
-    "github-issue-delivery",
     "github-pr-codex-review-cycle",
     "pr-create",
     "pr-publish",
+    "task-delivery",
     "task-start",
     "worktree-cleanup",
   ]);

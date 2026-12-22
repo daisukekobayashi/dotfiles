@@ -1,6 +1,6 @@
 ---
 name: pr-publish
-description: Use only when the user explicitly requests pr-publish, or its publication phase through github-issue-delivery, github-pr-codex-review-cycle or github-pr-publish-and-ai-review-request on GitHub, or azure-devops-work-item-delivery on Azure DevOps. For unnamed skill requests show the exact invocation and wait. Stop if the selected provider is missing. Verify, commit if needed, push and delegate to pr-create with the prior PR lookup result. Never request review or merge.
+description: Use only when the user explicitly requests pr-publish, or its publication phase through task-delivery for GitHub or Azure DevOps, or through github-pr-codex-review-cycle or github-pr-publish-and-ai-review-request on GitHub only. For unnamed skill requests show the exact invocation and wait. Stop if the selected provider is missing. Verify, commit if needed, push and delegate to pr-create with the prior PR lookup result. Never request review or merge.
 ---
 
 # PR Publish

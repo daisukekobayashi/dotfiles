@@ -1,6 +1,6 @@
 ---
 name: evaluate-skill
-description: Use only when explicitly invoked to compare a skill against a baseline or previous version on Codex or Claude Code, or as the Local Review smoke step of an explicitly user-requested `github-issue-delivery` or `azure-devops-work-item-delivery` workflow for named issues or Work Items.
+description: Use only when explicitly invoked to compare a skill against a baseline or previous version on Codex or Claude Code, or as the Local Review smoke step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items.
 license: MIT
 ---
 
@@ -8,7 +8,7 @@ license: MIT
 
 Run only when the user explicitly invokes `$evaluate-skill` in Codex or
 `/evaluate-skill` in Claude Code, or as the Local Review smoke step of the user's
-explicit request for `github-issue-delivery` or `azure-devops-work-item-delivery`.
+explicit request for `task-delivery`.
 A caller must forward that request and exact target. For the delivery step,
 follow Delivery smoke below. Direct invocation uses the comparison
 workflow below.

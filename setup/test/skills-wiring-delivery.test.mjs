@@ -11,6 +11,13 @@ import {
   skillsForSource,
 } from "./skills-helpers.mjs";
 
+const deliveryText = async provider => {
+  const root = path.join(repoRoot, "skills/local");
+  const entry = await readText(path.join(root, "task-delivery/SKILL.md"));
+  assert.ok(entry.includes("`" + provider + "` → `references/task-delivery.md`"));
+  const guide = await readText(path.join(root, provider, "references/task-delivery.md"));
+  return entry + "\n" + guide;
+};
 const flat = (text) => text?.replace(/\s+/g, " ");
 const cleanupRules = async () =>
   flat(await readText(path.join(repoRoot, "skills/local/delivery-common/references/worktree-cleanup.md")));
@@ -60,7 +67,7 @@ test("delivery starts the worker, then runs the shared understanding before pref
   const metadata = await readText(path.join(checkRoot, "agents", "openai.yaml"));
 
   assert.match(check, /^name: shared-understanding$/m);
-  assert.match(check, /^description: Use only when explicitly requested with `\$shared-understanding`.*`github-issue-delivery`.*`azure-devops-work-item-delivery`/m);
+  assert.match(check, /^description: Use only when explicitly requested with `\$shared-understanding`.*`task-delivery`/m);
   assert.match(check, /^description: .*Frame an unsettled problem with `find-unknowns`; decide how to build in `design-preflight`\.$/m);
   assert.match(metadata, /allow_implicit_invocation:\s*false/);
   assert.match(check, /before \/ after/);
@@ -84,8 +91,8 @@ test("delivery starts the worker, then runs the shared understanding before pref
     assert.match(check, new RegExp(`^## ${section}$`, "m"));
   }
 
-  for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
-    const deliverySkill = await readText(path.join(repoRoot, "skills", "local", delivery, "SKILL.md"));
+  for (const delivery of ["github-common", "azure-devops-common"]) {
+    const deliverySkill = await deliveryText(delivery);
     const dialogueIndex = deliverySkill.indexOf("[Worker Dialogue](../delivery-common/references/worker-dialogue.md)");
     const startIndex = deliverySkill.indexOf("Use `task-start`");
     const preflightIndex = deliverySkill.indexOf("Use `design-preflight-with-docs`");
@@ -103,7 +110,25 @@ test("delivery starts the worker, then runs the shared understanding before pref
   assert.match(dialogue, /Give it the target's shared understanding result: its agreed decisions and agreed task changes are settled scope/);
 });
 
-test("provider delivery skills link the same delivery-common targets", async () => {
+test("task-delivery binds the service and target before delegating any phase", async () => {
+  const root = path.join(repoRoot, "skills/local");
+  const entry = flat(await readText(path.join(root, "task-delivery/SKILL.md")));
+  assert.match(entry, /Before any service access on entry, resume or changed context, read local Git remotes and wait for the result/);
+  assert.match(entry, /Stop on an excluded, missing, stale or uncertain package or guide.*Never borrow another catalog or switch services/);
+  assert.match(entry, /Bind the service, repository and issue or Work Item per target.*Recheck the current scope, identity, evidence and approvals before action/);
+  assert.match(entry, /PR-cycle phase only on GitHub when due.*Automatic discovery or a reference to this file does not select those phases/);
+  assert.match(entry, /Never resume an interrupted delegated cleanup/);
+  const github = await deliveryText("github-common");
+  const azure = await deliveryText("azure-devops-common");
+  assert.doesNotMatch(azure, /github-pr-codex-review-cycle|compare-pr-diff/);
+  assert.doesNotMatch(github, /pr-screenshots|merge-and-state/);
+  for (const service of ["github", "azure-devops"]) {
+    const guide = await readText(path.join(root, service + "-common/references/task-delivery.md"));
+    assert.doesNotMatch(guide, /\.\.\/\.\.\//, "no reverse package dependency for read-only consumers");
+  }
+});
+
+test("task-delivery links the required delivery-common targets", async () => {
   const localRoot = path.join(repoRoot, "skills", "local");
   const deliveryCommon = path.join(localRoot, "delivery-common");
   const commonTargets = async (delivery) => {
@@ -120,16 +145,10 @@ test("provider delivery skills link the same delivery-common targets", async () 
     return [...targets].sort();
   };
 
-  const github = await commonTargets("github-issue-delivery");
-  const azure = await commonTargets("azure-devops-work-item-delivery");
+  const targets = await commonTargets("task-delivery");
   for (const target of ["references/completion.md", "references/local-review.md", "references/risk-tier.md", "references/worker-dialogue.md"]) {
-    assert.ok(github.includes(target), `github-issue-delivery: missing delivery-common link ${target}`);
+    assert.ok(targets.includes(target), `task-delivery: missing delivery-common link ${target}`);
   }
-  assert.deepEqual(azure, github, [
-    "provider delivery skills must link the same delivery-common targets",
-    `only github-issue-delivery: ${github.filter((t) => !azure.includes(t)).join(", ") || "none"}`,
-    `only azure-devops-work-item-delivery: ${azure.filter((t) => !github.includes(t)).join(", ") || "none"}`,
-  ].join("\n"));
   // Both providers reach the one tier procedure script through these shared references.
   const riskTier = await readText(path.join(deliveryCommon, "references", "risk-tier.md"));
   const localReview = await readText(path.join(deliveryCommon, "references", "local-review.md"));
@@ -160,8 +179,8 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
   const workflow = await deliveryWorkflow();
   assert.match(workflow, /2\. .*Run the initial full review.*Risk Tier.*Assess findings under \[Local Review\]\(references\/local-review\.md\).*Repeat and advance.*before publication\. 3\./);
   const providers = {};
-  for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
-    const skill = await readText(path.join(repoRoot, "skills", "local", delivery, "SKILL.md"));
+  for (const delivery of ["github-common", "azure-devops-common"]) {
+    const skill = await deliveryText(delivery);
     providers[delivery] = skill;
     assert.ok(skill.includes("Follow the " + workflowLink), delivery);
     assert.doesNotMatch(skill, /Run the initial full review|Complete the required review coverage/, delivery);
@@ -174,10 +193,10 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
     assert.doesNotMatch(skill, /selected local\s+reviews completed/, delivery);
     assert.doesNotMatch(skill, /Local Review's escalation rule/, delivery);
   }
-  assert.match(providers["github-issue-delivery"], /Hosted Codex review rounds per issue\s+follow the Risk Tier's Tier procedure/);
-  assert.doesNotMatch(providers["github-issue-delivery"], /three hosted Codex/);
-  assert.match(providers["github-issue-delivery"], /Hosted-fix follow-ups use the same local review budget/);
-  const github = flat(providers["github-issue-delivery"]);
+  assert.match(providers["github-common"], /Hosted Codex review rounds per issue\s+follow the Risk Tier's Tier procedure/);
+  assert.doesNotMatch(providers["github-common"], /three hosted Codex/);
+  assert.match(providers["github-common"], /Hosted-fix follow-ups use the same local review budget/);
+  const github = flat(providers["github-common"]);
   const publish = github.indexOf("Delegate initial publication to a fresh agent running `pr-publish`");
   const decision = github.indexOf("**Before each new hosted request**");
   const request = github.indexOf("For a request, delegate `github-pr-codex-review-cycle`");
@@ -196,8 +215,8 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
   assert.match(github, /material or uncertain delta .* apply the same decision above to the new published head/);
   const afterPublication = flat(await readText(path.join(deliveryCommon, "references", "completion.md")));
   assert.match(afterPublication, /Advance to the merge only when the current published head is covered by the most recent full review and the follow-ups completed since it under Local Review's Repeat and advance and has current verification, plus the calling workflow's additions\./);
-  assert.match(flat(providers["github-issue-delivery"]), /Advance under Delivery Completion's After publication when the published head has completed hosted review, a verified skip, or the recorded non-material delta above/);
-  assert.match(flat(providers["azure-devops-work-item-delivery"]), /and advance under it, adding that the PR has the intended Work Item links\./);
+  assert.match(flat(providers["github-common"]), /Advance under Delivery Completion's After publication when the published head has completed hosted review, a verified skip, or the recorded non-material delta above/);
+  assert.match(flat(providers["azure-devops-common"]), /Apply the shared After publication checks and require the intended Work Item links\./);
   for (const [name, text] of Object.entries(providers)) {
     assert.doesNotMatch(text, /full local reviews and completed follow-ups|initial full\s+review and completed follow-ups/, name);
   }
@@ -295,7 +314,7 @@ test("change review skills are explicit-only and share target selection", async 
     assert.match(target, /state that change in Coverage and Residual Risk even\s+without a finding/);
   }
   assert.match(security, /`introduced`[\s\S]*`worsened`[\s\S]*`pre-existing`/);
-  assert.match(security, /^description:.*`github-issue-delivery`.*`azure-devops-work-item-delivery`.*risk tier/m);
+  assert.match(security, /^description:.*`task-delivery`.*risk tier/m);
   const deliveryCommon = path.join(repoRoot, "skills", "local", "delivery-common");
   const riskTier = await readText(path.join(deliveryCommon, "references", "risk-tier.md"));
   const localReview = await readText(path.join(deliveryCommon, "references", "local-review.md"));
@@ -339,8 +358,9 @@ test("change review skills are explicit-only and share target selection", async 
     "skills/local/delivery-common/references/risk-tier.md",
     "skills/local/change-review/SKILL.md",
     "skills/local/change-security-review/SKILL.md",
-    "skills/local/github-issue-delivery/SKILL.md",
-    "skills/local/azure-devops-work-item-delivery/SKILL.md",
+    "skills/local/task-delivery/SKILL.md",
+    "skills/local/github-common/references/task-delivery.md",
+    "skills/local/azure-devops-common/references/task-delivery.md",
     "skills/local/worktree-cleanup/SKILL.md",
     "skills/local/github-common/references/worktree-cleanup.md",
     "skills/local/azure-devops-common/references/worktree-cleanup.md",
@@ -397,8 +417,8 @@ test("change review skills are explicit-only and share target selection", async 
   assert.match(localReview, /\[Risk Tier\]\(risk-tier\.md\)/);
   assert.match(localReview, /`change-security-review`/);
   assert.match(localReview, /`change-security-review`\s+with the base Risk Tier sets/);
-  for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
-    const deliverySkill = await readText(path.join(repoRoot, "skills", "local", delivery, "SKILL.md"));
+  for (const delivery of ["github-common", "azure-devops-common"]) {
+    const deliverySkill = await deliveryText(delivery);
     assert.match(deliverySkill, /\[Risk Tier\]\(\.\.\/delivery-common\/references\/risk-tier\.md(#[a-z-]+)?\)/);
   }
   const completion = await readText(path.join(deliveryCommon, "references", "completion.md"));
@@ -514,8 +534,8 @@ test("delivery workers draft the understanding and preflight for the coordinator
     assert.match(dialogue, rule, `worker-dialogue.md: ${rule}`);
   }
 
-  for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
-    const skill = flat(await read(delivery, "SKILL.md"));
+  for (const delivery of ["github-common", "azure-devops-common"]) {
+    const skill = flat(await deliveryText(delivery));
     assert.match(skill, /under \[Worker Dialogue\]\(\.\.\/delivery-common\/references\/worker-dialogue\.md\)'s Assign the worker\./, delivery);
     assert.ok(skill.includes(workflowLink), delivery);
     assert.match(await deliveryWorkflow(), /shared understanding.*preflight, drafted by the worker and asked by the coordinator\. Then implement and verify under \[Preflight and implementation\]\(references\/worker-dialogue\.md#preflight-and-implementation\)/);
@@ -587,8 +607,8 @@ test("an unsettled goal routes a delivery target back to discovery", async () =>
   assert.match(completion, /A recorded shared understanding result and settled preflight decisions carry forward even when the head changes\. For `unresolved \(goal unsettled\)`, neither that result nor its drafts carry forward\./);
   assert.match(completion, /For `unresolved \(goal unsettled\)`, discard that result and the target's drafts and have the worker run `shared-understanding` again from step 1 on the current task\./);
 
-  for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
-    const skill = await read(delivery, "SKILL.md");
+  for (const delivery of ["github-common", "azure-devops-common"]) {
+    const skill = await deliveryText(delivery);
     assert.doesNotMatch(skill, /goal unsettled|find-unknowns|grilling/, `${delivery} restates the discovery route`);
   }
 });
@@ -642,11 +662,11 @@ test("delivery-common owns the shared completion policy", async () => {
   assert.match(localReview, /Apply worthwhile fixes and record a concise reason for each explained, duplicate, stale, pre-existing, or skipped finding\. Leave disputed material findings and design decisions open for the user\./);
 
   const additions = {
-    "github-issue-delivery": [/`task-create`/, /hosted review outcome/, /hosted limit reached with required work remaining/, /issue's actual closed state/],
-    "azure-devops-work-item-delivery": [/`task-create`/, /proposed state-transition scope/, /`Merged; Work Item completion pending`/, /Work Item's verified completion/],
+    "github-common": [/`task-create`/, /hosted review outcome/, /hosted limit reached with required work remaining/, /report whether it actually closed/],
+    "azure-devops-common": [/`task-create`/, /proposed state-transition scope/, /`Merged; Work Item completion pending`/, /Work Item's verified completion/],
   };
   for (const [delivery, rules] of Object.entries(additions)) {
-    const skill = flat(await read(delivery, "SKILL.md"));
+    const skill = flat(await deliveryText(delivery));
     for (const rule of rules) assert.match(skill, rule, `${delivery}: ${rule}`);
     assert.ok(skill.includes(workflowLink), delivery);
     assert.match(await deliveryWorkflow(), /Coordinate publication and show the decision summary under \[Before publication\]\(references\/completion\.md#before-publication\)/);
@@ -684,8 +704,8 @@ test("delivery shows material self-closures before publication and at merge", as
   const read = (...parts) => readText(path.join(localRoot, ...parts));
   const localReview = flat(await read("delivery-common", "references", "local-review.md"));
   const completion = flat(await read("delivery-common", "references", "completion.md"));
-  const github = flat(await read("github-issue-delivery", "SKILL.md"));
-  const azure = flat(await read("azure-devops-work-item-delivery", "SKILL.md"));
+  const github = flat(await deliveryText("github-common"));
+  const azure = flat(await deliveryText("azure-devops-common"));
 
   const selfClosures = localReview.match(/- \*\*Self-closures:\*\*.*?(?= Apply worthwhile fixes)/)?.[0];
   assert.ok(selfClosures, "Assess findings defines self-closures");
@@ -725,20 +745,20 @@ test("delivery shows material self-closures before publication and at merge", as
   assert.doesNotMatch(riskTier, /before PR publication and in the merge confirmation|to the user before publication and in the merge confirmation/, "risk-tier.md lists decision-summary fields");
 
   assert.match(github, /After the cycle returns, record its Final Report's Not applied items in the progress record and add their self-closures to the list under Local Review's Assess findings\. On resume, for each recorded hosted round, recover any disposition missing from the progress record from the PR's review threads, including resolved ones, before advancing, and add its self-closures to the list; report history that cannot be recovered as a blocker to a complete decision summary\./);
-  assert.doesNotMatch(github, /progress record location|persisted items/, "github-issue-delivery keeps the hosted persistence clauses");
-  for (const [delivery, skill] of [["github-issue-delivery", github], ["azure-devops-work-item-delivery", azure]]) {
+  assert.doesNotMatch(github, /progress record location|persisted items/, "github-common keeps the hosted persistence clauses");
+  for (const [delivery, skill] of [["github-common", github], ["azure-devops-common", azure]]) {
     assert.doesNotMatch(skill, /`none` when it is empty|`downgraded`|`reclassified`|heaviest tier/, `${delivery} restates the self-closure or decision-summary policy`);
   }
 });
 
 test("delivery resume checks the recorded branch name", async () => {
-  for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
-    const skill = await readText(path.join(repoRoot, "skills", "local", delivery, "SKILL.md"));
+  for (const delivery of ["github-common", "azure-devops-common"]) {
+    const skill = await deliveryText(delivery);
     const resume = flat(skill.match(/\nOn resume, [\s\S]*?(?=\n\n)/)?.[0]);
 
     assert.ok(resume, `${delivery}: missing resume paragraph`);
     assert.match(resume, safeBranchRun("the recorded branch", "'<branch>'"), `${delivery}: recorded branch checked`);
-    assert.match(resume, /^ ?On resume, follow Delivery Completion's Resume with (GitHub|Azure DevOps) state\./, `${delivery}: links the shared resume rule`);
+    assert.match(resume, /^ ?On resume, follow Delivery Completion's Resume with current provider state\./, `${delivery}: links the shared resume rule`);
   }
 });
 
@@ -870,17 +890,15 @@ test("the risk tier table scales the delivery procedure", async () => {
   assert.match(completion, /A changed head, a resume, or any other target difference requires a separate cleanup confirmation\./);
   assert.match(completion, /explicitly accepts the cleanup targets, and, after the merge, every cleanup safety check passes and the targets match the preview as the cleanup skill's Caller preview defines/);
 
-  for (const [delivery, cleanup] of [
-    ["github-issue-delivery", "github-common"],
-    ["azure-devops-work-item-delivery", "azure-devops-common"],
-  ]) {
-    const skill = flat(await readText(path.join(repoRoot, "skills", "local", delivery, "SKILL.md")));
+  for (const delivery of ["github-common", "azure-devops-common"]) {
+    const cleanup = delivery;
+    const skill = flat(await deliveryText(delivery));
     assert.match(skill, /combined only where Delivery Completion's Merge confirmation allows/, delivery);
     assert.doesNotMatch(skill, /use the mode the tier's Tier procedure selects/, delivery);
     assert.match(skill, /use `worktree-cleanup`'s caller preview for the cleanup targets/, delivery);
     assert.doesNotMatch(skill, /requires? separate confirmation for the specific PR merge/, delivery);
     assert.doesNotMatch(skill, /\bthree\b/, delivery);
-    if (delivery === "azure-devops-work-item-delivery") {
+    if (delivery === "azure-devops-common") {
       assert.match(skill, /this workflow\s+runs no hosted AI review rounds/, delivery);
     }
 
@@ -1011,25 +1029,25 @@ test("local review defines the triage classes apart from delivery actions", asyn
   assert.doesNotMatch(assess, /occurs at the merge-base|newly reachable or more severe|concrete failure affecting/, "Assess findings restates the triage definitions");
 });
 
-test("provider delivery skills link delegated authorization and Work Item transition rules", async () => {
+test("task-delivery links delegated authorization and Work Item transition rules", async () => {
   const localRoot = path.join(repoRoot, "skills", "local");
   const link = "[Delegated Authorization](../delivery-common/SKILL.md#delegated-authorization)";
-  for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
-    const skill = flat(await readText(path.join(localRoot, delivery, "SKILL.md")));
+  for (const delivery of ["github-common", "azure-devops-common"]) {
+    const skill = flat(await deliveryText(delivery));
     assert.ok(skill.includes(link), `${delivery}: links Delegated Authorization`);
     assert.doesNotMatch(skill, /grants? (no )?mutation approval|[Rr]euse (authorization|approval) already given|Forward the user's actual|forwarding the full request and existing approvals/, `${delivery} restates delegated authorization`);
     assert.match(skill, /If authorization is missing, prepare the concrete result|Prepare the concrete result before requesting missing approval\./, `${delivery}: keeps its missing-approval step`);
   }
-  const github = flat(await readText(path.join(localRoot, "github-issue-delivery", "SKILL.md")));
+  const github = flat(await deliveryText("github-common"));
   assert.doesNotMatch(github, /An acknowledgement or an `eyes` reaction/);
-  const azure = flat(await readText(path.join(localRoot, "azure-devops-work-item-delivery", "SKILL.md")));
-  assert.match(azure, /Work Item state transitions follow \[Work Item Links And State Transitions\]\(\.\.\/azure-devops-common\/references\/context\.md#work-item-links-and-state-transitions\); include any proposed transitions in the merge confirmation\./);
+  const azure = flat(await deliveryText("azure-devops-common"));
+  assert.match(azure, /Follow \[Work Item Links And State Transitions\]\(context\.md#work-item-links-and-state-transitions\) and include proposed transitions in the merge confirmation\./);
   assert.doesNotMatch(azure, /use structured PR links under the common context rules/);
 
   const context = flat(await readText(path.join(localRoot, "azure-devops-common", "references", "context.md")));
   assert.match(context, /`--transition-work-items` applies to every linked Work Item, not only the one being delivered; enable it only with explicit intent covering the whole linked set\. When only some linked Work Items should transition, leave it off and obtain approval for the exact item-specific transitions\./);
-  const mergeState = flat(await readText(path.join(localRoot, "azure-devops-work-item-delivery", "references", "merge-and-state.md")));
-  assert.match(mergeState, /Link and transition Work Items under the common context's \[Work Item Links And State Transitions\]\(\.\.\/\.\.\/azure-devops-common\/references\/context\.md#work-item-links-and-state-transitions\)\./);
+  const mergeState = flat(await readText(path.join(localRoot, "azure-devops-common", "references", "merge-and-state.md")));
+  assert.match(mergeState, /Link and transition Work Items under the common context's \[Work Item Links And State Transitions\]\(context\.md#work-item-links-and-state-transitions\)\./);
   assert.match(mergeState, /Inspect the full linked set before proposing `--transition-work-items true`\./);
   assert.doesNotMatch(mergeState, /A full delivery request alone does not authorize|leave the bulk option off/, "merge-and-state.md restates the transition approval rule");
   assert.match(mergeState, /After merge, read each requested Work Item with `az boards work-item show`/);
@@ -1112,8 +1130,8 @@ test("a missing prerequisite has one home that delivery links", async () => {
     "including one newly selected after implementation, apply [Missing Prerequisites](#missing-prerequisites)."));
   assert.ok(review.includes("Complete the required review coverage under " +
     "[Repeat and advance](references/local-review.md#repeat-and-advance) before publication."));
-  for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
-    const skill = await readText(path.join(localRoot, delivery, "SKILL.md"));
+  for (const delivery of ["github-common", "azure-devops-common"]) {
+    const skill = await deliveryText(delivery);
     const prepare = flat(skill.match(/\n## Prepare and Coordinate\n\n1\. [\s\S]*?(?=\n2\.)/)?.[0]);
     assert.ok(prepare, `${delivery}: missing preparation step`);
     assert.match(prepare, /identify available local reviewers, including `change-security-review`\./, delivery);
@@ -1194,8 +1212,8 @@ test("optional workflows have one provider-neutral home that Missing Prerequisit
   assert.match(completion, /each optional workflow's latest status under \[Optional Workflows\]\(optional-workflows\.md#record-and-report\)/);
 
   // Provider parity: the provider skills link delivery-common and never restate the frame.
-  for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
-    const skill = await readText(path.join(localRoot, delivery, "SKILL.md"));
+  for (const delivery of ["github-common", "azure-devops-common"]) {
+    const skill = await deliveryText(delivery);
     assert.doesNotMatch(skill, /not run: (not installed|trigger not met|unavailable)|optional workflow/i, `${delivery} restates the optional-workflow frame`);
   }
 
@@ -1232,11 +1250,11 @@ test("foreground checks have one home that workers and reviewers reach", async (
   assert.match(localReview, /Include \[Foreground Checks\]\(\.\.\/SKILL\.md#foreground-checks\) in every reviewer brief, for full reviews and focused follow-ups/);
 });
 
-test("skills profile docs keep one deliberate delivery restatement", async () => {
+test("skills profile docs assign the resume guard to the shared entry", async () => {
   const english = await readText(path.join(repoRoot, "docs", "skills-profiles.md"));
   const layering = flat(english.match(/\n### Delivery Policy Layering\n[\s\S]*?(?=\n### )/)?.[0]);
   assert.ok(layering, "skills-profiles.md: missing Delivery Policy Layering");
-  assert.match(layering, /Both provider skills deliberately keep one short restatement as a local guard that tests pin: the one-line run of the shared safe branch name check/);
+  assert.match(layering, /On resume, `task-delivery` runs the shared safe branch name check .*before any command uses the recorded branch/);
   assert.doesNotMatch(layering, /status gate \(`confirmed`/);
   assert.match(flat(await readText(path.join(repoRoot, "docs", "skills-profiles.ja.md"))), /その Missing Prerequisites の節は/);
   assert.match(layering, /Missing Prerequisites section states once/);
@@ -1309,12 +1327,12 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
 
   const readRule = "Read each component skill that this workflow runs itself when its phase starts; after context compaction, reread only the section of the current step. Delegate each component-skill call after implementation under [Phase Delegation](../delivery-common/references/phase-delegation.md) instead of reading that skill. Read delivery-common's references by its [Phase sections](../delivery-common/SKILL.md#phase-sections).";
   const providers = {
-    "github-issue-delivery": [/task key `issue-<number>`/, /Log each Codex trigger post as an external action under \[Delivery trigger intent\]\(\.\.\/github-pr-review-request\/references\/codex\.md#delivery-trigger-intent\)/, /fetch an issue only with `gh issue view <number> --repo <host>\/<owner>\/<repo> --json` for the resolved host and repository and the fields the step needs/],
+    "github-common": [/task key `issue-<number>`/, /Log each Codex trigger post as an external action under \*\*Delivery trigger intent\*\*/, /fetch an issue only with `gh issue view <number> --repo <host>\/<owner>\/<repo> --json` for the resolved host and repository and the fields the step needs/],
     // Omitting --expand still sends expand=all, which the service rejects together with fields.
-    "azure-devops-work-item-delivery": [/task key `work-item-<id>`/, /read a Work Item only with `az boards work-item show --id <id> --org <org-url> --expand none --fields` for the resolved organization and the fields the step needs/],
+    "azure-devops-common": [/task key `work-item-<id>`/, /read a Work Item only with `az boards work-item show --id <id> --org <org-url> --expand none --fields` for the resolved organization and the fields the step needs/],
   };
   for (const [delivery, rules] of Object.entries(providers)) {
-    const skill = flat(await read(delivery, "SKILL.md"));
+    const skill = flat(await deliveryText(delivery));
     assert.ok(skill.includes(readRule), `${delivery}: missing the shared component read rule`);
     for (const rule of rules) assert.match(skill, rule, `${delivery}: ${rule}`);
   }
@@ -1329,15 +1347,15 @@ test("GitHub delivery binds each Codex request to its recorded intent", async ()
   const localRoot = path.join(repoRoot, "skills", "local");
   const read = (...parts) => readText(path.join(localRoot, ...parts));
   const [delivery, cycle, standalone, codex, azure] = await Promise.all([
-    read("github-issue-delivery", "SKILL.md"),
+    deliveryText("github-common"),
     read("github-pr-codex-review-cycle", "SKILL.md"),
     read("github-pr-review-request", "SKILL.md"),
     read("github-pr-review-request", "references", "codex.md"),
-    read("azure-devops-work-item-delivery", "SKILL.md"),
+    deliveryText("azure-devops-common"),
   ]);
-  for (const skill of [delivery, cycle]) {
-    assert.match(skill, /codex\.md#delivery-trigger-intent/);
-  }
+  assert.match(delivery, /github-pr-review-request.*references\/codex\.md/s);
+  assert.match(delivery, /Delivery trigger intent/);
+  assert.match(cycle, /codex\.md#delivery-trigger-intent/);
   assert.match(cycle, /codex\.md#recover-a-delivery-trigger/);
   assert.doesNotMatch(azure, /delivery-trigger-intent|recover-a-delivery-trigger/);
   assert.doesNotMatch(standalone, /require.*uuid|delivery-trigger-intent/i);
@@ -1356,7 +1374,7 @@ test("GitHub delivery binds each Codex request to its recorded intent", async ()
 
 test("a Codex cycle resumes verified publication, Prepare or Writeback before trigger recovery", async () => {
   const skillDir = path.join(repoRoot, "skills", "local");
-  const delivery = flat(await readText(path.join(skillDir, "github-issue-delivery", "SKILL.md")));
+  const delivery = flat(await deliveryText("github-common"));
   const cycle = await readText(path.join(skillDir, "github-pr-codex-review-cycle", "SKILL.md"));
   const resume = flat(cycle.match(/On resume, revalidate[\s\S]*?(?=\n2\. Use `pr-publish`)/)?.[0] ?? "");
   assert.match(delivery, /select the earliest incomplete phase/);
@@ -1605,21 +1623,21 @@ test("delivery delegates component-skill phases under one Phase Delegation home"
   assert.match(completion, /Delegated phase agents write theirs under \[Phase Delegation\]\(phase-delegation\.md#report-path\)\./);
 
   const phases = {
-    "github-issue-delivery": [
+    "github-common": [
       /For a request, delegate `github-pr-codex-review-cycle` for the exact issue branch\/worktree to the issue's worker under Phase Delegation/,
       /When Prepare has findings, the worker returns them, and the coordinator assesses them with Local Review's Assess findings before the worker publishes only the settled dispositions\./,
       /have a fresh agent use `worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation\./,
-      /Delegate `worktree-cleanup` for this issue's branch and worktree to a fresh agent under Phase Delegation\./,
+      /Delegate `worktree-cleanup` for this target's branch and worktree to a fresh agent under Phase Delegation\./,
     ],
-    "azure-devops-work-item-delivery": [
-      /Delegate `pr-publish` to a fresh agent under Phase Delegation/,
-      /Read the current remote source ref yourself, before checking the agent's report/,
+    "azure-devops-common": [
+      /Delegate initial publication to a fresh agent running `pr-publish`/,
+      /Independently read the PR's remote source head before checking the publish report/,
       /have a fresh agent use `worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation\./,
-      /delegate `worktree-cleanup` for the exact item branch\/worktree to a fresh agent under Phase Delegation\./,
+      /Delegate `worktree-cleanup` for this target's branch and worktree to a fresh agent under Phase Delegation\./,
     ],
   };
   for (const [delivery, rules] of Object.entries(phases)) {
-    const skill = flat(await read(delivery, "SKILL.md"));
+    const skill = flat(await deliveryText(delivery));
     for (const rule of rules) assert.match(skill, rule, `${delivery}: ${rule}`);
     assert.doesNotMatch(skill, /(?:^|[.;] )Use `(github-pr-codex-review-cycle|pr-publish|worktree-cleanup)`|, use `(worktree-cleanup)` for/, `${delivery} runs a component skill inline`);
   }
@@ -2367,8 +2385,8 @@ test("delivery preflight runs architect, then arena at High tier, as registered 
   const arenaFrontmatter = arenaSkill.match(/^---\n([\s\S]*?)\n---/)[1];
   assert.match(await readText(path.join(arenaRoot, "agents", "openai.yaml")), /^policy:\n  allow_implicit_invocation: false$/m);
   assert.doesNotMatch(arenaFrontmatter, /disable-model-invocation/);
-  assert.match(arenaFrontmatter, /^description: Use only when explicitly invoked with `\$arena` .*, or as the High-tier design preflight step of an explicitly user-requested `github-issue-delivery` or `azure-devops-work-item-delivery` workflow for named issues or Work Items\.$/m);
-  assert.match(flat(arenaSkill), /Run only when the user explicitly invokes `arena`, such as `\$arena` in Codex or `\/arena` in Claude Code, or through the user's explicit request for the full `github-issue-delivery` or `azure-devops-work-item-delivery` workflow for named issues or Work Items, as its High-tier design preflight step\. A caller must forward that request and exact target; a generic comparison request or a skill reference alone does not activate this workflow\./);
+  assert.match(arenaFrontmatter, /^description: Use only when explicitly invoked with `\$arena` .*, or as the High-tier design preflight step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items\.$/m);
+  assert.match(flat(arenaSkill), /Run only when the user explicitly invokes `arena`, such as `\$arena` in Codex or `\/arena` in Claude Code, or through the user's explicit request for the full `task-delivery` workflow for named issues or Work Items, as its High-tier design preflight step\. A caller must forward that request and exact target; a generic comparison request or a skill reference alone does not activate this workflow\./);
 });
 
 test("delivery smoke runs at the reviewed head and reports exercised instruction paths", async () => {
@@ -2395,7 +2413,7 @@ test("delivery smoke runs at the reviewed head and reports exercised instruction
   assert.match(completion, /current head's \[skill instruction smoke\]\(local-review\.md#skill-instruction-smoke\) status, observed coverage, and any instruction paths left unexercised/);
 
   const evaluator = await readText(path.join(repoRoot, "skills", "local", "evaluate-skill", "SKILL.md"));
-  assert.match(flat(evaluator), /# Evaluate Skill Run only when the user explicitly invokes `\$evaluate-skill` in Codex or `\/evaluate-skill` in Claude Code, or as the Local Review smoke step of the user's explicit request for `github-issue-delivery` or `azure-devops-work-item-delivery`\./,
+  assert.match(flat(evaluator), /# Evaluate Skill Run only when the user explicitly invokes `\$evaluate-skill` in Codex or `\/evaluate-skill` in Claude Code, or as the Local Review smoke step of the user's explicit request for `task-delivery`\./,
     "evaluate-skill body scopes invocation to direct requests and the delivery smoke step");
   const smoke = flat(evaluator.split("## Delivery smoke\n")[1]?.split("## Frame the comparison\n")[0] ?? "");
   assert.match(smoke, /Prepare only `with-skill` using the changed instructions/);

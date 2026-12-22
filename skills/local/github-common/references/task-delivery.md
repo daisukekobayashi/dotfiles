@@ -1,107 +1,37 @@
----
-name: github-issue-delivery
-description: Coordinate GitHub issues through isolated worktrees, a shared understanding and design preflight with docs drafted by workers and asked by the coordinator, implementation, local reviews, PR Codex review and fixes, approved merge, and local cleanup. Use when the user requests this full delivery workflow for one or more issues; resume unfinished deliveries without repeating completed operations.
----
+# GitHub Task Delivery
 
-# GitHub Issue Delivery
-
-Deliver each requested issue through the following workflow. Compose the existing
-skills; keep their operational details and approval rules in those skills.
-Issue numbers in an example or a discussion about this skill are not work orders.
-
-```text
-Claude Code: /github-issue-delivery 12 36 56 60
-Codex:       $github-issue-delivery 12 36 56 60
-```
-
-## Scope and Authorization
-
-Use the current repository and explicitly requested issues. Read each
-component skill that this workflow runs itself when its phase starts; after
-context compaction, reread only the section of the current step. Delegate each
-component-skill call after implementation under
-[Phase Delegation](../delivery-common/references/phase-delegation.md) instead
-of reading that skill. Read delivery-common's references by its
-[Phase sections](../delivery-common/SKILL.md#phase-sections). Call the
-component skills under
-[Delegated Authorization](../delivery-common/SKILL.md#delegated-authorization);
-the exact target is the issue, branch, and worktree. An explicit user request
-for this full workflow selects its delegated shared understanding, preflight,
-local review, and PR-cycle phases; their instructions recognize this caller.
-Automatic discovery or a reference to this file does not select those phases.
-If authorization is missing, prepare the concrete result and request only the
-approval needed for the next operation.
-
-The workflow includes the selected local review passes and PR publication. When
-the hosted request is due, it also runs the Codex review and writeback cycle.
-It requires explicit confirmation for the specific PR merge and for the exact
-local cleanup resources, combined only where Delivery Completion's Merge confirmation allows. Preserve all
-applicable dependency, history-rewrite, remote-write, and user-change protections.
+Use only within `task-delivery` for GitHub issues. Keep the common workflow
+and its safe branch name check throughout.
 
 ## Prepare and Coordinate
 
-1. Resolve issue numbers, repository instructions, dirty state, and existing
-   worktrees/PRs. Require at least one actual issue target. Check component
-   skills and identify available local reviewers, including
-   `change-security-review`. The normal installation is `base,github`. The
-   `base` profile supplies the preflight and review skills. Apply
-   [Missing Prerequisites](../delivery-common/SKILL.md#missing-prerequisites)
-   when an affected target's phase requires an unavailable skill.
-2. Use `task-start` with the per-issue workflow below as its
-   implementation brief, under
-   [Worker Dialogue](../delivery-common/references/worker-dialogue.md)'s Assign
-   the worker.
-3. Keep a progress record per issue under
-   [Delivery Completion](../delivery-common/references/completion.md) with the
-   task key `issue-<number>`, adding the hosted review round count and the PR
-   trigger and thread identifiers. Log each Codex trigger post as an external
-   action under [Delivery trigger intent](../github-pr-review-request/references/codex.md#delivery-trigger-intent).
-   After `task-start`'s initial fetch, fetch an issue only with
-   `gh issue view <number> --repo <host>/<owner>/<repo> --json` for the
-   resolved host and repository and the fields the step needs, such as
-   `state,stateReason`.
+Keep the progress record with the
+task key `issue-<number>`, adding the hosted review round count and the PR
+trigger and thread identifiers. Read `github-pr-review-request` → `references/codex.md` for the two
+hosted procedures below. Stop if unavailable. Log each Codex trigger post as an external
+action under **Delivery trigger intent**.
+After `task-start`'s initial fetch, fetch an issue only with
+`gh issue view <number> --repo <host>/<owner>/<repo> --json` for the
+resolved host and repository and the fields the step needs, such as
+`state,stateReason`.
 
-On resume, follow Delivery Completion's Resume with GitHub state. Use it to
-select the earliest incomplete phase. Stop and report the recorded branch
-unless it is a **safe branch name** before running
-any command with it: run `node <script> -- '<branch>'`, where `<script>` is
-[`check-branch-name.mjs`](../delivery-common/scripts/check-branch-name.mjs)
-resolved from this skill's directory, and continue only on exit 0. Write a name
-into this or any command only when it uses solely ASCII letters, digits, `/`,
-`.`, `_`, and `-`; any other name is not safe, without running the check.
+On resume, use GitHub state.
 Preserve successful writebacks. For a hosted resume, pass the verified phase,
 PR, trigger, review and publication records to the cycle. The cycle
 reconciles the trigger only while the request or review wait is pending.
 For an already merged PR, resume at [Verify the merged record](#verify-the-merged-record).
 
-Throughout an active delivery, apply [Reuse a hosted review result](../github-pr-review-request/references/codex.md#reuse-a-hosted-review-result)
+Throughout an active delivery, apply **Reuse a hosted review result**
 before relying on any actual hosted round, including direct resume at merge
 confirmation, the pre-merge recheck, and verification of a merged record.
 This read-only check preserves settled dispositions. A verified skip has no
 hosted result of its own and uses the local evidence in step 3.
 
-## Per-Issue Workflow
-
-Follow the [Delivery workflow](../delivery-common/SKILL.md#delivery-workflow)
-for each issue, including on resume. Apply the provider steps below at the
-corresponding points. Stop if the shared workflow is unavailable.
-
-### 1–2. Preflight through local reviews
-
-Use `design-preflight-with-docs` for step 1. For step 2, follow
-[Local Review](../delivery-common/references/local-review.md) with the
-reviewers selected by [Risk Tier](../delivery-common/references/risk-tier.md#tier-procedure).
-
-### 3. Publish and decide whether to request hosted review
+## 3. Publish and decide whether to request hosted review
 
 Apply [Verification screenshots](#verification-screenshots) before dispatch
 and reconcile them before relying on any publication.
-Delegate initial publication to a fresh agent running `pr-publish` for
-the exact branch and worktree under
-[Phase Delegation](../delivery-common/references/phase-delegation.md).
-Reuse verified publication on resume. Independently read the PR's remote source
-head, check the publish report, and match that head to verified local coverage
-under [After publication](../delivery-common/references/completion.md#after-publication).
+Use the shared publication step before the following decision.
 
 **Before each new hosted request**, including one due after material fixes, use
 the verified publication and the completed local review gate. Read the current
@@ -117,15 +47,15 @@ IDs. Use the same decision on first publication, reuse, resume and before merge.
    checked `Provider` field, including when `Model` is `unknown`. Skip only if
    the base and head repositories/refs match the reviewed target and that family
    covered the entire PR diff at the published head, directly or through completed
-   [focused follow-ups](../delivery-common/references/local-review.md#focused-follow-up)
+   focused follow-ups under Local Review
    covering every intervening delta since its full review.
 
    For every scope comparison above, including after fixes, on resume and
-   before merge, run [compare-pr-diff.mjs](scripts/compare-pr-diff.mjs)
-   from the verified task worktree. Resolve the script from this skill.
+   before merge, run [compare-pr-diff.mjs](../scripts/compare-pr-diff.mjs)
+   from the verified task worktree. Resolve the script from github-common.
    Pass the verified GitHub host and PR number, the reviewed repositories
    (`owner/repo`) and refs, the recorded merge-base and the published head.
-   Apply the safe branch name check above to both refs before using them.
+   Apply the safe branch name check in task-delivery to both refs before using them.
 
    ```text
    node "<script>" -- '<host>' '<base-repo>' '<number>' '<base-ref>' '<head-repo>' '<head-ref>' '<reviewed-merge-base>' '<published-head>'
@@ -204,7 +134,7 @@ has completed hosted review, a verified skip, or the recorded non-material
 delta above. Verify and publish worthwhile fixes and require remaining thread
 dispositions to clearly close them.
 
-#### Verification screenshots
+### Verification screenshots
 
 Before publication inspect each candidate from the checked verification
 record for sensitive content, including metadata. Exclude anything unsafe
@@ -256,37 +186,27 @@ any new upload. `gh pr edit --attach` alone gives no such guarantee, even
 without a body flag. If unavailable or conflicting, stop and show the proposed
 change without overwriting content or posting a comment.
 
-### 4. Confirm and perform the merge
+## 4. Confirm and perform the merge
 
 Check and present the merge under Delivery Completion's Merge confirmation,
 adding the hosted review outcome or verified skip and any remaining review
-threads. When it combines the confirmations, have a fresh agent use
-`worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation.
+threads.
 
-#### GitHub merge comment
+### GitHub merge comment
 
 For every merge method, prepare one PR conversation comment using
-[Review decisions](../delivery-common/references/review-decisions.md), including
+Review decisions from task-delivery, including
 local and hosted rounds. Follow its **Post and verify** procedure. Keep the
 reviewer's existing round, ID, severity, tag, title, disposition and duplicate-of
 columns when adding the source evidence and deciding reason.
 Pass the approved SHA as the expected source head when merging.
 
-#### Verify the merged record
+### Verify the merged record
 
-Apply [Already merged](../delivery-common/references/review-decisions.md#already-merged)
+Apply Review decisions’ Already merged rule
 before cleanup, including when someone else merged the PR.
 
-### 5. Confirm cleanup and verify completion
-
-Delegate `worktree-cleanup` for this issue's branch and worktree to a
-fresh agent under Phase Delegation. Pass the verified merge evidence. Let it
-inspect runtime resources, return the exact targets including any remote branch
-it proposes for the coordinator to confirm with the user, and perform its
-safety checks. Pass a combined confirmation only as Delivery
-Completion's Merge confirmation allows; otherwise a merge confirmation alone
-does not approve cleanup. Preserve a dirty, busy, or otherwise unsafe
-worktree and report the blocker.
+## 5. Confirm cleanup and verify completion
 
 Verify the PR is merged, check its [merged record](#verify-the-merged-record)
 and confirm the approved local targets are gone. Read the issue state and
@@ -306,7 +226,3 @@ hosted budget or retrying a timed-out external review; do not repeatedly post
 triggers.
 
 Use the cycle's bounded waiting rules. A cycle failure is a publication failure.
-
-Report each issue, mark it `Complete`, and list follow-up candidates under
-Delivery Completion. Task closure is the issue's actual closed state, and the
-create skill is `task-create`.
