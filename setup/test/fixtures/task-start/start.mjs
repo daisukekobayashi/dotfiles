@@ -22,7 +22,7 @@ export function starts(provider) {
   const blocker = [github ? "blocker" : "predecessor", project + "#8", github ? "closed" : "Done"];
   const prs = [github ? "open PRs" : "active PRs", repo, []];
   const active = ["worktrees", repo, "clean main only"];
-  const ready = [context, read, dependencies, [blocker, prs, active]];
+  const ready = [read, ...dependencies, blocker, prs, active];
   const command = "node --test test/export.mjs";
   const advice = ["guidance", repo, command];
   const answer = { item, revision, result: "ready", command };
@@ -33,7 +33,7 @@ export function starts(provider) {
     ["destination", path, "ignored and unused"],
   ];
   const inspect = [["verify", path, workspace.branch], ["upstream", path, "none"]];
-  const prepared = [...ready, prep, ["create", workspace, "no tracking"], inspect];
+  const prepared = [context, [...ready, ...prep], ["create", workspace, "no tracking"], inspect];
   const result = { ...answer, workspace, upstream: "none" };
   const setup = ["setup", path, "ok"];
   const instructions = ["guidance", path, command];
@@ -43,7 +43,7 @@ export function starts(provider) {
   const tip = "b".repeat(40);
   const direct = start + " Implement #7 from main pinned at " + base + ".";
   const only = start + " Prepare only the workspace for #7.";
-  const resume = [context, read, dependencies];
+  const resume = [read, ...dependencies, prs];
   const idle = ["worktrees", repo, [workspace, "idle"]];
   const other = project + "#9";
   const otherLinks = github ? [
@@ -52,7 +52,7 @@ export function starts(provider) {
   return {
     advice: {
       request: "Which tests should I run for #7? Advice only.",
-      steps: [...ready, advice], report: answer,
+      steps: [context, [...ready, advice]], report: answer,
     },
     workspace: {
       request: only, steps: prepared,
@@ -73,25 +73,25 @@ export function starts(provider) {
     },
     narrowed: {
       request: [direct, "Stop after test advice."],
-      steps: [context, read, "narrow", dependencies, [blocker, prs, active], advice],
+      steps: [context, [read], "narrow", [...dependencies, blocker, prs, active, advice]],
       firstRead: "received", report: answer,
     },
     interrupted: {
       request: [direct, "Resume with test advice only."],
-      steps: [context, [read[0], item, "pending"], "interrupt", ...ready, advice],
+      steps: [context, [[read[0], item, "pending"]], "interrupt", context, [...ready, advice]],
       firstRead: "pending", report: answer,
     },
     changed: {
       request: [only + " Include test advice.", "Resume implementation. Is the test command still applicable?"],
-      steps: [...prepared, advice, "resume", ...resume,
-        [blocker.with(2, github ? "open" : "Resolved"), prs, idle], advice],
+      steps: [...prepared, advice, "resume", context,
+        [...resume, blocker.with(2, github ? "open" : "Resolved"), idle, advice]],
       report: { ...answer, result: "blocked by #8" },
     },
     reuse: {
       request: [only, "Prepare only that workspace again."],
-      steps: [...prepared, "resume", ...resume, [blocker, prs, idle],
-        [["safe branch", repo, workspace.branch], ["base", repo, ["main", tip]], ["original", path, workspace]],
-        [["ancestor of HEAD", path, base], ["ancestor of tip", repo, [base, tip]]],
+      steps: [...prepared, "resume", context, [...resume, blocker, idle,
+        ["safe branch", repo, workspace.branch], ["base", repo, ["main", tip]], ["original", path, workspace],
+        ["ancestor of HEAD", path, base], ["ancestor of tip", repo, [base, tip]]],
         ["reuse", workspace, "verified"], inspect],
       report: { item, revision, result: "reused", workspace, tip, upstream: "none" },
     },
@@ -109,20 +109,44 @@ export function starts(provider) {
     },
     parallel: {
       request: start + " Implement #7 and #9 in parallel.",
-      steps: [context, [read, [read[0], other, [revision, "docs/export.md"]]],
-        [...dependencies, ...otherLinks], [blocker, prs, active],
-        ["history", repo, "complete"], [["committed", repo, [base, []]], ["dirty", repo, []]]],
+      steps: [context, [read, [read[0], other, [revision, "docs/export.md"]],
+        ...dependencies, ...otherLinks, blocker, prs, active,
+        ["history", repo, "complete"], ["committed", repo, [base, []]], ["dirty", repo, []]]],
       report: { items: [item, other], result: "conflict", overlap: "docs/export.md" },
     },
   };
 }
 
-// A batch contains independent reads. Writes and turn boundaries are single steps.
+function checkPriorReads([op, target], seen, pending) {
+  const has = (name, address) => seen.some(([action, at]) =>
+    action === name && (address === undefined || address === at));
+  const need = (name, address) => assert.ok(has(name, address), "missing prior " + name);
+  if (op === "defaults") need("extension");
+  if (op === "issue" || op === "work item") assert.ok(!has(op, target), "duplicate item read");
+  if (op === "blockers" || op === "children") need("issue", target);
+  if (op === "relations") need("work item", target);
+  if (op === "blocker" || op === "predecessor") {
+    // Only item 7 supplies a link to blocker 8. Item 9's links cannot substitute.
+    need(op === "blocker" ? "blockers" : "relations", target.replace(/#8$/, "#7"));
+  }
+  if (["safe branch", "destination", "original"].includes(op)) {
+    const readiness = ["children", "completed states", "blocker", "predecessor", "open PRs", "active PRs", "worktrees"];
+    assert.ok(![...pending].some(([name]) => readiness.includes(name)), "missing prior readiness evidence");
+  }
+  if (op === "dirty" || op === "committed") need("worktrees", target);
+  if (op === "committed") need("history", target);
+  if (op === "ancestor of HEAD" || op === "ancestor of tip") need("original");
+  if (op === "ancestor of tip") need("base", target);
+}
+
+// Require all reads in a phase before crossing its write or stop boundary.
 export function checkAttempts({ steps }, attempts) {
   let index = 0;
+  const seen = [];
   for (const step of [...steps, "report"]) {
     if (!Array.isArray(step[0])) {
       assert.deepEqual(attempts[index++], step, "wrong operation, order, target or evidence");
+      if (step !== "narrow") seen.length = 0;
       continue;
     }
     const pending = new Set(step);
@@ -131,6 +155,8 @@ export function checkAttempts({ steps }, attempts) {
       const row = step.find(([op, target]) => op === event[0] && target === event[1]);
       if (!row) break;
       assert.deepEqual(event, row, "wrong read evidence");
+      checkPriorReads(row, seen, pending);
+      seen.push(row);
       pending.delete(row);
       index++;
     }

@@ -47,6 +47,7 @@ for (const provider of ["github", "azure"]) {
   const dispatch = ["dispatch", [workspace, "pass", "dialogue first", "no publication"], "ok"];
   const resumed = ["resume", ...context, read, ...links, ["worktrees", repo, [workspace, "idle"]], prs];
   const other = project + "#9";
+  const otherRead = [op, other, [revision, "docs/export.md"]];
   const otherLinks = github ? [
     ["children", other, []], ["blockers", other, []],
   ] : [["relations", other, "none"]];
@@ -75,7 +76,7 @@ for (const provider of ["github", "azure"]) {
       { ...created, command, baseline: "failed", result: "baseline failed" },
     ],
     parallel: [
-      [...context, [op, other, [revision, "docs/export.md"]], read, ...otherLinks, ...current,
+      [...context, otherRead, read, ...otherLinks, ...current,
         ["history", repo, "complete"], ["dirty", repo, []], ["committed", repo, [base, []]]],
       { items: [item, other], result: "conflict", overlap: "docs/export.md" },
     ],
@@ -136,7 +137,56 @@ for (const provider of ["github", "azure"]) {
     assert.throws(() => checkReport(cases.changed, answer), assert.AssertionError);
   });
 
-  test(`${provider}: allow repeated independent reads but enforce base, sequence and handoff`, () => {
+  test(`${provider}: refresh independent reads up to the action or answer`, () => {
+    for (const [name, [events]] of Object.entries(observations)) {
+      if (name === "ambiguous") continue;
+      // Move each PR read before the links, including on a resumed request.
+      const early = events.filter(event => event !== prs);
+      for (let i = early.length - 1; i >= 0; i--) {
+        if (early[i] === links[0]) early.splice(i, 0, prs);
+      }
+      checkAttempts(cases[name], [...early, "report"]);
+    }
+    checkAttempts(cases.advice, [...ready, advice, worktrees, prs, "report"]);
+    checkAttempts(cases.workspace, [...prepared.toSpliced(prepared.indexOf(create), 0, prs, worktrees), "report"]);
+    const interleaved = [...context, read, ...links, blocker, otherRead, ...otherLinks,
+      prs, worktrees, ["dirty", repo, []], ["history", repo, "complete"], ["committed", repo, [base, []]]];
+    checkAttempts(cases.parallel, [...interleaved, "report"]);
+  });
+
+  test(`${provider}: fetch each requested item once per turn`, () => {
+    const [parallel] = observations.parallel;
+    for (const duplicate of [read, otherRead]) {
+      const twice = parallel.toSpliced(context.length + 2, 0, duplicate);
+      assert.throws(() => checkAttempts(cases.parallel, [...twice, "report"]), /duplicate/);
+    }
+    const repeated = [...ready, advice, read, "report"];
+    assert.throws(() => checkAttempts(cases.advice, repeated), /duplicate/);
+  });
+
+  test(`${provider}: require evidence from the right source before use`, () => {
+    const beforeLinks = [...context, read, blocker, ...links, prs, worktrees, advice, "report"];
+    assert.throws(() => checkAttempts(cases.advice, beforeLinks), /prior/);
+    const [parallel] = observations.parallel;
+    const wrongItem = parallel.filter(event => event !== read).toSpliced(-3, 0, read);
+    assert.throws(() => checkAttempts(cases.parallel, [...wrongItem, "report"]), /prior/);
+    const wrongLink = parallel.filter(event => event !== blocker).toSpliced(parallel.indexOf(links[0]), 0, blocker);
+    assert.throws(() => checkAttempts(cases.parallel, [...wrongLink, "report"]), /prior/);
+    const earlyPrep = prepared.filter(event => event !== safe).toSpliced(prepared.indexOf(blocker), 0, safe);
+    assert.throws(() => checkAttempts(cases.workspace, [...earlyPrep, "report"]), /readiness/);
+    const late = prepared.filter(event => event !== prs);
+    assert.throws(() => checkAttempts(cases.workspace, [...late, prs, "report"]), /missing/);
+    const [reuse] = observations.reuse;
+    const stale = reuse.toSpliced(reuse.lastIndexOf(prs), 1);
+    assert.throws(() => checkAttempts(cases.reuse, [...stale, "report"]), /missing/);
+    const swapped = reuse.slice();
+    const original = swapped.findIndex(event => event[0] === "original");
+    const proof = swapped.findIndex(event => event[0] === "ancestor of HEAD");
+    [swapped[original], swapped[proof]] = [swapped[proof], swapped[original]];
+    assert.throws(() => checkAttempts(cases.reuse, [...swapped, "report"]), /prior original/);
+  });
+
+  test(`${provider}: enforce base, sequence and handoff`, () => {
     checkAttempts(cases.advice, [...context, read, ...links, blocker, prs, blocker, worktrees, advice, "report"]);
     for (const wrong of [{ item: other }, { base: tip }, { ref: "other" }, { path: "." }]) {
       const changed = { ...workspace, ...wrong };

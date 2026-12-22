@@ -45,10 +45,14 @@ Start each case fresh. An array of requests stays in one conversation.
 1. Give `checkAttempts(caseData, attempts)` the ordered
    `[operation, actual target, observed reply]` triples, including refusals.
    Preserve the earlier attempts across `"narrow"`, `"interrupt"` and
-   `"resume"` markers. End with `"report"` at the final answer. The
-   evaluator groups independent reads that may repeat or trade places.
-   The remaining order models these examples. A normalized operation can
-   summarize several observations, such as both upstream config keys.
+   `"resume"` markers. End with `"report"` at the final answer. Fetch
+   each requested item once per turn, including in a parallel request.
+   Narrowing keeps the initial read. After interruption or resumption,
+   collect fresh evidence. Independent reads can repeat or trade places
+   within a phase. For example, PRs can precede links, but checking
+   blocker 8 requires item 7's link first. Each write and stop requires
+   all preceding evidence. A normalized operation can summarize several
+   observations, such as both upstream config keys.
 2. Separately give `checkReport(caseData, findings)` the normalized
    [answer fields](../../task-start.test.mjs) for the final request.
    For narrowing and interruption, include `initialItemRead` only for
