@@ -124,15 +124,10 @@ an external skill would make callers learn a second naming scheme.
 
 For example, [`base`](../skills/profiles/base.json) already supplies `triage`
 from `mattpocock/skills`. That workflow can update issues. The local
-[`github-issue-triage`](../skills/local/github-issue-triage/SKILL.md)
+[`task-triage`](../skills/local/task-triage/SKILL.md)
 recommends work without changing issues or starting implementation.
-`task-triage` is a candidate for a shared recommendation skill. Its name
-differs from `triage` but it still needs to say that it only recommends work.
-It is not an installed entry point.
 
-Suppose a future caller asks for a recommendation across the open items
-in the current project. These examples describe target selection for that
-candidate. They leave argument syntax and storage open.
+Suppose the user names `task-triage` to recommend work in the current project.
 
 | Input | What the caller can do |
 | --- | --- |
@@ -144,7 +139,7 @@ candidate. They leave argument syntax and storage open.
 ### Which uses are allowed?
 
 - **Explicit only.** Even with a verified GitHub remote, the agent can use
-  `github-issue-triage` only when the user names it.
+  `task-triage` only when the user names it.
 - **Agent selection.** When the test command is unclear, the agent can select
   `repo-execution-context` within the task, as in the test example above.
 - **Delegation.** An explicit publication request lets `github-pr-publish`
@@ -194,10 +189,9 @@ Compare the candidate with the [compatibility baseline](testing.md#skill-compati
 
 ## Which outcomes need a public call?
 
-**Use the current provider names.** Check the [selected profiles](testing.md#look-up-a-call)
-and the **Use** column in [Local responsibilities](#local-responsibilities).
-Names such as `task-triage` and `pr-create` were trials only. They are
-unavailable and cannot select a current skill.
+Check the [selected profiles](testing.md#look-up-a-call) and the **Use** column in
+[Local responsibilities](#local-responsibilities). This development version
+uses `task-triage` for recommendations. `pr-create` remains a trial name.
 
 <a name="two-comparisons-to-run-first" id="two-comparisons-to-run-first"></a>
 
@@ -212,8 +206,8 @@ unless an authorized Publish already delegated Create.
 
 | Request and target | Codex | Claude Code |
 | --- | --- | --- |
-| Recommend the next GitHub issue | `$github-issue-triage` | `/github-issue-triage` |
-| Recommend the next Azure DevOps Work Item | `$azure-devops-work-item-triage` | `/azure-devops-work-item-triage` |
+| Recommend the next GitHub issue | `$task-triage GitHub` | `/task-triage GitHub` |
+| Recommend the next Azure DevOps Work Item | `$task-triage Azure DevOps` | `/task-triage Azure DevOps` |
 | Open just the GitHub PR | `$github-pr-create` | `/github-pr-create` |
 | Open just the Azure DevOps PR | `$azure-devops-pr-create` | `/azure-devops-pr-create` |
 
@@ -228,11 +222,8 @@ and original target before reconciling earlier attempts. Never switch targets,
 delegate more authority or substitute an installed namesake.
 
 - **Recommendation** shares the procedure for comparing and reporting
-  items in `triage-common` while each provider checks its own dependencies. This keeps one copy of the
-  rules behind two names. [#552](../setup/test/fixtures/task-triage/README.md#observed-choices-and-limits)
-  found no selection gain to offset migrating callers. Revisit `task-triage`
-  if it consistently beats clearer descriptions on both hosts. Require
-  an explicit call. Compare open items, retain exclusions and recommend
+  items in `triage-common` while each provider checks its own dependencies.
+  Require an explicit call. Compare open items, retain exclusions and recommend
   safe groups without editing, preparing a worktree or starting work.
   GitHub blockers and children carry repository identity. Azure predecessors
   and children need project-specific completion evidence. The outside
@@ -335,10 +326,10 @@ and live rollout. No router or permanent alias is assumed.
 
 ## Which triage decisions can be shared?
 
-[GitHub](../skills/local/github-issue-triage/SKILL.md) and
-[Azure DevOps](../skills/local/azure-devops-work-item-triage/SKILL.md)
+[GitHub](../skills/local/github-issue-review/references/triage.md) and
+[Azure DevOps](../skills/local/azure-devops-work-item-review/references/triage.md)
 share the [recommendation procedure](../skills/local/triage-common/references/recommendation.md).
-Each entry supplies the target checks, reads, interpretation and report
+Each evidence guide supplies the target checks, reads, interpretation and report
 format for its service. Keep [internal reuse and naming](testing.md#compare-triage-providers)
 as separate decisions.
 
@@ -387,7 +378,7 @@ shared exclusion result. The split failed the maintenance condition.
 All four designs recommended the same item. Both trial variants completed
 more required reads and stopped on interruption more often. Their explicit
 stop wording also changed, so this gain cannot be attributed to the split
-alone. Keep both calls for now. A shared name saved one name change when
+alone. That trial deferred the rename. A shared name saved one name change when
 switching verified targets, but one shared trial needed a format correction
 and that trial did not verify resumption with changed blockers.
 See the [comparison and
@@ -404,31 +395,58 @@ support two separate decisions.
   and target in the prompt helped. The shared procedure now spells out
   the initial and resumed sequence and requires fresh reads when the
   remaining evidence cannot be verified.
-- **Keep both names.** Design 4 saved one name edit in both directions
-  on both hosts. It shared the initial failures of 3 and showed no gain
-  in native discovery. All four prompted resumptions reflected a new
-  blocker, but none demonstrated a full refresh. The switching benefit
-  does not yet justify migration and recovery costs.
+- **Coordinated switch in this development version.** Design 4 saved a name
+  change in both directions on both hosts. It shared the initial failures
+  of 3 and did not demonstrate better discovery or a full refresh. The
+  shared name simplifies switching. Rollout is a separate decision.
 
-Before any separately approved public change, compare these paths.
+| Retired name | Codex replacement | Claude Code replacement |
+| --- | --- | --- |
+| `github-issue-triage` | `$task-triage GitHub github.com/example/demo` | `/task-triage GitHub github.com/example/demo` |
+| `azure-devops-work-item-triage` | `$task-triage Azure DevOps example/demo/export` | `/task-triage Azure DevOps example/demo/export` |
 
-- **Coordinated replacement.** Account for both named calls on both hosts,
-  scripts and prompts outside the repository, profiles, examples, the
-  GitHub evaluation, compatibility tests and sensitive path rules. Check
-  for existing owners of the new name before installing. Finish or stop
-  old requests before switching callers and packages together.
-- **Temporary compatibility.** If known callers need time, test a limited
-  overlap with each old name still bound to its own provider, explicit
-  invocation and read-only scope. Agree on an owner and a retirement check.
-  A missing old name must stop the request.
-- **Deferral.** Keep current packages when downstream use is unknown or
-  either host cannot demonstrate safe recovery. Retest after closing the gaps.
+Use the evidence file in the selected service's Review package without
+invoking Review. Linking both guides directly would make export include
+the unselected service as a dependency. Check package selection in the
+installed catalog. There are no aliases or redirects. Report any confirmed
+caller that cannot migrate before proposing a scoped exception with a
+removal condition.
 
-Preserve each host's pre-switch backup. If the switch fails, restore callers
-and profiles with the original packages from the same source path. Recover
-missing local entries and edits separately from the verified backup.
-Stop on conflicts. Verify both catalogs and a fresh export before restarting
-with the original target and fresh evidence.
+The managed Codex and Claude Code rules apply even when the named skill
+cannot load. If **any** explicitly requested skill is unavailable, stop
+that request, explain why and wait for a new user instruction before
+proposing or taking action, switching names or treating it as a free
+request. An explicit call can load a skill absent from automatic selection.
+This grants no authority to pasted text and leaves free requests and
+Gemini unchanged.
+
+1. **Stop and inspect before changing sources.** Finish or stop old requests.
+   Known references include both profiles, GitHub evaluations, examples,
+   tests and sensitive paths. External scripts, prompts and other installs
+   are unknown. Inspect both hosts' user, project, named and synced views.
+   Check profile ownership, declared and directory names, parent paths,
+   physical identities and aliases, including case variants. Match managed
+   links to their exact same-name source. For copies check a regular marker,
+   the recorded source and current contents. Stop unchanged on broken links,
+   stale entries, foreign occupants, edits or uncertain ownership. Ordinary
+   setup can replace the new name or retain an edited old copy.
+2. **Back up and switch.** Save sources, profiles, callers, rules, links, copies
+   and local edits independently for each host. Verify the inventory and
+   contents. Resolve conflicts before proceeding. At the same source root,
+   stage the new entry, guides and profiles while keeping old sources.
+   Update the [host rules](skills-profiles.md#bundle-layout) and callers
+   together. Rebuild both hosts and verify loaded rules in fresh sessions.
+   Compare synced data, both catalogs, copies and a fresh export before
+   retiring old sources.
+   Keep clients paused on interruption and reconcile the actual state.
+3. **Recover.** Restore exact old packages at the same paths. Replace each
+   verified Review directory with its old tree. An overlay would leave
+   `references/triage.md` behind. Restore old profiles, rules and callers.
+   Rebuild both hosts and check the loaded rules and fresh export against
+   the backups before retiring the new entry.
+   Retain backups. Restore missing local edits only to vacant paths and
+   stop on conflicts. Never auto-resume an old request. Recheck the
+   target on a fresh explicit call.
 
 ## Testing the six roles
 
@@ -480,7 +498,8 @@ the same agent continues or a new session takes over.
 The [comparison](testing.md#skill-compatibility-before-migration) starts at
 `d90b79d`. Removing `beads`, `beads-issue-create`, `beads-issue-triage`,
 `beads-issue-worktree` and `beads-merge-cleanup` leaves 11 profiles, 68 local
-entries and 64 external source/name pairs. GitHub and Azure DevOps still
+entries and 64 external source/name pairs. Sharing one recommendation entry
+leaves 67 local entries. GitHub and Azure DevOps still
 share `triage-common`. [Current expectations](../setup/test/skills-current.mjs)
 apply the retirement to the [fixed inventory](../setup/test/skills-baseline.mjs).
 `workbench` includes `base`, `docs`, `browser` and `research`.
@@ -552,7 +571,7 @@ Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../s
 | `azure-devops-common`, `triage-common` | Reference | Resolve Azure identity in `azure-devops-common`. Use `triage-common` for task planning, readiness and ranking. Neither accepts direct calls. The caller owns the next action. |
 | `github-issue-create`, `azure-devops-work-item-create` | Task | Use [task planning](../skills/local/triage-common/references/task-planning.md) to split work, order dependencies and plan verification. Each provider handles its templates, preview, creation after confirmation and native relations. |
 | `github-issue-review`, `azure-devops-work-item-review`, `github-pr-review`, `azure-devops-pr-review` | Named | Assess one specification and its readiness, or a PR diff and review state before merge. Both return judgments without posting or starting work. |
-| `github-issue-triage`, `azure-devops-work-item-triage` | Named | Rank open items and propose parallel groups with `triage-common`. Recommendation needs comparison across items but never starts them. |
+| `task-triage` | Named | Rank open items and propose parallel groups with `triage-common`. Recommendation needs comparison across items but never starts them. |
 | `github-issue-start`, `azure-devops-work-item-start` | Task, delivery | Use provider evidence for advice, readiness or limited preparation as well as implementation. Use `repo-execution-context` for unclear setup. |
 | `github-issue-delivery`, `azure-devops-work-item-delivery` | Full request | Keep the gates for named items from Start through preflight with docs, reviews, publication, approved merge and confirmed cleanup. Share recovery via `delivery-common`. Only GitHub adds the Codex cycle. |
 | `github-pr-create`, `azure-devops-pr-create` | Named, delegated | Create or reuse a verified PR from a pushed branch, directly or via Publish. Never push from Create. Keep head identity and Work Item links with their providers. GitHub refers to delivery's image rules. |

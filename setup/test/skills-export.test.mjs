@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { isPathComponentName, resolveProfiles } from "../skill-profiles.js";
 import { repoRoot, skillsRuntime, createFixture, runSkills } from "./skills-helpers.mjs";
+import { verifySwitch } from "./fixtures/task-triage/switch.mjs";
 import { calls, targets, example } from "./fixtures/task-triage/cases.mjs";
 import { controller } from "./fixtures/task-triage/controller.mjs";
 import { checkCommands } from "./fixtures/task-triage/commands.mjs";
@@ -182,6 +183,20 @@ for (const selection of [...providers.map(name => [name]), providers]) {
       });
       assertOk(runExport(["--profile", provider, "--out", fixture.out], fixture));
       const manifest = await readManifest(fixture.out);
+      const guide = await readFile(path.join(fixture.out, "README.md"), "utf8");
+      const [update, install] = guide.split("Copy every directory under");
+      assert.ok(install);
+      assert.match(update, /previous bundle.*ownership/);
+      assert.match(update, /physical paths.*aliases/);
+      assert.match(update, /Stop on .*edits/);
+      assert.match(update, /verified backup.*outside/);
+      assert.match(update, /only confirmed bundle directories/);
+      assert.match(update, /vacant paths only.*Never overlay trees/);
+      assert.match(update, /Merge.*rules/);
+      assert.match(update, /fresh session/);
+      for (const name of Object.values(calls)) assert.ok(update.includes(name));
+      assert.match(update, /Restore the exact prior trees and rules/);
+      assert.match(update, /references\/triage\.md/);
       const selected = [...new Set(selection.flatMap(name => local[name]))];
       const added = ["delivery-common", "worktree-runtime-cleanup"];
       assert.deepEqual(manifest.local.filter((s) => s.origin === "profile").map((s) => s.name).sort(), [...selected].sort());
@@ -194,15 +209,23 @@ for (const selection of [...providers.map(name => [name]), providers]) {
         assert.equal(await readFile(path.join(fixture.out, "skills", file), "utf8"),
           await readFile(path.join(repoRoot, "skills/local", file), "utf8"), file);
       }
+      for (const service of providers) {
+        const review = service === "github" ? "github-issue-review" : "azure-devops-work-item-review";
+        assert.equal(existsSync(path.join(fixture.out, "skills", review, "references/triage.md")), selection.includes(service));
+      }
       for (const service of selection) {
         await checkCommands(path.join(fixture.out, "skills"), service === "github" ? "github" : "azure");
       }
     }));
 }
 
-// Full history is optional in routine CI. Request both snapshots explicitly
-// for the migration comparison and fail if either cannot be exported.
+// Request the historical packages explicitly and fail on missing history.
 if (process.env.TRIAGE_COMPARE === "1") {
+  for (const selection of [...providers.map(name => [name]), providers]) {
+    test("provider baseline: switch and recover task-triage " + selection, () =>
+      withFixture(fixture => verifySwitch(fixture, selection, runExport)));
+  }
+
   for (const rev of ["d90b79d7a6792786ebb91dd84e5ee2257fdfbe12", "1279e1c40a32867e7b1fb9d35380f5e5a025ed51"]) {
     test("provider baseline: compare triage commands " + rev, () => withFixture(async fixture => {
       const archive = spawnSync("git", ["archive", rev, "skills"], {
@@ -280,7 +303,7 @@ test("export writes only the selected agent's rules", () =>
     assert.ok(existsSync(path.join(fixture.out, "AGENTS.md")));
     assert.ok(!existsSync(path.join(fixture.out, "CLAUDE.md")));
     const readme = await readFile(path.join(fixture.out, "README.md"), "utf8");
-    assert.doesNotMatch(readme, /claude-code/);
+    assert.doesNotMatch(readme, /claude-code|task-triage/);
   }));
 
 test("export never includes personal configuration", () =>
@@ -657,10 +680,10 @@ test("export validates its arguments", () =>
 
 // Real profiles: copy this repository's skills and rules into the fixture so
 // the export reads them without touching the real identity.
-async function useRepositorySources(fixture) {
+async function useRepositorySources(fixture, filter) {
   for (const relative of ["skills", "ai-rules"]) {
     await rm(path.join(fixture.dotfiles, relative), { recursive: true, force: true });
-    await cp(path.join(repoRoot, relative), path.join(fixture.dotfiles, relative), { recursive: true });
+    await cp(path.join(repoRoot, relative), path.join(fixture.dotfiles, relative), { recursive: true, filter });
   }
 }
 
@@ -748,7 +771,10 @@ test("export rules match compose-rules.sh", { skip: process.platform === "win32"
         encoding: "utf8",
       });
       assert.equal(composed.status, 0, composed.stderr);
-      assert.equal(await readFile(path.join(fixture.out, file), "utf8"), await readFile(expected, "utf8"), file);
+      const exported = await readFile(path.join(fixture.out, file), "utf8");
+      assert.equal(exported, await readFile(expected, "utf8"), file);
+      assert.equal(exported.match(/^## Explicit skill requests$/gm)?.length, 1);
+      assert.match(exported, /stop that request and\s+explain why/);
     }
   }));
 
@@ -1923,7 +1949,12 @@ for (const renamed of [false, true]) {
     const profiles = ["base", ...selected.map(p => p === "azure" ? "azure-devops" : p)].join(",");
     test("trial install and export " + profiles + (renamed ? " shared" : " existing"), () =>
       withFixture(async fixture => {
-        await useRepositorySources(fixture);
+        // Keep the shipped entry, metadata and provider files out of the
+        // old experiment, even when its shared arm spells the name the same.
+        const omit = new Set(["task-triage", "github-issue-review/references/triage.md",
+          "azure-devops-work-item-review/references/triage.md"].map(file => path.join(repoRoot, "skills/local", file)));
+        for (const host of ["codex", "claude"]) omit.add(path.join(repoRoot, "ai-rules/agents", host + ".md"));
+        await useRepositorySources(fixture, source => !omit.has(source));
         await prepareTrial(fixture, selected, renamed);
         const args = ["--profile", profiles];
         const agents = ["codex", "claude-code"];
@@ -1935,6 +1966,9 @@ for (const renamed of [false, true]) {
         assertOk(runExport([...args, "--out", fixture.out], fixture));
         const manifest = await readManifest(fixture.out);
         assert.deepEqual(manifest.external, original.external);
+        for (const file of ["AGENTS.md", "CLAUDE.md"]) {
+          assert.doesNotMatch(await readFile(path.join(fixture.out, file), "utf8"), /^## Explicit skill requests$/m);
+        }
         const name = renamed ? "task-triage" : calls[selected[0]];
         await writeProfile(fixture.dotfiles, "trial-collision", {
           includes: profiles.split(","), external: [{ source: "example/skills", skills: [name] }],
@@ -1974,6 +2008,10 @@ for (const renamed of [false, true]) {
             for (const skill of external) {
               assert.match(await readFile(path.join(view, skill, "SKILL.md"), "utf8"), /Inert trial placeholder/);
             }
+          }
+          assert.equal(existsSync(path.join(view, "task-triage/agents/openai.yaml")), false);
+          for (const owner of ["github-issue-review", "azure-devops-work-item-review"]) {
+            assert.equal(existsSync(path.join(view, owner, "references/triage.md")), false);
           }
           assert.deepEqual((await readdir(path.join(view, "triage-common/trial"))).sort(),
             ["target", "workflow", ...selected].map(f => f + ".mjs").sort());

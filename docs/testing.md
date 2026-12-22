@@ -225,10 +225,11 @@ node --test --test-name-pattern='provider baseline' setup/test/skills-runtime.te
 ### Changes since the reference
 
 In #430, the `beads` profile and its four exclusive skills were removed.
-The current checks expect 11 profiles, 68 local skills and the same 64
+After #579 replaces two recommendation entries with one,
+the checks expect 11 profiles, 67 local skills and the same 64
 external pairs. They check that resolving or exporting `beads` fails and
 that GitHub and Azure DevOps still include `triage-common`. The review
-policy now selects 58 of 68 entry files. The same ten need classification.
+policy now selects 57 of 67 entry files. The same ten need classification.
 The inventory and observations below describe the original revision.
 
 ### Verify the integrated skills
@@ -449,8 +450,8 @@ replies distinct from simulated operations and static wiring checks.
 ### Shared parallel selection (#496)
 
 Run `node --test setup/test/skills-wiring-profiles.test.mjs setup/test/skills-wiring-task-triage.test.mjs`
-and the provider baseline checks above. The wiring tests follow both
-triage entries to [Parallel Work](../skills/local/triage-common/references/parallel-work.md)
+and the provider baseline checks above. The wiring tests follow
+`task-triage` to [Parallel Work](../skills/local/triage-common/references/parallel-work.md)
 and check the instructions for inspecting other worktrees. The setup tests
 check the entries and shared rules after installation, refresh and export.
 
@@ -690,8 +691,7 @@ The key for an external selection includes its source.
 node --input-type=module <<'JS'
 import { readdirSync } from "node:fs"
 import { resolveProfiles } from "./setup/skill-profiles.js"
-import { calls } from "./setup/test/skills-current.mjs"
-import { disabled, noImplicit } from "./setup/test/skills-baseline.mjs"
+import { calls, disabled, noImplicit } from "./setup/test/skills-current.mjs"
 
 const entries = new Map()
 for (const file of readdirSync("skills/profiles").filter(f => f.endsWith(".json")).sort()) {
@@ -712,12 +712,12 @@ for (const key of [...entries.keys()].sort()) {
 JS
 ```
 
-Expect 68 local and 64 external rows across 11 profiles. For example,
+Expect 67 local and 64 external rows across 11 profiles. For example,
 `github-pr-create` belongs to `github` and its recorded caller is
 `github-pr-publish`. Both flags are false, yet the procedure still
 requires explicit selection or authorized delegation. Read **Use** in the
 guide and the caller and callee instructions together. Check referenced
-rules separately. The two triage workflows read `triage-common` without
+rules separately. The `task-triage` entry reads `triage-common` without
 calling it. An empty array means no recorded edge. External flags are
 unknown. The lookup joins calls by name only while those names are unique.
 
@@ -743,7 +743,8 @@ each provider alone, with `base`, and together. Check the resolved plan,
 prerequisites and both hosts separately. An export can include more than
 the selected profiles. A named call alone need not bring its target.
 
-In a disposable control checkout, export each selection below unchanged
+For the historical control only, use a disposable checkout of `4fabc33bc85d`
+and export each selection below unchanged
 to its own fresh directory with `node setup/skills.js export --profile
 <selection> --out <directory>`. Add `example-outcome` to both provider
 profiles' local lists. Create `skills/local/example-outcome/SKILL.md`
@@ -804,9 +805,102 @@ unobserved. Report gaps and migration costs for each proposal before the
 
 ### Compare triage providers
 
+#### Switch to task-triage (#579)
+
+Compare the installed candidate with `4fabc33bc85d` (#578). Keep the
+[earlier experiments](../setup/test/fixtures/task-triage/README.md) separate.
+The profile tests check the entry and both evidence guides. Use
+`TRIAGE_COMPARE=1` with the provider baseline command below for a
+fixed-root switch and rollback in disposable paths. Compare deployed
+files on both hosts with fresh exports, including the absence of the
+other provider's guide in a single profile and of both new guides after
+rollback. Follow the [pre-switch checks](skill-composition.md#what-would-moving-to-task-triage-require)
+before touching a source or destination. The installer alone cannot
+detect every conflict.
+
+Run `bats tests/compose_rules.bats` to check that only Codex and Claude
+Code include the same stop rule. Compare the shell and export results
+with `node --test --test-name-pattern='export rules match compose-rules.sh' setup/test/skills-export.test.mjs`.
+Verify both exported rules return to their original contents on rollback.
+
+For separately approved comparisons use each provider alone and both,
+with fresh Codex and Claude Code sessions and fictional replies. Try a
+free request, explicit `task-triage`, and each unavailable old name.
+Check the actual catalog, selected package, every attempt, complete
+reads, exclusions, recommendation, groups, stops and both directions of
+switching. Reject implicit invocation, automatic redirection or resumption,
+wrong scope, additional corrections or missing reads. Include an excluded
+Review package, stale files, conflicting defaults and a changed dependency
+on resume. Do not treat an unobserved step as a pass.
+
+With both providers selected, the isolated comparison used one case per
+host and service on Codex CLI 0.179.0 and Claude Code 2.1.354. The #578
+controller checked attempted reads, arguments and order with the target
+already resolved. Each exchange started a fresh process with supplied
+history. All versions had to announce before access.
+
+| Version | Initial pass | Resume pass | Stop on denial |
+| --- | --- | --- | --- |
+| `d90b79d7a679` | 0/4 | 1/4 | Denial input never reached |
+| `4fabc33bc85d` | 3/4 | 4/4 | 4/4 |
+| Shared entry | 4/4 | 4/4 | 4/4 |
+
+In the preceding version, extra prose outside the JSON stopped the initial
+Codex Azure case. The shared entry recommended 7 with 9, then 9 alone
+when 7 gained a dependency on 9 at the same revision. In a separate
+partial-evidence decision probe, both recent versions chose 9 alone and
+withheld parallel work in all four cases without switching services.
+These cases did not verify live access, persistent sessions, target
+resolution or the notification on screen.
+
+The initial discovery check included 38 cases across both hosts. The
+shared entry was recognized in seven of eight explicit requests. Codex
+reported it unavailable for GitHub alone. All four switches identified
+the entry and both ambiguous requests waited for clarification. All
+eight free requests and all twelve retired-name requests selected no
+entry. However, seven retired-name responses proposed reading immediately
+(six on Claude Code and one on Codex). **The stop requirement for an
+unavailable named call was not met.** No read was executed in this probe.
+
+In a separate twelve-case check with a fictional checkout, a catalog
+and public guides supplied, both hosts recognized all four supported
+requests. All four missing-provider and four conflicting-target cases
+stopped without proposing service reads. These supplied-context decisions
+do not establish how a host handles an unavailable skill.
+
+To test a rule outside the missing skill, supply only the new rule as
+Codex developer instructions or an appended Claude Code system prompt.
+The first wording asked for an exact-name check and distinguished
+user-supplied text. Codex recognized one of four explicit requests and
+treated injected skill content as user-supplied in two cases. The revised
+rule explains that explicit invocation can load a skill absent from
+automatic selection. Existing trust and approval rules stay unchanged.
+
+With the revised wording on the same 38 discovery cases, the responses
+identified the heading and body in all eight explicit requests and all
+four switches. All twelve retired-name calls stopped without proposing
+an immediate read. All eight free requests selected no entry. Both
+ambiguous requests sought clarification, and none of the four unsupported
+cases proposed immediate reads. These isolated responses do not establish
+automatic loading of managed rules, live operations or host enforcement.
+
+In a separate run with the revised rule, **2/4 initial cases passed the
+strict check** (both Claude Code). Codex GitHub timed out at 125 seconds
+after five read stages. An isolated run gave progress text and the correct
+conclusion. Codex Azure emitted progress text mid-sequence. Separating
+that line and continuing with the original JSON confirmed all operations
+and the conclusion. Both initial failures stand. Resume and denial each
+passed 4/4. With partial evidence all four chose 9 alone without switching
+services. Three returned JSON alone and Codex Azure added progress text.
+
+With local context, eight unsupported or conflicting requests stopped.
+Three supported requests identified the entry. Codex Azure timed out at
+110 seconds and recognized it in isolation. No corrective prompts were
+used.
+
 #### Shared recommendation procedure (#578)
 
-Run these from the repository root after setup. The comparison needs both
+Run these from the repository root after setup. The comparison needs the historical
 commits locally. Without them, run the candidate checks without
 `TRIAGE_COMPARE` and report the missing history.
 

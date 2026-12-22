@@ -1,14 +1,8 @@
----
-name: github-issue-triage
-description: Use only when the user explicitly invokes $github-issue-triage or names github-issue-triage. Triage open GitHub issues in the current repository, recommend the next issue to handle, and identify safe parallel work candidates without starting implementation.
----
+# GitHub evidence for task-triage
 
-# GitHub Issue Triage
-
-Recommend work in the current repository only. Follow the shared
-[Recommendation](../triage-common/references/recommendation.md) from
-the beginning, including its read-only limits, before any operation.
-Use the GitHub evidence below at the indicated steps.
+Read this guide only from the explicitly requested, read-only `task-triage`
+procedure. It supplies evidence and the report format for GitHub.
+Do not invoke Review or start work.
 
 ## Target
 

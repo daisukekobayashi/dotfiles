@@ -6,8 +6,8 @@ import { parse } from "yaml";
 import { resolveProfiles } from "../skill-profiles.js";
 import { repoRoot } from "./skills-helpers.mjs";
 import { replay } from "./skills-replay.mjs";
-import { disabled, explicit, external, indirectOnly, noImplicit, optional } from "./skills-baseline.mjs";
-import { calls, local, providers, removedProfile } from "./skills-current.mjs";
+import { external, indirectOnly, optional } from "./skills-baseline.mjs";
+import { calls, disabled, explicit, local, noImplicit, providers, removedProfile } from "./skills-current.mjs";
 
 const profiles = [...new Set([...Object.keys(local), ...Object.keys(external), "workbench"])].sort();
 const directory = path.join(repoRoot, "skills/local");
@@ -26,7 +26,7 @@ test("current inventory reconciles profile expansion, overlaps and source/name p
   assert.equal(profiles.length, 11);
   const files = readdirSync(path.join(repoRoot, "skills/profiles")).filter((file) => file.endsWith(".json"));
   assert.deepEqual(files.sort(), profiles.map((p) => p + ".json").sort());
-  assert.equal(names.length, 68);
+  assert.equal(names.length, 67);
   assert.deepEqual(readdirSync(directory).filter((name) => existsSync(path.join(directory, name, "SKILL.md"))).sort(), names);
   const expectedPairs = new Set();
   for (const profile of profiles) {

@@ -79,7 +79,9 @@ function exchange(target, script, requests) {
 }
 
 export async function checkCommands(root, provider, version = "candidate") {
-  const text = await readFile(path.join(root, calls[provider], "SKILL.md"), "utf8");
+  const entry = await readFile(path.join(root, version === "candidate" ? "task-triage" : calls[provider], "SKILL.md"), "utf8");
+  const owner = provider === "github" ? "github-issue-review" : "azure-devops-work-item-review";
+  const text = version === "candidate" ? await readFile(path.join(root, owner, "references/triage.md"), "utf8") : entry;
   const gh = provider === "github";
   const reads = commands(text, version !== "candidate");
   const target = gh ? repo : org + "/demo/export";
@@ -98,7 +100,8 @@ export async function checkCommands(root, provider, version = "candidate") {
     return { missing, unmatched: rest.length };
   }
 
-  assert.ok(text.includes("](../triage-common/references/recommendation.md)"));
+  assert.ok(entry.includes("](../triage-common/references/recommendation.md)"));
+  assert.ok(entry.includes("`" + owner + "` → `references/triage.md`"));
   const procedure = (await readFile(path.join(root, "triage-common/references/recommendation.md"), "utf8")).replace(/\s+/g, " ");
   assert.match(procedure, /only local evidence.*Send the user one line.*before the first service call.*Repeat the line on every resume.*Verify access and identity/);
   assert.match(procedure, /refresh the overview, dependency and child links.*external identities.*even at the same item revision.*committed and local changes/);

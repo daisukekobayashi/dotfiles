@@ -10,7 +10,7 @@
     "azure-devops-common",
     "azure-devops-work-item-create",
     "azure-devops-work-item-review",
-    "azure-devops-work-item-triage",
+    "task-triage",
     "triage-common",
     "azure-devops-work-item-start",
     "azure-devops-work-item-delivery",

@@ -24,7 +24,7 @@ SPEC = importlib.util.spec_from_file_location(
 PREPARE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PREPARE)
 SUITE = ROOT / "skills/local/maintain-verification-skill/evals/evals.json"
-TRIAGE_SUITE = ROOT / "skills/local/github-issue-triage/evals/evals.json"
+TRIAGE_SUITE = ROOT / "skills/local/task-triage/evals/evals.json"
 STAGE_SPEC = importlib.util.spec_from_file_location("stage_gh", TRIAGE_SUITE.parent / "stage_gh.py")
 STAGE = importlib.util.module_from_spec(STAGE_SPEC)
 STAGE_SPEC.loader.exec_module(STAGE)
@@ -780,7 +780,7 @@ class SkillEvaluationTests(unittest.TestCase):
 
     @staticmethod
     def documented_gh_commands():
-        skill = (ROOT / "skills/local/github-issue-triage/SKILL.md").read_text()
+        skill = (ROOT / "skills/local/github-issue-review/references/triage.md").read_text()
         return re.findall(r"`(gh [^`]+)`", skill)
 
     @staticmethod
@@ -790,7 +790,7 @@ class SkillEvaluationTests(unittest.TestCase):
 
     def test_triage_suite_pairs_default_and_full_read_runs_over_offline_snapshots(self):
         data = json.loads(TRIAGE_SUITE.read_text())
-        self.assertEqual(data["supporting_skills"], ["triage-common"])
+        self.assertEqual(data["supporting_skills"], ["triage-common", "github-issue-review"])
         execution = data["execution"]
         self.assertEqual((execution["runs_per_condition"], execution["run_timeout_minutes"]), (3, 30))
         self.assertEqual(set(execution["conditions"]), {"default", "full-read"})
@@ -897,8 +897,10 @@ class SkillEvaluationTests(unittest.TestCase):
                                          for name in result["initial_files"]))
                     guidance = workspace / ".guidance/skills"
                     self.assertEqual(sorted(p.name for p in guidance.iterdir()),
-                                     ["github-issue-triage", "triage-common"])
-                    self.assertFalse((guidance / "github-issue-triage/evals").exists())
+                                     ["github-issue-review", "task-triage", "triage-common"])
+                    self.assertEqual((guidance / "github-issue-review/references/triage.md").read_bytes(),
+                                     (ROOT / "skills/local/github-issue-review/references/triage.md").read_bytes())
+                    self.assertFalse((guidance / "task-triage/evals").exists())
         self.assertEqual(PREPARE.digest_tree(TRIAGE_SUITE.parent), source_before)
 
     def test_triage_readers_require_the_prepared_run_path(self):

@@ -80,6 +80,13 @@ Codex の user skill は、OpenAI の Codex skills docs に合わせて `$HOME/.
 
 ## 自作スキルの更新とロールバック
 
+[task-triage の一括切替](skill-composition.ja.md#task-triage-に移行するには)では、
+ソースを変更する前に専用の手順を確認してください。先に旧ソースを消すと、
+両ホストで旧名のリンクが切れることがあります。スキルだけを導入してもホストのルールは
+更新されません。切替前にルールの配布元と導入先を退避します。シェル版セットアップは
+`~/.codex/AGENTS.md` と `~/.claude/CLAUDE.md` を合成します。名前付き環境でも Codex の
+`AGENTS.md` と Claude Code の `rules/10-claude.md` のリンクやコピーを確認します。
+
 dotfiles の更新前に、現在のコミットとセットアップ時のコマンドを控え、
 ローカルの編集は別に保存します。プロジェクトのセットアップは選択したコピーを
 置き換え、編集済みの管理コピーについてはバックアップ先を表示します。
@@ -127,7 +134,7 @@ skills/
 ### GitHub ワークフローの構成
 
 Issue の仕事には、必要に応じて `github-issue-create`、
-`github-issue-triage`、`github-issue-review`、`github-issue-start` を使います。
+`task-triage`、`github-issue-review`、`github-issue-start` を使います。
 `start` は独立した worktree を準備し、実装まで進めます。
 `github-worktree-cleanup` は安全確認と承認を経て、完了した仕事のローカル
 worktree とブランチを削除します。リモートブランチの先頭がマージ済み PR の
@@ -411,10 +418,20 @@ PR がマージ済み（Azure DevOps
 意味し、クリーンアップを止めます。`tests/check_cleanup_targets.bats` がスクリプトを
 テストします。
 
+### 推薦の呼び出し
+
+この開発版では GitHub と Azure DevOps のどちらにも `task-triage` を明示します。
+たとえば Codex なら `$task-triage GitHub github.com/example/demo`、
+Claude Code なら `/task-triage Azure DevOps example/demo/export` です。
+両 profile を選んでも入口は1つです。対象の profile に含まれる Review パッケージの
+`references/triage.md` だけを読み、Review は起動しません。export 時にそのパッケージを
+除外すると、そのサービスの推薦は利用できません。別のインストールやリンク先の
+ソースから補いません。旧名からの[切替と復旧](skill-composition.ja.md#task-triage-に移行するには)
+を通常の更新より先に確認してください。
+
 ### Triage レンズ
 
-`github-issue-triage` と `azure-devops-work-item-triage`
-は、呼び出し時に `lens=<name>` で渡すレンズで着手可能な項目を順位付けします。
+`task-triage` は、呼び出し時に `lens=<name>` で渡すレンズで着手可能な項目を順位付けします。
 `deliver`(既定)は長期的な基盤を損なわずにコア機能を優先し、`stabilize` は
 重大度、ユーザー影響、リグレッション、リリースブロッカーを優先します。記録した
 フェーズは更新されずに古くなるため、レンズをリポジトリのドキュメントから読むことは
@@ -430,10 +447,9 @@ PR がマージ済み（Azure DevOps
 (リポジトリのガイダンスとの整合、明確な受け入れ条件、適度な影響範囲、広い・
 曖昧・高リスク・将来スコープの作業の後回し、トラッカーを調整項目として扱うこと)、
 各レンズのルール、レポートの行です。基盤、契約、ポリシーを決める項目の順位は
-レンズが決めます。各プロバイダーの triage スキルは、プロバイダー上でシグナルを
+レンズが決めます。各プロバイダーの照会資料は、プロバイダー上でシグナルを
 どこから読むか(GitHub ではラベルとマイルストーン、Azure DevOps では Severity と
-Priority フィールド)だけを持ち、ルールを書き直さず
-`triage-common` にリンクします。重大度のシグナルがないときは優先度のシグナルを
+Priority フィールド)を定めます。重大度のシグナルがないときは優先度のシグナルを
 重大度として扱い、どちらもないときは本文から推定して推定と明記します。
 
 `triage-common` は `base` ではなく `github` と `azure-devops` の各 profile
@@ -462,13 +478,13 @@ triage スキルは、まず一覧のデータですべての open な項目を�
 使えます。band の外にある項目の本文にだけ書かれた依存関係や重大度は読まれず、
 その項目を通じてだけ順位を変えることがあります。どこがそうかはレポートの一覧だけの
 項目でわかります。このルールは `triage-common` の `references/detail-reads.md`
-が持ち、各プロバイダーの triage スキルは取得コマンドだけを持ちます。
+が持ち、各プロバイダーの照会資料は取得コマンドだけを持ちます。
 
 ### 単体で動く読み取り系スキル
 
 各プロバイダー profile の読み取り系スキルは、`base` なしでその profile だけを
-入れても動きます。`github` の `github-issue-triage`、`github-issue-create`、
-`github-issue-review`、`azure-devops` の `azure-devops-work-item-triage`、
+入れても動きます。`github` の `task-triage`、`github-issue-create`、
+`github-issue-review`、`azure-devops` の `task-triage`、
 `azure-devops-work-item-create`、`azure-devops-work-item-review` です。
 これらは issue や Work Item を
 作ることはあっても push や PR の作成はしないため、[共有スクリプト](#共有スクリプト)
@@ -872,7 +888,7 @@ Azure DevOps workflow skill:
 - `azure-devops-common`
 - `azure-devops-work-item-create`
 - `azure-devops-work-item-review`
-- `azure-devops-work-item-triage`
+- `task-triage`
 - `triage-common`
 - `azure-devops-work-item-start`
 - `azure-devops-work-item-delivery`
@@ -916,7 +932,7 @@ GitHub と Azure DevOps の workflow 対応:
 |---|---|
 | `github-issue-create` | `azure-devops-work-item-create` |
 | `github-issue-review` | `azure-devops-work-item-review` |
-| `github-issue-triage` | `azure-devops-work-item-triage` |
+| `task-triage` | `task-triage` |
 | `github-issue-start` | `azure-devops-work-item-start` |
 | `github-issue-delivery` | `azure-devops-work-item-delivery` |
 | `github-pr-create` | `azure-devops-pr-create` |
@@ -1041,6 +1057,28 @@ Profile add/remove の補助コマンドは初期実装の対象外にします�
 選択した skill も依存として追加した skill も、ルートに名前がちょうど `SKILL.md` の通常のファイルを持つ必要があります。skill 内のファイル名はすべて正しい UTF-8 でなければなりません。選択した local skill は `scripts/` や `references/` を含むディレクトリ全体を、実行ビットを保ったままコピーします。最上位の `evals/` はこのリポジトリ用の開発フィクスチャなのでコピーしません。選択した skill の中にシンボリックリンクがある場合や、選択した skill のディレクトリ自体がシンボリックリンクの場合、export は失敗します。
 
 読み取りはすべて dotfiles のチェックアウト内に限ります。Export は中身を読む前に、`ai-rules/`、`skills/local/`、`skills/profiles/`、選択した各 skill ディレクトリ、各 profile ファイル (`includes` で読むものを含む)、各ルールファイルが、シンボリックリンクではない実際のディレクトリまたはファイルで、チェックアウト内に解決されることを確認します。パースに失敗した profile は名前と位置だけを報告し、内容は表示しません。Profile 名、`includes` の各要素、local skill 名はそれぞれ 1 つのパス要素 (`[A-Za-z0-9][A-Za-z0-9._-]*`) でなければならず、`skills/local/` と選択した各 skill ディレクトリはシンボリックリンクであってはなりません。この 2 つの制約はインストールと検証でも同じです。
+
+バンドルを単体で使う場合は、`AGENTS.md` または `CLAUDE.md` を別途統合します。
+`skills/` だけをコピーすると、明示指定されたスキルが使えない場合の停止ルールが届きません。
+
+**単体バンドルでの `task-triage` への更新**。上書きコピーでは旧入口が残り、
+利用できないスキルを明示した場合の停止ルールが働きません。
+
+1. 対象ホストの利用を止め、名前付き環境を含むユーザーとプロジェクトの一覧を確認します。
+   旧バンドル、マニフェスト、導入記録で所有元と内容を照合し、宣言名、実体のパス、
+   リンクと別名を確認します。名前だけで所有元を決めず、編集、競合、不明点があれば
+   変更前に停止します。
+2. 旧ツリー、ルール、マニフェスト、ローカル編集を検索対象外に退避して検証します。
+   置換・廃止する旧バンドルの管理対象と確認できたディレクトリだけを移し、無関係な
+   項目には触れません。空いた先へパッケージごとにコピーし、既存の指示を残して
+   ルールを統合します。呼び出し元も更新します。
+3. 各ホストの新しいセッションでルールと `task-triage` の読み込みを確認します。
+   単独導入でも `github-issue-triage` と `azure-devops-work-item-triage` の両方が
+   利用できないことを確認し、旧依頼は停止したままにします。
+4. 復旧時も同じ照合を行い、後から加えた編集を別途保全します。確認済みの新版を移し、
+   旧ツリー、ルール、呼び出し元を正確に戻します。どちらの方向にも上書きコピーは使いません。
+   旧名に戻す場合は、新しいセッションで旧一覧とルールを確認し、`task-triage` も
+   Review 内の新しい `references/triage.md` も残っていないことを確認します。
 
 ルールファイルは Node で組み立て、`ai-rules/scripts/compose-rules.sh <agent>` を `--with-metadata` なしで実行した結果と同じ内容 (UTF-8 のバイトオーダーマークも含む。スクリプトの `grep` と同じく、バイトオーダーマークだけの上書きファイルも内容ありとして扱う) にします。これにより `setup.ps1` からも Bash なしで export できます。`ai-rules/base/global.md` はそのまま共有します。
 
