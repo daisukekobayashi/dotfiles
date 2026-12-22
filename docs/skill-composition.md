@@ -362,14 +362,60 @@ to it were absent. Removing just the entry left Claude Code recommending
 the missing name. Independent decisions cannot establish that a caller
 will retain the first PR's history through an interruption.
 
-On resume, reconcile the original PR and full head with publication and
-recipient histories. Hold uncertain writes and stop before the next target
-on incomplete results. Never repeat confirmed work. Follow the
-[recipient retry rules](../skills/local/github-pr-review-request/SKILL.md).
-Use `github-pr-review-request` for requests alone. Acknowledgement is
-insufficient for `github-pr-codex-review-cycle`, which waits for actual
-review on the right head. `github-pr-ai-review-followup` handles existing
-feedback and can stop at preparation.
+### What can a review caller reuse? (#608)
+
+An acknowledgement can finish a request while the review is still pending.
+Keep these four GitHub calls. Each stops at a different point or owns a
+different recovery decision. The recommendations below leave authority unchanged.
+
+| Caller goal and entry | Inputs, authority and effects | Result and stopping point |
+| --- | --- | --- |
+| Ask selected reviewers via [`github-pr-review-request`](../skills/local/github-pr-review-request/SKILL.md) | Name the skill or delegate from the combined workflow or cycle. Identify the open PR and recipients. Ask if unclear. Request Copilot, post the Codex trigger, or do both in that order. | Keep separate receipts. Check Copilot in requested reviewers and Codex acknowledgement on the exact comment. Return failures, unknowns and unattempted requests too. Stop before collecting feedback. |
+| Publish and ask both via [`github-pr-publish-and-ai-review-request`](../skills/local/github-pr-publish-and-ai-review-request/SKILL.md) | Name the workflow. Process the requested targets in order, defaulting to the current worktree. Delegate verification, any needed commit, ordinary push and PR creation or reuse to `pr-publish`. Recheck the PR before requesting both reviews. | Keep the workflow for cross-target recovery. Return publication and both receipts per target. Hold the next target on partial, uncertain or unacknowledged results. Never apply feedback here. |
+| Handle existing feedback via [`github-pr-ai-review-followup`](../skills/local/github-pr-ai-review-followup/SKILL.md) | Inspect the PR's latest Copilot or Codex feedback, or only the verified cycle handoff. Explanation alone makes no changes. If requested, repair locally and verify. | Keep Prepare independently useful. Return dispositions, evidence and a preview. Leave publication to the caller. Writeback needs separate authority for each effect. A reply-only request leaves the thread open. Resolve only clearly settled, authorized items. |
+| Finish one Codex round via [`github-pr-codex-review-cycle`](../skills/local/github-pr-codex-review-cycle/SKILL.md) | A named cycle can publish a branch. GitHub Delivery delegates a selected round on a verified publication. The grant covers requesting Codex, waiting, delegating Prepare, committing and pushing verified fixes, then delegating replies and clearly settled resolutions, subject to stricter rules. | Keep this order together. Check final thread state, return the reviewed and published heads and outstanding items. Stop on missing proof or disputed decisions. Never merge or start another round here. |
+
+**If the caller separates the steps**, it inherits the following work.
+
+1. **Request and collect.** Carry both repositories, refs, PR, full head
+   and each recipient's history across interruptions. A fresh request for
+   both normally tries the second even if the first fails on that PR.
+   On resume reconcile first. Never repeat successful or uncertain writes.
+   A failed request needs an explicit retry. The [Codex procedure](../skills/local/github-pr-review-request/references/codex.md)
+   owns recovery and replacement of a known unacknowledged trigger. The
+   user decides whether to keep waiting or retry after timeout.
+   [Copilot's fallback](../skills/local/github-pr-review-request/references/copilot.md)
+   needs proof the original request was never sent.
+   Keep collection inside the cycle until another caller needs that result.
+   Verify the bot, post-trigger output and exact reviewed SHA, then bind
+   review, comment and thread IDs. Neither a reaction nor a different
+   reviewed SHA suffices. There is no equivalent Copilot wait here.
+2. **Assess, repair and publish.** Reuse the [local and hosted triage rules](../skills/local/delivery-common/references/local-review.md#triage-classes).
+   Check impact at the merge base. Defer unchanged pre-existing and minor
+   issues by default. Fix material failures or escalate them to the user.
+   Delivery's coordinator settles findings. Keep repair and verification
+   with Prepare. Bind the evidence to the tested fix and confirm the
+   remote PR head before claiming that fix in a reply or resolution.
+3. **Reply and resolve.** Keep the two effects separate within Writeback.
+   Recheck head and thread. Return stale decisions to Prepare. After a
+   successful reply and failed resolution, preserve the reply and reconsider
+   only resolution. Hold unknown writes for reconciliation.
+4. **Decide on another round.** [GitHub Delivery](../skills/local/github-common/references/task-delivery.md)
+   returns fixes to local review. For a material or uncertain delta it
+   decides again whether to request hosted Codex. A skip needs verified
+   local Codex coverage of the published diff and no always-hosted rule.
+   After a hosted review, record why local follow-up suffices for a
+   non-material delta. After only a skip, decide again on every new head.
+   Only actual hosted output consumes a round. At the [tier or user limit](../skills/local/delivery-common/references/risk-tier.md#tier-procedure)
+   with work outstanding, stop for the user's extension. Azure DevOps
+   shares local assessment but has no hosted cycle here. These calls do
+   not request or process human reviews.
+
+In the [two-PR replay](../setup/test/fixtures/pr-planning.md#replay-interrupted-review-work-608)
+both routes held when the caller retained history and enforced order.
+The split caller had to supply those safeguards. The simulation leaves open
+whether agents preserve them unaided or a host can recover a lost response.
+It gives no reason to retire the combined call or expose a new public one.
 
 Keep `triage-common`, `github-common` and `azure-devops-common` internal. Callers own the
 actions. Keep `delivery-common` as shared guidance with its read-only advice

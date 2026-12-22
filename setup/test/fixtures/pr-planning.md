@@ -264,6 +264,35 @@ before any [adoption decision](../../../docs/skill-composition.md#before-changin
   the caller responsible for carrying the stop rule and recipient receipts
   across targets. The ordered trial missed that stop.
 
+## Replay interrupted review work (#608)
+
+Run `node --test --test-name-pattern="PR review recovery" setup/test/skills-wiring-pr.test.mjs`.
+Compare a named combined publication and request with explicit Publish
+then Review Request on PR 1. In both cases the caller orders a separately
+authorized GitHub Delivery round on an already published PR 2 after PR 1.
+Keep the authorizations independent. Supply the same observations to
+[both runs](pr-review.mjs), reloading the previous result from JSON every
+turn. Check every attempted operation and destination before supplying its
+response, including when no response comes back.
+
+| Observation in order | Expected effect |
+| --- | --- |
+| Publish PR 1, confirm Copilot, lose the Codex response. Supply a reaction alone, then unrelated post evidence. | Hold PR 2. Do not repeat publication or either request. |
+| Recover the original response for that send (comment 101). Supply a reaction on another PR, then the matching acknowledgement. | Require the matching reaction and an unchanged PR 2 before requesting Codex there once. |
+| Acknowledge comment 102 on PR 2. Supply no review, then a different PR, SHA or trigger. | No repair or round charged. Only matching output starts repair. |
+| Supply stale then matching verification. Lose the fix publication response, then observe the new remote head. | Publish once. Require the original review and matching thread before replying. A separate control loses the reply response and holds. |
+| Confirm reply 25, fail resolution, resume, then authorize a retry. | Retry only the failed resolution. A control with an unknown resolution holds even on retry. Check closure and renewed local coverage. |
+| Require hosted review of the material fix with one round allowed, then grant one extra. | The [tier resolver](../../../skills/local/delivery-common/scripts/resolve-tier-procedure.mjs) counts the original output once. Stop at the limit, then return to the caller for a fresh request decision. |
+
+Both routes matched with an explicit ordering check in the caller.
+The first task uses the [publication fixture](pr-composition.mjs). The
+second models one actionable thread with normalized, trusted observations.
+The recovered response is an input from the original attempt. Without it
+the first task remains blocked. The replay assumes verified actors, timing,
+approvals and Prepare evidence. It does not exercise live APIs, agent
+selection, durable storage or automatic recovery. See the
+[responsibility comparison](../../../docs/skill-composition.md#what-can-a-review-caller-reuse-608).
+
 ## Azure link recovery (#557)
 
 Replay the [Create](#create) final checkpoint for the current Azure-only
