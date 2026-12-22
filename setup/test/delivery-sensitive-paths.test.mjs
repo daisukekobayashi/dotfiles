@@ -86,6 +86,7 @@ test("provider baseline: base policy selects authority-bearing skills, reference
     "triage-common/references/parallel-work.md",
     "triage-common/references/recommendation.md",
     "github-common/references/triage.md", "azure-devops-common/references/triage.md",
+    "github-common/references/create.md", "azure-devops-common/references/create.md",
     "github-common/references/start.md", "azure-devops-common/references/start.md",
     "github-common/references/review.md", "azure-devops-common/references/review.md",
     "delivery-common/references/risk-tier.md", "azure-devops-common/references/context.md",
@@ -98,8 +99,8 @@ test("provider baseline: base policy selects authority-bearing skills, reference
     "learning-partner/references/security.md", "worktree-build-warmup/references/measurement.md",
   ];
   const evals = [
-    ...["azure-devops-work-item-create", "change-review", "change-adversarial-review",
-      "github-issue-create", "task-triage", "verification-audit"].flatMap((name) =>
+    ...["change-review", "change-adversarial-review",
+      "task-create", "task-triage", "verification-audit"].flatMap((name) =>
       ["claude-settings.json", "evals.json"].map((file) => name + "/evals/" + file)),
     "task-triage/evals/files/tasklet/bin/gh",
     "github-pr-codex-review-cycle/evals/evals.json", "github-issue-delivery/evals/evals.json",

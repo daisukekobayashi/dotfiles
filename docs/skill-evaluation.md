@@ -307,7 +307,7 @@ contaminated run is excluded and its case reported as missing coverage. Coverage
 multi-turn dialogue, the `grilling` sub-skill (not a sibling skill, so it cannot be
 supplied), and the parts that only `design-preflight-with-docs` adds.
 
-The `github-issue-create` and `azure-devops-work-item-create` suites share
+The GitHub and Azure DevOps cases in `task-create` share
 byte-identical fixtures and assertions, and their prompts differ only in the
 target. `shared-bench-device` has two items whose touched areas do not overlap
 but that need the same bench board for verification, and one criterion that a
@@ -319,9 +319,11 @@ make `~/.azure` and `~/.config/gh` unreadable. Bash is left out because the
 Claude OS sandbox can fail to start on a host (apply-seccomp `setgroups`
 EPERM in a nested user namespace), which makes every Bash call fail. A run with
 a failed or denied tool call is excluded. A run ends at the preview, because the skill waits for a
-confirmation that a noninteractive run never gives. A revision runs each case
-once per version, with the previous revision's skill exported as the
-`--skill-source` snapshot.
+confirmation that a noninteractive run never gives. Run each case once per version. Use each revision's
+own suite, entry and supporting packages so the prompt matches the
+supplied skill. Match the old GitHub cases 1–2 to cases 1–2 and the old
+Azure DevOps cases 1–2 to cases 3–4 by target and fixture. The new case
+names carry the provider prefix.
 
 `bats tests/setup_pstack_skills.bats tests/skill_evals.bats` checks both agent
 layouts and preparation behavior. Those checks do not establish real-model

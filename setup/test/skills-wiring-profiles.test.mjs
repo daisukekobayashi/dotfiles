@@ -16,7 +16,7 @@ import {
 } from "./skills-helpers.mjs";
 
 const githubLocalSkills = [
-  "github-issue-create",
+  "task-create",
   "github-common",
   "task-spec-review",
   "task-triage",
@@ -34,7 +34,7 @@ const githubLocalSkills = [
 ];
 const azureDevOpsLocalSkills = [
   "azure-devops-common",
-  "azure-devops-work-item-create",
+  "task-create",
   "task-spec-review",
   "task-triage",
   "triage-common",
@@ -346,9 +346,9 @@ function markdownAnchors(content) {
 // starting skill's own files and other skills' references, but only check that
 // another workflow skill's SKILL.md exists: that link names where a rule
 // lives, not something the read-only skill reads.
-const readOnlySkills = [
-  ["github", ["task-triage", "github-issue-create", "task-spec-review"]],
-  ["azure-devops", ["task-triage", "azure-devops-work-item-create", "task-spec-review"]],
+const taskSkills = [
+  ["github", ["task-triage", "task-create", "task-spec-review"]],
+  ["azure-devops", ["task-triage", "task-create", "task-spec-review"]],
 ];
 
 function skillReferences(content) {
@@ -362,10 +362,10 @@ function skillReferences(content) {
   return targets;
 }
 
-test("read-only skills resolve in each copied provider profile without base", async () => {
+test("task skills resolve in each copied provider profile without base", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "read-only-profile-test."));
   try {
-    for (const [provider, skills] of readOnlySkills) {
+    for (const [provider, skills] of taskSkills) {
       const profile = await readRepoProfile(provider);
       assert.equal(profile.local.includes("triage-common"), true, `${provider}: triage-common missing`);
       const skillsDir = path.join(root, provider, "skills");
@@ -380,9 +380,9 @@ test("read-only skills resolve in each copied provider profile without base", as
         assert.equal(profile.local.includes(skill), true, `${provider}: ${skill} missing`);
         const skillDir = path.join(skillsDir, skill);
         const pending = [path.join(skillDir, "SKILL.md")];
-        if (skill === "task-triage" || skill === "task-spec-review") {
+        {
           const owner = provider + "-common";
-          const guide = skill === "task-triage" ? "references/triage.md" : "references/review.md";
+          const guide = "references/" + skill.split("-").at(-1) + ".md";
           assert.ok((await readText(pending[0])).includes("`" + owner + "` → `" + guide + "`"));
           pending.push(path.join(skillsDir, owner, guide));
         }
@@ -416,7 +416,7 @@ test("read-only skills resolve in each copied provider profile without base", as
   }
 });
 
-test("both creation steps use the same task planning rules exactly once", async () => {
+test("task-create uses the same task planning rules exactly once", async () => {
   const root = path.join(repoRoot, "skills/local");
   const link = "../triage-common/references/task-planning.md";
   const guide = (await readText(path.join(root, "triage-common/references/task-planning.md"))).replace(/\s+/g, " ");
@@ -430,28 +430,23 @@ test("both creation steps use the same task planning rules exactly once", async 
     /only a person can/i, /split (?:that reduces|to reduce) expensive verification/i,
   ];
   for (const rule of rules) assert.equal(guide.match(new RegExp(rule, "ig"))?.length, 1, rule.source);
-  for (const [name, step] of [["github-issue-create", 4], ["azure-devops-work-item-create", 2]]) {
-    const text = await readText(path.join(root, name, "SKILL.md"));
-    const steps = text.split(/^\d+\. /m);
-    assert.ok(steps[step].includes(`Read and apply [task planning](${link})`), name);
-    assert.equal(skillReferences(text).filter(target => target === link).length, 1, name);
-    const flat = text.replace(/\s+/g, " ");
-    for (const rule of rules) assert.doesNotMatch(flat, rule, name);
-    if (name === "github-issue-create") {
-      const breakdown = steps[step].replace(/\s+/g, " ");
-      assert.match(breakdown, /Prefer one issue for one clear outcome and implementation path/i);
-      assert.match(
-        breakdown,
-        /- Always split issues for independent deliverables, different owners or subsystems, meaningful sequencing, or parts that can be implemented in parallel\./i,
-      );
-      assert.match(breakdown, /only when there are 3 or more child issues, or when dependencies\/order/i);
-    } else {
-      assert.doesNotMatch(flat, /always split/i);
-    }
-    assert.match(steps[6], /Show a preview/);
-    assert.match(steps[7], /Wait for explicit user confirmation/);
-    assert.match(steps[8].replace(/\s+/g, " "), /keep the body text as the source of truth, continue, and report/);
+  const text = await readText(path.join(root, "task-create", "SKILL.md"));
+  const steps = text.split(/^\d+\. /m);
+  assert.ok(steps[3].includes(`Read and apply [task planning](${link})`));
+  assert.equal(skillReferences(text).filter(target => target === link).length, 1);
+  assert.match(steps[4], /Show a preview/);
+  assert.match(steps[5], /Wait for explicit user confirmation/);
+  assert.match(steps[6].replace(/\s+/g, " "), /keep the body text as the source of truth, continue, and report/);
+  const create = async owner => (await readText(path.join(root, owner, "references/create.md"))).replace(/\s+/g, " ");
+  const github = await create("github-common");
+  const azure = await create("azure-devops-common");
+  for (const file of [text.replace(/\s+/g, " "), github, azure]) {
+    for (const rule of rules) assert.doesNotMatch(file, rule);
   }
+  assert.match(github, /Prefer one issue for one clear outcome and implementation path/i);
+  assert.match(github, /Always split issues for independent deliverables, different owners or subsystems, meaningful sequencing, or parts that can be implemented in parallel\./i);
+  assert.match(github, /only when there are 3 or more child issues, or when dependencies\/order/i);
+  for (const file of [text, azure]) assert.doesNotMatch(file, /always split|3 or more child/i);
 });
 
 test("triage skills rank through the shared lenses without restating them", async () => {

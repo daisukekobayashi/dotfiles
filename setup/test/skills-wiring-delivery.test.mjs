@@ -641,8 +641,8 @@ test("delivery-common owns the shared completion policy", async () => {
   assert.match(localReview, /Apply worthwhile fixes and record a concise reason for each explained, duplicate, stale, pre-existing, or skipped finding\. Leave disputed material findings and design decisions open for the user\./);
 
   const additions = {
-    "github-issue-delivery": [/`github-issue-create`/, /hosted review outcome/, /hosted limit reached with required work remaining/, /issue's actual closed state/],
-    "azure-devops-work-item-delivery": [/`azure-devops-work-item-create`/, /proposed state-transition scope/, /`Merged; Work Item completion pending`/, /Work Item's verified completion/],
+    "github-issue-delivery": [/`task-create`/, /hosted review outcome/, /hosted limit reached with required work remaining/, /issue's actual closed state/],
+    "azure-devops-work-item-delivery": [/`task-create`/, /proposed state-transition scope/, /`Merged; Work Item completion pending`/, /Work Item's verified completion/],
   };
   for (const [delivery, rules] of Object.entries(additions)) {
     const skill = flat(await read(delivery, "SKILL.md"));

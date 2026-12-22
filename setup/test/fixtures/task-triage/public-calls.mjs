@@ -11,6 +11,8 @@ const azure = "azure-devops-work-item-triage";
 // Frozen #578 descriptions for the earlier selection controls. Never
 // resolve a retired call through the installed task-triage entry.
 const previous = {
+  "github-issue-create": "Use when the user wants to create GitHub issues from a discussion, investigation, rough idea, plan, bug report, feature request, or a conversation meant to discover the right issue breakdown.",
+  "azure-devops-work-item-create": "Use when the user wants to create Azure DevOps Work Items from a discussion, investigation, rough idea, plan, bug report, or feature request.",
   "azure-devops-work-item-start": "Start implementation from one or more Azure DevOps Work Item IDs in the current repository. For readiness or test advice, workspace preparation or baseline checks alone, use only the steps through the requested result.",
   "github-issue-start": "Start implementation from one or more GitHub issue numbers in the current repository. For readiness or test advice, workspace preparation or baseline checks alone, use only the steps through the requested result.",
   "github-issue-review": "Use only when the user explicitly invokes `$github-issue-review` or names `github-issue-review` to review a GitHub issue in the current repository before implementation.",
@@ -32,6 +34,7 @@ export function catalog(provider, both, arm) {
   const selected = [github, azure].filter(key => both || key === (provider === "github" ? github : azure));
   const names = plan.local.flatMap(({ name }) => {
     if (name === "task-triage") return selected;
+    if (name === "task-create") return selected.map(n => n.replace("-triage", "-create"));
     if (name === "task-start") return selected.map(n => n.replace("-triage", "-start"));
     if (name === "task-spec-review") return selected.map(n => n.replace("-triage", "-review"));
     return name === "github-common" ? [] : name;

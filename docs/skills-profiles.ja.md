@@ -113,6 +113,7 @@ dotfiles の更新前に、現在のコミットとセットアップ時のコ�
 skills/
   local/
     github-pr-create/
+    task-create/
     task-start/
     ...
   profiles/
@@ -133,7 +134,7 @@ skills/
 
 ### GitHub ワークフローの構成
 
-Issue の仕事には、必要に応じて `github-issue-create`、
+Issue の仕事には、必要に応じて `task-create`、
 `task-triage`、`task-spec-review`、`task-start` を使います。
 `start` は独立した worktree を準備し、実装まで進めます。
 `github-worktree-cleanup` は安全確認と承認を経て、完了した仕事のローカル
@@ -427,13 +428,17 @@ Claude Code なら `/task-triage Azure DevOps example/demo/export` です。
 Claude Code なら `/task-spec-review Azure DevOps Work Item 7` のように指定します。
 どちらのホストでも両サービスを扱い、仕様の妥当性と着手可否を分けて報告します。
 
+起票は自然文でも、`$task-create GitHub` や `/task-create Azure DevOps` と対象と内容を指定しても頼めます。
+オフラインの下書きだけなら明示した対象を未検証のまま使えます。作成前に現在のリポジトリを
+確認し、全件の案と関係を提示して明示確認を待ちます。対象や項目の変更時は改めて案を提示します。
+
 作業場所の準備だけなら `$task-start GitHub issue #7 の作業場所だけ準備` や
 `/task-start Azure DevOps Work Item 7 の作業場所だけ準備` と頼めます。
 Start は自然文の依頼からも選べます。通常の助言はサービス単独で利用できます。
 作業場所の準備や Azure PR のブランチ確認には `base` を含めます。必要な確認ができなければそこで止まります。
 
 両 profile を選んでも各入口は1つです。`github-common` または `azure-devops-common`
-のうち対象に合うものから `references/triage.md`、`references/review.md` または `references/start.md` を読みます。
+のうち対象に合うものから `references/create.md`、`references/triage.md`、`references/review.md` または `references/start.md` を読みます。
 推薦時に Review は起動しません。内部資料が未導入または除外済みならそのサービスでは
 いずれも利用できません。Azure の対象確認資料などに直接依存するスキルが残る場合、
 export は除外を拒みます。別の導入先やリンク先のソースから補いません。
@@ -494,8 +499,7 @@ triage スキルは、まず一覧のデータですべての open な項目を�
 ### 単体で動く読み取り系スキル
 
 各プロバイダー profile は単独で `task-triage` と `task-spec-review` を利用できます。
-両者は読み取り専用です。別の `github-issue-create`、`azure-devops-work-item-create`
-は確認後に項目を作成できます。いずれも push や PR 作成は行わず、
+両者は読み取り専用です。同じ profile の `task-create` は明示確認後に項目を作成できます。いずれも push や PR 作成は行わず、
 [共有スクリプト](#共有スクリプト)や `base` は必要ありません。
 
 Azure DevOps のスキルは `azure-devops-common/references/context.md` を読みます。
@@ -853,7 +857,7 @@ GitHub workflow skill:
 
 - `gh-cli`
 - `skills/local/` 配下の自作 GitHub issue, pull request, AI review, merge cleanup skill
-- `task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
+- `task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
 - [Triage レンズ](#triage-レンズ) 用の `triage-common`
 
 Azure DevOps provider profile では, GitHub の `issue` skill に相当するものを `work-item` skill として扱います.
@@ -895,7 +899,7 @@ Azure DevOps workflow skill:
 
 - `azure-devops-cli`
 - `azure-devops-common`
-- `azure-devops-work-item-create`
+- `task-create`
 - `task-spec-review`
 - `task-triage`
 - `triage-common`
@@ -939,7 +943,7 @@ GitHub と Azure DevOps の workflow 対応:
 
 | GitHub skill | Azure DevOps skill |
 |---|---|
-| `github-issue-create` | `azure-devops-work-item-create` |
+| `task-create` | `task-create` |
 | `task-spec-review` | `task-spec-review` |
 | `task-triage` | `task-triage` |
 | `task-start` | `task-start` |
@@ -1076,14 +1080,18 @@ Profile add/remove の補助コマンドは初期実装の対象外にします�
 1. 対象ホストの利用を止め、名前付き環境を含むユーザーとプロジェクトの一覧を確認します。
    旧バンドル、マニフェスト、導入記録で所有元と内容を照合し、宣言名、実体のパス、
    リンクと別名を確認します。名前だけで所有元を決めず、編集、競合、不明点があれば
-   変更前に停止します。
+   変更前に停止します。既存の呼び出し元と更新対象の両方を確認します。Delivery は起票の手順を使い、
+   GitHub の起票は Start を推薦します。除外により呼び出し元、入口、資料の対応が崩れる場合は
+   移動前に停止し、必要な組を含む対象 profile をまとめて再出力します。
 2. 旧ツリー、ルール、マニフェスト、ローカル編集を検索対象外に退避して検証します。
    置換・廃止する旧バンドルの管理対象と確認できたディレクトリだけを移し、無関係な
    項目には触れません。空いた先へパッケージごとにコピーし、既存の指示を残して
    ルールを統合します。呼び出し元も更新します。
 3. 配布対象の入口と選択した内部パッケージを一緒に切り替えます。`task-triage` なら
    `github-issue-triage` と `azure-devops-work-item-triage`、`task-spec-review` なら
-   `github-issue-review` と `azure-devops-work-item-review` を退役します。`task-start` なら
+   `github-issue-review` と `azure-devops-work-item-review` を退役します。`task-create` なら
+   `github-issue-create` と `azure-devops-work-item-create` を退役し、
+   選択した `references/create.md` と Delivery も切り替えます。`task-start` なら
    `github-issue-start` と `azure-devops-work-item-start` を退役し、Start の資料と
    Delivery、GitHub の起票、推薦の例も一緒に切り替えます。推薦だけを
    導入する場合も内部資料を切り替えます。対象外の手順や無関係な項目は残します。

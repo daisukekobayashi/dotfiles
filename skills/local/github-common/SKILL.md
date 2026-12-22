@@ -1,6 +1,6 @@
 ---
 name: github-common
-description: Internal GitHub evidence guides for task-spec-review, task-triage and task-start. Do not invoke directly.
+description: Internal GitHub guides for task-create, task-spec-review, task-triage and task-start. Do not invoke directly.
 disable-model-invocation: true
 ---
 
