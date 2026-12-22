@@ -21,6 +21,23 @@ test("task-create keeps preview approval and independent service checks", () => 
   assert.match(azure, /first link.*resuming.*separate result.*relation list-type.*Work Item type check.*relation add/);
 });
 
+test("free and named previews share body requirements, including independent edits", () => {
+  const entry = read("task-create/SKILL.md");
+  const description = entry.split("\n").find(line => line.startsWith("description:"));
+  assert.match(description, /template.*requested checks.*estimated Touched Areas and Dependencies/i);
+  const planning = read("triage-common/references/task-planning.md").replace(/\s+/g, " ");
+  assert.match(planning, /single small edit.*template or form by filename.*requested acceptance check in the body/i);
+  assert.match(planning, /Append .*sections to the body.*lacks equivalents.*Touched Areas.*explicitly as an estimate.*Dependencies.*`None` if independent/);
+  assert.match(planning, /Blocked by #<id>.*Blocked by <precursor title>/);
+  assert.doesNotMatch(entry, /Blocked by <precursor title>|Verify by <means>/);
+});
+
+test("repository type guidance takes precedence over Azure type inference", () => {
+  const guide = read("azure-devops-common/references/create.md").replace(/\s+/g, " ");
+  assert.match(guide, /Prefer repository guidance for the Work Item type when present\. Otherwise infer.*available project types/);
+  assert.match(guide, /Ask if the type is unclear or unavailable/);
+});
+
 test("all four preview cases keep the same read-only Claude launch", () => {
   const { evals, execution } = JSON.parse(read("task-create/evals/evals.json"));
   assert.deepEqual(evals.map(e => e.id), [1, 2, 3, 4]);

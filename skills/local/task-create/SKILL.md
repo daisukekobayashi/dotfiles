@@ -1,6 +1,6 @@
 ---
 name: task-create
-description: Draft or create GitHub issues or Azure DevOps Work Items in the current repository from a discussion, investigation, rough idea, plan, bug report or feature request. Clarify the breakdown, preview every item and link, and wait for explicit confirmation before writing.
+description: Draft or create GitHub issues or Azure DevOps Work Items in the current repository from a discussion, investigation, rough idea, plan, bug report or feature request. Use task planning even for one edit. Identify the template and preview complete bodies with requested checks, estimated Touched Areas and Dependencies. Wait for explicit confirmation of items and links before writing.
 ---
 
 # Task Create
@@ -43,25 +43,13 @@ items unless explicitly requested.
 
 3. **Plan.** Read and apply [task planning](../triage-common/references/task-planning.md)
    and the selected guide's breakdown, template and field rules.
-   Preserve concrete acceptance checks from the request. Without a
-   template use Summary, Background, Acceptance Criteria, Implementation
-   Notes, Touched Areas, Dependencies and Parallelization. Append missing
-   Touched Areas and Dependencies sections to templates without equivalents.
-   Mark each path or module estimate. Write each dependency on its own
-   `Blocked by #<id>` line, using `Blocked by <precursor title>` for
-   a planned item until its real identifier is known.
-
-   For criteria where planning recorded a means, add one sub-line
-   `Verify by <means>; pass when <observable condition>`. Record contention
-   as `Verification contention: <resource>: <items>; <serialize | batch>`
-   in Parallelization, appending that section after Dependencies if missing.
 
 4. **Show a preview** before any write. Include the verified target (or
-   explicitly unverified offline target), count, split and tracker rationale,
-   each template, title, complete body, type and fields including defaults,
-   estimated touched areas, dependencies and parallelization notes. Show
-   waves, precursor contracts, overlaps preventing parallel work, exact
-   creation order and each native relationship with its direction.
+   explicitly unverified offline target), count, split and tracker rationale.
+   Follow task planning's preview requirements for every item. Show
+   parallelization notes, waves, precursor contracts, overlaps preventing
+   parallel work, exact creation order and each native relationship with
+   its direction.
 
 5. **Wait for explicit user confirmation** of this exact preview. While
    waiting take no action. A request to draft, selection or prior approval

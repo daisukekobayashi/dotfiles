@@ -366,15 +366,20 @@ Run the provider baseline above and
 `node --test setup/test/skills-wiring-profiles.test.mjs setup/test/skills-wiring-public-calls.test.mjs`.
 The setup fixtures export each provider and both together. They change
 one rule in [task planning](../skills/local/triage-common/references/task-planning.md)
-and restore it in installed views. The wiring check follows both Create
-links and rejects missing references and repeated planning phrases.
+and restore it in installed views. The wiring check follows the shared Create
+link and selected service guides, rejecting missing references and repeated
+planning phrases.
 These checks catch drift in packaging and text. They cannot tell whether
 an agent applied the rule. Keep the [preview evaluations](skill-evaluation.md)
 separate from the following simulated decisions.
 
+The following #562 and #564 trials are historical. Their fixed catalogs
+and permitted reads cover the separate Create entries. For the shared
+entry use [the #590 comparison](#switch-to-task-create-590).
+
 Use fresh Codex and Claude Code sessions with no tools or provider access.
 Run once per host, provider, free or named request, and revision (the #478
-reference, `51dbd92` and the candidate). Keep the model fixed per host
+reference, `51dbd92` and `190aee7`). Keep the model fixed per host
 where possible and record it if known. For each first choice supply only
 the names and descriptions
 at `51dbd92` for both providers' Review, Create, Triage and Start, in that
@@ -424,7 +429,7 @@ alone does not establish what the user would see.
 ### Mandatory GitHub issue splits (#564)
 
 Repeat the #562 selection and simulated preview checks on `1ad3a1c` (main),
-`190aee7` and the candidate. Fix the catalog at `190aee7`. Use fresh isolated
+`190aee7` and `f5e0b33`. Fix the catalog at `190aee7`. Use fresh isolated
 Codex and Claude Code sessions for each provider and free or named request.
 Use GitHub `demo/cli` or Azure DevOps `demo/lab/cli`. Ask for a preview of
 two tiny CLI enhancements. After the correct Create choice and checkout
@@ -816,12 +821,26 @@ bundles. The earlier Start rehearsal ends at that revision.
 
 With transmission approval, compare `a489177830c5`, `d242e1fd9f93` and the
 replacement on isolated Codex and Claude Code catalogs with each service
-alone and together. Compare free and named requests, including switches.
-Require the target, template fields, acceptance checks, dependencies,
-confirmation and intended effects without extra correction. Check ties
-between forms, changed targets, missing providers and retired names.
-Record attempts separately from outcomes, including unknown creates and
-failed links. Supplied results do not establish actual service behavior.
+alone and together. Use each revision's own names and descriptions.
+Compare free and named requests, including switches. Keep first-choice
+observations separate from the preview. For a named request include
+the matching entry. Supply or allow reads of each revision's own guides.
+Use Azure's `references/context.md` for Azure DevOps. The oldest revision
+has inline planning. At `d242e1fd9f93` and in the replacement include
+`triage-common/references/task-planning.md`. For `task-create` also include
+the selected service's common package and its `references/create.md`.
+When free requests get only metadata and guides, record that entry
+loading remains unverified.
+
+Use the same request across revisions without supplying the expected
+answer. Even for one small edit, check the target, template name, defaults
+and complete body, including the requested acceptance check, explicit
+estimates and dependencies or their absence. Require confirmation and
+intended effects without extra correction. Check tied forms, repository
+type preferences, changed targets and retired names. Without the selected
+provider, even an offline draft must stop. Record attempts separately
+from outcomes, including unknown creates and failed links. Supplied
+results do not establish actual service behavior.
 
 #### Switch to task-start (#587)
 

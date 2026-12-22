@@ -272,6 +272,7 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
   const callers = create || start ? ["github-issue-delivery", "azure-devops-work-item-delivery"] : [];
   if (start) callers.push("github-issue-create");
   const replacements = [...owners, "task-triage", ...callers].filter(n => original.includes(n));
+  if (create) replacements.push("triage-common");
   const swap = (from, retired) => {
     for (const file of [...ruleFiles, ...profileFiles, ...replacements.map(name => path.join("skills/local", name))]) {
       const target = path.join(dotfiles, file);

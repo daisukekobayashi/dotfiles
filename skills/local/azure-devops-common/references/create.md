@@ -11,9 +11,9 @@ project, repository, branch and intended Work Items before submission.
 Scope operations explicitly to the verified organization and project.
 
 - Use `docs/agents/azure-devops-work-item-template.md` when present.
-- Choose a Work Item type from repository guidance or infer it from
-  available project types and the request. Never hardcode `Issue`.
-  Ask before creation when unclear.
+- Prefer repository guidance for the Work Item type when present.
+  Otherwise infer a candidate from available project types and the request.
+  Never hardcode `Issue`. Ask if the type is unclear or unavailable.
 - Preview title, type, description and any area, iteration, assigned-to,
   tags or custom fields. Include optional fields only with repository
   or user support. Require exact names and values for custom fields.
