@@ -80,7 +80,7 @@ User-scope regeneration preserves externally synchronized skills under `synced/`
 
 ## Updating and rolling back local skills
 
-For the coordinated [review and triage switch](skill-composition.md#what-would-moving-to-task-triage-require),
+For the coordinated [task skill switch](skill-composition.md#what-would-moving-to-task-triage-require),
 follow its staging order before changing any source files. Updating sources
 first can break both hosts' old links. A skills-only install leaves host
 rules untouched. Save both source and installed rules before switching.
@@ -115,6 +115,7 @@ Target layout:
 skills/
   local/
     github-pr-create/
+    task-create/
     task-start/
     ...
   profiles/
@@ -135,7 +136,7 @@ Custom skills live under `skills/local/<name>`.
 
 ### GitHub Workflow Composition
 
-Issue tasks use `github-issue-create`, `task-triage`,
+Issue tasks use `task-create`, `task-triage`,
 `task-spec-review`, and `task-start` as needed. The start skill
 prepares an isolated worktree and continues implementation.
 `github-worktree-cleanup` removes completed local worktrees and branches after
@@ -453,6 +454,12 @@ For one specification, use `$task-spec-review GitHub issue #7` on Codex or
 support either service. Report specification quality separately from
 whether work can start.
 
+To draft items, use ordinary language or name `$task-create GitHub` or
+`/task-create Azure DevOps`. Include the request and target. An offline
+draft can use an explicit unverified target. Before submission, verify
+the current repository, preview the exact items and links and wait for
+explicit confirmation. Changing the target or fields requires a new preview.
+
 For workspace preparation alone try `$task-start GitHub issue #7, workspace only`
 or `/task-start Azure DevOps Work Item 7, workspace only`. Free requests
 can also select Start. A provider profile alone covers ordinary advice.
@@ -460,7 +467,7 @@ Include `base` for workspace preparation and Azure PR branch checks.
 A missing required check stops that step.
 
 Selecting both profiles installs each entry once. Read only the matching
-`references/triage.md`, `references/review.md` or `references/start.md` in `github-common` or
+`references/create.md`, `references/triage.md`, `references/review.md` or `references/start.md` in `github-common` or
 `azure-devops-common`. Triage never invokes Review. A missing or excluded
 helper makes these calls unavailable for that service. A direct dependency,
 such as an Azure workflow linking to its context guide, prevents exclusion.
@@ -529,8 +536,8 @@ owns only its fetch commands.
 ### Standalone Read-Only Skills
 
 Each provider profile alone supports `task-triage` and `task-spec-review`
-without `base`. Both are read-only. The separate `github-issue-create` and
-`azure-devops-work-item-create` entries can create items with confirmation.
+without `base`. Both are read-only. The same profiles also include `task-create`,
+which creates items with explicit confirmation.
 None of these skills pushes or opens PRs or requires a [shared script](#shared-scripts).
 
 The Azure DevOps skills read `azure-devops-common/references/context.md`, whose
@@ -903,7 +910,7 @@ GitHub workflow skills:
 
 - `gh-cli`
 - custom GitHub issue, pull request, AI review, and merge cleanup skills from `skills/local/`
-- `task-spec-review`, `task-triage`, `task-start` and their GitHub evidence in `github-common`
+- `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
 - `triage-common` for the [triage lenses](#triage-lenses)
 
 GitHub `issue` skills map to Azure DevOps `work-item` skills when using the Azure DevOps provider profile.
@@ -945,7 +952,7 @@ Azure DevOps workflow skills:
 
 - `azure-devops-cli`
 - `azure-devops-common`
-- `azure-devops-work-item-create`
+- `task-create`
 - `task-spec-review`
 - `task-triage`
 - `triage-common`
@@ -991,7 +998,7 @@ GitHub to Azure DevOps workflow mapping:
 
 | GitHub skill | Azure DevOps skill |
 |---|---|
-| `github-issue-create` | `azure-devops-work-item-create` |
+| `task-create` | `task-create` |
 | `task-spec-review` | `task-spec-review` |
 | `task-triage` | `task-triage` |
 | `task-start` | `task-start` |
@@ -1125,6 +1132,10 @@ retired skills available. The rule for unavailable calls cannot stop them.
    bundle, its manifest and install records. Check declared names, physical
    paths, links and aliases. Stop before changing anything on edits, conflicts
    or uncertainty. A matching name alone does not establish ownership.
+   Check both included and retained callers. Delivery needs a compatible
+   Create entry and guide, and GitHub Create recommends Start. If an
+   exclusion breaks either side of a call, stop before moving anything
+   and export the affected profiles together with matching callers and guides.
 2. Keep a verified backup of the old trees, rules, manifests and local changes
    outside discovery paths. Move aside only confirmed bundle directories being
    replaced or retired. Leave unrelated entries intact. Copy whole packages
@@ -1133,6 +1144,8 @@ retired skills available. The rule for unavailable calls cannot stop them.
 3. Switch included entries with their selected common packages. For `task-triage`,
    retire `github-issue-triage` and `azure-devops-work-item-triage`. For
    `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.
+   For `task-create`, retire `github-issue-create` and `azure-devops-work-item-create`.
+   Switch the selected `references/create.md` and Delivery callers together.
    For `task-start`, retire `github-issue-start` and `azure-devops-work-item-start`.
    Switch the Start guides, Delivery, GitHub Create and recommendation examples together.
    Even if only installing Triage, move to the common guides. Leave excluded

@@ -2,7 +2,7 @@
   "description": "GitHub workflow skills for issues, pull requests, and merge cleanup.",
   "external": [],
   "local": [
-    "github-issue-create",
+    "task-create",
     "github-common",
     "task-spec-review",
     "task-triage",

@@ -8,10 +8,11 @@ import {
 // #430 removed the Beads profile. Both remaining providers own triage-common.
 export const { beads: removedProfile, ...local } = originalLocal;
 export const providers = ["github", "azure-devops"];
-// #579, #582 and #587 retire three pairs. Keep the earlier catalogs independent.
+// #579, #582, #587 and #590 retire four pairs. Keep the earlier catalogs independent.
 const reviews = ["github-issue-review", "azure-devops-work-item-review"];
 for (const profile of providers) {
   local[profile] = local[profile].flatMap(n => {
+    if (n.endsWith("-issue-create") || n.endsWith("-work-item-create")) return "task-create";
     if (n.endsWith("-start")) return "task-start";
     if (n.endsWith("-triage")) return "task-triage";
     if (!reviews.includes(n)) return n;

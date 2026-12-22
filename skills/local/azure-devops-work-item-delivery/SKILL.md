@@ -261,4 +261,4 @@ publication failure.
 Report each item, mark it `Complete`, and list follow-up candidates under
 Delivery Completion, adding the state `Merged; Work Item completion pending`.
 Task closure is the Work Item's verified completion under its process, and the
-create skill is `azure-devops-work-item-create`.
+create skill is `task-create`.

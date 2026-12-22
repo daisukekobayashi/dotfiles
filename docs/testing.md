@@ -225,11 +225,11 @@ node --test --test-name-pattern='provider baseline' setup/test/skills-runtime.te
 ### Changes since the reference
 
 In #430, the `beads` profile and its four exclusive skills were removed.
-After #579 and #587 consolidate recommendation and Start respectively,
-the checks expect 11 profiles, 66 local skills and the same 64
+After #579, #587 and #590 consolidate recommendation, Start and Create,
+the checks expect 11 profiles, 65 local skills and the same 64
 external pairs. They check that resolving or exporting `beads` fails and
 that GitHub and Azure DevOps still include `triage-common`. The review
-policy now selects 56 of 66 entry files. The same ten need classification.
+policy now selects 55 of 65 entry files. The same ten need classification.
 The inventory and observations below describe the original revision.
 
 ### Verify the integrated skills
@@ -712,12 +712,12 @@ for (const key of [...entries.keys()].sort()) {
 JS
 ```
 
-Expect 66 local and 64 external rows across 11 profiles. For example,
+Expect 65 local and 64 external rows across 11 profiles. For example,
 `github-pr-create` belongs to `github` and its recorded caller is
 `github-pr-publish`. Both flags are false, yet the procedure still
 requires explicit selection or authorized delegation. Read **Use** in the
 guide and the caller and callee instructions together. Check referenced
-rules separately. `task-spec-review`, `task-triage` and `task-start` read
+rules separately. `task-create`, `task-spec-review`, `task-triage` and `task-start` read
 `triage-common` and the selected service's internal package without invoking
 either. An empty array means no recorded edge. External flags are
 unknown. The lookup joins calls by name only while those names are unique.
@@ -805,6 +805,23 @@ unobserved. Report gaps and migration costs for each proposal before the
 [approval decision](skill-composition.md#before-changing-a-public-name).
 
 ### Compare triage providers
+
+#### Switch to task-create (#590)
+
+Run `node --test setup/test/task-create.test.mjs` to check synthetic
+approval, creation and relation attempts separately from reported outcomes.
+Use the provider baseline command below with `TRIAGE_COMPARE=1` for
+switch and recovery from `d242e1fd9f93`, including standalone and partial
+bundles. The earlier Start rehearsal ends at that revision.
+
+With transmission approval, compare `a489177830c5`, `d242e1fd9f93` and the
+replacement on isolated Codex and Claude Code catalogs with each service
+alone and together. Compare free and named requests, including switches.
+Require the target, template fields, acceptance checks, dependencies,
+confirmation and intended effects without extra correction. Check ties
+between forms, changed targets, missing providers and retired names.
+Record attempts separately from outcomes, including unknown creates and
+failed links. Supplied results do not establish actual service behavior.
 
 #### Switch to task-start (#587)
 

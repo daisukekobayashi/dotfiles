@@ -309,4 +309,4 @@ Use the cycle's bounded waiting rules. A cycle failure is a publication failure.
 
 Report each issue, mark it `Complete`, and list follow-up candidates under
 Delivery Completion. Task closure is the issue's actual closed state, and the
-create skill is `github-issue-create`.
+create skill is `task-create`.

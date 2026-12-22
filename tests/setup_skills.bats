@@ -168,13 +168,13 @@ teardown() {
 }
 
 @test "github issue create skill documents preview and template checks" {
-  run grep -F 'issue template' "$(repo_root)/skills/local/github-issue-create/SKILL.md"
+  run grep -F 'issue template' "$(repo_root)/skills/local/github-common/references/create.md"
   [ "$status" -eq 0 ]
 
-  run grep -F 'preview' "$(repo_root)/skills/local/github-issue-create/SKILL.md"
+  run grep -F 'preview' "$(repo_root)/skills/local/task-create/SKILL.md"
   [ "$status" -eq 0 ]
 
-  run grep -F 'current-repo only' "$(repo_root)/skills/local/github-issue-create/SKILL.md"
+  run grep -F 'Current-repo only' "$(repo_root)/skills/local/task-create/SKILL.md"
   [ "$status" -eq 0 ]
 }
 

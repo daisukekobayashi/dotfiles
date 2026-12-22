@@ -477,9 +477,10 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
     const review = manifest.local.some(skill => skill.name === "task-spec-review");
     const triage = manifest.local.some(skill => skill.name === "task-triage");
     const start = manifest.local.some(skill => skill.name === "task-start");
-    // A partial bundle can contain new callers even when it omits all three entries.
-    const taskUpdate = review || triage || start || manifest.local.some(({ name }) => [
-      "github-issue-delivery", "azure-devops-work-item-delivery", "github-issue-create",
+    const create = manifest.local.some(skill => skill.name === "task-create");
+    // A partial bundle can contain new callers even when it omits every entry.
+    const taskUpdate = review || triage || start || create || manifest.local.some(({ name }) => [
+      "github-issue-delivery", "azure-devops-work-item-delivery",
       "github-common", "azure-devops-common",
     ].includes(name));
     if (taskUpdate) {
@@ -493,9 +494,11 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
         "",
         "1. Compare the previous bundle and install records to confirm ownership and unchanged contents.",
         "   Before moving anything, check included and retained callers across all affected services.",
-        "   Check `github-issue-delivery`, `azure-devops-work-item-delivery`, `github-issue-create` and",
+        "   Check `github-issue-delivery`, `azure-devops-work-item-delivery`, `task-create` and",
         "   the recommendation guide `references/triage.md` in `github-common` or `azure-devops-common`.",
-        "   Stop if a new caller requires or recommends `task-start` without a compatible entry and provider guide,",
+        "   Check Delivery's follow-up calls to Create and GitHub Create's recommendation of Start.",
+        "   Stop if a new caller requires or recommends `task-create` or `task-start` without a compatible entry",
+        "   and provider guide (`references/create.md` or `references/start.md`),",
         "   or if you would replace or retire an entry or guide a retained caller still needs.",
         "   This includes older Review packages supplying recommendation guides.",
         "   Leave excluded workflows and their callers alone.",
@@ -515,6 +518,10 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
         ] : []),
         ...(review ? [
           "   For `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.",
+        ] : []),
+        ...(create ? [
+          "   For `task-create`, retire `github-issue-create` and `azure-devops-work-item-create`.",
+          "   Switch `references/create.md` with Delivery and the GitHub Start recommendation.",
         ] : []),
         ...(start ? [
           "   For `task-start`, retire `github-issue-start` and `azure-devops-work-item-start`.",
