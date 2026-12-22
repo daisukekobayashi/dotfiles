@@ -26,7 +26,7 @@ test("current inventory reconciles profile expansion, overlaps and source/name p
   assert.equal(profiles.length, 11);
   const files = readdirSync(path.join(repoRoot, "skills/profiles")).filter((file) => file.endsWith(".json"));
   assert.deepEqual(files.sort(), profiles.map((p) => p + ".json").sort());
-  assert.equal(names.length, 64);
+  assert.equal(names.length, 63);
   assert.deepEqual(readdirSync(directory).filter((name) => existsSync(path.join(directory, name, "SKILL.md"))).sort(), names);
   const expectedPairs = new Set();
   for (const profile of profiles) {

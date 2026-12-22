@@ -8,11 +8,12 @@ import {
 // #430 removed the Beads profile. Both remaining providers own triage-common.
 export const { beads: removedProfile, ...local } = originalLocal;
 export const providers = ["github", "azure-devops"];
-// #579, #582, #587, #590 and #592 retire five pairs. Keep the earlier catalogs independent.
+// #579, #582, #587, #590, #592 and #594 retire six pairs. Keep the earlier catalogs independent.
 const reviews = ["github-issue-review", "azure-devops-work-item-review"];
 for (const profile of providers) {
   local[profile] = local[profile].flatMap(n => {
     if (n.endsWith("-issue-create") || n.endsWith("-work-item-create")) return "task-create";
+    if (n.endsWith("-pr-create")) return "pr-create";
     if (n.endsWith("-pr-review")) return "pr-review";
     if (n.endsWith("-start")) return "task-start";
     if (n.endsWith("-triage")) return "task-triage";
@@ -24,7 +25,7 @@ const shared = ["pr-review", "task-triage", "task-spec-review"];
 export const indirectOnly = [...previousIndirect, "github-common"];
 export const disabled = [...previousDisabled, "github-common", ...shared];
 export const noImplicit = [...previousNoImplicit, ...shared];
-export const explicit = [...previousExplicit.filter(n => !n.endsWith("-triage") && !n.endsWith("-pr-review") && !reviews.includes(n)), ...shared];
+export const explicit = [...previousExplicit.filter(n => !n.endsWith("-triage") && !n.endsWith("-pr-review") && !reviews.includes(n) && !n.endsWith("-pr-create")), ...shared, "pr-create"];
 export const triageGuides = [
   "triage-common/references/task-planning.md",
   "triage-common/references/lenses.md",
@@ -39,7 +40,7 @@ export const deliveryGuides = [
   "delivery-common/references/worktree-cleanup.md",
   "delivery-common/references/completion.md",
 ];
-const current = name => name.endsWith("-start") ? "task-start" : name;
+const current = name => name.endsWith("-start") ? "task-start" : name.endsWith("-pr-create") ? "pr-create" : name;
 export const calls = Object.fromEntries(Object.entries(originalCalls).map(([caller, targets]) =>
   [current(caller), targets.map(current)]));
 delete calls["beads-issue-worktree"];

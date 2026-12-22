@@ -10,7 +10,7 @@
     "task-start",
     "github-issue-delivery",
     "github-worktree-cleanup",
-    "github-pr-create",
+    "pr-create",
     "github-pr-ai-review-followup",
     "github-pr-review-request",
     "github-pr-codex-review-cycle",

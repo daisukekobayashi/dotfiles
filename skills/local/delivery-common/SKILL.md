@@ -299,7 +299,7 @@ providers run it from their own step. Its header gives the usage and exit codes.
 
 [`scripts/check-push-target.mjs`](scripts/check-push-target.mjs) is the shared
 **push target rule** check. The PR publish skills of both providers, and
-`github-pr-create` and `github-pr-codex-review-cycle`, run it to resolve the push
+`pr-create` on GitHub and `github-pr-codex-review-cycle`, run it to resolve the push
 remote and to check the upstream before and after the push; its header gives the
 usage and exit codes.
 

@@ -24,11 +24,10 @@ const blocked = { status: "blocked" };
 const uncertain = operation => ({ status: "uncertain", operation });
 
 export const callers = {
-  "github-pr-create": ["github-pr-publish"],
+  "pr-create": ["github-pr-publish", "azure-devops-pr-publish"],
   "github-pr-publish": [cycle, combined, delivery],
   [combined]: [],
   [review]: [cycle, combined],
-  "azure-devops-pr-create": ["azure-devops-pr-publish"],
   "azure-devops-pr-publish": ["azure-devops-work-item-delivery"],
 };
 
@@ -195,6 +194,7 @@ function scopeOf(input) {
   if (headRepo) target.headRepo = headRepo;
   // Preserve scope equality after a JSON round trip through a progress record.
   const scope = { request, target };
+  if (request === "pr-create") scope.service = input.service;
   for (const key of ["handoff", "digest", "selection", "workItems", "allowedLinks"]) {
     if (input[key] !== undefined) scope[key] = input[key];
   }
@@ -230,6 +230,13 @@ function runTarget(input, attempt, next, prefixVerified = true) {
   };
   if (prior && !same(prior.scope, scope)) return finish(blocked);
   if (!Object.hasOwn(callers, request)) return finish(blocked);
+  if (request === "pr-create") {
+    if (!["github", "azure-devops"].includes(input.service)) return finish(blocked);
+    if (handoff && (handoff.caller !== input.service + "-pr-publish" ||
+        handoff.lookup === undefined || (handoff.lookup !== null && handoff.lookup !== input.existing?.number))) {
+      return finish(blocked);
+    }
+  }
   if (Object.hasOwn(input, "headRepo") && !headRepo) return finish(blocked);
   if (handoff && (!callers[request].includes(handoff.caller) ||
       !same(handoff.authorized, { request: handoff.caller, target }))) return finish(blocked);
@@ -261,7 +268,7 @@ function runTarget(input, attempt, next, prefixVerified = true) {
     return finish(requestReviews(pr, provider, attempt));
   }
 
-  const azure = request.startsWith("azure-devops-");
+  const azure = request === "pr-create" ? input.service === "azure-devops" : request.startsWith("azure-devops-");
   if (request.endsWith("-create")) {
     if (!input.pushed) return finish(blocked);
   } else {

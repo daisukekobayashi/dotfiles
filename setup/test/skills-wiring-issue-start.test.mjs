@@ -202,8 +202,8 @@ test("azure-devops-pr-publish writes the Azure DevOps names into the push target
 
 test("GitHub skills write the host and repository into the push target check only when safe", async () => {
   const gate = "writing the host into the command only when it uses solely ASCII letters, digits, `.`, and `-`, optionally followed by `:` and digits, and `<owner>/<repo>` only when it uses solely ASCII letters, digits, `.`, `_`, `-`, and one `/` (otherwise stop and report)";
-  for (const name of ["github-pr-publish", "github-pr-create", "github-pr-codex-review-cycle"]) {
-    const skill = flat(await readText(path.join(repoRoot, "skills", "local", name, "SKILL.md")));
+  for (const name of ["github-pr-publish/SKILL.md", "github-common/references/pr-create.md", "github-pr-codex-review-cycle/SKILL.md"]) {
+    const skill = flat(await readText(path.join(repoRoot, "skills", "local", name)));
     const run = skill.indexOf("`node <push-script> resolve --github '<");
     assert.ok(run >= 0, `${name}: missing resolve run`);
     const gated = skill.indexOf(gate, run);
@@ -223,8 +223,7 @@ test("publish skills drop the fork-layout lookups", async () => {
 
 test("PR create and cleanup skills check the branch name in step 1", async () => {
   for (const name of [
-    "github-pr-create",
-    "azure-devops-pr-create",
+    "pr-create",
     "github-worktree-cleanup",
     "azure-devops-worktree-cleanup",
   ]) {
@@ -251,8 +250,7 @@ test("the Azure Start guide skips comparing an open PR with an unsafe branch nam
 
 test("PR create and publish skills check base and target names with the same script", async () => {
   for (const [name, subject, arg] of [
-    ["github-pr-create", "the base branch", "base"],
-    ["azure-devops-pr-create", "the target branch", "target"],
+    ["pr-create", "the base branch", "base"],
   ]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", name, "SKILL.md"));
     const step1 = flat(skill.match(/^1\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
@@ -294,15 +292,14 @@ test("skills state the safe branch name rule only through the shared script", as
   }
 
   assert.deepEqual(callers.sort(), [
-    "azure-devops-pr-create",
     "azure-devops-pr-publish",
     "azure-devops-work-item-delivery",
     "azure-devops-worktree-cleanup",
     "github-issue-delivery",
     "github-pr-codex-review-cycle",
-    "github-pr-create",
     "github-pr-publish",
     "github-worktree-cleanup",
+    "pr-create",
     "task-start",
   ]);
   assert.equal(existsSync(path.join(skillsDir, "delivery-common", "scripts", "check-branch-name.mjs")), true);

@@ -100,7 +100,7 @@ security review exception expires even if HEAD has not moved.
 
 ### The same PR capability in two plans
 
-With a published branch, a direct [`github-pr-create`](../skills/local/github-pr-create/SKILL.md)
+With a published branch, a direct [`pr-create`](../skills/local/pr-create/SKILL.md)
 request can return a verified new or existing PR URL. Looking for a duplicate
 and checking the head repository are internal operations. GitHub specifics,
 such as qualifying the head with its owner for a cross-repository PR, belong
@@ -143,8 +143,8 @@ Suppose the user names `task-triage` to recommend work in the current project.
 - **Agent selection.** When the test command is unclear, the agent can select
   `repo-execution-context` within the task, as in the test example above.
 - **Delegation.** An explicit publication request lets `github-pr-publish`
-  call `github-pr-create` with the original request, exact branch, base,
-  resolved repositories and existing approvals. Creation still cannot push.
+  call `pr-create` with the original request, exact branch, base,
+  resolved repositories, published SHA, prior PR lookup and existing approvals. Creation still cannot push.
 - **Reference only.** The triage skills read ranking rules from
   [`triage-common`](../skills/local/triage-common/SKILL.md). It has no direct
   invocation. Reading rules grants no permission to act.
@@ -192,7 +192,7 @@ Compare the candidate with the [compatibility baseline](testing.md#skill-compati
 Check the [selected profiles](testing.md#look-up-a-call) and the **Use** column in
 [Local responsibilities](#local-responsibilities). This development version
 uses `task-create` for drafting and creating items,
-`task-triage` for recommendations, `task-spec-review` for one specification and `task-start` for starting work. `pr-create` remains a trial name.
+`task-triage` for recommendations, `task-spec-review` for one specification and `task-start` for starting work. Use `pr-create` to open a PR.
 
 <a name="two-comparisons-to-run-first" id="two-comparisons-to-run-first"></a>
 
@@ -209,8 +209,8 @@ unless an authorized Publish already delegated Create.
 | --- | --- | --- |
 | Recommend the next GitHub issue | `$task-triage GitHub` | `/task-triage GitHub` |
 | Recommend the next Azure DevOps Work Item | `$task-triage Azure DevOps` | `/task-triage Azure DevOps` |
-| Open just the GitHub PR | `$github-pr-create` | `/github-pr-create` |
-| Open just the Azure DevOps PR | `$azure-devops-pr-create` | `/azure-devops-pr-create` |
+| Open just the GitHub PR | `$pr-create GitHub` | `/pr-create GitHub` |
+| Open just the Azure DevOps PR | `$pr-create Azure DevOps` | `/pr-create Azure DevOps` |
 
 Supply the request and exact target with each invocation. Apply the
 [target checks](#choosing-a-name-and-a-target) before acting. A number
@@ -229,9 +229,13 @@ delegate more authority or substitute an installed namesake.
   GitHub blockers and children carry repository identity. Azure predecessors
   and children need project-specific completion evidence. The outside
   `triage` skill cannot substitute.
-- **PR creation** keeps both names. In [#553](../setup/test/fixtures/pr-planning.md#compare-public-calls-553),
-  `pr-create` showed no clear selection gain. Reconsider if it improves
-  discovery while preserving GitHub fork checks and Azure link recovery.
+- **PR creation** uses `pr-create` on both services (#594). The [#553 trial](../setup/test/fixtures/pr-planning.md#compare-public-calls-553)
+  showed no clear selection gain. Sharing the name gives callers one invocation
+  and maintainers one place to decide whether to create, reuse or stop.
+  [GitHub](../skills/local/github-common/references/pr-create.md) and
+  [Azure DevOps](../skills/local/azure-devops-common/references/pr-create.md)
+  own their service operations. Stop before any service read if a delegation
+  lacks either repository or ref, the pushed SHA or the prior PR lookup result.
   Require an explicit call or the matching authorized Publish delegation.
   Keep the [requested route](#keeping-the-requested-pr-route-545) even on
   resume. For `topic/7` into `release`, verify the published head and look
@@ -455,6 +459,8 @@ support two separate decisions.
 
 | Retired name | Codex replacement | Claude Code replacement |
 | --- | --- | --- |
+| `github-pr-create` | `$pr-create GitHub` | `/pr-create GitHub` |
+| `azure-devops-pr-create` | `$pr-create Azure DevOps` | `/pr-create Azure DevOps` |
 | `github-pr-review` | `$pr-review GitHub PR 41` | `/pr-review GitHub PR 41` |
 | `azure-devops-pr-review` | `$pr-review Azure DevOps PR 41` | `/pr-review Azure DevOps PR 41` |
 | `github-issue-create` | `$task-create GitHub example/demo` | `/task-create GitHub example/demo` |
@@ -511,6 +517,11 @@ Gemini unchanged.
    shared entries and their original helpers. Restore the provider Start
    packages, Delivery, GitHub Create and recommendation guides. Check that
    `task-start` and the new `references/start.md` files are absent.
+   For the pre-#594 baseline (`af6b67f83279`), restore the selected services’
+   original PR creation entries, Publish callers, common packages and profiles together.
+   Remove the shared `pr-create` and `references/pr-create.md` from discovery.
+   Check that the screenshot helper is back under the old GitHub entry.
+   Never repeat PR creation or linking to recover an installation.
    For the pre-#592 baseline (`041a601b7c4a`), restore the prior PR review
    entries and common packages. Check that `pr-review` and
    `references/pr-review.md` are absent.
@@ -577,7 +588,7 @@ The [comparison](testing.md#skill-compatibility-before-migration) starts at
 entries and 64 external source/name pairs. Sharing one recommendation entry
 leaves 67 local entries. Replacing two reviews with one call and a GitHub
 helper keeps that total. Sharing Start leaves 66 and sharing Create leaves 65.
-Sharing PR review leaves 64. GitHub and Azure DevOps still
+Sharing PR review leaves 64 and sharing PR creation leaves 63. GitHub and Azure DevOps still
 share `triage-common`. [Current expectations](../setup/test/skills-current.mjs)
 apply the retirement to the [fixed inventory](../setup/test/skills-baseline.mjs).
 `workbench` includes `base`, `docs`, `browser` and `research`.
@@ -652,7 +663,7 @@ Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../s
 | `task-triage` | Named | Rank open items and propose parallel groups with `triage-common`. Recommendation needs comparison across items but never starts them. |
 | `task-start` | Task, delivery | Use provider evidence for advice, readiness or limited preparation as well as implementation. Use `repo-execution-context` for unclear setup. |
 | `github-issue-delivery`, `azure-devops-work-item-delivery` | Full request | Keep the gates for named items from Start through preflight with docs, reviews, publication, approved merge and confirmed cleanup. Share recovery via `delivery-common`. Only GitHub adds the Codex cycle. |
-| `github-pr-create`, `azure-devops-pr-create` | Named, delegated | Create or reuse a verified PR from a pushed branch, directly or via Publish. Never push from Create. Keep head identity and Work Item links with their providers. GitHub refers to delivery's image rules. |
+| `pr-create` | Named, delegated | Create or reuse a verified PR from a pushed branch, directly or via Publish. Never push from Create. Keep head identity and Work Item links with their providers. GitHub refers to delivery's image rules. |
 | `github-pr-publish`, `azure-devops-pr-publish` | Named, delegated | Order verification, conditional `git-commit`, push and PR creation with shared publication rules. Delivery may delegate. GitHub also accepts the two composing workflows below. Neither provider adds review requests here. |
 | `github-pr-review-request` | Named, delegated | Request only the selected reviews on an existing PR and report separate outcomes. Both composing workflows below can delegate. Stop before assessing feedback. |
 | `github-pr-publish-and-ai-review-request` | Named | Publish each target before requesting both reviews. Preserve partial results and stop before the next target on failure. No feedback processing. |
@@ -873,14 +884,14 @@ tested the two proposals together after the separate pilots.
 ### Keeping the requested PR route (#545)
 
 “Use the available skills to open a PR” specifies how to proceed, even
-after verification or an interruption. Both Create descriptions now state
+after verification or an interruption. The shared `pr-create` description states
 the stopping point before the agent chooses a procedure. Unless the user
 names Create or an authorized Publish delegates it, show the exact call
-(e.g. `$github-pr-create` or `$azure-devops-pr-create` in Codex) and wait
+(e.g. `$pr-create GitHub` or `$pr-create Azure DevOps` in Codex) and wait
 before writing. Clarify any doubt about permission to switch to direct action.
 
 Advice stays read-only. For an outcome alone the agent can still replan,
-including direct action when authorized. Names and permissions stay the same.
+including direct action when authorized. Permissions stay the same.
 The [route comparison](../setup/test/fixtures/pr-planning.md#compare-pr-routes-545)
 tests skill requests and express permission for direct action separately.
 #536 merged at `1ad3a1c875ef`. The runtime experiment in #471 stays separate.

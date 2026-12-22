@@ -289,6 +289,6 @@ test("only the Work Item coordinator offers uploads and holds for verified manua
   assert.match(text, /explicit user confirmation of that exact new baseline.*Never use this to resume sending/);
   assert.match(text, /pending rendered confirmation.*Before advancing, confirm in the rendered Azure PR.*same body hash and head/);
   assert.match(text, /PAT-only authentication remains available for ordinary PR work/);
-  for (const name of ["azure-devops-pr-create", "azure-devops-pr-publish"])
-    assert.doesNotMatch(readFileSync(path.join(skill, "..", name, "SKILL.md"), "utf8"), /pr-screenshots\.mjs/);
+  for (const name of ["pr-create/SKILL.md", "azure-devops-common/references/pr-create.md", "azure-devops-pr-publish/SKILL.md"])
+    assert.doesNotMatch(readFileSync(path.join(skill, "..", name), "utf8"), /pr-screenshots\.mjs/);
 });

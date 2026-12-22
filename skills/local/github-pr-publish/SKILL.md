@@ -64,7 +64,9 @@ in order. Stop if the shared procedure is unavailable.
 
 ### Create or reuse the PR
 
-- Use the `github-pr-create` skill for the target branch.
+- Use the `pr-create` skill for the target branch on GitHub. Pass the actual
+  publication request, approvals, both repositories and refs, full pushed SHA
+  and prior PR lookup result (number or confirmed absence).
 - Only for `github-issue-delivery`, forward its [screenshot selection](../github-issue-delivery/SKILL.md#verification-screenshots), digest and explicit approvals unchanged. Stop on a target or revision change. Standalone publication never discovers or attaches files.
 - Pass the push remote and the head repository `<owner>/<repo>` from **Resolve the target**; that skill uses them as given and opens a PR from another repository than the base as `--head <owner>:<branch>`.
 - That skill should use a pull request template when present and a minimal generic body when no template exists.
@@ -73,7 +75,7 @@ in order. Stop if the shared procedure is unavailable.
 ### Confirm the PR
 
 - Return any screenshot outcomes, missing roles and uncertainty in the delegated report's `Verification:` rows, separately from the exact verification summary. A partial or uncertain create goes back to the coordinator for reconciliation before any other action. Never repeat creation to recover attachments.
-- Run `gh pr view <number> --json number,url,title,state,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner` with the PR number returned by `github-pr-create`. Verify the head repository from **Resolve the target** as well as the published SHA.
+- Run `gh pr view <number> --json number,url,title,state,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner` with the PR number returned by `pr-create`. Verify the head repository from **Resolve the target** as well as the published SHA.
 
 ## Output Format
 

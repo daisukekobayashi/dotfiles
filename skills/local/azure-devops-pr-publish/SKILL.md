@@ -101,7 +101,9 @@ the PR before separate merge approval. Do not silently disable it.
 
 ### Create or reuse the PR
 
-Use `azure-devops-pr-create` to create or resolve the PR.
+Use `pr-create` to create or resolve the PR on Azure DevOps. Include both
+repositories and refs, full pushed SHA and prior PR lookup result (number
+or confirmed absence).
 Pass along the actual publication request, exact target, existing approvals,
   known Work Item IDs, completion scope, and the user's state-transition intent.
 

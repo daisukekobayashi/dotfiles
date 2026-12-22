@@ -114,7 +114,7 @@ Target layout:
 ```text
 skills/
   local/
-    github-pr-create/
+    pr-create/
     pr-review/
     task-create/
     task-start/
@@ -144,7 +144,7 @@ prepares an isolated worktree and continues implementation.
 safety checks and approval, and proposes deleting the remote branch when its tip
 still matches the merged PR head.
 
-`github-pr-create` creates or reuses a PR from a published branch;
+`pr-create` creates or reuses a PR from a published branch;
 `github-pr-publish` owns verification, commit, push, and PR creation.
 Explicitly request a read-only assessment with `$pr-review 41` or `/pr-review 41`. Request AI review with
 `$github-pr-review-request #123 codex`, `copilot`, or `both`. Provider-specific
@@ -254,7 +254,7 @@ adapters.
   the points where approval is required.
 - Provider delivery skills (`github-issue-delivery` and
   `azure-devops-work-item-delivery`) own how each phase is performed on their
-  provider: PR creation and publication, API and CLI calls, hosted review
+  provider, including publication, API and CLI calls, hosted review
   cycles, and provider-specific state such as Work Item links and state
   transitions. They reference `delivery-common` for shared policy instead of
   restating it, and forward approvals to the component skills they call, such
@@ -263,6 +263,9 @@ adapters.
   policy in the Risk Tier's table. How a hosted review runs and when its delta
   needs another round, such as the Codex trigger and the material-delta test,
   stay in the provider's skill.
+- Publish delegates PR creation to `pr-create`. It decides when to create,
+  reuse or stop. Each provider's `references/pr-create.md` owns its reads,
+  writes and result checks.
 
 `delivery-common` holds the Worker Dialogue (worker dispatch through the start
 skill, workers draft the shared understanding and design preflight, the
@@ -388,7 +391,7 @@ For Azure DevOps, `task-start` skips
 comparing an open PR only for a name outside that ASCII set, exit 3, or a
 non-zero exit whose stderr is one or more `unsafe branch name:` lines and
 nothing else, and stops on any other failure. Worktree paths, the
-head owner (which `github-pr-create` checks with its own rule), and base
+head owner (which `pr-create` checks with its own rule), and base
 branches outside the PR create and publish skills are not checked by it.
 `tests/check_branch_name.bats` covers the script.
 
@@ -398,7 +401,7 @@ explicit `<branch>:refs/heads/<branch>` refspec; with more than one remote and
 none named, ask, even when exactly one of them names the repository. In a fork
 layout `gh repo view` can resolve the parent, so the one matching remote may be
 the parent; asking covers every fork layout without per-remote API lookups, and
-`github-pr-create` still verifies the created PR's head repository. The caller
+`pr-create` still verifies the created PR's head repository. The caller
 passes the repository it resolved (`--github <host> <owner>/<repo>` or
 `--azure <org> <project> <repo>`), and the script reads only local git
 configuration and remote URLs, with no `gh`, `az`, or network call. `resolve`
@@ -414,7 +417,7 @@ approval and permission rules still see it. Exit 0 means the check passed, 2 is
 a usage error, and 3 means the check failed: the caller asks the user to name the
 remote after `resolve`, and stops and reports after `pre` or `post`. Any other
 status means the check could not run and stops the push. The GitHub and Azure
-DevOps publish skills, `github-pr-create` on direct invocation, and
+DevOps publish skills, `pr-create` on direct GitHub invocation, and
 `github-pr-codex-review-cycle` on a resume without the captured remote run it.
 `tests/check_push_target.bats` covers the script.
 
@@ -911,7 +914,7 @@ GitHub workflow skills:
 
 - `gh-cli`
 - custom GitHub issue, pull request, AI review, and merge cleanup skills from `skills/local/`
-- `pr-review`, `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
+- `pr-create`, `pr-review`, `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
 - `triage-common` for the [triage lenses](#triage-lenses)
 
 GitHub `issue` skills map to Azure DevOps `work-item` skills when using the Azure DevOps provider profile.
@@ -959,13 +962,13 @@ Azure DevOps workflow skills:
 - `triage-common`
 - `task-start`
 - `azure-devops-work-item-delivery`
-- `azure-devops-pr-create`
+- `pr-create`
 - `azure-devops-pr-publish`
 - `pr-review`
 - `azure-devops-worktree-cleanup`
 
 `task-start` prepares an isolated worktree and continues into
-implementation. `azure-devops-pr-create` creates or reuses a PR, while
+implementation. `pr-create` creates or reuses a PR, while
 `azure-devops-pr-publish` handles verification, commit, and push before delegating
 PR creation. `azure-devops-worktree-cleanup` removes completed work's local
 branches and worktrees, and proposes deleting the remote source branch when its
@@ -1004,7 +1007,7 @@ GitHub to Azure DevOps workflow mapping:
 | `task-triage` | `task-triage` |
 | `task-start` | `task-start` |
 | `github-issue-delivery` | `azure-devops-work-item-delivery` |
-| `github-pr-create` | `azure-devops-pr-create` |
+| `pr-create` | `pr-create` |
 | `github-pr-publish` | `azure-devops-pr-publish` |
 | `pr-review` | `pr-review` |
 | `github-worktree-cleanup` | `azure-devops-worktree-cleanup` |
@@ -1145,6 +1148,10 @@ retired skills available. The rule for unavailable calls cannot stop them.
 3. Switch included entries with their selected common packages. For `task-triage`,
    retire `github-issue-triage` and `azure-devops-work-item-triage`. For
    `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.
+   For `pr-create`, switch the selected Publish callers and `references/pr-create.md` files
+   together and retire `github-pr-create` and `azure-devops-pr-create`. On GitHub check
+   `github-common/scripts/create-with-screenshots.mjs` too. Stop before changes if
+   a partial update would break any caller, including retained older Publish versions.
    For `pr-review`, retire `github-pr-review` and `azure-devops-pr-review`.
    Switch the selected providers’ `references/pr-review.md` files together with the entry.
    For `task-create`, retire `github-issue-create` and `azure-devops-work-item-create`.

@@ -1,4 +1,4 @@
-// Disposable #579, #582, #587, #590 and #592 rehearsals. The normal installer has no migration mode.
+// Disposable #579, #582, #587, #590, #592 and #594 rehearsals. The normal installer has no migration mode.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -17,6 +17,7 @@ const originalBase = "4fabc33bc85d30ffa3d3143f7f3f17d88bddd40e";
 const triage = "756b7467daab7ee84df691ff100cf6765dd5a0d6";
 export const reviewBases = ["47ba49207bece337f73ef82f21c1f79eab5c966b", triage];
 export const startBase = "520e0d0529030ce45d06bda189d71e804712b9cb";
+export const prCreateBase = "af6b67f832791dfb3b3302e09e9380310ed72934";
 export const prReviewBase = "041a601b7c4a79d2c26ce96117a221590777e5bd";
 export const createBase = "d242e1fd9f937fe12f5a7af804ec1603ad9d4b54";
 const reviews = Object.values(calls).map(n => n.replace("-triage", "-review"));
@@ -153,16 +154,17 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
   unpackSources(previous, dotfiles);
   const historical = previous === originalBase;
   const start = previous === startBase;
+  const prCreate = previous === prCreateBase;
   const prReview = previous === prReviewBase;
   const create = previous === createBase;
   // Keep earlier rehearsals pinned to the catalog they originally installed.
-  const candidate = prReview ? repoRoot : path.join(root, "historical");
-  if (!prReview) {
+  const candidate = prCreate ? repoRoot : path.join(root, "historical");
+  if (!prCreate) {
     mkdirSync(candidate);
-    unpackSources(create ? prReviewBase : historical ? triage : start ? createBase : startBase, candidate);
+    unpackSources(prReview ? prCreateBase : create ? prReviewBase : historical ? triage : start ? createBase : startBase, candidate);
   }
-  const entry = prReview ? "pr-review" : create ? "task-create" : start ? "task-start" : historical ? "task-triage" : "task-spec-review";
-  const retired = prReview ? ["github-pr-review", "azure-devops-pr-review"] :
+  const entry = prCreate ? "pr-create" : prReview ? "pr-review" : create ? "task-create" : start ? "task-start" : historical ? "task-triage" : "task-spec-review";
+  const retired = prCreate ? ["github-pr-create", "azure-devops-pr-create"] : prReview ? ["github-pr-review", "azure-devops-pr-review"] :
     start || create ? Object.values(calls).map(n => n.replace("-triage", create ? "-create" : "-start")) :
     historical ? Object.values(calls) : [...Object.values(calls), ...reviews];
   const ruleFiles = ["ai-rules/agents/codex.md", "ai-rules/agents/claude.md"];
@@ -182,7 +184,7 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
     const result = runExport([...args, "--out", out], fixture);
     assert.equal(result.status, 0, result.stderr);
     for (const file of ["AGENTS.md", "CLAUDE.md"]) {
-      assert.equal(read(path.join(out, file)).includes("## Explicit skill requests"), label === "candidate" || previous === triage || start || create || prReview);
+      assert.equal(read(path.join(out, file)).includes("## Explicit skill requests"), label === "candidate" || previous === triage || start || create || prReview || prCreate);
     }
     const records = profileFiles.map(file => [path.join(dotfiles, file), read(path.join(dotfiles, file))]);
     // Preserve real external declarations for export. Install only the local packages.
@@ -214,7 +216,7 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
   check(original);
   const catalog = dir => new Map(readdirSync(dir).filter(n => !n.startsWith(".") && n !== "synced")
     .map(n => [n, read(path.join(dir, n, "SKILL.md"))]));
-  const paused = prReview || create || start || previous === triage ? [] : views.flatMap(({ dir }) => providers.map(p => ({ dir, call: pauseOldCall(p, catalog(dir)) })));
+  const paused = prCreate || prReview || create || start || previous === triage ? [] : views.flatMap(({ dir }) => providers.map(p => ({ dir, call: pauseOldCall(p, catalog(dir)) })));
   const saved = path.join(root, "saved");
   copy(path.join(dotfiles, "skills"), path.join(saved, "skills"));
   copy(path.join(dotfiles, "ai-rules"), path.join(saved, "ai-rules"));
@@ -273,6 +275,7 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
   const added = selected.filter(n => !original.includes(n));
   const removed = original.filter(n => !selected.includes(n));
   const callers = create || start ? ["github-issue-delivery", "azure-devops-work-item-delivery"] : [];
+  if (prCreate) callers.push(...profiles.map(p => p + "-pr-publish"));
   if (start) callers.push("github-issue-create");
   const replacements = [...owners, "task-triage", ...callers].filter(n => original.includes(n));
   if (create) replacements.push("triage-common");
@@ -301,6 +304,13 @@ export function verifySwitch(fixture, profiles, runExport, previous = originalBa
       assert.deepEqual(snapshot(realpathSync(path.join(dir, n))), expected);
     }
     for (const n of retired) assert.equal(stat(path.join(dir, n)), undefined);
+    if (prCreate) {
+      for (const service of profiles) {
+        assert.ok(existsSync(path.join(dir, service + "-common/references/pr-create.md")));
+        assert.match(read(path.join(dir, service + "-pr-publish/SKILL.md")), /`pr-create`/);
+      }
+      assert.equal(existsSync(path.join(dir, "github-common/scripts/create-with-screenshots.mjs")), profiles.includes("github"));
+    }
     if (prReview) {
       for (const service of profiles) assert.ok(existsSync(path.join(dir, service + "-common/references/pr-review.md")));
     }
