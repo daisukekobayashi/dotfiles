@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
+import { previousPRCreate } from "./task-triage/public-calls.mjs";
 import { resolveProfiles } from "../../skill-profiles.js";
 
 const root = path.resolve(import.meta.dirname, "../../..");
@@ -16,13 +17,19 @@ export function catalog(provider, both, arm) {
   const plan = resolveProfiles(root, ["base", ...providers], ["codex", "claude-code"], "validate");
   const entries = [];
   let shared = false;
-  for (const { name, path: dir } of plan.local) {
-    const source = readFileSync(path.join(dir, "SKILL.md"), "utf8");
-    const metadata = parse(source.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)[1]);
-    assert.equal(metadata.name, name);
+  const prior = plan.local.flatMap(entry => entry.name === "pr-create"
+    ? providers.map(p => ({ name: p + "-pr-create" })) : entry);
+  for (const { name, path: dir } of prior.sort((a, b) => a.name < b.name ? -1 : 1)) {
+    let description = previousPRCreate[name];
+    if (!description) {
+      const source = readFileSync(path.join(dir, "SKILL.md"), "utf8");
+      const metadata = parse(source.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)[1]);
+      assert.equal(metadata.name, name);
+      description = metadata.description.trim();
+    }
     const owner = providers.find(p => name === p + "-pr-create");
     if (!owner || arm === "current") {
-      entries.push({ name, description: metadata.description.trim() });
+      entries.push({ name, description });
       continue;
     }
     if (shared) continue;

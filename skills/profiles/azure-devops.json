@@ -14,7 +14,7 @@
     "triage-common",
     "task-start",
     "azure-devops-work-item-delivery",
-    "azure-devops-pr-create",
+    "pr-create",
     "azure-devops-pr-publish",
     "pr-review",
     "azure-devops-worktree-cleanup"

@@ -1619,7 +1619,7 @@ test("delivery delegates component-skill phases under one Phase Delegation home"
   }
 
   // Component skills stay as they are on their own; delegation lives only in the delivery layer.
-  for (const component of ["github-pr-codex-review-cycle", "github-pr-publish", "github-pr-create", "github-pr-review-request", "github-worktree-cleanup", "azure-devops-pr-publish", "azure-devops-pr-create", "azure-devops-worktree-cleanup", "worktree-runtime-cleanup"]) {
+  for (const component of ["github-pr-codex-review-cycle", "github-pr-publish", "pr-create", "github-pr-review-request", "github-worktree-cleanup", "azure-devops-pr-publish", "azure-devops-worktree-cleanup", "worktree-runtime-cleanup"]) {
     assert.doesNotMatch(await read(component, "SKILL.md"), /phase-delegation|Phase Delegation/, `${component} mentions Phase Delegation`);
   }
 });

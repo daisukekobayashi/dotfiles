@@ -8,9 +8,17 @@ const root = path.resolve(import.meta.dirname, "../../../..");
 const github = "github-issue-triage";
 const azure = "azure-devops-work-item-triage";
 
+// Keep the pre-#594 PR selection controls independent of the shipped entry.
+export const previousPRCreate = {
+  "github-pr-create": "Use only when the user explicitly requests `github-pr-create`, or when `github-pr-publish` delegates PR creation for an explicitly user-requested publication workflow. If asked to use skills to open a PR but neither condition holds, show the exact invocation and wait before any write, even after verification or interruption. Do not silently switch routes. Clarify ambiguous permission to act directly. This leaves planning for outcome-only requests and authorized direct action unchanged. Create or resolve a PR from the current branch without committing, pushing, or requesting review.",
+  "azure-devops-pr-create": "Use only when the user explicitly requests azure-devops-pr-create, or azure-devops-pr-publish delegates PR creation for an explicitly user-requested publication workflow. If asked to use skills to open a PR but neither condition holds, show the exact invocation and wait before any write, even after verification or interruption. Do not silently switch routes. Clarify ambiguous permission to act directly. This leaves planning for outcome-only requests and authorized direct action unchanged. Create or resolve an Azure DevOps PR without committing, pushing, or requesting review.",
+  "github-common": "Internal GitHub guides for pr-review, task-create, task-spec-review, task-triage and task-start. Do not invoke directly."
+};
+
 // Frozen #578 descriptions for the earlier selection controls. Never
 // resolve a retired call through the installed task-triage entry.
 const previous = {
+  ...previousPRCreate,
   "github-pr-review": "Use only when the user explicitly invokes `$github-pr-review` or names `github-pr-review` to review a GitHub pull request in the current repository before merge.",
   "azure-devops-pr-review": "Use only when the user explicitly invokes `$azure-devops-pr-review` or names `azure-devops-pr-review` to review an Azure DevOps pull request in the current repository before merge.",
   "github-issue-create": "Use when the user wants to create GitHub issues from a discussion, investigation, rough idea, plan, bug report, feature request, or a conversation meant to discover the right issue breakdown.",
@@ -35,6 +43,7 @@ export function catalog(provider, both, arm) {
   const entries = [];
   const selected = [github, azure].filter(key => both || key === (provider === "github" ? github : azure));
   const names = plan.local.flatMap(({ name }) => {
+    if (name === "pr-create") return profiles.slice(1).map(p => p + "-pr-create");
     if (name === "pr-review") return profiles.slice(1).map(p => p + "-pr-review");
     if (name === "task-triage") return selected;
     if (name === "task-create") return selected.map(n => n.replace("-triage", "-create"));

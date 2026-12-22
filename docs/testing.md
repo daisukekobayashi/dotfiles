@@ -225,11 +225,11 @@ node --test --test-name-pattern='provider baseline' setup/test/skills-runtime.te
 ### Changes since the reference
 
 In #430, the `beads` profile and its four exclusive skills were removed.
-After #579, #587, #590 and #592 consolidate recommendation, Start, Create and PR review,
-the checks expect 11 profiles, 64 local skills and the same 64
+After #579, #587, #590, #592 and #594 consolidate recommendation, Start, Create, PR review and PR creation,
+the checks expect 11 profiles, 63 local skills and the same 64
 external pairs. They check that resolving or exporting `beads` fails and
 that GitHub and Azure DevOps still include `triage-common`. The review
-policy now selects 54 of 64 entry files. The same ten need classification.
+policy now selects 53 of 63 entry files. The same ten need classification.
 The inventory and observations below describe the original revision.
 
 ### Verify the integrated skills
@@ -717,9 +717,9 @@ for (const key of [...entries.keys()].sort()) {
 JS
 ```
 
-Expect 64 local and 64 external rows across 11 profiles. For example,
-`github-pr-create` belongs to `github` and its recorded caller is
-`github-pr-publish`. Both flags are false, yet the procedure still
+Expect 63 local and 64 external rows across 11 profiles. For example,
+`pr-create` belongs to both `github` and `azure-devops`. Its recorded callers are
+`github-pr-publish` and `azure-devops-pr-publish`. Both flags are false, yet the procedure still
 requires explicit selection or authorized delegation. Read **Use** in the
 guide and the caller and callee instructions together. Check referenced
 rules separately. `task-create`, `task-spec-review`, `task-triage` and `task-start` read
@@ -810,6 +810,22 @@ unobserved. Report gaps and migration costs for each proposal before the
 [approval decision](skill-composition.md#before-changing-a-public-name).
 
 ### Compare triage providers
+
+#### Switch to pr-create (#594)
+
+Run `node --test setup/test/skills-wiring-pr.test.mjs` for the shared entry,
+delegation checks and simulated attempts. Run
+`TRIAGE_COMPARE=1 node --test --test-name-pattern='switch and recover pr-create' setup/test/skills-export.test.mjs`
+for installation, update, export and rollback from `af6b67f83279`, the end
+of the PR review rehearsal. Include each service alone and both together.
+
+With transmission approval, compare the original, pre-#594 and candidate
+catalogs on isolated Codex and Claude Code sessions. Use synthetic receipts.
+Compare free and named requests, unnamed skill requests, retired names,
+missing providers, complete and incomplete delegation, changed targets,
+interruption, reuse, uncertain creation and partial Work Item links.
+Check missing, extra and misdirected attempts independently of the reported
+outcome. Record unobserved attempts as unknown. Never publish to test this.
 
 #### Switch to pr-review (#592)
 
