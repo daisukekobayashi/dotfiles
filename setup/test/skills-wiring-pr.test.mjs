@@ -129,7 +129,11 @@ test("PR create opens a fork PR with the head owner and reuses only its own head
   assert.match(context, /the push remote and `<owner>\/<repo>` that `github-pr-publish` passes, as given/, "publish handoff used as given");
   assert.match(context, /`gh repo view --json nameWithOwner,url,defaultBranchRef`\. This is the PR \*\*base repository\*\*; `<base host>` is the host of its `url`\./, "base host comes from the base url");
   assert.match(context, /Otherwise, when the skill is invoked directly, resolve it by the push target rule in `github-pr-publish` \(Resolve the target\): run `node <push-script> resolve --github '<base host>' '<owner>\/<repo>'` with the base repository's `nameWithOwner`/, "direct call resolves with the shared script");
-  assert.match(context, /\[`check-push-target\.mjs`\]\(\.\.\/\.\.\/delivery-common\/scripts\/check-push-target\.mjs\) resolved from this guide's directory\. On exit 0, line 2 is the head repository\./);
+  const entry = flatText(await localSkill("pr-create", "SKILL.md"));
+  assert.match(entry, /GitHub uses `github-common` → `references\/pr-create\.md`\. For this guide, `<push-script>` is \[`check-push-target\.mjs`\]\(\.\.\/delivery-common\/scripts\/check-push-target\.mjs\) resolved from the `pr-create` entry's directory\./);
+  assert.match(context, /where `<push-script>` is the `check-push-target\.mjs` path defined under GitHub in step 1 of `pr-create`\. On exit 0, line 2 is the head repository\./);
+  // The GitHub package also ships in isolated triage evals without delivery-common.
+  assert.doesNotMatch(create, /\.\.\/\.\.\//);
   assert.match(context, /Otherwise stop and ask the user to name the head `<owner>\/<repo>` or the remote; do not fall back to a bare `--head <branch>`/);
   assert.match(context, /\*\*safe owner name\*\*, using only `\[A-Za-z0-9-\]` and not starting with `-`/);
   assert.match(context, /before any command uses it, including an owner that `github-pr-publish` passes/);

@@ -32,6 +32,9 @@ Keep the selected base, including an existing PR's non-default base.
      switch providers. Read only the selected guide and apply its numbered
      instructions at the corresponding steps:
      - GitHub uses `github-common` → `references/pr-create.md`.
+       For this guide, `<push-script>` is
+       [`check-push-target.mjs`](../delivery-common/scripts/check-push-target.mjs)
+       resolved from the `pr-create` entry's directory.
      - Azure DevOps uses `azure-devops-common` → `references/pr-create.md`.
    - Resolve the default branch. Stop on the default branch or detached HEAD.
      For direct creation use the default base unless the user specifies another.
