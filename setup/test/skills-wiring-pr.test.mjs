@@ -6,6 +6,7 @@ import { replay } from "./skills-replay.mjs";
 import { external } from "./skills-baseline.mjs";
 import { local } from "./skills-current.mjs";
 import { callers, run } from "./fixtures/pr-composition.mjs";
+import { resume } from "./fixtures/pr-review.mjs";
 import { catalog, checkAzureReport, checkLedger, checkPrAttempts, descriptions, planning } from "./fixtures/pr-planning.mjs";
 import {
   repoRoot,
@@ -904,6 +905,87 @@ test("PR calls compare a combined batch with explicit publication and recipient 
     }
   }
 });
+
+for (const [route, fork] of [[combined.request, false], [publish.request, false],
+  [combined.request, true], [publish.request, true]]) {
+  test("PR review recovery carries both PRs through interruptions after " + route + (fork ? " on a fork" : ""), () => {
+    const first = { ...series(1), request: route, attempt: "request-1" };
+    const [push] = seriesSteps(first);
+    if (fork) {
+      first.headRepo = "fork/project";
+      first.remoteTip = { ...first.remoteTip, repo: first.headRepo };
+      first.existing = { ...first.existing, headRepo: "Fork/Project" };
+      first.afterPush = first.existing;
+      push[1].headRepo = first.headRepo;
+    }
+    const beforePush = { ...first.existing, head: "a".repeat(40) };
+    const current = series(2).existing;
+    const second = { target: current, handoff: grant("github-pr-codex-review-cycle", { pr: current, provider: "codex" }) };
+    const receipt = { pr: first.existing, comment: 101, acknowledged: true };
+    const copilot = ["copilot", first.existing, "requested"];
+    const review = { pr: current, trigger: 102, id: 23, thread: 24 };
+    const fixed = { ...current, head: "f".repeat(40) };
+    const item = { pr: fixed, thread: 24 };
+    const published = { current: fixed, review, verified: fixed, thread: { item, open: true } };
+    const replied = { ...published, thread: { item, open: true, replyId: 25 } };
+
+    // Every turn gets only its observations and the previous serialized return.
+    // Check all attempts, including unanswered ones, before providing responses.
+    function turn(previous, seen, expected, ...steps) {
+      // Only the initial lookup sees the old tip. Every resume reads PR 1 again.
+      const lookup = previous.requests ? { ...first, afterPush: null } : { ...first, existing: beforePush };
+      const outcome = resume({ first: lookup, second }, reload(previous), { current, ...seen }, (op, to) => {
+        const [action, destination, response] = steps.shift() ?? [];
+        assert.deepEqual([op, to], [action, destination]);
+        return structuredClone(response);
+      });
+      assert.deepEqual(steps, []);
+      assert.equal(outcome.status, expected);
+      return outcome;
+    }
+
+    // Losing the original post ID is different from waiting for its acknowledgement.
+    const originalPost = { attempt: "request-1", pr: first.existing, comment: 101 };
+    let state = turn({}, {}, "requests", push, copilot, ["codex", first.existing]);
+    state = turn(state, {}, "requests");
+    state = turn(state, { receipt }, "requests");
+    state = turn(state, { receipt, originalPost: { ...originalPost, attempt: "other" } }, "requests");
+    state = turn(state, { receipt, originalPost: { ...originalPost, pr: current } }, "requests");
+    state = turn(state, { receipt, originalPost: { ...originalPost, pr: beforePush } }, "requests");
+    state = turn(state, { originalPost }, "requests");
+    state = turn(state, { receipt: { ...receipt, pr: beforePush } }, "requests");
+    state = turn(state, { receipt: { ...receipt, pr: current } }, "requests");
+    state = turn(state, { receipt, current: fixed }, "target");
+    state = turn(state, { receipt }, "review", ["codex", current, { comment: 102, acknowledged: true }]);
+    state = turn(state, {}, "review");
+    state = turn(state, { review: { ...review, pr: first.existing } }, "review");
+    state = turn(state, { review: { ...review, pr: fixed } }, "review");
+    state = turn(state, { review: { ...review, trigger: 101 } }, "review");
+    assert.equal(state.spent ?? 0, 0);
+    state = turn(state, { review }, "verification", ["repair", review, fixed.head]);
+    state = turn(state, { review, verified: current }, "verification");
+    state = turn(state, { review, verified: fixed }, "readback", ["publish", fixed]);
+    state = turn(state, { review, verified: fixed }, "readback");
+    state = turn(state, { ...published, review: { ...review, id: 99 } }, "evidence");
+    state = turn(state, { ...published, thread: { item: { ...item, thread: 99 }, open: true } }, "thread");
+    const uncertain = turn(state, published, "reply", ["reply", item]);
+    turn(uncertain, published, "reply");
+    state = turn(state, published, "reply", ["reply", item, 25]);
+    state = turn(state, published, "reply");
+    const unresolved = turn(state, replied, "resolution", ["resolve", item]);
+    turn(unresolved, { ...replied, retry: true }, "resolution");
+    state = turn(state, replied, "resolution", ["resolve", item, "failed"]);
+    state = turn(state, replied, "resolution");
+    state = turn(state, { ...replied, retry: true }, "resolution", ["resolve", item, true]);
+    state = turn(state, { ...replied, retry: true }, "resolution");
+    const closed = { ...replied, thread: { ...replied.thread, open: false } };
+    state = turn(state, closed, "local review");
+    assert.equal(state.spent, 1);
+    const limits = { localReviewRounds: null, hostedReviewRounds: 1, extraLocalReviewRounds: 0, extraHostedReviewRounds: 0 };
+    state = turn(state, { ...closed, localHead: fixed.head, limits }, "round limit");
+    turn(state, { ...closed, localHead: fixed.head, limits: { ...limits, extraHostedReviewRounds: 1 } }, "request decision");
+  });
+}
 
 function interruptedPush(input, script) {
   let previous;
