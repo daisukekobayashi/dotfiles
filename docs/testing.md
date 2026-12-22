@@ -225,12 +225,13 @@ node --test --test-name-pattern='provider baseline' setup/test/skills-runtime.te
 ### Changes since the reference
 
 In #430, the `beads` profile and its four exclusive skills were removed.
-After #579, #587, #590, #592 and #594 consolidate recommendation, Start, Create, PR review and PR creation,
-the checks expect 11 profiles, 63 local skills and the same 64
-external pairs. They check that resolving or exporting `beads` fails and
-that GitHub and Azure DevOps still include `triage-common`. The review
-policy now selects 53 of 63 entry files. The same ten need classification.
-The inventory and observations below describe the original revision.
+The [nine consolidations](../setup/test/skills-current.mjs) through #602
+leave 11 profiles, 60 local skills and the same 64 external pairs. The
+[policy fixture](../setup/test/delivery-sensitive-paths.test.mjs) selects
+50 of 60 entry files. The other ten still need classification. The previous
+63 and 53 counts predate shared publication, cleanup and delivery. The checks
+also reject resolving or exporting `beads` and confirm both service profiles
+include `triage-common`. The inventory below describes the original revision.
 
 ### Verify the integrated skills
 
@@ -690,7 +691,9 @@ Keep the original expectations available for rollback.
 From the repository root with setup dependencies restored, run this
 read-only lookup. Each row lists the entry, profiles selecting it after
 expansion, recorded incoming calls, outgoing calls and local host flags.
-The key for an external selection includes its source.
+The key for an external selection includes its source. The lookup checks
+name collisions ignoring case and reports the two rejected candidates on
+standard error, keeping the inventory on standard output.
 
 ```sh
 node --input-type=module <<'JS'
@@ -706,18 +709,26 @@ for (const file of readdirSync("skills/profiles").filter(f => f.endsWith(".json"
   for (const { name } of plan.local) add(name)
   for (const { source, skills } of plan.external) for (const name of skills) add(source + "/" + name)
 }
+const names = new Set()
 for (const key of [...entries.keys()].sort()) {
   const name = key.split("/").at(-1)
+  const folded = name.toLowerCase()
+  if (names.has(folded)) throw Error("Duplicate name: " + name)
+  names.add(folded)
   const callers = Object.keys(calls).filter(from => calls[from].includes(name))
   const flags = key.includes("/") ? null : {
     codexNoImplicit: noImplicit.includes(name), claudeDisableModelInvocation: disabled.includes(name)
   }
   console.log(JSON.stringify({ key, profiles: entries.get(key), callers, calls: calls[name] ?? [], flags }))
 }
+for (const candidate of ["task-review", "pr-review-request"]) {
+  console.error(candidate, names.has(candidate) ? "collision" : "unused in profiles")
+}
 JS
 ```
 
-Expect 62 local and 64 external rows across 11 profiles. For example,
+Expect 60 local and 64 external rows across 11 profiles. The earlier count
+of 62 predates shared cleanup and delivery. For example,
 `pr-create` belongs to both `github` and `azure-devops`. Its recorded caller is
 `pr-publish`. Both flags are false, yet the procedure still
 requires explicit selection or authorized delegation. Read **Use** in the
@@ -740,6 +751,119 @@ name per provider pair, the two shorter Start proposals and the
 Plain `triage` already belongs to an external selection. Test a duplicate `pr-create`
 across providers and a same-named host tool. Fail any ambiguous selection
 or silent shadowing.
+
+### Cross-group references
+
+For #609, compare `6de89a5` with `2ed1413` in a checkout with both commits.
+Run `git diff --name-only 6de89a5 2ed1413 -- skills/local skills/profiles setup/test/skills-{baseline,current}.mjs setup/skill-profiles.js setup/skills-export.js`
+in Bash. Only `azure-devops-common/references/task-delivery.md` and its
+`scripts/pr-screenshots.mjs` changed under `skills/local`. No entry,
+profile or recorded call changed. The [lookup](#look-up-a-call) yielded
+124 distinct names after case folding. Neither rejected candidate
+(`task-review`, `pr-review-request`) matched.
+
+Use the following list with the [English](skill-composition.md#local-responsibilities)
+or [Japanese](skill-composition.ja.md#ローカルの責務) primary roles. Read each
+row from left to right. A **record** locates a named step in the call inventory,
+including conditional steps. A **link** is a direct export dependency between
+local packages. A pair can occur in both lists.
+
+| Source | Records crossing roles |
+| --- | --- |
+| `delivery-common` | `design-preflight-with-docs`, `shared-understanding`, `change-review`, `change-adversarial-review`, `change-security-review`, `architect`, `arena`, `benchmark-checklist`, `blast-radius`, `evaluate-skill` |
+| `github-common` | `github-pr-codex-review-cycle` |
+| `task-start` | `repo-execution-context` |
+| `pr-publish` | `pr-create` |
+| `github-pr-publish-and-ai-review-request` | `github-pr-review-request` |
+| `github-pr-codex-review-cycle` | `github-pr-review-request`, `github-pr-ai-review-followup` |
+| `worktree-cleanup` | `worktree-runtime-cleanup` |
+
+| Sources | Link destination across roles |
+| --- | --- |
+| `azure-devops-common`, `task-create`, `task-spec-review`, `task-start`, `task-triage` | `triage-common` |
+| `azure-devops-common`, `task-start`, `task-delivery`, `worktree-cleanup`, `pr-create`, `pr-publish`, all four GitHub review entries, all three `change-*` reviews, `blast-radius` | `delivery-common` |
+| `delivery-common`, `worktree-cleanup` | `worktree-runtime-cleanup` |
+| `github-pr-codex-review-cycle` | `github-pr-review-request` |
+| `architect` | `arena` |
+| `arena`, `blast-radius`, `create-verification-skill`, `maintain-verification-skill` | `principle-prove-it-works` |
+| `benchmark-checklist` | `principle-explain-the-number` |
+| `principle-explain-the-number` | `benchmark-checklist` |
+| `principle-prove-it-works` | `create-formal-verification-skill` |
+
+Five records go outside the local groups. `delivery-common` and `pr-publish`
+name `git-commit`, `architect` consults available `codebase-design`,
+`design-preflight-with-docs` uses `domain-modeling` and `design-preflight`
+uses `grilling`. Check the external source in `base` before relying on a name.
+
+For a clean source tree on Node 24, run the [compatibility tests](#skill-compatibility-before-migration)
+first, then regenerate the list below. Expect 17 of 33 records between
+local groups, five external and eleven within groups. Expect 30 of 59
+direct links between groups. Check both totals and pairs. For a move,
+also inspect within-group references by dropping the final role filter.
+
+```sh
+node --input-type=module <<'JS'
+import assert from "node:assert/strict"
+import { readdirSync, readFileSync } from "node:fs"
+import { dirname, join, relative, resolve, sep } from "node:path"
+import { parseReferences, resolveReference } from "./setup/skills-export.js"
+import { calls, local } from "./setup/test/skills-current.mjs"
+
+function roles(file, header) {
+  const table = readFileSync(file, "utf8").split("| " + header + " |")[1].split("\n\n")[0]
+  return new Map(table.split("\n").slice(2).flatMap(row => {
+    const [, names, use] = row.split("|")
+    return names.match(/[a-z0-9-]+/g).map(name => [name, use.trim().split(" · ")[0]])
+  }))
+}
+const group = roles("docs/skill-composition.md", "Local entries")
+assert.deepEqual(group, roles("docs/skill-composition.ja.md", "ローカルの項目"))
+assert.deepEqual(new Set(group.keys()), new Set(Object.values(local).flat()))
+console.log(Object.fromEntries([...new Set(group.values())].map(role =>
+  [role, [...group.values()].filter(value => value === role).length])))
+
+const totals = { record: 0, link: 0 }
+for (const source of Object.keys(calls)) assert(group.has(source))
+const root = resolve("skills/local")
+for (const [name, role] of group) {
+  const dir = join(root, name)
+  const links = new Set()
+  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    const file = join(entry.parentPath, entry.name)
+    if (relative(dir, file).split(sep)[0] === "evals" || entry.isDirectory()) continue
+    assert(entry.isFile())
+    for (const ref of parseReferences(readFileSync(file, "utf8"))) {
+      const path = resolveReference(dirname(file), ref)
+      const target = path && relative(root, path).split(sep)[0]
+      if (target !== name && group.has(target)) links.add(target)
+    }
+  }
+  for (const [kind, targets] of [["record", calls[name] ?? []], ["link", links]]) {
+    for (const target of targets) {
+      totals[kind]++
+      const other = group.get(target) ?? "External"
+      if (other !== role) console.log(kind, role, name, "->", other, target)
+    }
+  }
+}
+console.log(totals)
+JS
+```
+
+The probe uses the [export parser](../setup/src/skills-export.ts) and omits
+top-level skill `evals` and links within a package. It does not check
+transitive bundle contents or discover prose prerequisites. The nine
+shared calls (`task-create`,
+`task-spec-review`, `task-triage`, `task-start`, `task-delivery`, `pr-review`,
+`pr-create`, `pr-publish`, `worktree-cleanup`) each require the selected
+`github-common` or `azure-devops-common` guide. Naming it adds no link.
+For example, the [GitHub delivery guide](../skills/local/github-common/references/task-delivery.md)
+requires the Codex procedure in `github-pr-review-request` by name. Reading
+that procedure triggers no request and appears in neither list. The same
+guide records the cycle call. The coordinator delegates it only after
+checking publication and the review decision.
+Check policy references, approvals and tools such as
+`github:gh-address-comments` separately before [testing a move](#check-what-each-profile-ships).
 
 ### Check what each profile ships
 

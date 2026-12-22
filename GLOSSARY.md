@@ -31,3 +31,12 @@ roles, such as describing a **Workflow** and providing a **Capability**.
 
 **Invocation**: One use of a **Skill** for a particular input and target
 within a **Task**.
+
+**Delegation**: A caller's assignment of part of a **Task** to another **Skill**
+or **Agent**, carrying the original request, target and applicable approvals.
+
+**Policy**: A rule that determines what a **Plan** must, may or must not do
+under stated conditions.
+
+**Principle**: Guidance for choosing a **Plan** within the limits set by
+each applicable **Policy**.
