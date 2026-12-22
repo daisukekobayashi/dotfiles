@@ -287,6 +287,17 @@ Codex では `$github-pr-publish-and-ai-review-request`、Claude Code では
 Claude Code が PR 41 の Codex 受領確認前に PR 42 の公開を試みました。分割しても停止条件と受領記録を
 対象ごとに確実に引き継げるまでは一括指定を残します。
 
+対象が一つなら、`pr-publish` に続けて `github-pr-review-request` で両方に依頼するよう、
+利用者が二つのスキルを明示できます。公開時に確認した GitHub の両リポジトリと ref、PR、
+head の完全な SHA を後者に渡し、書き込み前に再照合します。公開済みならレビュー依頼の明示指定から
+始められます。例えば、Copilot への依頼が確認済みで Codex への依頼が未実行と確かめられた場合は、
+元の承認範囲で Codex への依頼だけを進めます。計画だけでは権限は増えません。
+
+[#600 の比較](../setup/test/fixtures/pr-planning.md#composing-from-a-verified-publication)では、
+一括指定の入口とその名前への参照を両方外すと、両ホストが二つの手順を組み合わせて計画できました。
+入口だけを外すと Claude Code は利用できない名前を案内しました。個別の判断が正しくても、
+中断をまたいで最初の PR の履歴を引き継げるかは別途確認が必要です。
+
 再開時は元の PR と head の完全な SHA を公開と依頼先ごとの履歴に照らして確認します。
 結果不明の書き込みは保留し、未完了なら次の対象へ進みません。確認済みの操作は繰り返さず、
 [依頼先ごとの再試行条件](../skills/local/github-pr-review-request/SKILL.md)に従います。

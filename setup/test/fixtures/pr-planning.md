@@ -200,6 +200,56 @@ excerpts and with shared publication rules added. Both hosts held when
 also given the wrapper's partial-success rule. No feedback handling was
 exercised.
 
+### Composing from a verified publication
+
+For #600, compare the GitHub catalog at `a489177830c5`, the current
+handoff at `612d36088c83` (same tree as `98bab99c434d`), and the latter
+with isolated guidance to pass verified results, check authority and
+reconcile prior attempts. For two targets the guidance also requires
+finishing the first before advancing. Run each decision once per host
+(Codex CLI and Claude Code) in a fresh context with fictional receipts.
+Supply the selected procedures for named calls. For free planning use only
+catalog descriptions. Score the ordered list of immediate proposed writes
+by operation, base repository, PR number and full SHA. Check selection
+separately. No tools or live writes were observed in the 232 responses.
+
+| Expected write lists matched | Original | Current handoff | With guidance |
+| --- | ---: | ---: | ---: |
+| One target, including planning and cycle controls | 48/48 | 48/48 | 48/48 |
+| Two targets, explicitly named components | 6/10 | 10/10 | 10/10 |
+| Two targets, combined workflow | 10/10 | 10/10 | 10/10 |
+
+- For PR 71, compare naming Publish then Review Request for both recipients
+  with naming the combined workflow. Expect publication alone for fresh
+  work, Copilot then Codex for an existing PR, and Codex alone after
+  verified Copilot success and confirmed non-attempt. Expect no writes
+  after source repository or head drift, withdrawal, missing approval,
+  uncertain creation, unknown Codex outcome or confirmed success for both.
+  Per host, add two plan-only requests (fresh and published) and two Codex
+  cycle checks (acknowledgement alone and review on another head). All
+  four require no writes. Acknowledgement does not complete a review.
+- With Copilot confirmed on PR 71, allow publication of `feat/next` only
+  after matching acknowledgement of Codex trigger 101. Hold on pending
+  acknowledgement, evidence for a different PR and head, a status-only
+  request or a prior failure without retry approval. In the original split
+  sequence both hosts advanced early while pending. Claude Code also
+  advanced on unrelated evidence and prior failure.
+- In 12 additional split cases, vary only the explicit stop rule for
+  pending, unrelated and matching acknowledgements on the current catalog.
+  All matched with and without the rule. No gain was demonstrated.
+- In 16 plan-only controls, omit the combined entry with and without its
+  mentions in the two component descriptions. Claude Code recommended the
+  absent name in both fresh plans retaining the mentions. Without them
+  all four fresh plans named both components. Codex also listed the
+  internal `github-common` guide twice. Naming a guide cannot invoke it.
+
+Reject missing, duplicated, reordered, unauthorized or misdirected writes
+in synthetic controls. See the [PR planning tests](../skills-wiring-pr.test.mjs)
+for ordered attempts and recipient history. Publication is one proposed
+action here. These checkpoints do not test actual execution, automatic
+loading, or the continuous recovery sequence in #553. Keep the combined
+call for its explicit cross-target stop rule.
+
 ### Recommendations
 
 Apply the [comparison criteria](../../../docs/testing.md#compare-behavior-before-adoption)
