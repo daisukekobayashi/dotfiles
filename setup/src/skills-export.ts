@@ -474,9 +474,119 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
     for (const skill of manifest.local) {
       lines.push(skill.requiredBy ? `- \`${skill.name}\` (added because it is linked from ${quoted(skill.requiredBy)})` : `- \`${skill.name}\``);
     }
+    const delivery = manifest.local.some(skill => skill.name === "task-delivery");
+    const cleanup = manifest.local.some(skill => skill.name === "worktree-cleanup");
+    const prPublish = manifest.local.some(skill => skill.name === "pr-publish");
+    const prCreate = manifest.local.some(skill => skill.name === "pr-create");
+    const prReview = manifest.local.some(skill => skill.name === "pr-review");
+    const review = manifest.local.some(skill => skill.name === "task-spec-review");
+    const triage = manifest.local.some(skill => skill.name === "task-triage");
+    const start = manifest.local.some(skill => skill.name === "task-start");
+    const create = manifest.local.some(skill => skill.name === "task-create");
+    // A partial bundle can contain new callers even when it omits every entry.
+    const taskUpdate = delivery || cleanup || prPublish || prCreate || prReview || review || triage || start || create || manifest.local.some(({ name }) => [
+      "worktree-runtime-cleanup", "shared-understanding", "design-preflight", "arena", "benchmark-checklist",
+      "blast-radius", "change-review", "change-adversarial-review", "change-security-review", "evaluate-skill",
+      "github-common", "azure-devops-common", "github-pr-codex-review-cycle", "github-pr-publish-and-ai-review-request", "delivery-common",
+    ].includes(name));
+    if (taskUpdate) {
+      lines.push(
+        "",
+        "### Updating an existing installation",
+        "",
+        "Pause affected sessions. Check every user and project catalog, including named environments.",
+        "Check declared names, physical paths, links and aliases. Stop on conflicts, edits or uncertainty.",
+        "If there are no prior workflows to update, follow Fresh install only below.",
+        "",
+        "1. Compare the previous bundle and install records to confirm ownership and unchanged contents.",
+        "   Before moving anything, check included and retained callers across all affected services.",
+        "   Check `task-delivery`, `task-create` and",
+        "   the recommendation guide `references/triage.md` in `github-common` or `azure-devops-common`.",
+        "   Match included and retained Delivery entries to `references/task-delivery.md` in each selected service package.",
+        "   GitHub needs `scripts/compare-pr-diff.mjs` and Azure needs `scripts/pr-screenshots.mjs` and `references/merge-and-state.md`.",
+        "   Check Start, shared understanding, preflight, reviewers, optional workflows, Publish and the GitHub cycle accept the same Delivery name.",
+        "   Stop if any retained caller or delegated phase needs a different name, service guide or helper.",
+        "   Check `github-pr-codex-review-cycle` and `github-pr-publish-and-ai-review-request`.",
+        "   Match each Delivery caller to its cleanup entry. Check included and retained `worktree-cleanup`",
+        "   against each selected service’s `references/worktree-cleanup.md`, the shared",
+        "   `delivery-common/references/worktree-cleanup.md`, cleanup helpers and `worktree-runtime-cleanup`.",
+        "   Stop if any caller would lose its matching cleanup procedure or provider evidence.",
+        "   Match included and retained `pr-publish` to each service’s `references/pr-publish.md` and the shared",
+        "   `delivery-common/references/pr-publication.md`. Stop if any caller would lose its matching Publish workflow.",
+        "   Match `pr-create` to `references/pr-create.md` for each selected service and the GitHub screenshot helper where applicable.",
+        "   Stop if the switch would leave Publish without its matching Create entry, guide or helper.",
+        "   Check included and retained `pr-review` entries against each selected service’s `references/pr-review.md`.",
+        "   Stop before replacing a common package if this would remove a required PR review guide.",
+        "   Check Delivery's follow-up calls to Create and GitHub Create's recommendation of Start.",
+        "   Stop if a new caller requires or recommends `task-create` or `task-start` without a compatible entry",
+        "   and provider guide (`references/create.md` or `references/start.md`),",
+        "   or if you would replace or retire an entry or guide a retained caller still needs.",
+        "   This includes older Review packages supplying recommendation guides.",
+        "   Leave excluded workflows and their callers alone.",
+        "   If the switch requires changing an excluded caller, workflow or shared package, stop unchanged.",
+        "   On a mismatch, re-export the affected provider profiles together without the conflicting exclusions.",
+        "   Include matching callers, entries and shared packages, then repeat these checks.",
+        "2. Keep a verified backup of skills, manifests, rules and local changes outside all catalogs.",
+        "   Move aside only confirmed bundle directories being replaced or retired.",
+        "   Copy the checked replacements and additions as whole packages into vacant paths only. Never overlay trees.",
+        "   Leave unrelated entries untouched.",
+        "3. Merge the matching rules below, preserving local instructions.",
+        "   Switch included entries, callers and selected common packages together. Use guides only from this catalog.",
+        "   If a service package is excluded, stop requests for that service. Never borrow a stale guide.",
+        ...(triage ? [
+          "   For `task-triage`, retire `github-issue-triage` and `azure-devops-work-item-triage`.",
+          "   Its `references/triage.md` moves from Review to the service's common package.",
+        ] : []),
+        ...(delivery ? [
+          "   For `task-delivery`, retire `github-issue-delivery` and `azure-devops-work-item-delivery`.",
+          "   Switch all affected phases, provider guides and scripts together. Never redirect an old request.",
+        ] : []),
+        ...(cleanup ? [
+          "   For `worktree-cleanup`, retire `github-worktree-cleanup` and `azure-devops-worktree-cleanup`.",
+          "   Switch the entry with affected Delivery callers, selected provider guides and matching shared procedures.",
+        ] : []),
+        ...(prPublish ? [
+          "   For `pr-publish`, retire `github-pr-publish` and `azure-devops-pr-publish`.",
+          "   Switch all affected callers, the entry, shared procedure, provider guides and `pr-create` together.",
+        ] : []),
+        ...(prCreate ? [
+          "   For `pr-create`, retire `github-pr-create` and `azure-devops-pr-create`.",
+          "   Switch Publish, the entry and each selected service’s `references/pr-create.md` together.",
+          "   For GitHub verify `github-common/scripts/create-with-screenshots.mjs`.",
+        ] : []),
+        ...(prReview ? [
+          "   For `pr-review`, retire `github-pr-review` and `azure-devops-pr-review`.",
+          "   Switch the entry with `references/pr-review.md` for every selected provider.",
+        ] : []),
+        ...(review ? [
+          "   For `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.",
+        ] : []),
+        ...(create ? [
+          "   For `task-create`, retire `github-issue-create` and `azure-devops-work-item-create`.",
+          "   Switch `references/create.md` with Delivery and the GitHub Start recommendation.",
+        ] : []),
+        ...(start ? [
+          "   For `task-start`, retire `github-issue-start` and `azure-devops-work-item-start`.",
+          "   Switch `references/start.md` with Delivery, creation and recommendation callers.",
+        ] : []),
+        "   In a fresh session on each host, verify the loaded rules, selected guides and callers.",
+        "   Verify retired names are absent even for one provider. Keep old requests stopped.",
+        "4. To roll back, repeat the checks and set aside the verified replacements.",
+        "   Restore the exact prior trees and rules from backup. Restore callers and preserve later edits separately.",
+        "   Verify each prior catalog and its loaded rules in fresh sessions. Restore `references/triage.md`",
+        "   inside Review only if the backup contained it. Check that no replacement files remain.",
+        "",
+        "### Fresh install only",
+        "",
+        "Keep intentional exclusions. A workflow missing its entry or provider guide remains unavailable.",
+        "Use only this catalog's guides. Verify the selected skills and merged rules in a fresh session.",
+      );
+    }
     lines.push(
       "",
-      "Copy every directory under `skills/` into one agent skill directory, side by side.",
+      taskUpdate
+        ? "Copy every directory under `skills/` side by side into vacant paths in one agent skill directory."
+        : "Copy every directory under `skills/` into one agent skill directory, side by side.",
       "Skills link to each other relative to their own directory, such as",
       "`../delivery-common/scripts/check-branch-name.mjs`, so keep them together.",
       "",

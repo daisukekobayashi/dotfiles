@@ -6,8 +6,8 @@ import { parse } from "yaml";
 import { resolveProfiles } from "../skill-profiles.js";
 import { repoRoot } from "./skills-helpers.mjs";
 import { replay } from "./skills-replay.mjs";
-import { disabled, explicit, external, indirectOnly, noImplicit, optional } from "./skills-baseline.mjs";
-import { calls, local, providers, removedProfile } from "./skills-current.mjs";
+import { external, optional } from "./skills-baseline.mjs";
+import { calls, disabled, explicit, indirectOnly, local, noImplicit, providers, removedProfile } from "./skills-current.mjs";
 
 const profiles = [...new Set([...Object.keys(local), ...Object.keys(external), "workbench"])].sort();
 const directory = path.join(repoRoot, "skills/local");
@@ -26,7 +26,7 @@ test("current inventory reconciles profile expansion, overlaps and source/name p
   assert.equal(profiles.length, 11);
   const files = readdirSync(path.join(repoRoot, "skills/profiles")).filter((file) => file.endsWith(".json"));
   assert.deepEqual(files.sort(), profiles.map((p) => p + ".json").sort());
-  assert.equal(names.length, 68);
+  assert.equal(names.length, 60);
   assert.deepEqual(readdirSync(directory).filter((name) => existsSync(path.join(directory, name, "SKILL.md"))).sort(), names);
   const expectedPairs = new Set();
   for (const profile of profiles) {
@@ -84,7 +84,7 @@ test("local names and invocation restrictions match the baseline on both hosts",
     const policy = path.join(directory, name, "agents/openai.yaml");
     const blocked = existsSync(policy) && parse(readFileSync(policy, "utf8")).policy?.allow_implicit_invocation === false;
     assert.equal(blocked, noImplicit.includes(name), name);
-    if (name.endsWith("-delivery")) assert.match(metadata.description, /user requests this full delivery workflow/);
+    if (name.endsWith("-delivery")) assert.match(metadata.description, /user explicitly requests full delivery of named GitHub issues or Azure DevOps Work Items/);
   }
 });
 
@@ -94,6 +94,7 @@ test("named workflow calls retain their invocation sites", () => {
   for (const [caller, targets] of Object.entries(calls)) {
     const root = path.join(directory, caller);
     const files = ["SKILL.md"];
+    if (caller === "github-common") files.push("references/task-delivery.md");
     if (caller === "delivery-common") {
       files.push(...readdirSync(path.join(root, "references")).map((file) => "references/" + file));
     }
@@ -104,7 +105,13 @@ test("named workflow calls retain their invocation sites", () => {
         directive = "| `" + target + "` |";
       } else if (target.startsWith("change-")) {
         directive = "`" + target + "` skill ";
-      } else if (target === "git-commit" && ["github-pr-publish", "azure-devops-pr-publish"].includes(caller)) {
+      } else if (caller === "pr-publish" && target === "pr-create") {
+        for (const service of ["github", "azure-devops"]) {
+          const guide = readFileSync(path.join(root, "..", service + "-common/references/pr-publish.md"), "utf8");
+          assert.match(guide, /Use (?:the )?`pr-create`/);
+        }
+        continue;
+      } else if (target === "git-commit" && caller === "pr-publish") {
         const publication = "../delivery-common/references/pr-publication.md";
         assert.ok(body.includes("Follow [PR publication](" + publication + ") in order"), caller);
         assert.match(readFileSync(path.join(root, publication), "utf8"), /Use the `git-commit` skill to stage only the\s+requested work/);

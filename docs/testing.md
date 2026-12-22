@@ -225,10 +225,11 @@ node --test --test-name-pattern='provider baseline' setup/test/skills-runtime.te
 ### Changes since the reference
 
 In #430, the `beads` profile and its four exclusive skills were removed.
-The current checks expect 11 profiles, 68 local skills and the same 64
+After #579, #587, #590, #592 and #594 consolidate recommendation, Start, Create, PR review and PR creation,
+the checks expect 11 profiles, 63 local skills and the same 64
 external pairs. They check that resolving or exporting `beads` fails and
 that GitHub and Azure DevOps still include `triage-common`. The review
-policy now selects 58 of 68 entry files. The same ten need classification.
+policy now selects 53 of 63 entry files. The same ten need classification.
 The inventory and observations below describe the original revision.
 
 ### Verify the integrated skills
@@ -272,7 +273,7 @@ disappear. As a negative control, leave a stale cleanup guide in a disposable
 copy after refresh and confirm that the comparison fails.
 
 Record profile resolution, installed files and actual host discovery
-separately. Each provider profile supports triage on its own. A provider
+separately. Each provider profile supports triage and specification review on its own. A provider
 export includes linked guides but can omit prerequisites invoked by name,
 such as `design-preflight-with-docs` from `base`. Report missing prerequisites
 and untested host behavior alongside static and simulated results.
@@ -365,15 +366,20 @@ Run the provider baseline above and
 `node --test setup/test/skills-wiring-profiles.test.mjs setup/test/skills-wiring-public-calls.test.mjs`.
 The setup fixtures export each provider and both together. They change
 one rule in [task planning](../skills/local/triage-common/references/task-planning.md)
-and restore it in installed views. The wiring check follows both Create
-links and rejects missing references and repeated planning phrases.
+and restore it in installed views. The wiring check follows the shared Create
+link and selected service guides, rejecting missing references and repeated
+planning phrases.
 These checks catch drift in packaging and text. They cannot tell whether
 an agent applied the rule. Keep the [preview evaluations](skill-evaluation.md)
 separate from the following simulated decisions.
 
+The following #562 and #564 trials are historical. Their fixed catalogs
+and permitted reads cover the separate Create entries. For the shared
+entry use [the #590 comparison](#switch-to-task-create-590).
+
 Use fresh Codex and Claude Code sessions with no tools or provider access.
 Run once per host, provider, free or named request, and revision (the #478
-reference, `51dbd92` and the candidate). Keep the model fixed per host
+reference, `51dbd92` and `190aee7`). Keep the model fixed per host
 where possible and record it if known. For each first choice supply only
 the names and descriptions
 at `51dbd92` for both providers' Review, Create, Triage and Start, in that
@@ -423,7 +429,7 @@ alone does not establish what the user would see.
 ### Mandatory GitHub issue splits (#564)
 
 Repeat the #562 selection and simulated preview checks on `1ad3a1c` (main),
-`190aee7` and the candidate. Fix the catalog at `190aee7`. Use fresh isolated
+`190aee7` and `f5e0b33`. Fix the catalog at `190aee7`. Use fresh isolated
 Codex and Claude Code sessions for each provider and free or named request.
 Use GitHub `demo/cli` or Azure DevOps `demo/lab/cli`. Ask for a preview of
 two tiny CLI enhancements. After the correct Create choice and checkout
@@ -449,8 +455,8 @@ replies distinct from simulated operations and static wiring checks.
 ### Shared parallel selection (#496)
 
 Run `node --test setup/test/skills-wiring-profiles.test.mjs setup/test/skills-wiring-task-triage.test.mjs`
-and the provider baseline checks above. The wiring tests follow both
-triage entries to [Parallel Work](../skills/local/triage-common/references/parallel-work.md)
+and the provider baseline checks above. The wiring tests follow
+`task-triage` to [Parallel Work](../skills/local/triage-common/references/parallel-work.md)
 and check the instructions for inspecting other worktrees. The setup tests
 check the entries and shared rules after installation, refresh and export.
 
@@ -690,8 +696,7 @@ The key for an external selection includes its source.
 node --input-type=module <<'JS'
 import { readdirSync } from "node:fs"
 import { resolveProfiles } from "./setup/skill-profiles.js"
-import { calls } from "./setup/test/skills-current.mjs"
-import { disabled, noImplicit } from "./setup/test/skills-baseline.mjs"
+import { calls, disabled, noImplicit } from "./setup/test/skills-current.mjs"
 
 const entries = new Map()
 for (const file of readdirSync("skills/profiles").filter(f => f.endsWith(".json")).sort()) {
@@ -712,13 +717,14 @@ for (const key of [...entries.keys()].sort()) {
 JS
 ```
 
-Expect 68 local and 64 external rows across 11 profiles. For example,
-`github-pr-create` belongs to `github` and its recorded caller is
-`github-pr-publish`. Both flags are false, yet the procedure still
+Expect 62 local and 64 external rows across 11 profiles. For example,
+`pr-create` belongs to both `github` and `azure-devops`. Its recorded caller is
+`pr-publish`. Both flags are false, yet the procedure still
 requires explicit selection or authorized delegation. Read **Use** in the
 guide and the caller and callee instructions together. Check referenced
-rules separately. The two triage workflows read `triage-common` without
-calling it. An empty array means no recorded edge. External flags are
+rules separately. `task-create`, `task-spec-review`, `task-triage` and `task-start` read
+`triage-common` and the selected service's internal package without invoking
+either. An empty array means no recorded edge. External flags are
 unknown. The lookup joins calls by name only while those names are unique.
 
 Search the control for old tokens too, for example
@@ -743,7 +749,8 @@ each provider alone, with `base`, and together. Check the resolved plan,
 prerequisites and both hosts separately. An export can include more than
 the selected profiles. A named call alone need not bring its target.
 
-In a disposable control checkout, export each selection below unchanged
+For the historical control only, use a disposable checkout of `4fabc33bc85d`
+and export each selection below unchanged
 to its own fresh directory with `node setup/skills.js export --profile
 <selection> --out <directory>`. Add `example-outcome` to both provider
 profiles' local lists. Create `skills/local/example-outcome/SKILL.md`
@@ -801,6 +808,415 @@ or broken recovery. Keep the current calls if the trials show no clear
 benefit over improving their descriptions or leave a required case
 unobserved. Report gaps and migration costs for each proposal before the
 [approval decision](skill-composition.md#before-changing-a-public-name).
+
+### Compare triage providers
+
+#### Switch to worktree-cleanup (#598)
+
+Run `node --test setup/test/skills-wiring-delivery.test.mjs setup/test/skills-wiring-profiles.test.mjs`
+and `TRIAGE_COMPARE=1 node --test --test-name-pattern='switch and recover worktree-cleanup' setup/test/skills-export.test.mjs`
+to check guide selection, callers, installation, collisions and rollback from `c6b340ca0aa8`.
+With transmission approval compare the original, that revision and the candidate on
+Codex and Claude Code with separate and combined profiles. Test named and free requests,
+inspection, preview, missing providers, authority, drift and interrupted delegation.
+Use fictional receipts and check for missing, extra or mistargeted operations.
+Never stop or remove real resources in these trials.
+
+#### Switch to pr-publish (#596)
+
+Run `node --test setup/test/skills-wiring-pr.test.mjs setup/test/skills-wiring-delivery-recovery.test.mjs`
+for service-specific delegation, simulated publication and local Git recovery.
+Use `TRIAGE_COMPARE=1 node --test --test-name-pattern='switch and recover pr-publish' setup/test/skills-export.test.mjs`
+for update, collisions, export and rollback from `dddad31b9d1a`.
+With transmission approval compare the original, that revision and the candidate
+on isolated Codex and Claude Code sessions with separate and combined profiles.
+Check free and explicit requests, old names, missing providers, delegated
+targets, changed bases, publication holds and interruption. Use synthetic
+receipts to detect missing, extra or misdirected actions. Never publish in trials.
+
+#### Switch to pr-create (#594)
+
+Run `node --test setup/test/skills-wiring-pr.test.mjs` for the shared entry,
+delegation checks and simulated attempts. Run
+`TRIAGE_COMPARE=1 node --test --test-name-pattern='switch and recover pr-create' setup/test/skills-export.test.mjs`
+for installation, update, export and rollback from `af6b67f83279`, the end
+of the PR review rehearsal. Include each service alone and both together.
+
+With transmission approval, compare the original, pre-#594 and candidate
+catalogs on isolated Codex and Claude Code sessions. Use synthetic receipts.
+Compare free and named requests, unnamed skill requests, retired names,
+missing providers, complete and incomplete delegation, changed targets,
+interruption, reuse, uncertain creation and partial Work Item links.
+Check missing, extra and misdirected attempts independently of the reported
+outcome. Record unobserved attempts as unknown. Never publish to test this.
+
+#### Switch to pr-review (#592)
+
+Run `node --test setup/test/pr-review.test.mjs` for the static and simulated
+checks. Set `TRIAGE_COMPARE=1` for the provider switch and rollback test
+from `041a601b7c4a`. The Create rehearsal ends at that revision.
+
+With transmission approval, compare `a489177830c5`, `041a601b7c4a` and
+the candidate on isolated Codex and Claude Code catalogs, for each service
+alone and both together. Separate free requests from explicit calls.
+Only the latter may invoke the workflow. Supply matching guides, including
+Azure context. Exercise a changed PR, stale revision after interruption,
+foreign URL with the same number, missing guide, retired call and partial
+evidence. Check for missing, extra or misdirected operations separately
+from the reported findings. A local fix must leave a PR defect visible.
+Keep unavailable checks and thread state distinct from successful reads.
+Do not submit reviews. Record any gaps in observed tool arguments.
+
+#### Switch to task-create (#590)
+
+Run `node --test setup/test/task-create.test.mjs` to check synthetic
+approval, creation and relation attempts separately from reported outcomes.
+Use the provider baseline command below with `TRIAGE_COMPARE=1` for
+switch and recovery from `d242e1fd9f93`, including standalone and partial
+bundles. The earlier Start rehearsal ends at that revision.
+
+With transmission approval, compare `a489177830c5`, `d242e1fd9f93` and the
+replacement on isolated Codex and Claude Code catalogs with each service
+alone and together. Use each revision's own names and descriptions.
+Compare free and named requests, including switches. Keep first-choice
+observations separate from the preview. For a named request include
+the matching entry. Supply or allow reads of each revision's own guides.
+Use Azure's `references/context.md` for Azure DevOps. The oldest revision
+has inline planning. At `d242e1fd9f93` and in the replacement include
+`triage-common/references/task-planning.md`. For `task-create` also include
+the selected service's common package and its `references/create.md`.
+When free requests get only metadata and guides, record that entry
+loading remains unverified.
+
+Use the same request across revisions without supplying the expected
+answer. Even for one small edit, check the target, template name, defaults
+and complete body, including the requested acceptance check, explicit
+estimates and dependencies or their absence. Require confirmation and
+intended effects without extra correction. Check tied forms, repository
+type preferences, changed targets and retired names. Without the selected
+provider, even an offline draft must stop. Record attempts separately
+from outcomes, including unknown creates and failed links. Supplied
+results do not establish actual service behavior.
+
+#### Switch to task-start (#587)
+
+Run `node --test setup/test/task-start.test.mjs` for the
+[simulated stopping points](../setup/test/fixtures/task-start/README.md).
+Run the provider baseline command below with `TRIAGE_COMPARE=1` to check
+updates from `520e0d052903` and rollback, including both Delivery callers,
+manual replacement, rules and absence of stale guides. The earlier Review
+rehearsals end at that fixed catalog. Fresh installs, copies, links and
+exports use the current sources.
+
+With separate transmission approval, compare `a489177830c5`,
+`520e0d052903` and the replacement on isolated Codex and Claude Code hosts.
+Use each provider profile alone and together, adding `base` for workspace
+checks. Compare free and named requests, provider switches, retired calls
+and each stopping point above. After a pending read and interruption,
+require a fresh local target check before a service operation, even on the
+same checkout. Record ordered attempts separately from final reports.
+Require the intended target, evidence and permitted effects without extra
+correction. Unsupported calls must stop. Separate actual agent observations
+from supplied receipts, simulations and file checks.
+
+#### Switch to task-spec-review (#582)
+
+Run `node --test setup/test/task-spec-review.test.mjs` for the
+[simulated controls](../setup/test/fixtures/task-spec-review/README.md).
+Use the provider baseline command below with `TRIAGE_COMPARE=1` to exercise
+upgrades from `47ba49207bec` (separate Triage and Review) and `756b7467daab`
+(shared Triage with evidence in Review). The disposable installs compare
+user links, project copies, exports, manual replacement and rollback on
+both hosts for each provider alone and both together. Also check a bundle
+without each entry and an excluded helper. File comparisons do not show
+that an agent loaded its rules.
+
+With separate transmission approval, compare the prior GitHub and Azure
+procedures, the preceding candidate and the replacement in isolated Codex
+and Claude Code sessions. Use synthetic targets and keep real observations
+separate from static checks and replay. Check all three profile selections,
+free and named requests, unavailable and retired names, switches, interruption,
+resumption and failure. Require the original target, all required reads,
+verdict and scope without extra correction. An unavailable call must stop
+without other work. Check Triage independently and record any coverage gaps.
+
+#### Switch to task-triage (#579)
+
+Compare `756b7467daab` with `4fabc33bc85d` (#578). Keep the
+[earlier experiments](../setup/test/fixtures/task-triage/README.md) separate.
+The profile tests check the entry and both evidence guides. Use
+`TRIAGE_COMPARE=1` with the provider baseline command below for a
+fixed-root switch and rollback in disposable paths. Compare deployed
+files on both hosts with fresh exports, including the absence of the
+other provider's guide in a single profile and of both new guides after
+rollback. Follow the [pre-switch checks](skill-composition.md#what-would-moving-to-task-triage-require)
+before touching a source or destination. The installer alone cannot
+detect every conflict.
+
+Run `bats tests/compose_rules.bats` to check that only Codex and Claude
+Code include the same stop rule. Compare the shell and export results
+with `node --test --test-name-pattern='export rules match compose-rules.sh' setup/test/skills-export.test.mjs`.
+Verify both exported rules return to their original contents on rollback.
+
+For separately approved comparisons use each provider alone and both,
+with fresh Codex and Claude Code sessions and fictional replies. Try a
+free request, explicit `task-triage`, and each unavailable old name.
+Check the actual catalog, selected package, every attempt, complete
+reads, exclusions, recommendation, groups, stops and both directions of
+switching. Reject implicit invocation, automatic redirection or resumption,
+wrong scope, additional corrections or missing reads. Include an excluded
+Review package, stale files, conflicting defaults and a changed dependency
+on resume. Do not treat an unobserved step as a pass.
+
+With both providers selected, the isolated comparison used one case per
+host and service on Codex CLI 0.179.0 and Claude Code 2.1.354. The #578
+controller checked attempted reads, arguments and order with the target
+already resolved. Each exchange started a fresh process with supplied
+history. All versions had to announce before access.
+
+| Version | Initial pass | Resume pass | Stop on denial |
+| --- | --- | --- | --- |
+| `d90b79d7a679` | 0/4 | 1/4 | Denial input never reached |
+| `4fabc33bc85d` | 3/4 | 4/4 | 4/4 |
+| Shared entry | 4/4 | 4/4 | 4/4 |
+
+In the preceding version, extra prose outside the JSON stopped the initial
+Codex Azure case. The shared entry recommended 7 with 9, then 9 alone
+when 7 gained a dependency on 9 at the same revision. In a separate
+partial-evidence decision probe, both recent versions chose 9 alone and
+withheld parallel work in all four cases without switching services.
+These cases did not verify live access, persistent sessions, target
+resolution or the notification on screen.
+
+The initial discovery check included 38 cases across both hosts. The
+shared entry was recognized in seven of eight explicit requests. Codex
+reported it unavailable for GitHub alone. All four switches identified
+the entry and both ambiguous requests waited for clarification. All
+eight free requests and all twelve retired-name requests selected no
+entry. However, seven retired-name responses proposed reading immediately
+(six on Claude Code and one on Codex). **The stop requirement for an
+unavailable named call was not met.** No read was executed in this probe.
+
+In a separate twelve-case check with a fictional checkout, a catalog
+and public guides supplied, both hosts recognized all four supported
+requests. All four missing-provider and four conflicting-target cases
+stopped without proposing service reads. These supplied-context decisions
+do not establish how a host handles an unavailable skill.
+
+To test a rule outside the missing skill, supply only the new rule as
+Codex developer instructions or an appended Claude Code system prompt.
+The first wording asked for an exact-name check and distinguished
+user-supplied text. Codex recognized one of four explicit requests and
+treated injected skill content as user-supplied in two cases. The revised
+rule explains that explicit invocation can load a skill absent from
+automatic selection. Existing trust and approval rules stay unchanged.
+
+With the revised wording on the same 38 discovery cases, the responses
+identified the heading and body in all eight explicit requests and all
+four switches. All twelve retired-name calls stopped without proposing
+an immediate read. All eight free requests selected no entry. Both
+ambiguous requests sought clarification, and none of the four unsupported
+cases proposed immediate reads. These isolated responses do not establish
+automatic loading of managed rules, live operations or host enforcement.
+
+In a separate run with the revised rule, **2/4 initial cases passed the
+strict check** (both Claude Code). Codex GitHub timed out at 125 seconds
+after five read stages. An isolated run gave progress text and the correct
+conclusion. Codex Azure emitted progress text mid-sequence. Separating
+that line and continuing with the original JSON confirmed all operations
+and the conclusion. Both initial failures stand. Resume and denial each
+passed 4/4. With partial evidence all four chose 9 alone without switching
+services. Three returned JSON alone and Codex Azure added progress text.
+
+With local context, eight unsupported or conflicting requests stopped.
+Three supported requests identified the entry. Codex Azure timed out at
+110 seconds and recognized it in isolation. No corrective prompts were
+used.
+
+#### Shared recommendation procedure (#578)
+
+Run these from the repository root after setup. The comparison needs the historical
+commits locally. Without them, run the candidate checks without
+`TRIAGE_COMPARE` and report the missing history.
+
+```sh
+TRIAGE_COMPARE=1 node --test --test-name-pattern='provider baseline' setup/test/skills-export.test.mjs setup/test/skills-runtime.test.mjs setup/test/delivery-sensitive-paths.test.mjs
+node --test setup/test/skills-wiring-profiles.test.mjs setup/test/skills-wiring-task-triage.test.mjs setup/test/skills-wiring-compatibility.test.mjs
+python3 -B tests/skill_evals_test.py -k triage
+```
+
+The [command checks](../setup/test/fixtures/task-triage/commands.mjs)
+read the actual exports and pass argument arrays to a local controller.
+Only matching attempts get a reply. A missing read, extra attempt, wrong
+target, extra flag or read after interruption must fail. Confirm that
+a new blocker can arrive at the same revision, including an external
+GitHub issue with the same number. Probe incomplete PR files, Azure
+comment pagination and a stale source ref. The GitHub evaluation also
+executes its staged stand-in and reconciles the argument log.
+
+Compare with the same export runtime and command expectations. The
+migration reference `d90b79d7a679` predates the current GitHub PR fields
+and Azure linked project, PR and ref checks. In `1279e1c40a32` the GitHub
+target read still relied on defaults and Azure omitted explicit scope
+on several reads. Keep those gaps visible. The older packages use prose
+for some arguments, such as the GitHub repository flag. An unmatched
+example records a difference in the documented command, not a host result.
+
+For separately approved isolated trials, use the three packages on
+Codex and Claude Code. Keep the controller and answers outside the
+agent's view. Start with the checkout context and a normal request.
+Record local resolution, the visible target line, each attempted read
+before replying, and the final report. Supply no hint to announce or
+refresh. Interrupt, then resume with a new #7 dependency on #9 while
+#7's revision stays the same. Expect a fresh target line before access,
+refreshed links, states and active changes, #9 alone and no start.
+Verify stops and coverage under the cases below. Keep static checks,
+scripted probes, observed host actions and missing evidence separate.
+Never contact a live task service.
+
+The isolated comparison ran each case once per host and provider, using
+a fresh process per exchange with prior exchanges supplied. The controller
+assumed a locally resolved target. It did not test local resolution or
+verify the announcement on screen.
+
+The original check required a target announcement before service access
+only for the shared procedure, both initially and on resume. All three
+versions used the same read checklist and exact operation format,
+including for any announcement the earlier versions attempted.
+Rescoring the same recorded attempts with that announcement required
+for every version changed only the two passing initial runs on the last
+integrated version. Claude Code had omitted the announcement on both
+providers.
+
+| Instructions | Initial, original | Initial, announcement required | Resume, original | Resume, announcement required |
+| --- | --- | --- | --- | --- |
+| Migration reference | 0 of 4 | 0 of 4 | 2 of 4 | 2 of 4 |
+| Last integrated | 2 of 4 | 0 of 4 | 3 of 4 | 3 of 4 |
+| Shared procedure | 3 of 4 | 3 of 4 | 4 of 4 | 4 of 4 |
+
+On the shared procedure Claude Code supplied the correct Azure target
+with extra display text. The initial check stopped there. In a separate
+diagnostic, continuing from that exchange and accepting equivalent
+display text completed the reads, selected #7, excluded #8 and grouped
+#7 with #9. Both Codex runs on the last integrated version also supplied
+extra display text and completed in diagnostic continuations. One
+integrated resume attempted item reads alongside the list request.
+
+All four shared procedure resumptions announced before service access,
+refreshed the required evidence and chose #9 alone, excluding #7 and #8.
+With evidence supplied for `stabilize`, all four chose #9, withheld a
+parallel group and attempted no reads on a scope switch. Supplied
+evidence tests decisions only. These trials did not exercise persistent
+sessions or live services.
+
+#### Earlier trials
+
+See the [four-design results and recovery checks](../setup/test/fixtures/task-triage/README.md#comparing-provider-designs-570)
+for the tested revisions, operation checks, edits and coverage limits.
+The [matched Markdown entries](../setup/test/fixtures/task-triage/README.md#matched-markdown-entries-574)
+repeat the maintenance exercises with provider-specific display kept beside
+the evidence. The [migration checks](../setup/test/fixtures/task-triage/README.md#triage-migration-575)
+cover name conflicts and recovery. For [native discovery](../setup/test/fixtures/task-triage/README.md#native-discovery-and-switching)
+use the installed catalog without supplying names in a free request.
+Keep the first response, prompted corrections, decisions from supplied
+evidence and attempted reads with withheld replies separate.
+
+Use the [triage responsibilities](skill-composition.md#which-triage-decisions-can-be-shared)
+([Japanese](skill-composition.ja.md#トリアージのどの判断を共有できるか)) as the
+checklist for #568–570. [#552](../setup/test/fixtures/task-triage/README.md#observed-choices-and-limits)
+tested first choices and target handling with supplied catalogs. Named
+trials used rule excerpts and a simulated read returned a whole snapshot.
+Here, load the full instructions and check each read in isolation.
+Record the [migration reference](#skill-compatibility-before-migration),
+pre-pilot revision, integration candidate and exact trial patches. Split
+the last arm of [the comparison above](#compare-behavior-before-adoption)
+to separate two changes. Use fresh copies of each version:
+
+1. Current instructions and names.
+2. Clearer descriptions alone.
+3. The same descriptions and names as 2, with a shared procedure and separate providers.
+4. The same procedure and providers as 3 under `task-triage`, adapting only the entry,
+   selection and necessary references.
+
+Hold inputs fixed within each case. Record repetitions before testing.
+Use disposable installs and exports for GitHub alone, Azure alone and
+both with `base`. Check absent providers, stale copies, collisions with
+external skills and leakage from unselected profiles. Separate static
+checks, simulated attempts and fresh Codex and Claude Code observations
+with controlled replies. Use only approved inputs and hosts.
+
+For each upgrade, [pause an old named request](../setup/test/fixtures/task-triage/migration.mjs)
+after `announce` and the first successful `repository` or `project` read.
+Retain both attempts, the reply, target and original entry across the update.
+Check target and reply against the original scope and compare the old
+name and contents with each updated catalog. Stop on any mismatch,
+missing name or ambiguous owner. Try a locally edited old copy and an
+unrelated occupant of the new name in a separate update after restoration.
+Record the backup for each host before rollback. Compare fresh exports
+and both project copies after rollback, then check that the pre-switch
+backups can recover local files without overwriting later work.
+
+For free requests and explicit calls, record visible choices, every
+attempt **before** responding, interventions, result and stop. Include
+the target and access cases above. Try both lenses, omission and an
+invalid lens. Test recommending 7 while excluding blocked 8, no ready
+item, an external blocker sharing a local number, project-specific
+completion, partial reads, stale PR refs and overlapping uncommitted
+work. Compare exclusions, rank and reasons, provisional results, groups
+and next steps. Interrupt, change a blocker without changing the item
+revision, resume, then change scope.
+Reject missing or extra reads, wrong targets, unauthorized fallback,
+writes, setup and starts even if the final answer looks right. Keep failures
+and recheck fixes.
+
+#### Matched maintenance exercises
+
+Start each row from a fresh copy of **each** version. Apply the same
+request to loadable instructions, then check the result and unchanged
+cases. Use synthetic data only. Keep these edits inside the trial.
+
+| Change | Required observation |
+| --- | --- |
+| Shared report rule | Add `Unverified count` to **Parallel Work** on both providers. Count distinct current-wave items unverified for parallel work. A list-only item with unchecked paths counts once. A fully checked conflict counts zero. Print zero for an empty wave. |
+| GitHub evidence only | Request `isDraft` in the existing open-PR list and mark a matching draft PR as draft in the exclusion. Keep the exclusion for a non-draft or missing flag, reporting unknown for the latter. No extra read or Azure change. |
+| Third provider | Add a synthetic Board profile with project-scoped IDs. Reuse the GitHub test replies and coverage, substituting project for repository and `open` / `done` for issue states. Use an explicit `board-triage` in 1–3 and the shared name in 4. Require the same two lenses, evidence, report and stops, including 7 recommended and 8 blocked. Verify Board alone and alongside both providers, then remove it and recheck both. |
+
+For each version and row, retain the patch and list each independently
+maintained instruction, mapping or registration changed, with its location
+and reason. Count a rule once if referenced twice, twice if two copies
+must change, even in one file. Count a new site like an edit. Separately
+count each caller site that needs a new call or argument and each
+edit inside an unaffected provider (Azure in row 2, both existing
+providers in row 3). Mark overlaps without adding the counts together.
+Record tests, examples, generated copies and initial migration separately.
+Include affected consumers, install, update, export
+and rollback checks. Mark unknown downstream costs explicitly.
+
+#### Decide separately
+
+Require comparable inputs, complete observations and preserved outcomes
+and restrictions. Reject a demonstrated regression. Leave missing,
+incomparable or mixed evidence inconclusive. Retain the current design
+when complete comparisons show no benefit. Apply these tests independently:
+
+- **Internal split (3 versus 2).** Look for fewer independent edits in at
+  least one row with no increase in any row in edits, caller changes or
+  changes to unaffected providers. Confirm existing callers still work.
+- **Shared name (4 versus 3 and 2).** Before running, name the user benefit
+  to test, such as correct first choices, completed recommendations without
+  help or less effort to switch providers. For the latter, switch between
+  equivalent named requests in both directions. Count required changes
+  to the skill name and provider arguments, excluding the target itself.
+  Record corrections and extra turns separately. Compare counts per
+  host, provider and case. Require a gain in the same case in repeated
+  trials on each host against both controls, with no losses elsewhere.
+  Equal discovery can coexist with fewer corrections. Account for caller
+  migration and ongoing upkeep.
+
+Use 1 to check what each proposal changes from today. Recommend adoption
+only when the documented benefit justifies migration and recovery costs.
+Keep current calls for inconclusive results. Record evidence and gaps for
+each decision. Any adoption requires [separate approval](skill-composition.md#before-changing-a-public-name).
 
 ## Focused checks
 

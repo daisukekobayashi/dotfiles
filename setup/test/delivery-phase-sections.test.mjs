@@ -283,8 +283,8 @@ test("phase prerequisites match independent sets, including hosted and resumed r
 test("installed delivery callers share the workflow and resume before and after publication", async (t) => {
   const install = await createFixture();
   t.after(install.cleanup);
-  const callers = ["github-issue-delivery", "azure-devops-work-item-delivery"];
-  const local = ["delivery-common", ...callers, "github-pr-publish", "azure-devops-pr-publish"];
+  const providers = ["github-common", "azure-devops-common"];
+  const local = ["delivery-common", "task-delivery", ...providers, "pr-publish"];
   for (const name of local) {
     cpSync(path.resolve(skillRoot, "..", name), path.join(install.dotfiles, "skills/local", name), { recursive: true });
   }
@@ -294,8 +294,8 @@ test("installed delivery callers share the workflow and resume before and after 
     install, { cwd: install.project });
   assert.equal(result.status, 0, result.stderr);
 
-  for (const caller of callers) {
-    const root = path.join(install.project, ".agents/skills", caller);
+  for (const provider of providers) {
+    const root = path.join(install.project, ".agents/skills/task-delivery");
     const skill = readFileSync(path.join(root, "SKILL.md"), "utf8");
     assert.match(skill, /On resume, follow Delivery Completion's Resume/);
     const [, link] = skill.match(/\[Phase sections\]\(([^)]+)#phase-sections\)/);
@@ -310,7 +310,7 @@ test("installed delivery callers share the workflow and resume before and after 
     const sequence = common.match(/^## Delivery workflow\n([\s\S]*?)(?=^## )/m)[1];
     assert.match(sequence.replace(/\s+/g, " "), /Resume.*earliest incomplete phase.*verified publication.*merged PR/);
     assert.deepEqual([...sequence.matchAll(/^(\d+)\. /gm)].map(m => m[1]), ["1", "2", "3", "4", "5"]);
-    const publisher = caller === "github-issue-delivery" ? "github-pr-publish" : "azure-devops-pr-publish";
+    const publisher = "pr-publish";
     assert.ok(skill.includes("`" + publisher + "`"));
     const publish = readFileSync(path.resolve(root, "..", publisher, "SKILL.md"), "utf8");
     const [, reference] = publish.match(/\[PR publication\]\(([^)]+)\)/);
@@ -323,7 +323,10 @@ test("installed delivery callers share the workflow and resume before and after 
     for (const name of ["Resume", "Before publication", "After publication"]) {
       assert.ok(sections(before.stdout).has("references/completion.md#" + name), name);
     }
-    const extra = caller === "github-issue-delivery" ? ["Hosted review"] : [];
+    const guide = readFileSync(path.resolve(root, "..", provider, "references/task-delivery.md"), "utf8");
+    assert.ok(skill.includes("`" + provider + "` → `references/task-delivery.md`"));
+    assert.equal(guide.includes("`github-pr-codex-review-cycle`"), provider === "github-common");
+    const extra = provider === "github-common" ? ["Hosted review"] : [];
     const { status, stdout, stderr } = run(path.resolve(path.dirname(file), reader),
       "Resume, including after context compaction", "Merge", ...extra);
     assert.equal(status, 0, stderr);

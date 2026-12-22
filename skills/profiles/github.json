@@ -2,19 +2,20 @@
   "description": "GitHub workflow skills for issues, pull requests, and merge cleanup.",
   "external": [],
   "local": [
-    "github-issue-create",
-    "github-issue-review",
-    "github-issue-triage",
+    "task-create",
+    "github-common",
+    "task-spec-review",
+    "task-triage",
     "triage-common",
-    "github-issue-start",
-    "github-issue-delivery",
-    "github-worktree-cleanup",
-    "github-pr-create",
+    "task-start",
+    "task-delivery",
+    "worktree-cleanup",
+    "pr-create",
     "github-pr-ai-review-followup",
     "github-pr-review-request",
     "github-pr-codex-review-cycle",
-    "github-pr-publish",
+    "pr-publish",
     "github-pr-publish-and-ai-review-request",
-    "github-pr-review"
+    "pr-review"
   ]
 }

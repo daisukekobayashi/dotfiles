@@ -8,7 +8,7 @@ import test from "node:test";
 import { repoRoot } from "./skills-helpers.mjs";
 
 const skills = path.join(repoRoot, "skills/local");
-const script = path.join(skills, "github-pr-create/scripts/create-with-screenshots.mjs");
+const script = path.join(skills, "github-common/scripts/create-with-screenshots.mjs");
 const posix = { skip: process.platform === "win32" && "private delivery records require a POSIX host" };
 const hash = data => createHash("sha256").update(data).digest("hex");
 const template = "## Verification\nChecked\n\n- [ ] Keep this\nSecurity review: keep";
@@ -156,9 +156,9 @@ for (const mode of ["partial", "timeout", "foreign", "duplicate", "edited", "mov
 }
 
 test("only the delivery handoff reaches the helper, with existing PRs kept separate", () => {
-  const skill = name => readFileSync(path.join(skills, name, "SKILL.md"), "utf8").replace(/\s+/g, " ");
-  assert.match(skill("github-issue-delivery"), /explicit approval per image.*atomic edit safeguards/);
-  assert.match(skill("github-issue-delivery"), /recovery.*lastEditedAt.*null.*Never repeat a create/);
-  assert.match(skill("github-pr-publish"), /forward its .*screenshot selection.*Standalone publication never/);
-  assert.match(skill("github-pr-create"), /including standalone use, never attach files.*create-with-screenshots\.mjs/);
+  const delivery = readFileSync(path.join(skills, "github-common/references/task-delivery.md"), "utf8").replace(/\s+/g, " ");
+  assert.match(delivery, /explicit approval per image.*atomic edit safeguards/);
+  assert.match(delivery, /recovery.*lastEditedAt.*null.*Never repeat a create/);
+  assert.match(readFileSync(path.join(skills, "github-common/references/pr-publish.md"), "utf8").replace(/\s+/g, " "), /forward its .*screenshot selection.*Standalone publication never/);
+  assert.match(readFileSync(path.join(skills, "github-common/references/pr-create.md"), "utf8").replace(/\s+/g, " "), /including standalone use, never attach files.*create-with-screenshots\.mjs/);
 });

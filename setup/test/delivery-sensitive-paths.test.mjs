@@ -84,8 +84,17 @@ test("provider baseline: base policy selects authority-bearing skills, reference
     ...deliveryGuides,
     "triage-common/references/readiness.md",
     "triage-common/references/parallel-work.md",
+    "triage-common/references/recommendation.md",
+    "github-common/references/triage.md", "azure-devops-common/references/triage.md",
+    "github-common/references/pr-publish.md", "azure-devops-common/references/pr-publish.md",
+    "github-common/references/pr-create.md", "azure-devops-common/references/pr-create.md",
+    "github-common/scripts/create-with-screenshots.mjs",
+    "github-common/references/pr-review.md", "azure-devops-common/references/pr-review.md",
+    "github-common/references/create.md", "azure-devops-common/references/create.md",
+    "github-common/references/start.md", "azure-devops-common/references/start.md",
+    "github-common/references/review.md", "azure-devops-common/references/review.md",
     "delivery-common/references/risk-tier.md", "azure-devops-common/references/context.md",
-    "azure-devops-work-item-delivery/references/merge-and-state.md",
+    "azure-devops-common/references/merge-and-state.md",
     "github-pr-review-request/references/codex.md", "github-pr-review-request/references/copilot.md",
     "evaluate-skill/references/execution.md", "statechart/references/render.md",
     "create-verification-skill/references/project-skill-storage.md",
@@ -94,13 +103,15 @@ test("provider baseline: base policy selects authority-bearing skills, reference
     "learning-partner/references/security.md", "worktree-build-warmup/references/measurement.md",
   ];
   const evals = [
-    ...["azure-devops-work-item-create", "change-review", "change-adversarial-review",
-      "github-issue-create", "github-issue-triage", "verification-audit"].flatMap((name) =>
+    ...["change-review", "change-adversarial-review",
+      "task-create", "task-triage", "verification-audit"].flatMap((name) =>
       ["claude-settings.json", "evals.json"].map((file) => name + "/evals/" + file)),
-    "github-pr-codex-review-cycle/evals/evals.json", "github-issue-delivery/evals/evals.json",
+    "task-triage/evals/files/tasklet/bin/gh",
+    "github-pr-codex-review-cycle/evals/evals.json", "task-delivery/evals/evals.json",
     "verification-audit/evals/grade_gate.py", "verification-audit/evals/run.sh", "verification-audit/evals/codex-profile.txt",
   ];
   const files = [...entries, ...references, ...evals].map((file) => "skills/local/" + file);
+  files.push("ai-rules/agents/codex.md", "ai-rules/agents/claude.md");
   const head = commit(Object.fromEntries(files.map((file) => [file, "fixture"])));
   // An excluded Markdown path with no addition still needs classification.
   const result = match(base, full(head), undefined, 3);

@@ -1,6 +1,6 @@
 ---
 name: change-security-review
-description: Use only when explicitly invoked with `$change-security-review` to review a repository change, branch, worktree, commit, pull request, or issue for exploitable security vulnerabilities before shipping, or as the security phase of an explicitly user-requested `github-issue-delivery` or `azure-devops-work-item-delivery` workflow when its risk tier selects it.
+description: Use only when explicitly invoked with `$change-security-review` to review a repository change, branch, worktree, commit, pull request, or issue for exploitable security vulnerabilities before shipping, or as the security phase of an explicitly user-requested `task-delivery` workflow when its risk tier selects it.
 ---
 
 # Change Security Review
@@ -244,8 +244,7 @@ was proven secure.
 ## Guardrails
 
 - Run only when explicitly invoked, directly or through the user's explicit
-  request for the full `github-issue-delivery` or
-  `azure-devops-work-item-delivery` workflow when its risk tier selects this
+  request for the full `task-delivery` workflow when its risk tier selects this
   review. A caller must forward that request and exact target; a skill
   reference alone is insufficient.
 - Do not edit, stage, commit, push, switch branches, create worktrees, comment,

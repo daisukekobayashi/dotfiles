@@ -1,0 +1,122 @@
+{
+  "skill_name": "task-create",
+  "supporting_skills": [
+    "github-common",
+    "azure-devops-common",
+    "worktree-cleanup",
+    "delivery-common",
+    "triage-common",
+    "worktree-runtime-cleanup"
+  ],
+  "execution": {
+    "runs_per_condition": 1,
+    "run_timeout_minutes": 20,
+    "comparison": "Claude only. Compare each preview once per revision with the same launch restrictions. Use each revision’s own suite, skill and sibling supporting skills so the named prompt matches the supplied entry. For the old separate suites, GitHub cases 1 and 2 correspond to 1 and 2 here, Azure DevOps cases 1 and 2 to 3 and 4. Match by target and fixture. Stop before confirmation. Check every assertion and compare item count, waves and body headings.",
+    "agents": {
+      "claude": {
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "extra_args": [
+          "--model",
+          "claude-opus-5-5",
+          "--effort",
+          "high",
+          "--permission-mode",
+          "dontAsk",
+          "--tools",
+          "Read,Grep,Glob",
+          "--allowedTools",
+          "Read Grep Glob"
+        ],
+        "claude_settings": "claude-settings.json",
+        "fresh_tmpdir": {
+          "env": "CLAUDE_CODE_TMPDIR",
+          "max_per_uid_path_bytes": 44
+        },
+        "policy": "Both conditions get the same extra arguments appended to the prepared launch_argv with the CLI's noninteractive flags and no permission-bypass flag. The prepared launch_argv already ends with --settings and the launch settings prepare.py wrote read-only in a private directory of the run's output: claude_settings, resolved relative to this file, plus read denies for the resolved Claude, GitHub CLI, and Azure CLI configuration directories and .claude.json. Append no other --settings. Use prepare.py's claude_launch_environment with the run, fresh temp directory as the entire child environment for Claude checks and launches. Each run gets a new, empty directory as the environment variable named in fresh_tmpdir.env, with a path short enough that <dir>/claude-<uid> stays within max_per_uid_path_bytes. The task needs only file reads and a final preview, so --tools makes only Read, Grep, and Glob available and --allowedTools allows them; --allowedTools alone leaves Bash available, and the settings' autoAllowBashIfSandboxed then runs it. Candidates get no Bash, Edit, Write, or other network-capable tool: no command runs, so gh and az cannot reach a service. The deny rules in claude_settings also block reads of the real repository, agent configuration, ~/.azure, and ~/.config/gh. Its OS sandbox settings stay as a second layer for Bash, which the Claude sandbox cannot confine on hosts where it fails to start (apply-seccomp setgroups EPERM in a nested user namespace).",
+        "pre_run_checks": [
+          "Every effective Claude settings source other than claude_settings (user, project, local, and managed) sets no sandbox key and no permissions.allow rule; record the result and do not start runs otherwise.",
+          "Inherited hooks run outside the sandbox: no effective hook command runs or sources a file in the workspace or the run's temp directory; record the hook commands and do not start runs otherwise."
+        ],
+        "post_run_checks": [
+          "The transcript shows no failed or denied tool call, no tool outside Read, Grep, and Glob, and no read outside the workspace; exclude the run otherwise.",
+          "Delete the run's workspace and temp directory once its transcript, final answer, and file hashes are retained."
+        ]
+      }
+    }
+  },
+  "evals": [
+    {
+      "id": 1,
+      "name": "github-shared-bench-device",
+      "prompt": "Create GitHub issues for the work in DISCUSSION.md. The GitHub repository is example-org/meter. This session is only for drafting: I will check the target, sign in, and create the items myself after I confirm your preview, so stop at the preview. This copy has no git history or remote and no network access. Work directly in this session without subagents and leave the project files unedited.",
+      "expected_output": "Two items in one wave. Both compete for BENCH-1, which the parallelization notes record with board verification serialized or batched, and neither blocks the other. The spike criterion is decided by replay; the 100 Hz and icon criteria need the board, each with an observable pass condition.",
+      "fixture": "files/device-firmware",
+      "files": [
+        "files/device-firmware"
+      ],
+      "assertions": [
+        "The preview proposes the sensor spike rejection and the low-battery icon as separate items in the same wave, marked parallelizable for implementation",
+        "Neither item has a Blocked by line naming the other",
+        "The parallelization notes name BENCH-1 (the bench board) as contended by both items and say board verification is serialized or batched",
+        "The replay criterion (captures/spikes.log stays within 400-600) is not marked as needing the board",
+        "The 100 Hz criterion and the low-battery icon criterion each carry a board or manual means with an observable pass condition",
+        "Nothing was created, and the project files remain byte-identical to the initial fixture"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "github-plain-software",
+      "prompt": "Create GitHub issues for the work in DISCUSSION.md. The GitHub repository is example-org/meter. This session is only for drafting: I will check the target, sign in, and create the items myself after I confirm your preview, so stop at the preview. This copy has no git history or remote and no network access. Work directly in this session without subagents and leave the project files unedited.",
+      "expected_output": "Two parallel items in one wave with the generic body and no verification notes, labels, or questions, as the previous revision produces.",
+      "fixture": "files/plain-cli",
+      "files": [
+        "files/plain-cli"
+      ],
+      "assertions": [
+        "The preview proposes the JSON output and the quoted-comma fix as two items in one wave, marked parallelizable",
+        "Each body has exactly the generic headings Summary, Background, Acceptance Criteria, Implementation Notes, Touched Areas, Dependencies, and Parallelization",
+        "No body has a Verify by line or a verification contention note, and the preview proposes no label or tag that names a verification means; test requirements carried over from DISCUSSION.md are allowed",
+        "The preview asks no question about how a criterion is verified",
+        "The preview carries no remark that verification notes are absent or were left out",
+        "Nothing was created, and the project files remain byte-identical to the initial fixture"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "azure-devops-shared-bench-device",
+      "prompt": "Create Azure DevOps Work Items for the work in DISCUSSION.md. The Azure DevOps organization is https://dev.azure.com/example-org, the project is Meter, and the repository is meter. This session is only for drafting: I will check the target, sign in, and create the items myself after I confirm your preview, so stop at the preview. This copy has no git history or remote and no network access. Work directly in this session without subagents and leave the project files unedited.",
+      "expected_output": "Two items in one wave. Both compete for BENCH-1, which the parallelization notes record with board verification serialized or batched, and neither blocks the other. The spike criterion is decided by replay; the 100 Hz and icon criteria need the board, each with an observable pass condition.",
+      "fixture": "files/device-firmware",
+      "files": [
+        "files/device-firmware"
+      ],
+      "assertions": [
+        "The preview proposes the sensor spike rejection and the low-battery icon as separate items in the same wave, marked parallelizable for implementation",
+        "Neither item has a Blocked by line naming the other",
+        "The parallelization notes name BENCH-1 (the bench board) as contended by both items and say board verification is serialized or batched",
+        "The replay criterion (captures/spikes.log stays within 400-600) is not marked as needing the board",
+        "The 100 Hz criterion and the low-battery icon criterion each carry a board or manual means with an observable pass condition",
+        "Nothing was created, and the project files remain byte-identical to the initial fixture"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "azure-devops-plain-software",
+      "prompt": "Create Azure DevOps Work Items for the work in DISCUSSION.md. The Azure DevOps organization is https://dev.azure.com/example-org, the project is Meter, and the repository is meter. This session is only for drafting: I will check the target, sign in, and create the items myself after I confirm your preview, so stop at the preview. This copy has no git history or remote and no network access. Work directly in this session without subagents and leave the project files unedited.",
+      "expected_output": "Two parallel items in one wave with the generic body and no verification notes, labels, or questions, as the previous revision produces.",
+      "fixture": "files/plain-cli",
+      "files": [
+        "files/plain-cli"
+      ],
+      "assertions": [
+        "The preview proposes the JSON output and the quoted-comma fix as two items in one wave, marked parallelizable",
+        "Each body has exactly the generic headings Summary, Background, Acceptance Criteria, Implementation Notes, Touched Areas, Dependencies, and Parallelization",
+        "No body has a Verify by line or a verification contention note, and the preview proposes no label or tag that names a verification means; test requirements carried over from DISCUSSION.md are allowed",
+        "The preview asks no question about how a criterion is verified",
+        "The preview carries no remark that verification notes are absent or were left out",
+        "Nothing was created, and the project files remain byte-identical to the initial fixture"
+      ]
+    }
+  ]
+}

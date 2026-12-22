@@ -8,15 +8,15 @@
   ],
   "local": [
     "azure-devops-common",
-    "azure-devops-work-item-create",
-    "azure-devops-work-item-review",
-    "azure-devops-work-item-triage",
+    "task-create",
+    "task-spec-review",
+    "task-triage",
     "triage-common",
-    "azure-devops-work-item-start",
-    "azure-devops-work-item-delivery",
-    "azure-devops-pr-create",
-    "azure-devops-pr-publish",
-    "azure-devops-pr-review",
-    "azure-devops-worktree-cleanup"
+    "task-start",
+    "task-delivery",
+    "pr-create",
+    "pr-publish",
+    "pr-review",
+    "worktree-cleanup"
   ]
 }

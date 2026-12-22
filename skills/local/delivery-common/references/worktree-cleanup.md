@@ -1,7 +1,7 @@
 # Worktree cleanup
 
-Use this procedure from the GitHub or Azure DevOps cleanup skill. Steps 1–5
-and Caller preview belong to that provider. Use its checked branch, PR
+Use this procedure from `worktree-cleanup`. Steps 1–5 and Caller preview
+belong to the selected provider guide. Use its checked branch, PR
 lookups, `<facts>` and `<cleanup-script>`. Keep evidence private and omit
 sensitive values, including command arguments, from reports.
 

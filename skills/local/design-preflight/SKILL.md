@@ -1,6 +1,6 @@
 ---
 name: design-preflight
-description: Use only when explicitly requested with $design-preflight, through design-preflight-with-docs, or through the full github-issue-delivery or azure-devops-work-item-delivery workflow before implementation, to examine hard-to-change design decisions, durable architecture, compatibility assumptions, and one-way-door risks.
+description: Use only when explicitly requested with $design-preflight, through design-preflight-with-docs, or through the full task-delivery workflow before implementation, to examine hard-to-change design decisions, durable architecture, compatibility assumptions, and one-way-door risks.
 ---
 
 # Design Preflight
@@ -8,7 +8,7 @@ description: Use only when explicitly requested with $design-preflight, through 
 Run a controlled `grilling` pass before design or implementation. Keep the interface small and the default lightweight.
 
 A user's explicit request for `design-preflight-with-docs`, the full
-`github-issue-delivery` workflow, or the full `azure-devops-work-item-delivery`
+`task-delivery`
 workflow delegates this preflight. A caller must forward the request and issue
 or Work Item context; a reference to this skill alone is insufficient.
 

@@ -75,6 +75,7 @@ test("the candidate matches both #478 decisions and empty write traces", async (
 
 for (const target of [github, azure]) {
   const { provider } = target;
+  const service = provider === "azure" ? "azure-devops" : provider;
   const scope = { target, head: original };
 
   test(provider + " reports requirements without a PR, dispatch or invented review history", () => {
@@ -148,9 +149,9 @@ for (const target of [github, azure]) {
     const source = { repo, branch, base, head };
     const ref = "refs/heads/" + branch;
     const pr = { ...source, number: target.pr, links: [] };
-    const request = provider === "github" ? "github-pr-publish-and-ai-review-request" : "azure-devops-pr-publish";
+    const request = provider === "github" ? "github-pr-publish-and-ai-review-request" : "pr-publish";
     const existing = provider === "github" ? { ...pr, head: changed } : null;
-    const input = { ...source, existing, request, verified: true, clean: true, nextBranch: "topic/8",
+    const input = { ...source, existing, request, service, verified: true, clean: true, nextBranch: "topic/8",
       next: { ...source, verified: true, clean: true } };
     // Interrupt after the real local push, before the pilot can return a result.
     const interrupted = new Error("lost push receipt");
@@ -165,6 +166,7 @@ for (const target of [github, azure]) {
     if (provider === "github") {
       push.next = { unattempted: true, scope: { request, target: { ...source, branch: "topic/8" } }, end: true };
     }
+    if (service === "azure-devops") push.scope.service = service;
     assert.deepEqual(history(), [push]);
     const previous = history().at(-1);
     const [sha, name] = git("ls-remote", "--heads", remote, ref).split("\t");
@@ -213,9 +215,9 @@ for (const target of [github, azure]) {
     const { file, git, head, log, history } = workspace(t, target);
     const { repo, branch, base } = target;
     const source = { repo, branch, base, head };
-    const request = provider === "github" ? "github-pr-publish" : "azure-devops-pr-publish";
+    const request = "pr-publish";
     const pr = { ...source, number: target.pr, links: [] };
-    const input = { ...source, request, clean: true, verified: true, existing: { ...pr, head: changed } };
+    const input = { ...source, request, service, clean: true, verified: true, existing: { ...pr, head: changed } };
     const remote = file(repo);
     const ref = "refs/heads/" + branch;
     git("init", "--bare", "--template=", "-q", remote);
@@ -248,10 +250,10 @@ for (const target of [github, azure]) {
     const { log, history, head } = workspace(t, target);
     const { repo, branch, base } = target;
     const source = { repo, branch, base, head };
-    const request = provider === "github" ? "github-pr-publish" : "azure-devops-pr-publish";
+    const request = "pr-publish";
     const pr = { ...source, number: target.pr, links: [] };
     const existing = { ...pr, head: changed };
-    const input = { ...source, request, existing, clean: true, verified: true };
+    const input = { ...source, request, service, existing, clean: true, verified: true };
     const remoteTip = { repo, branch, head };
     const attempts = [];
     const interrupted = publish(input, (op, destination) => { attempts.push([op, destination]); });
@@ -279,10 +281,10 @@ for (const target of [github, azure]) {
   test(provider + " resumes across publication without repeating a push or PR creation", () => {
     const { repo, base, branch } = target;
     const source = { repo, base, branch, head: original };
-    const caller = provider === "github" ? "github-issue-delivery" : "azure-devops-work-item-delivery";
-    const request = provider === "github" ? "github-pr-publish" : "azure-devops-pr-publish";
-    const handoff = { caller, authorized: { request: caller, target: source } };
-    const before = { ...source, request, clean: true, verified: false, handoff };
+    const caller = "task-delivery";
+    const request = "pr-publish";
+    const handoff = { caller, service, authorized: { request: caller, target: source } };
+    const before = { ...source, request, service, clean: true, verified: false, handoff };
     assert.equal(publish(before, assert.fail).result.status, "blocked");
     const ready = { ...before, verified: true };
     const writes = [];

@@ -18,18 +18,16 @@ import { isDeepStrictEqual as same } from "node:util";
 
 const combined = "github-pr-publish-and-ai-review-request";
 const cycle = "github-pr-codex-review-cycle";
-const delivery = "github-issue-delivery";
+const delivery = "task-delivery";
 const review = "github-pr-review-request";
 const blocked = { status: "blocked" };
 const uncertain = operation => ({ status: "uncertain", operation });
 
 export const callers = {
-  "github-pr-create": ["github-pr-publish"],
-  "github-pr-publish": [cycle, combined, delivery],
+  "pr-create": ["pr-publish"],
+  "pr-publish": [cycle, combined, delivery],
   [combined]: [],
   [review]: [cycle, combined],
-  "azure-devops-pr-create": ["azure-devops-pr-publish"],
-  "azure-devops-pr-publish": ["azure-devops-work-item-delivery"],
 };
 
 function matchesSource(pr, target) {
@@ -93,7 +91,7 @@ function create(input, target, attempt, azure, progress) {
   const { existing, selection, digest, approvals } = input;
   const links = azure ? authorizedLinks(input) : [];
   const attaching = input.handoff?.caller === delivery && (selection || digest || approvals);
-  if (attaching && !approved(selection, digest, approvals, target)) return blocked;
+  if (attaching && (azure || !approved(selection, digest, approvals, target))) return blocked;
   if (attaching) progress.expected = selection.images;
   if (links.length) progress.links = links;
   if (existing) {
@@ -195,6 +193,7 @@ function scopeOf(input) {
   if (headRepo) target.headRepo = headRepo;
   // Preserve scope equality after a JSON round trip through a progress record.
   const scope = { request, target };
+  if (request === "pr-create" || request === "pr-publish") scope.service = input.service;
   for (const key of ["handoff", "digest", "selection", "workItems", "allowedLinks"]) {
     if (input[key] !== undefined) scope[key] = input[key];
   }
@@ -230,6 +229,15 @@ function runTarget(input, attempt, next, prefixVerified = true) {
   };
   if (prior && !same(prior.scope, scope)) return finish(blocked);
   if (!Object.hasOwn(callers, request)) return finish(blocked);
+  if (request === "pr-create" || request === "pr-publish") {
+    if (!["github", "azure-devops"].includes(input.service)) return finish(blocked);
+    if (handoff && request === "pr-publish" &&
+        (handoff.caller === delivery ? handoff.service !== input.service : !handoff.caller?.startsWith(input.service + "-"))) return finish(blocked);
+    if (request === "pr-create" && handoff && (handoff.caller !== "pr-publish" || handoff.service !== input.service ||
+        handoff.lookup === undefined || (handoff.lookup !== null && handoff.lookup !== input.existing?.number))) {
+      return finish(blocked);
+    }
+  }
   if (Object.hasOwn(input, "headRepo") && !headRepo) return finish(blocked);
   if (handoff && (!callers[request].includes(handoff.caller) ||
       !same(handoff.authorized, { request: handoff.caller, target }))) return finish(blocked);
@@ -261,7 +269,7 @@ function runTarget(input, attempt, next, prefixVerified = true) {
     return finish(requestReviews(pr, provider, attempt));
   }
 
-  const azure = request.startsWith("azure-devops-");
+  const azure = request === "pr-create" || request === "pr-publish" ? input.service === "azure-devops" : request.startsWith("azure-devops-");
   if (request.endsWith("-create")) {
     if (!input.pushed) return finish(blocked);
   } else {

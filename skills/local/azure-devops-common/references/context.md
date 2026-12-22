@@ -37,7 +37,7 @@ Resolution rules:
   target. When they name different targets and the user named none, ask.
 - Target resolution does not choose a push remote. A skill that pushes chooses
   it by the push target rule in
-  [`azure-devops-pr-publish`](../../azure-devops-pr-publish/SKILL.md#resolve-the-target).
+  [the Azure DevOps publication guide](pr-publish.md#resolve-the-target).
 - Compare git remote context with `az devops configure --list` defaults.
 - Stop if organization, project, or repository cannot be resolved to one target.
 - Stop if git remote context conflicts with `az devops` defaults.
@@ -52,7 +52,7 @@ Resolution rules:
 - Require explicit confirmation before destructive local cleanup.
 - Delete a remote branch only when the user explicitly asks, or confirms a
   deletion that the remote branch deletion check in
-  [`azure-devops-worktree-cleanup`](../../azure-devops-worktree-cleanup/SKILL.md)
+  the Azure DevOps guide `references/worktree-cleanup.md`
   step 5 proposed. That confirmed deletion, conditioned on the expected SHA with
   `--force-with-lease`, is not a force push under the next rule.
 - Never force push, reset, rebase, amend, merge, complete a PR, set auto-complete,

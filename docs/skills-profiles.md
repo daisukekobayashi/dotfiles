@@ -80,6 +80,14 @@ User-scope regeneration preserves externally synchronized skills under `synced/`
 
 ## Updating and rolling back local skills
 
+For the coordinated [task skill switch](skill-composition.md#what-would-moving-to-task-triage-require),
+follow its staging order before changing any source files. Updating sources
+first can break both hosts' old links. A skills-only install leaves host
+rules untouched. Save both source and installed rules before switching.
+Shell setup composes `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`.
+Check named environments too, including Codex's `AGENTS.md` and Claude
+Code's `rules/10-claude.md` link or copy.
+
 Before updating dotfiles, record the current commit and your setup command.
 Save local edits separately. Project setup replaces selected copies and
 reports the backup path for edited managed copies.
@@ -106,8 +114,11 @@ Target layout:
 ```text
 skills/
   local/
-    github-pr-create/
-    github-issue-start/
+    pr-create/
+    pr-publish/
+    pr-review/
+    task-create/
+    task-start/
     ...
   profiles/
     base.json
@@ -127,16 +138,16 @@ Custom skills live under `skills/local/<name>`.
 
 ### GitHub Workflow Composition
 
-Issue tasks use `github-issue-create`, `github-issue-triage`,
-`github-issue-review`, and `github-issue-start` as needed. The start skill
+Issue tasks use `task-create`, `task-triage`,
+`task-spec-review`, and `task-start` as needed. The start skill
 prepares an isolated worktree and continues implementation.
-`github-worktree-cleanup` removes completed local worktrees and branches after
+`worktree-cleanup` removes completed local worktrees and branches after
 safety checks and approval, and proposes deleting the remote branch when its tip
 still matches the merged PR head.
 
-`github-pr-create` creates or reuses a PR from a published branch;
-`github-pr-publish` owns verification, commit, push, and PR creation.
-`github-pr-review` provides a read-only review. Request AI review with
+`pr-create` creates or reuses a PR from a published branch;
+`pr-publish` owns verification, commit, push, and PR creation.
+Explicitly request a read-only assessment with `$pr-review 41` or `/pr-review 41`. Request AI review with
 `$github-pr-review-request #123 codex`, `copilot`, or `both`. Provider-specific
 procedures live in that skill's `references/` directory.
 
@@ -147,7 +158,7 @@ the verified fixes, and invokes its Writeback phase. It does not automatically
 request another review after fixes. Composite skills own ordering and handoffs;
 underlying skills own operation details.
 
-`github-issue-delivery` coordinates the full issue workflow: isolated worktree,
+`task-delivery` coordinates the full issue workflow: isolated worktree,
 a `shared-understanding` of each issue, `design-preflight-with-docs`,
 implementation, local reviews, PR publication, the hosted review decision,
 confirmed merge, and confirmed local cleanup. Before each new hosted request,
@@ -156,8 +167,8 @@ current PR comparison locally, directly or through focused follow-up. Retargetin
 the PR can invalidate that coverage even when the head stays the same. For Codex, the
 verified provider identifies the family even if the model ID is unknown.
 A user or repository instruction requiring hosted review always takes precedence.
-Invoke delivery with issue numbers, for example `/github-issue-delivery 12 36` in Claude Code or
-`$github-issue-delivery 12 36` in Codex. Use `base,github` for its prerequisites.
+Invoke delivery with issue numbers, for example `/task-delivery GitHub issues 12 36` in Claude Code or
+`$task-delivery GitHub issues 12 36` in Codex. Use `base,github` for its prerequisites.
 Both hosts use the `change-review` and `change-adversarial-review` skills and
 run each in a fresh subagent of the current host, reporting the reduced
 independence. Another tool, such as Codex through the installed Codex plugin's
@@ -242,17 +253,20 @@ adapters.
   what happens, when, and at what depth. This covers the risk tier, review
   selection, completion and merge gates, and human review recommendations and
   the points where approval is required.
-- Provider delivery skills (`github-issue-delivery` and
-  `azure-devops-work-item-delivery`) own how each phase is performed on their
-  provider: PR creation and publication, API and CLI calls, hosted review
+- `task-delivery` binds each target to its original service and follows
+  `references/task-delivery.md` in `github-common` or `azure-devops-common`.
+  These guides own provider operations, including publication, API and CLI calls, hosted review
   cycles, and provider-specific state such as Work Item links and state
   transitions. They reference `delivery-common` for shared policy instead of
   restating it, and forward approvals to the component skills they call, such
-  as `github-pr-publish`, which keep their own approval rules.
+  as `pr-publish`, which keep their own approval rules.
   Per-tier review effort, including the hosted review round limits, is shared
   policy in the Risk Tier's table. How a hosted review runs and when its delta
   needs another round, such as the Codex trigger and the material-delta test,
-  stay in the provider's skill.
+  stay in the provider's guide.
+- Publish delegates PR creation to `pr-create`. It decides when to create,
+  reuse or stop. Each provider's `references/pr-create.md` owns its reads,
+  writes and result checks.
 
 `delivery-common` holds the Worker Dialogue (worker dispatch through the start
 skill, workers draft the shared understanding and design preflight, the
@@ -268,11 +282,11 @@ end-of-delivery follow-up candidate reporting and creation). Its `SKILL.md` says
 the calling workflow owns how its hosted review runs and approvals. Its
 Delegated Authorization section states once how a caller passes the user's
 request, exact target, and existing approvals to the skills it calls; the PR,
-review request, and delivery skills of both providers link it, and each keeps
+review request, and `task-delivery` link it, and each keeps
 its own approval model. Its Missing Prerequisites section states once that a
 missing skill, reviewer, or tool stops the phase that needs it for the affected
 targets and is reported as a blocker, never installed, substituted, or skipped;
-both provider delivery skills and Local Review link it. Besides a user's
+`task-delivery` and Local Review link it. Besides a user's
 per-head exception for a required security review, which
 [Risk Tier](../skills/local/delivery-common/references/risk-tier.md#select-the-security-review)
 states, its Optional Workflows reference states once the other exception: an
@@ -286,9 +300,9 @@ statuses under `Optional workflows:`. Its Phase Delegation
 reference states once how the coordinator hands every component-skill call
 after implementation (publication, the hosted review cycle, the cleanup
 preview, and cleanup) to an agent while it keeps the user dialogue, finding
-assessment, and merge; both provider delivery skills link it. The shared text is
+assessment, and merge; `task-delivery` links it. The shared text is
 provider-neutral: it names the task and task closure, and marks where the
-calling workflow adds its own items. Each provider skill lists only those
+calling workflow adds its own items. Each provider guide lists only those
 additions next to its link, such as the hosted review outcome on GitHub or the
 proposed Work Item state transitions on Azure DevOps.
 
@@ -311,14 +325,12 @@ Delivery keeps a brief [verification summary](../skills/local/delivery-common/re
 in the PR body for the published head. Sharing artifacts requires separate
 explicit approval.
 
-Shared delivery policy lives in `delivery-common`; restating it in a provider
-delivery skill is drift. A policy change that applies to both providers edits
+Shared delivery policy lives in `delivery-common`. A policy change that applies to both providers edits
 `delivery-common` once and updates the ownership statement and the frontmatter
 `description` in `delivery-common/SKILL.md` to match. Provider-only policy stays
-in the provider skill. Both provider skills deliberately keep one short
-restatement as a local guard that tests pin: the one-line run of the shared safe
-branch name check (see [Shared Scripts](#shared-scripts)) in their resume
-paragraph, before any command uses the recorded branch. The rest of resume
+in the provider guide. On resume, `task-delivery` runs the shared safe
+branch name check (see [Shared Scripts](#shared-scripts)) before any
+command uses the recorded branch. The rest of resume
 lives in Delivery Completion, and the shared understanding status gate lives
 only in the Worker Dialogue.
 
@@ -333,9 +345,8 @@ follow-up issue. Intentional provider differences are not drift. They are:
   review round limit, hosted re-review condition, or return from hosted fixes
   to local review.
 
-Both provider delivery skills link the same `delivery-common` files;
-`setup/test/skills-wiring-delivery.test.mjs` fails when one provider adds or
-drops such a link.
+`setup/test/skills-wiring-delivery.test.mjs` checks the shared links in
+`task-delivery` and the procedures for each selected provider.
 
 [ADR 0001](adr/0001-pstack-principles-in-delivery.md) records how pstack
 principles and optional pstack workflows are to enter the shared delivery
@@ -374,11 +385,11 @@ caller that branches on unsafe also accepts a non-zero exit whose stderr is one
 or more `unsafe branch name:` lines and nothing else. The start, delivery, PR,
 Codex review cycle, and cleanup skills of both providers check their branch.
 The PR create and publish skills also check their base or target branch.
-`azure-devops-work-item-start` skips
+For Azure DevOps, `task-start` skips
 comparing an open PR only for a name outside that ASCII set, exit 3, or a
 non-zero exit whose stderr is one or more `unsafe branch name:` lines and
 nothing else, and stops on any other failure. Worktree paths, the
-head owner (which `github-pr-create` checks with its own rule), and base
+head owner (which `pr-create` checks with its own rule), and base
 branches outside the PR create and publish skills are not checked by it.
 `tests/check_branch_name.bats` covers the script.
 
@@ -388,7 +399,7 @@ explicit `<branch>:refs/heads/<branch>` refspec; with more than one remote and
 none named, ask, even when exactly one of them names the repository. In a fork
 layout `gh repo view` can resolve the parent, so the one matching remote may be
 the parent; asking covers every fork layout without per-remote API lookups, and
-`github-pr-create` still verifies the created PR's head repository. The caller
+`pr-create` still verifies the created PR's head repository. The caller
 passes the repository it resolved (`--github <host> <owner>/<repo>` or
 `--azure <org> <project> <repo>`), and the script reads only local git
 configuration and remote URLs, with no `gh`, `az`, or network call. `resolve`
@@ -404,13 +415,12 @@ approval and permission rules still see it. Exit 0 means the check passed, 2 is
 a usage error, and 3 means the check failed: the caller asks the user to name the
 remote after `resolve`, and stops and reports after `pre` or `post`. Any other
 status means the check could not run and stops the push. The GitHub and Azure
-DevOps publish skills, `github-pr-create` on direct invocation, and
+DevOps publish skills, `pr-create` on direct GitHub invocation, and
 `github-pr-codex-review-cycle` on a resume without the captured remote run it.
 `tests/check_push_target.bats` covers the script.
 
 `check-cleanup-targets.mjs` holds the **remote branch deletion check** and the
-**cleanup target manifest** for `github-worktree-cleanup` and
-`azure-devops-worktree-cleanup`. `remote` proposes deleting the remote branch
+**cleanup target manifest** for `worktree-cleanup`. `remote` proposes deleting the remote branch
 only when the PR's head repository is not a fork, the push target rule resolves
 its remote and that remote names the PR head repository,
 the PR is merged (completed on Azure DevOps), the branch is not the default
@@ -435,9 +445,39 @@ remote branch and cleanup continues without it, while `manifest --preview` and
 `compare` stop the cleanup. Any other status means the check could not run and
 stops the cleanup. `tests/check_cleanup_targets.bats` covers the script.
 
+### Request a recommendation
+
+In this development version, explicitly name `task-triage` on either service.
+Try `$task-triage GitHub github.com/example/demo` on Codex or
+`/task-triage Azure DevOps example/demo/export` on Claude Code.
+For one specification, use `$task-spec-review GitHub issue #7` on Codex or
+`/task-spec-review Azure DevOps Work Item 7` on Claude Code. Both hosts
+support either service. Report specification quality separately from
+whether work can start.
+
+To draft items, use ordinary language or name `$task-create GitHub` or
+`/task-create Azure DevOps`. Include the request and target. An offline
+draft can use an explicit unverified target. Before submission, verify
+the current repository, preview the exact items and links and wait for
+explicit confirmation. Changing the target or fields requires a new preview.
+
+For workspace preparation alone try `$task-start GitHub issue #7, workspace only`
+or `/task-start Azure DevOps Work Item 7, workspace only`. Free requests
+can also select Start. A provider profile alone covers ordinary advice.
+Include `base` for workspace preparation and Azure PR branch checks.
+A missing required check stops that step.
+
+Selecting both profiles installs each entry once. Read only the matching
+`references/create.md`, `references/triage.md`, `references/review.md` or `references/start.md` in `github-common` or
+`azure-devops-common`. Triage never invokes Review. A missing or excluded
+helper makes these calls unavailable for that service. A direct dependency,
+such as an Azure workflow linking to its context guide, prevents exclusion.
+Never borrow evidence from another install or the sources behind a link.
+Before an ordinary update, check the [switch and recovery procedure](skill-composition.md#what-would-moving-to-task-triage-require).
+
 ### Triage Lenses
 
-`github-issue-triage` and `azure-devops-work-item-triage` rank actionable
+`task-triage` ranks actionable
 items by a lens passed at invocation as
 `lens=<name>`: `deliver` (the default) puts core features first without
 undermining long-term foundations, and `stabilize` puts severity, user impact,
@@ -457,10 +497,9 @@ shared by every lens (alignment with repository guidance, clear acceptance
 criteria, moderate blast radius, deferring broad, ambiguous, high-risk, or
 future-scope work, and trackers as coordination items), each lens's rules, and
 the report lines. How foundation, contract, or policy-setting items rank
-belongs to the lens. Each provider triage skill owns only where it reads the
+belongs to the lens. Each provider guide specifies where to read the
 signals on its provider, such as labels and milestones on GitHub or the
-Severity and Priority fields on Azure DevOps, and
-links `triage-common` instead of restating its rules. A priority signal counts
+Severity and Priority fields on Azure DevOps. A priority signal counts
 as severity when no severity signal exists; otherwise severity is inferred from
 the item body and marked inferred.
 
@@ -475,7 +514,7 @@ that no triage skill restates the shared ranking rules.
 
 ### Triage Detail Reads
 
-The triage skills place every open item from list data first: list fields,
+The triage procedure places every open item from list data first: list fields,
 native blocking and parent-child relationships reduced to IDs and states, and
 the repository guidance. They read an item's full text, description and
 comments, only for the detail band: the next item, the items that run in
@@ -492,23 +531,20 @@ The selection uses no description template, so it works for projects that
 write items differently. A dependency or severity written only in the text of
 an item outside the band stays unread, and can change a ranking only through
 that item; the list-only items in the report show where. `triage-common` owns
-these rules in `references/detail-reads.md`, and each provider triage skill
+these rules in `references/detail-reads.md`, and each provider guide
 owns only its fetch commands.
 
 ### Standalone Read-Only Skills
 
-The read-only skills of each provider profile work when that profile is
-installed alone, without `base`: `github-issue-triage`, `github-issue-create`,
-and `github-issue-review` in `github` and `azure-devops-work-item-triage`,
-`azure-devops-work-item-create`, and `azure-devops-work-item-review` in
-`azure-devops`.
-They may create issues or Work Items but never push or open a pull request, so
-they need no [shared script](#shared-scripts) and nothing else from `base`.
+Each provider profile alone supports `task-triage` and `task-spec-review`
+without `base`. Both are read-only. The same profiles also include `task-create`,
+which creates items with explicit confirmation.
+None of these skills pushes or opens PRs or requires a [shared script](#shared-scripts).
 
 The Azure DevOps skills read `azure-devops-common/references/context.md`, whose
 target resolution uses only the remotes in the accepted remote URL shapes and
 the `az devops` defaults. It does not choose a push remote; only a skill that
-pushes does, by the push target rule in [`azure-devops-pr-publish`](../skills/local/azure-devops-pr-publish/SKILL.md#resolve-the-target).
+pushes does, by the push target rule in [`pr-publish`](../skills/local/azure-devops-common/references/pr-publish.md#resolve-the-target).
 
 `setup/test/skills-wiring-profiles.test.mjs` copies each provider profile alone
 and, from each of these skills, checks every Markdown link and every backtick
@@ -563,7 +599,7 @@ Include:
 - `repo-execution-context`, `change-review`, `change-adversarial-review`, `change-security-review`, and runtime isolation local skills
 - `delivery-common` for the shared worker dialogue, committed-snapshot local review procedure, risk tier, and delivery completion policy
 - `shared-understanding`, which before design preflight reads an issue or Work Item back to the user with a before/after example and settles with them what it decides and what it leaves undecided
-- `worktree-build-warmup`, explicit-only (`$worktree-build-warmup` on Codex, `/worktree-build-warmup` on Claude Code), which sets a project up once so new worktrees copy build outputs from the main worktree or share a concurrency-safe build cache; the start skills run the warmup through the project's documented worktree setup, and its recipes record which toolchains were measured
+- `worktree-build-warmup`, explicit-only (`$worktree-build-warmup` on Codex, `/worktree-build-warmup` on Claude Code), which sets a project up once so new worktrees copy build outputs from the main worktree or share a concurrency-safe build cache; `task-start` runs the warmup through the project's documented worktree setup, and its recipes record which toolchains were measured
 - the twenty-nine local skills adapted from Lauren Tan's pstack, described under [Adapted from pstack](#adapted-from-pstack)
 - `git-commit`
 
@@ -725,8 +761,7 @@ explicit user invocation outside their designated delivery steps. Codex
 keeps `policy.allow_implicit_invocation: false`. For Claude Code,
 `arena`, `blast-radius`, `evaluate-skill`, and `benchmark-checklist` omit
 `disable-model-invocation` so their designated steps can invoke them in an
-explicitly requested `github-issue-delivery` or
-`azure-devops-work-item-delivery` workflow. Their descriptions and body guards
+explicitly requested `task-delivery` workflow. Their descriptions and body guards
 enforce that scope. The other skills set `disable-model-invocation: true`.
 Use `$skill-name` in Codex or `/skill-name` in Claude Code. References from
 another skill do not activate these workflows; `architect` compares alternatives
@@ -841,7 +876,7 @@ listed above. A later comparison updates this pin and the rows together.
 | `correct` | Deferred | `principle-encode-lessons-in-structure` and the [#392](https://github.com/daisukekobayashi/dotfiles/issues/392) path turn repeated mistakes into checks. Promote when [#404](https://github.com/daisukekobayashi/dotfiles/issues/404) or a later audit records a repeated agent mistake that they did not turn into a check. |
 | `create-formal-verification-skill` | Adopted | [`create-formal-verification-skill`](../skills/local/create-formal-verification-skill/SKILL.md#source): explicit invocation, shared project skill storage without the `verify-` prefix, `statechart` named without a link, tool downloads under existing approvals, and the scratch break in a disposable worktree or copy. `principle-prove-it-works` carries its offer. |
 | `create-verification-skill` | Adopted | [`create-verification-skill`](../skills/local/create-verification-skill/SKILL.md#source): explicit invocation, project-owned targets, protected user files, and scoped evidence storage; the feature-map example stores proof under an explicit evidence directory. |
-| `figure-it-out` | Covered | `github-issue-delivery` and `design-preflight`; leaves out a decision-logged playbook for work outside an issue. |
+| `figure-it-out` | Covered | `task-delivery` and `design-preflight`; leaves out a decision-logged playbook for work outside an issue. |
 | `how` | Adopted | [`how`](../skills/local/how/SKILL.md#source): direct investigation for narrow questions, bounded delegation without Cursor model routing, and a read-only scope. |
 | `in-your-own-words` | Covered | `shared-understanding`'s one-sentence readback of an existing written request, issue, or Work Item; leaves out restating goals from the conversation alone, with no written request. |
 | `interrogate` | Adopted | [`interrogate`](../skills/local/interrogate/SKILL.md#source): explicit invocation and a read-only review; delivery's `change-adversarial-review` owns run-to-prove. |
@@ -875,6 +910,7 @@ GitHub workflow skills:
 
 - `gh-cli`
 - custom GitHub issue, pull request, AI review, and merge cleanup skills from `skills/local/`
+- `task-delivery`, `worktree-cleanup`, `pr-publish`, `pr-create`, `pr-review`, `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
 - `triage-common` for the [triage lenses](#triage-lenses)
 
 GitHub `issue` skills map to Azure DevOps `work-item` skills when using the Azure DevOps provider profile.
@@ -916,30 +952,30 @@ Azure DevOps workflow skills:
 
 - `azure-devops-cli`
 - `azure-devops-common`
-- `azure-devops-work-item-create`
-- `azure-devops-work-item-review`
-- `azure-devops-work-item-triage`
+- `task-create`
+- `task-spec-review`
+- `task-triage`
 - `triage-common`
-- `azure-devops-work-item-start`
-- `azure-devops-work-item-delivery`
-- `azure-devops-pr-create`
-- `azure-devops-pr-publish`
-- `azure-devops-pr-review`
-- `azure-devops-worktree-cleanup`
+- `task-start`
+- `task-delivery`
+- `pr-create`
+- `pr-publish`
+- `pr-review`
+- `worktree-cleanup`
 
-`azure-devops-work-item-start` prepares an isolated worktree and continues into
-implementation. `azure-devops-pr-create` creates or reuses a PR, while
-`azure-devops-pr-publish` handles verification, commit, and push before delegating
-PR creation. `azure-devops-worktree-cleanup` removes completed work's local
+`task-start` prepares an isolated worktree and continues into
+implementation. `pr-create` creates or reuses a PR, while
+`pr-publish` handles verification, commit, and push before delegating
+PR creation. `worktree-cleanup` removes completed work's local
 branches and worktrees, and proposes deleting the remote source branch when its
 tip still matches the completed PR's merged source.
 
-`azure-devops-work-item-delivery` coordinates the full Work Item workflow for
+`task-delivery` coordinates the full Work Item workflow for
 Azure Boards and Azure Repos Git on Azure DevOps Services: isolated worktree, `shared-understanding`,
 `design-preflight-with-docs`, implementation, both local reviews, PR publication,
 confirmed merge, and confirmed local cleanup. Invoke it with Work Item IDs, for
-example `/azure-devops-work-item-delivery 123 456` in Claude Code or
-`$azure-devops-work-item-delivery 123 456` in Codex. Use `base,azure-devops` for its
+example `/task-delivery Azure DevOps Work Items 123 456` in Claude Code or
+`$task-delivery Azure DevOps Work Items 123 456` in Codex. Use `base,azure-devops` for its
 prerequisites. GitHub and Azure delivery share the `delivery-common` worker dialogue, in
 which workers draft and the coordinator asks the user, the local review
 procedure, the completion policy, and the same host-specific reviewers. An explicit full delivery request
@@ -947,7 +983,7 @@ selects delegated preflight, adversarial review, and publication, subject to the
 governing approval rules; merge and cleanup require separate target-specific
 confirmation. Work Item state transitions need explicit intent and actual state
 verification. Resume records stay in temporary agent-work storage. PR publication
-uses `azure-devops-pr-publish`; no hosted AI review request/follow-up cycle is run.
+uses `pr-publish`; no hosted AI review request/follow-up cycle is run.
 Required policies, CI, and human approvals still gate merging.
 
 Work Item link and state-transition rules are maintained in the
@@ -962,15 +998,15 @@ GitHub to Azure DevOps workflow mapping:
 
 | GitHub skill | Azure DevOps skill |
 |---|---|
-| `github-issue-create` | `azure-devops-work-item-create` |
-| `github-issue-review` | `azure-devops-work-item-review` |
-| `github-issue-triage` | `azure-devops-work-item-triage` |
-| `github-issue-start` | `azure-devops-work-item-start` |
-| `github-issue-delivery` | `azure-devops-work-item-delivery` |
-| `github-pr-create` | `azure-devops-pr-create` |
-| `github-pr-publish` | `azure-devops-pr-publish` |
-| `github-pr-review` | `azure-devops-pr-review` |
-| `github-worktree-cleanup` | `azure-devops-worktree-cleanup` |
+| `task-create` | `task-create` |
+| `task-spec-review` | `task-spec-review` |
+| `task-triage` | `task-triage` |
+| `task-start` | `task-start` |
+| `task-delivery` | `task-delivery` |
+| `pr-create` | `pr-create` |
+| `pr-publish` | `pr-publish` |
+| `pr-review` | `pr-review` |
+| `worktree-cleanup` | `worktree-cleanup` |
 
 ### `frontend`
 
@@ -1084,6 +1120,64 @@ Threat model: the person running export and the dotfiles checkout are trusted. E
   skills-bundle.json   # Manifest
 ```
 
+For every standalone installation, merge the matching `AGENTS.md` or
+`CLAUDE.md` separately. Copying only `skills/` omits the rule to stop on
+unavailable explicit calls.
+
+**Standalone updates to shared task skills.** Copying over an old bundle leaves
+retired skills available. The rule for unavailable calls cannot stop them.
+
+1. Pause use on all affected hosts. Check user and project catalogs, including
+   named environments. Confirm ownership and contents against the previous
+   bundle, its manifest and install records. Check declared names, physical
+   paths, links and aliases. Stop before changing anything on edits, conflicts
+   or uncertainty. A matching name alone does not establish ownership.
+   Check both included and retained callers. Delivery needs a compatible
+   Create entry and guide, and GitHub Create recommends Start. If an
+   exclusion breaks either side of a call, stop before moving anything
+   and export the affected profiles together with matching callers and guides.
+2. Keep a verified backup of the old trees, rules, manifests and local changes
+   outside discovery paths. Move aside only confirmed bundle directories being
+   replaced or retired. Leave unrelated entries intact. Copy whole packages
+   into vacant paths. Merge the rules, preserving local instructions, and
+   update callers.
+3. Switch included entries with their selected common packages. For `task-triage`,
+   retire `github-issue-triage` and `azure-devops-work-item-triage`. For
+   `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.
+   Switch `task-delivery` with `base`, Start, Publish, the GitHub cycle where
+   selected, and each provider’s `references/task-delivery.md`. Include
+   GitHub’s `scripts/compare-pr-diff.mjs` or Azure’s `scripts/pr-screenshots.mjs`
+   and `references/merge-and-state.md` as applicable. Retire
+   `github-issue-delivery` and `azure-devops-work-item-delivery` without aliases.
+   Stop if any retained phase expects an older name, guide or script.
+   Switch `worktree-cleanup` together with affected Delivery callers, selected
+   `references/worktree-cleanup.md` guides, `delivery-common` and `worktree-runtime-cleanup`.
+   Retire `github-worktree-cleanup` and `azure-devops-worktree-cleanup` without aliases.
+   Stop before a partial update would leave any caller without its cleanup procedure.
+   Switch `pr-publish` with `task-delivery`, GitHub composite workflows,
+   the shared publication procedure, selected `references/pr-publish.md` and `pr-create`.
+   Retire `github-pr-publish` and `azure-devops-pr-publish` without aliases.
+   For `pr-create`, switch the selected Publish callers and `references/pr-create.md` files
+   together and retire `github-pr-create` and `azure-devops-pr-create`. On GitHub check
+   `github-common/scripts/create-with-screenshots.mjs` too. Stop before changes if
+   a partial update would break any caller, including retained older Publish versions.
+   For `pr-review`, retire `github-pr-review` and `azure-devops-pr-review`.
+   Switch the selected providers’ `references/pr-review.md` files together with the entry.
+   For `task-create`, retire `github-issue-create` and `azure-devops-work-item-create`.
+   Switch the selected `references/create.md` and Delivery callers together.
+   For `task-start`, retire `github-issue-start` and `azure-devops-work-item-start`.
+   Switch the Start guides, Delivery, GitHub Create and recommendation examples together.
+   Even if only installing Triage, move to the common guides. Leave excluded
+   workflows and unrelated entries alone. Stop before making changes if an
+   older Triage still requires a Review package being retired. Verify loaded
+   rules, selected guides and absent retired calls in fresh sessions on each
+   host. Keep old requests stopped.
+4. To roll back, repeat the checks and preserve later edits separately. Set
+   aside the verified replacements and restore exact prior packages, rules
+   and callers. Avoid overlays in either direction. In fresh sessions compare
+   the catalog and loaded rules against the backup. Restore Review with
+   `references/triage.md` only if it was present, and remove no unrelated files.
+
 The bundle is built only from `skills/local/<name>/`, `skills/profiles/`, and `ai-rules/`. It never contains `claude/settings.json`, `codex/config.toml`, `codex/profiles/`, MCP configuration, or any other file.
 
 Every exported skill, selected or added as a dependency, must have a regular file named exactly `SKILL.md` at its root. Every file name in a skill must be valid UTF-8. Each selected local skill is copied as a whole directory, including `scripts/` and `references/`, with its executable bits. The top-level `evals/` directory is skipped: it holds development fixtures for this repository. A symbolic link inside a selected skill, or a selected skill directory that is itself a symbolic link, fails the export.
@@ -1116,8 +1210,8 @@ A skill name mentioned in prose, such as a workflow skill that runs `change-revi
   "expandedProfiles": ["github"],
   "agents": ["codex", "claude-code"],
   "local": [
-    { "name": "delivery-common", "origin": "dependency", "requiredBy": ["github-issue-delivery"] },
-    { "name": "github-issue-delivery", "origin": "profile" }
+    { "name": "delivery-common", "origin": "dependency", "requiredBy": ["task-delivery"] },
+    { "name": "task-delivery", "origin": "profile" }
   ],
   "excluded": [],
   "external": [{ "source": "owner/repo", "skills": ["name"] }],

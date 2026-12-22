@@ -167,7 +167,9 @@ by mechanism and severity and groups verified off-list defects across both
 reviewers. The decision rule is fixed before any run and counts only valid runs. `tests/skill_evals_test.py` checks that the named cases exist
 and share their inputs. Results stay in ignored storage and are not committed.
 
-The `github-issue-triage` suite checks that triage under the detail band, which
+The `task-triage` suite supplies `triage-common` and the GitHub evidence guide
+in `github-common` without invoking Review. It checks that triage under
+the detail band, which
 reads issue text only where the recommendation depends on it, keeps the
 recommendation of a triage that reads every issue in full. Each of its four
 scenarios is an offline snapshot of list data, native relationships, and issue
@@ -176,8 +178,8 @@ supersedes an item, a list-only item whose touched areas overlap the next item,
 and a control in which no read changes a placement. Each scenario has a
 `default` case and a `full-read` case with the same files and expected answer;
 the full-read prompt names every open issue for a detail read. The fixture's
-`bin/gh` answers only the `gh` command forms that the skill's `SKILL.md`
-documents, from `.snapshot/issues.json`, with their exact `--json` field sets
+`bin/gh` answers only the `gh` command forms that the GitHub guide
+`references/triage.md` documents, from `.snapshot/issues.json`, with their exact `--json` field sets
 and `--jq` expressions, which it evaluates itself; it refuses everything else
 with exit 1, no stdout, and a fixed stderr line. Only the documented
 `gh issue view` form returns an issue's body and comments, so the call log
@@ -305,7 +307,7 @@ contaminated run is excluded and its case reported as missing coverage. Coverage
 multi-turn dialogue, the `grilling` sub-skill (not a sibling skill, so it cannot be
 supplied), and the parts that only `design-preflight-with-docs` adds.
 
-The `github-issue-create` and `azure-devops-work-item-create` suites share
+The GitHub and Azure DevOps cases in `task-create` share
 byte-identical fixtures and assertions, and their prompts differ only in the
 target. `shared-bench-device` has two items whose touched areas do not overlap
 but that need the same bench board for verification, and one criterion that a
@@ -317,9 +319,11 @@ make `~/.azure` and `~/.config/gh` unreadable. Bash is left out because the
 Claude OS sandbox can fail to start on a host (apply-seccomp `setgroups`
 EPERM in a nested user namespace), which makes every Bash call fail. A run with
 a failed or denied tool call is excluded. A run ends at the preview, because the skill waits for a
-confirmation that a noninteractive run never gives. A revision runs each case
-once per version, with the previous revision's skill exported as the
-`--skill-source` snapshot.
+confirmation that a noninteractive run never gives. Run each case once per version. Use each revision's
+own suite, entry and supporting packages so the prompt matches the
+supplied skill. Match the old GitHub cases 1–2 to cases 1–2 and the old
+Azure DevOps cases 1–2 to cases 3–4 by target and fixture. The new case
+names carry the provider prefix.
 
 `bats tests/setup_pstack_skills.bats tests/skill_evals.bats` checks both agent
 layouts and preparation behavior. Those checks do not establish real-model
