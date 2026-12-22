@@ -144,11 +144,17 @@ async function run([marker, file, pin, action, index, ...extra]) {
     return body.includes(heading) ? undefined : hash(body) !== descriptionHash;
   }
   function checkNoReferences(body) {
-    // Decode unreserved URL characters once for filename matching only.
-    const text = body.replace(/%([0-9a-f]{2})/gi, (escape, hex) => {
-      const char = String.fromCharCode(Number.parseInt(hex, 16));
-      return /[a-z0-9._~-]/i.test(char) ? char : escape;
-    }).toLowerCase();
+    // Resolve Markdown spellings of filename characters before URL escapes.
+    // Only the extra-reference check uses this text, never the required block.
+    const text = body.replace(/\\([.%-])/g, "$1").replaceAll("&percnt;", "%").replaceAll("&period;", ".")
+      .replace(/&#(?:([0-9]{1,7})|[xX]([0-9a-fA-F]{1,6}));/g, (ref, decimal, hex) => {
+        const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
+        return code < 128 ? String.fromCharCode(code) : ref;
+      })
+      .replace(/%([0-9a-f]{2})/gi, (escape, hex) => {
+        const char = String.fromCharCode(Number.parseInt(hex, 16));
+        return /[a-z0-9._~-]/i.test(char) ? char : escape;
+      }).toLowerCase();
     check(!body.includes(heading) && selected.every(i => !text.includes(i.name)), "duplicate screenshot references");
   }
   function checkPlacement(body, markdown) {

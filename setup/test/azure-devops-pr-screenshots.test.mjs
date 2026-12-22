@@ -140,22 +140,41 @@ test("publish approved bytes once and reject missing, changed, reordered or extr
   assert.equal(writes().length, 2);
 });
 
-test("detect percent-encoded extra references without decoding the required block", posix, async t => {
-  const { run, state, save, writes } = fixture(t, "Progress 50% (%zz, %ff)");
+test("detect extra attachment references without decoding the required block", posix, async t => {
+  const { run, state, save, writes } = fixture(t, "Progress 50% (%zz, %ff) &#123; &#xFF; &percnt; " + "b".repeat(64));
   run("upload 0");
   const { markdown } = run("prepare");
   const ref = markdown.split("\n\n").find(line => line.startsWith("!["));
   const encoded = ref.replace("verification-", "verification%2D");
+  const [key] = ref.match(/[a-f0-9]{64}/);
+  const code = key.charCodeAt(0);
+  const hex = code.toString(16);
+  const escaped = ref.replace("verification-", "verification\\-");
+  const numeric = ref.replace(key, "&#" + code + ";" + key.slice(1));
+  const mixed = ref.replace(key, "&percnt;" + hex + "\\%" + key.charCodeAt(1).toString(16) + key.slice(2));
   const original = state().body;
   save({ ...state(), body: markdown.replace(ref, encoded) });
   run("verify", "", /missing or changed/);
   save({ ...state(), body: original + "\n" + markdown });
-  assert.equal(run("verify").descriptionChanged, false);
+  const verified = run("verify");
+  assert.equal(verified.descriptionChanged, false);
+  assert.equal(verified.bodyHash, hash(state().body));
+  save({ ...state(), body: "Recorded ID: " + key + "\n" + markdown });
+  assert.equal(run("verify").descriptionChanged, true);
   for (const [name, action, text] of [
     ["before", "verify", encoded + "\n" + markdown],
     ["after", "verify", markdown + "\n" + ref.replace("verification-", "%76erification%2d").replace(".png", "%2Epng")],
+    ["escaped link", "verify", escaped.slice(1) + "\n" + markdown],
+    ["named punctuation", "verify", markdown + "\n" + ref.replace(".png", "&period;png")],
+    ["decimal", "verify", numeric + "\n" + markdown],
+    ["hex", "verify", markdown + "\n" + ref.replace(key, "&#x" + hex + ";" + key.slice(1))],
+    ["encoded percent", "verify", markdown + "\n" + ref.replace(key, "&#37;" + hex + key.slice(1))],
+    ["mixed", "verify", mixed + "\n" + markdown],
+    ["prepare escaped", "prepare", original + "\n" + escaped],
+    ["prepare numeric", "prepare", original + "\n" + numeric],
     ["prepare", "prepare", original + "\n" + encoded],
-    ["upload", "upload 1", original + "\n" + encoded]
+    ["upload", "upload 1", original + "\n" + encoded],
+    ["upload mixed", "upload 1", original + "\n" + mixed]
   ]) {
     await t.test(name, () => {
       save({ ...state(), body: text });

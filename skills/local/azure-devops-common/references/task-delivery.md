@@ -136,11 +136,13 @@ them against `descriptionHash`. Recheck the actual approvals,
 report hash, local evidence and exact PR bindings each time. Require a
 successful result matching the recorded roles, IDs and gaps. The helper
 checks links, live head, local and remote bytes. It requires the exact
-Markdown once, with no other reference to a selected image, including
-filenames with percent-encoded unreserved characters. Missing, changed,
-duplicated or reordered content fails. Surrounding text and line breaks
-can change. The returned `bodyHash` covers the full actual description,
-including all line breaks. Never fetch URLs from the description.
+Markdown once, with no other reference to a selected image. The helper
+checks for extra filenames in images and ordinary links, accounting for
+Markdown escapes, character references and percent-encoded unreserved
+URL characters. Missing, changed, duplicated or reordered content fails.
+Surrounding text and line breaks can change. The returned `bodyHash`
+covers the full actual description, including all line breaks. Never
+fetch URLs from the description.
 
 `pending rendered confirmation` means only the references passed. For
 example, an open code fence can display literal Markdown. Before advancing,
