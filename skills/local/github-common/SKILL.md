@@ -1,6 +1,6 @@
 ---
 name: github-common
-description: Internal GitHub guides for pr-publish, pr-create, pr-review, task-create, task-spec-review, task-triage and task-start. Do not invoke directly.
+description: Internal GitHub guides for local workflow skills. Do not invoke directly.
 disable-model-invocation: true
 ---
 

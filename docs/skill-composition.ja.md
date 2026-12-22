@@ -191,6 +191,9 @@ GitHub はホストと所有者、Azure は組織・プロジェクト・リポ�
   編集、作業ツリーの準備、着手はしません。GitHub のブロッカーと子 issue は
   リポジトリまで区別し、Azure の先行項目と子項目はプロジェクト固有の完了条件で判定します。
   外部の `triage` には置き換えられません。
+- **後片付け**は #598 で `worktree-cleanup` に統一しました。公開した PR の両リポジトリ、両 ref、
+  版と作業ツリーを照合し、サービス別にマージを確認します。一覧と事前確認では削除しません。
+  委任中に中断したら停止し、残りは単独で調査し直し、新たに確認を得ます。
 - **PR 公開**は #596 で `pr-publish` に統一しました。共通手順で検証、必要な commit、push、作成を順に行います。
   対象の照合と結果の確認は選択したサービスの `references/pr-publish.md` を使います。
   サービスが不明、または必要な資料がない場合は停止します。旧名は使えません。
@@ -383,6 +386,8 @@ Azure DevOps では組織、プロジェクト、リポジトリを示します�
 | 廃止する名前 | Codex の置換例 | Claude Code の置換例 |
 | --- | --- | --- |
 | `github-pr-create` | `$pr-create GitHub` | `/pr-create GitHub` |
+| `github-worktree-cleanup` | `$worktree-cleanup GitHub` | `/worktree-cleanup GitHub` |
+| `azure-devops-worktree-cleanup` | `$worktree-cleanup Azure DevOps` | `/worktree-cleanup Azure DevOps` |
 | `github-pr-publish` | `$pr-publish GitHub` | `/pr-publish GitHub` |
 | `azure-devops-pr-create` | `$pr-create Azure DevOps` | `/pr-create Azure DevOps` |
 | `azure-devops-pr-publish` | `$pr-publish Azure DevOps` | `/pr-publish Azure DevOps` |
@@ -431,6 +436,9 @@ Azure DevOps では組織、プロジェクト、リポジトリを示します�
    #587 直前の `520e0d052903` に戻すなら共通の推薦・レビューと元の内部資料を維持します。
    サービス別の Start、Delivery、GitHub の起票、推薦の資料を戻し、
    `task-start` と新しい `references/start.md` の残存がないことを確認します。
+   #598 直前の `c6b340ca0aa8` に戻す場合は、対象の旧入口、Delivery、サービス別資料、
+   共通手順とプロファイルをまとめて復元します。`worktree-cleanup` がないことを確認し、
+   すでに停止・削除した対象を照合して、実行済みの操作を繰り返さないでください。
    #596 直前の `dddad31b9d1a` に戻す場合は、旧 Publish、呼び出し元、共通手順、
    サービス別パッケージ、`pr-create` とプロファイルをまとめて復元し、`pr-publish` の検出がないことを確認します。
    再開前に push と PR の結果を照合し、復元のために再実行しません。
@@ -493,7 +501,7 @@ Codex と Claude Code がスキルの説明を提示し、明示的に選んだ�
 [比較基準](testing.md#skill-compatibility-before-migration)は `d90b79d` です。
 `beads`、`beads-issue-create`、`beads-issue-triage`、`beads-issue-worktree`、
 `beads-merge-cleanup` の廃止後は11プロファイル、ローカル68件、外部の取得元と名前の組が64件です。
-推薦の入口を統合してローカル67件になりました。仕様レビュー2件を共通の入口と GitHub の内部資料に置き換えても総数は同じです。Start の統合で66件、起票の統合で65件、PR レビューの統合で64件、PR 作成の統合で63件、PR 公開の統合で62件になります。GitHub と Azure DevOps は `triage-common` を共有します。
+推薦の入口を統合してローカル67件になりました。仕様レビュー2件を共通の入口と GitHub の内部資料に置き換えても総数は同じです。Start の統合で66件、起票の統合で65件、PR レビューの統合で64件、PR 作成の統合で63件、PR 公開の統合で62件、後片付けの統合で61件になります。GitHub と Azure DevOps は `triage-common` を共有します。
 [現在の期待値](../setup/test/skills-current.mjs)は[固定した一覧](../setup/test/skills-baseline.mjs)に廃止を反映します。
 `workbench` は `base`、`docs`、`browser`、`research` を含みます。
 
@@ -563,7 +571,7 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 | `github-pr-publish-and-ai-review-request` | Named | 対象ごとに公開後に両レビューを依頼。一部成功を保持し、失敗時は次の対象の前で停止。指摘対応はしない。 |
 | `github-pr-codex-review-cycle` | Named, delivery | 修正や順序を守った書き戻しにはレビュー済み head が必要。公開、依頼、実際の Codex レビュー、`github-pr-ai-review-followup` を調整する。 |
 | `github-pr-ai-review-followup` | Task, delegated | 既存の指摘の判断と修正を準備。`delivery-common` の分類・証拠規則に従い、返信・解決のプレビューと承認後の実行を分ける。 |
-| `github-worktree-cleanup`, `azure-devops-worktree-cleanup` | Task, delivery | 調査は対象一覧を返して終了できる。削除にはサービス別のマージ証拠、対象ごとの承認、`delivery-common` の検査、`worktree-runtime-cleanup` が必要。 |
+| `worktree-cleanup` | Task, delivery | 調査は対象一覧を返して終了できる。削除にはサービス別のマージ証拠、対象ごとの承認、`delivery-common` の検査、`worktree-runtime-cleanup` が必要。 |
 
 ### 外部の責務
 

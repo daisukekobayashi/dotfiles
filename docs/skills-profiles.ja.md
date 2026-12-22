@@ -139,7 +139,7 @@ skills/
 Issue の仕事には、必要に応じて `task-create`、
 `task-triage`、`task-spec-review`、`task-start` を使います。
 `start` は独立した worktree を準備し、実装まで進めます。
-`github-worktree-cleanup` は安全確認と承認を経て、完了した仕事のローカル
+`worktree-cleanup` は安全確認と承認を経て、完了した仕事のローカル
 worktree とブランチを削除します。リモートブランチの先頭がマージ済み PR の
 head と一致する場合は、その削除も提案します。
 
@@ -395,8 +395,7 @@ remote URL の形のいずれかである必要があります。指定された
 記録した remote がない状態で再開した `github-pr-codex-review-cycle` がこの
 スクリプトを実行します。`tests/check_push_target.bats` がスクリプトをテストします。
 
-`check-cleanup-targets.mjs` は `github-worktree-cleanup` と
-`azure-devops-worktree-cleanup` の**リモートブランチ削除の確認**と
+`check-cleanup-targets.mjs` は `worktree-cleanup` の**リモートブランチ削除の確認**と
 **クリーンアップ対象マニフェスト**を扱います。`remote` は、PR の head リポジトリが
 fork でなく、push 先のルールで remote が解決でき、その remote が PR の head リポジトリを指し、
 PR がマージ済み（Azure DevOps
@@ -861,7 +860,7 @@ GitHub workflow skill:
 
 - `gh-cli`
 - `skills/local/` 配下の自作 GitHub issue, pull request, AI review, merge cleanup skill
-- `pr-publish`、`pr-create`、`pr-review`、`task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
+- `worktree-cleanup`、`pr-publish`、`pr-create`、`pr-review`、`task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
 - [Triage レンズ](#triage-レンズ) 用の `triage-common`
 
 Azure DevOps provider profile では, GitHub の `issue` skill に相当するものを `work-item` skill として扱います.
@@ -912,12 +911,12 @@ Azure DevOps workflow skill:
 - `pr-create`
 - `pr-publish`
 - `pr-review`
-- `azure-devops-worktree-cleanup`
+- `worktree-cleanup`
 
 `task-start` は独立した worktree を準備し、実装まで進めます。
 `pr-create` は PR の作成・再利用を担当し、
 `pr-publish` は検証・commit・push の後に PR 作成を委譲します。
-`azure-devops-worktree-cleanup` は完了した作業のローカル branch と worktree を削除します。
+`worktree-cleanup` は完了した作業のローカル branch と worktree を削除します。
 リモートの source branch の先頭が完了済み PR のマージ元と一致する場合は、その削除も提案します。
 
 `azure-devops-work-item-delivery` は Azure DevOps Services の Azure Boards と
@@ -955,7 +954,7 @@ GitHub と Azure DevOps の workflow 対応:
 | `pr-create` | `pr-create` |
 | `pr-publish` | `pr-publish` |
 | `pr-review` | `pr-review` |
-| `github-worktree-cleanup` | `azure-devops-worktree-cleanup` |
+| `worktree-cleanup` | `worktree-cleanup` |
 
 ### `frontend`
 
@@ -1092,6 +1091,10 @@ Profile add/remove の補助コマンドは初期実装の対象外にします�
    項目には触れません。空いた先へパッケージごとにコピーし、既存の指示を残して
    ルールを統合します。呼び出し元も更新します。
 3. 配布対象の入口と選択した内部パッケージを一緒に切り替えます。
+   `worktree-cleanup` は対象の Delivery、各サービスの `references/worktree-cleanup.md`、
+   `delivery-common`、`worktree-runtime-cleanup` と一緒に切り替えます。
+   `github-worktree-cleanup` と `azure-devops-worktree-cleanup` は別名を残さず退役します。
+   一部だけの更新で呼び出し元が必要な手順を失う場合は、変更前に停止します。
    `pr-publish` は両 Delivery、GitHub の複合手順、共通の公開手順、対象の
    `references/pr-publish.md`、`pr-create` と一緒に切り替えます。
    `github-pr-publish` と `azure-devops-pr-publish` は別名を残さず退役します。

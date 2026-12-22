@@ -261,7 +261,7 @@ change without overwriting content or posting a comment.
 Check and present the merge under Delivery Completion's Merge confirmation,
 adding the hosted review outcome or verified skip and any remaining review
 threads. When it combines the confirmations, have a fresh agent use
-`github-worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation.
+`worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation.
 
 #### GitHub merge comment
 
@@ -279,7 +279,7 @@ before cleanup, including when someone else merged the PR.
 
 ### 5. Confirm cleanup and verify completion
 
-Delegate `github-worktree-cleanup` for this issue's branch and worktree to a
+Delegate `worktree-cleanup` for this issue's branch and worktree to a
 fresh agent under Phase Delegation. Pass the verified merge evidence. Let it
 inspect runtime resources, return the exact targets including any remote branch
 it proposes for the coordinator to confirm with the user, and perform its

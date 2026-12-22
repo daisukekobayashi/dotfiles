@@ -225,7 +225,7 @@ and mergeability. Keep source-HEAD concurrency limits explicit.
 Check and present the merge under Delivery Completion's Merge confirmation,
 adding the required policies and the proposed state-transition scope. When it
 combines the confirmations, have a fresh agent use
-`azure-devops-worktree-cleanup`'s caller preview for the cleanup targets under
+`worktree-cleanup`'s caller preview for the cleanup targets under
 Phase Delegation. Prepare [Review decisions](../delivery-common/references/review-decisions.md)
 and follow [PR Overview comment](references/merge-and-state.md#pr-overview-comment)
 to preview, approve, post and verify the review record. Complete the PR as
@@ -235,7 +235,7 @@ that reference describes.
 
 After verifying actual PR completion, the merged source/merge commit and the
 [PR Overview comment](references/merge-and-state.md#pr-overview-comment),
-delegate `azure-devops-worktree-cleanup` for the exact item branch/worktree to a
+delegate `worktree-cleanup` for the exact item branch/worktree to a
 fresh agent under Phase Delegation. Pass merge evidence and let it inspect
 runtimes, return the exact resources including any remote branch it proposes
 for the coordinator to confirm with the user, separately unless Delivery

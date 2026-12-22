@@ -341,8 +341,9 @@ test("change review skills are explicit-only and share target selection", async 
     "skills/local/change-security-review/SKILL.md",
     "skills/local/github-issue-delivery/SKILL.md",
     "skills/local/azure-devops-work-item-delivery/SKILL.md",
-    "skills/local/github-worktree-cleanup/SKILL.md",
-    "skills/local/azure-devops-worktree-cleanup/SKILL.md",
+    "skills/local/worktree-cleanup/SKILL.md",
+    "skills/local/github-common/references/worktree-cleanup.md",
+    "skills/local/azure-devops-common/references/worktree-cleanup.md",
     "skills/local/pr-publish/SKILL.md",
     "skills/local/azure-devops-common/SKILL.md",
     "skills/local/azure-devops-common/references/context.md",
@@ -798,10 +799,8 @@ test("Codex review runs stop only the process trees they started", async () => {
   ));
   assert.match(localReview, /Run the Codex-routed reviewers for one pinned head in parallel as one set; only when the host cannot run them concurrently, run them one at a time and report that\./);
 
-  for (const cleanup of ["github-worktree-cleanup", "azure-devops-worktree-cleanup"]) {
-    const skill = flat(await readText(path.join(repoRoot, "skills", "local", cleanup, "SKILL.md")));
-    assert.match(skill, /Before removal, follow `\.\.\/worktree-runtime-cleanup\/SKILL\.md` for the/, cleanup);
-  }
+  const entry = flat(await readText(path.join(repoRoot, "skills/local/worktree-cleanup/SKILL.md")));
+  assert.match(entry, /Before removal, follow `\.\.\/worktree-runtime-cleanup\/SKILL\.md` for the confirmed worktree only at the point step 7 specifies/);
 });
 
 test("the risk tier table scales the delivery procedure", async () => {
@@ -872,20 +871,20 @@ test("the risk tier table scales the delivery procedure", async () => {
   assert.match(completion, /explicitly accepts the cleanup targets, and, after the merge, every cleanup safety check passes and the targets match the preview as the cleanup skill's Caller preview defines/);
 
   for (const [delivery, cleanup] of [
-    ["github-issue-delivery", "github-worktree-cleanup"],
-    ["azure-devops-work-item-delivery", "azure-devops-worktree-cleanup"],
+    ["github-issue-delivery", "github-common"],
+    ["azure-devops-work-item-delivery", "azure-devops-common"],
   ]) {
     const skill = flat(await readText(path.join(repoRoot, "skills", "local", delivery, "SKILL.md")));
     assert.match(skill, /combined only where Delivery Completion's Merge confirmation allows/, delivery);
     assert.doesNotMatch(skill, /use the mode the tier's Tier procedure selects/, delivery);
-    assert.match(skill, new RegExp(`use \`${cleanup}\`'s caller preview for the cleanup targets`), delivery);
+    assert.match(skill, /use `worktree-cleanup`'s caller preview for the cleanup targets/, delivery);
     assert.doesNotMatch(skill, /requires? separate confirmation for the specific PR merge/, delivery);
     assert.doesNotMatch(skill, /\bthree\b/, delivery);
     if (delivery === "azure-devops-work-item-delivery") {
       assert.match(skill, /this workflow\s+runs no hosted AI review rounds/, delivery);
     }
 
-    const cleanupSkill = flat(await readText(path.join(repoRoot, "skills", "local", cleanup, "SKILL.md")));
+    const cleanupSkill = flat(await readText(path.join(repoRoot, "skills", "local", cleanup, "references/worktree-cleanup.md")));
     const preview = cleanupSkill.match(/## Caller preview ([\s\S]*?)(?= ## |$)/)?.[1];
     assert.ok(preview, `${cleanup}: missing Caller preview`);
     assert.match(preview, /Remove and stop nothing\./, cleanup);
@@ -912,29 +911,36 @@ test("both providers separate inspection, recovery and approved cleanup", async 
   assert.match(rules, /--after-worktree-removal --confirmed-sha256 '<original digest>'.*skip the runtime stop and worktree removal/);
   assert.match(rules, /original `--no-worktree` confirmation.*Skip runtime cleanup and worktree removal/);
   assert.match(rules, /After deletion verify the exact local ref.*Require exit 0 and `absent`.*9\. Delete the confirmed remote branch.*Verify each result against the approved inventory/);
-  const link = "[`check-cleanup-targets.mjs`](../delivery-common/scripts/check-cleanup-targets.mjs) resolved from this skill's directory";
+  const entry = flat(await readText(path.join(repoRoot, "skills/local/worktree-cleanup/SKILL.md")));
+  assert.ok(entry.includes("Read [Worktree cleanup](../delivery-common/references/worktree-cleanup.md) first."));
+  assert.match(entry, /On interruption apply.*Return blocked for interrupted delegation or preview.*For inspection only.*return the inventory even if merge evidence is unavailable/);
+  assert.match(entry, /Never redirect.*both repositories and refs.*Stop on conflict.*Stop if excluded, missing.*Never borrow another catalog/);
+  for (const service of ["github", "azure-devops"]) {
+    assert.ok(entry.includes("`" + service + "-common` → `references/worktree-cleanup.md`"));
+  }
+  assert.ok(entry.includes("`<cleanup-script>` is [`check-cleanup-targets.mjs`](../delivery-common/scripts/check-cleanup-targets.mjs) resolved from this skill's directory."));
+  assert.ok(entry.includes("6. Follow [Confirmation and execution](../delivery-common/references/worktree-cleanup.md#confirmation-and-execution) through step 10."));
+  assert.match(entry, /## Guardrails .*merge approval alone does not authorize cleanup.*require explicit confirmation.*Never delete an unmerged branch.*Remove a remote branch only when step 5 proposed it and the user confirmed it/);
   for (const [cleanup, provider] of [
-    ["github-worktree-cleanup", "--github '<host>' '<owner>/<repo>'"],
-    ["azure-devops-worktree-cleanup", "--azure '<org>' '<project>' '<repo>'"],
+    ["github-common", "--github '<host>' '<owner>/<repo>'"],
+    ["azure-devops-common", "--azure '<org>' '<project>' '<repo>'"],
   ]) {
-    const skill = flat(await readText(path.join(repoRoot, "skills", "local", cleanup, "SKILL.md")));
+    const skill = flat(await readText(path.join(repoRoot, "skills", "local", cleanup, "references/worktree-cleanup.md")));
     const step5 = skill.match(/ 5\. (Run the \*\*remote branch deletion check\*\*\.[\s\S]*?) 6\. /)?.[1];
     assert.ok(step5, `${cleanup}: missing step 5`);
-    assert.ok(skill.includes("Read [Worktree cleanup](../delivery-common/references/worktree-cleanup.md) first."), cleanup);
-    assert.match(skill, /On interruption apply.*For inspection only.*return the inventory even if merge evidence is unavailable/, cleanup);
-    assert.ok(skill.includes("6. Follow [Confirmation and execution](../delivery-common/references/worktree-cleanup.md#confirmation-and-execution) through step 10."), cleanup);
+    assert.match(skill, /Use only under `worktree-cleanup` and its guardrails.*Shared checks.*`<script>` and `<cleanup-script>`.*6\. For execution, return to step 6 of the `worktree-cleanup` entry/, cleanup);
+    assert.doesNotMatch(skill, /\.\.\//, `${cleanup}: isolated task guides cannot require sibling workflow packages`);
 
     assert.match(step5, /if any lookup fails, stop the whole cleanup\. In standalone cleanup,/, cleanup);
     assert.match(step5, /Before the remote check, run `node <cleanup-script> verify-merge --(?:github|azure) [^`]+ < '<pr-json>'`/, cleanup);
     assert.match(step5, /Any non-zero exit stops the whole cleanup before confirmation\./, cleanup);
     assert.match(step5, /A caller's verified merge evidence and Caller preview use the existing lookup by PR (?:number|ID)\. Then run `node <cleanup-script> remote <facts>`, where `<facts>` is `/, cleanup);
-    if (cleanup === "github-worktree-cleanup") {
+    if (cleanup === "github-common") {
       assert.match(step5, /github-source --github [^`]+[\s\S]*gh api --hostname '<host>' --method GET --paginate 'repos\/<base-owner>\/<base-repo>\/pulls' -f 'head=<source-owner>:<branch>'[\s\S]*unique PR number whose source repository, branch and SHA match[\s\S]*verify-merge --github/);
       assert.match(step5, /gh pr view <number> --json/);
       assert.match(step5, /gh repo view '<host>\/<base-owner>\/<base-repo>' --json defaultBranchRef/);
     }
     assert.ok(step5.includes(`\`${provider} --branch <branch> --pr-state `), `${cleanup}: provider facts`);
-    assert.ok(step5.includes(`and \`<cleanup-script>\` is ${link}.`), `${cleanup}: script link`);
     assert.ok(step5.endsWith("Exit 0 proposes deleting the remote branch or reports it absent; exit 3 keeps it, so report the reason and continue without it; any other status stops the whole cleanup."), cleanup);
     assert.doesNotMatch(skill, /git ls-remote --heads|returns no other PR|A later push means unmerged work/, `${cleanup}: deletion conditions moved to the script`);
     assert.doesNotMatch(skill, /must match the preview exactly/, `${cleanup}: matching moved to compare`);
@@ -954,10 +960,10 @@ test("both providers separate inspection, recovery and approved cleanup", async 
 
 test("both worktree cleanup skills decide the local branch from merge evidence and compare again after the runtime stop", async () => {
   for (const [cleanup, merged] of [
-    ["github-worktree-cleanup", /the local branch counts as merged only when step 5's PR lookup reports `MERGED` and the local branch tip equals its `headRefOid`, for any merge method\./],
-    ["azure-devops-worktree-cleanup", /the local branch counts as merged only when step 5's PR lookup reports `completed` and the local branch tip equals its `lastMergeSourceCommit`, for any merge type\./],
+    ["github-common", /the local branch counts as merged only when step 5's PR lookup reports `MERGED` and the local branch tip equals its `headRefOid`, for any merge method\./],
+    ["azure-devops-common", /the local branch counts as merged only when step 5's PR lookup reports `completed` and the local branch tip equals its `lastMergeSourceCommit`, for any merge type\./],
   ]) {
-    const skill = flat(await readText(path.join(repoRoot, "skills", "local", cleanup, "SKILL.md")));
+    const skill = flat(await readText(path.join(repoRoot, "skills", "local", cleanup, "references/worktree-cleanup.md")));
     const step3 = skill.match(/ 3\. (Verify [\s\S]*?) 5\. /)?.[1];
     const step7to8 = (await cleanupRules()).match(/ 7\. (Remove the local worktree first[\s\S]*?) 9\. Delete the confirmed remote branch/)?.[1];
     assert.ok(step3 && step7to8, `${cleanup}: missing steps 3-4 or 7-8`);
@@ -1031,7 +1037,7 @@ test("provider delivery skills link delegated authorization and Work Item transi
 
 test("Azure DevOps context lets only the cleanup check propose a remote branch deletion", async () => {
   const context = flat(await readText(path.join(repoRoot, "skills", "local", "azure-devops-common", "references", "context.md")));
-  assert.match(context, /- Delete a remote branch only when the user explicitly asks, or confirms a deletion that the remote branch deletion check in \[`azure-devops-worktree-cleanup`\]\(\.\.\/\.\.\/azure-devops-worktree-cleanup\/SKILL\.md\) step 5 proposed\. That confirmed deletion, conditioned on the expected SHA with `--force-with-lease`, is not a force push under the next rule\. - Never force push, reset, rebase, amend, merge/);
+  assert.match(context, /- Delete a remote branch only when the user explicitly asks, or confirms a deletion that the remote branch deletion check in the Azure DevOps guide `references\/worktree-cleanup\.md` step 5 proposed\. That confirmed deletion, conditioned on the expected SHA with `--force-with-lease`, is not a force push under the next rule\. - Never force push, reset, rebase, amend, merge/);
   assert.doesNotMatch(context, /Never delete remote branches unless the user explicitly asks\./);
 });
 
@@ -1602,24 +1608,24 @@ test("delivery delegates component-skill phases under one Phase Delegation home"
     "github-issue-delivery": [
       /For a request, delegate `github-pr-codex-review-cycle` for the exact issue branch\/worktree to the issue's worker under Phase Delegation/,
       /When Prepare has findings, the worker returns them, and the coordinator assesses them with Local Review's Assess findings before the worker publishes only the settled dispositions\./,
-      /have a fresh agent use `github-worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation\./,
-      /Delegate `github-worktree-cleanup` for this issue's branch and worktree to a fresh agent under Phase Delegation\./,
+      /have a fresh agent use `worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation\./,
+      /Delegate `worktree-cleanup` for this issue's branch and worktree to a fresh agent under Phase Delegation\./,
     ],
     "azure-devops-work-item-delivery": [
       /Delegate `pr-publish` to a fresh agent under Phase Delegation/,
       /Read the current remote source ref yourself, before checking the agent's report/,
-      /have a fresh agent use `azure-devops-worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation\./,
-      /delegate `azure-devops-worktree-cleanup` for the exact item branch\/worktree to a fresh agent under Phase Delegation\./,
+      /have a fresh agent use `worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation\./,
+      /delegate `worktree-cleanup` for the exact item branch\/worktree to a fresh agent under Phase Delegation\./,
     ],
   };
   for (const [delivery, rules] of Object.entries(phases)) {
     const skill = flat(await read(delivery, "SKILL.md"));
     for (const rule of rules) assert.match(skill, rule, `${delivery}: ${rule}`);
-    assert.doesNotMatch(skill, /(?:^|[.;] )Use `(github-pr-codex-review-cycle|pr-publish|github-worktree-cleanup|azure-devops-worktree-cleanup)`|, use `(github-worktree-cleanup|azure-devops-worktree-cleanup)` for/, `${delivery} runs a component skill inline`);
+    assert.doesNotMatch(skill, /(?:^|[.;] )Use `(github-pr-codex-review-cycle|pr-publish|worktree-cleanup)`|, use `(worktree-cleanup)` for/, `${delivery} runs a component skill inline`);
   }
 
   // Component skills stay as they are on their own; delegation lives only in the delivery layer.
-  for (const component of ["github-pr-codex-review-cycle", "pr-publish", "pr-create", "github-pr-review-request", "github-worktree-cleanup", "azure-devops-worktree-cleanup", "worktree-runtime-cleanup"]) {
+  for (const component of ["github-pr-codex-review-cycle", "pr-publish", "pr-create", "github-pr-review-request", "worktree-cleanup", "worktree-runtime-cleanup"]) {
     assert.doesNotMatch(await read(component, "SKILL.md"), /phase-delegation|Phase Delegation/, `${component} mentions Phase Delegation`);
   }
 });

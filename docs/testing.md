@@ -811,6 +811,17 @@ unobserved. Report gaps and migration costs for each proposal before the
 
 ### Compare triage providers
 
+#### Switch to worktree-cleanup (#598)
+
+Run `node --test setup/test/skills-wiring-delivery.test.mjs setup/test/skills-wiring-profiles.test.mjs`
+and `TRIAGE_COMPARE=1 node --test --test-name-pattern='switch and recover worktree-cleanup' setup/test/skills-export.test.mjs`
+to check guide selection, callers, installation, collisions and rollback from `c6b340ca0aa8`.
+With transmission approval compare the original, that revision and the candidate on
+Codex and Claude Code with separate and combined profiles. Test named and free requests,
+inspection, preview, missing providers, authority, drift and interrupted delegation.
+Use fictional receipts and check for missing, extra or mistargeted operations.
+Never stop or remove real resources in these trials.
+
 #### Switch to pr-publish (#596)
 
 Run `node --test setup/test/skills-wiring-pr.test.mjs setup/test/skills-wiring-delivery-recovery.test.mjs`

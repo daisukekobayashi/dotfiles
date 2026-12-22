@@ -231,6 +231,10 @@ delegate more authority or substitute an installed namesake.
   GitHub blockers and children carry repository identity. Azure predecessors
   and children need project-specific completion evidence. The outside
   `triage` skill cannot substitute.
+- **Worktree cleanup** uses `worktree-cleanup` on both services (#598).
+  Recheck both repositories, refs, published revision and worktree against
+  provider merge evidence before removal. Inspection and preview remove nothing.
+  Stop interrupted delegation. Inspect remaining targets separately and confirm again.
 - **PR publication** uses `pr-publish` on both services (#596). Follow verification,
   commit if needed, push and creation in order. Use the selected service’s
   `references/pr-publish.md` for target checks and confirmation. Stop if the
@@ -465,6 +469,8 @@ support two separate decisions.
 | Retired name | Codex replacement | Claude Code replacement |
 | --- | --- | --- |
 | `github-pr-create` | `$pr-create GitHub` | `/pr-create GitHub` |
+| `github-worktree-cleanup` | `$worktree-cleanup GitHub` | `/worktree-cleanup GitHub` |
+| `azure-devops-worktree-cleanup` | `$worktree-cleanup Azure DevOps` | `/worktree-cleanup Azure DevOps` |
 | `github-pr-publish` | `$pr-publish GitHub` | `/pr-publish GitHub` |
 | `azure-devops-pr-create` | `$pr-create Azure DevOps` | `/pr-create Azure DevOps` |
 | `azure-devops-pr-publish` | `$pr-publish Azure DevOps` | `/pr-publish Azure DevOps` |
@@ -524,6 +530,9 @@ Gemini unchanged.
    shared entries and their original helpers. Restore the provider Start
    packages, Delivery, GitHub Create and recommendation guides. Check that
    `task-start` and the new `references/start.md` files are absent.
+   For the pre-#598 baseline (`c6b340ca0aa8`), restore the selected cleanup
+   entries, Delivery callers, service packages, shared procedures and profiles together.
+   Verify `worktree-cleanup` is absent. Reconcile prior stops and removals without replay.
    For the pre-#596 baseline (`dddad31b9d1a`), restore the selected Publish
    packages and their callers, the shared procedure, service packages, `pr-create`
    and profiles together. Check that `pr-publish` is absent. Reconcile any push
@@ -599,7 +608,7 @@ The [comparison](testing.md#skill-compatibility-before-migration) starts at
 entries and 64 external source/name pairs. Sharing one recommendation entry
 leaves 67 local entries. Replacing two reviews with one call and a GitHub
 helper keeps that total. Sharing Start leaves 66 and sharing Create leaves 65.
-Sharing PR review leaves 64 and sharing PR creation leaves 63. Shared publication leaves 62. GitHub and Azure DevOps still
+Sharing PR review leaves 64 and sharing PR creation leaves 63. Shared publication leaves 62 and shared cleanup leaves 61. GitHub and Azure DevOps still
 share `triage-common`. [Current expectations](../setup/test/skills-current.mjs)
 apply the retirement to the [fixed inventory](../setup/test/skills-baseline.mjs).
 `workbench` includes `base`, `docs`, `browser` and `research`.
@@ -666,7 +675,7 @@ Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../s
 | `create-formal-verification-skill` | Named | Check one property from the code and leave a project skill to recheck it. Report counterexamples. Product changes require a separate request. |
 | `maintain-formal-verification-skill` | Named | Replay failures against changed code. Update only the verification artifacts and skill for drift. Report product bugs. Fixes need a separate request. |
 | `statechart` | Named | Check and explain a TLA+ model or Lean proof with charts. Generated TLA+ procedures name this skill for every result. If unavailable, read checker output. |
-| `worktree-runtime-cleanup` | Named, delegated | Stop confirmed worktree resources and clean their temporary files independently of branch deletion. Both cleanup workflows can delegate. Codex and Claude Code restrict implicit use. |
+| `worktree-runtime-cleanup` | Named, delegated | Stop confirmed worktree resources and clean their temporary files independently of branch deletion. `worktree-cleanup` can delegate for either service. Codex and Claude Code restrict implicit use. |
 | `delivery-common` | Reference | Consult review requirements and reusable evidence without writing or starting delivery. Review and repro rules reference runtime cleanup. Keep checks and recovery here so both coordinators apply the same decisions to their own targets. |
 | `github-common`, `azure-devops-common`, `triage-common` | Reference | The service packages supply evidence for review, ranking and Start, including Azure identity. Use `triage-common` for task planning, readiness and ranking. None accepts direct calls. The caller owns the next action. |
 | `task-create` | Task | Use [task planning](../skills/local/triage-common/references/task-planning.md) to split and sequence items. Preview all items and links. Use service templates and submit only with explicit confirmation. |
@@ -680,7 +689,7 @@ Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../s
 | `github-pr-publish-and-ai-review-request` | Named | Publish each target before requesting both reviews. Preserve partial results and stop before the next target on failure. No feedback processing. |
 | `github-pr-codex-review-cycle` | Named, delivery | Coordinate publication, request, actual Codex review and `github-pr-ai-review-followup` because fixes and ordered writeback need the reviewed head. |
 | `github-pr-ai-review-followup` | Task, delegated | Prepare dispositions and fixes for existing feedback. Separate preview from approved replies and resolutions under `delivery-common` triage and evidence rules. |
-| `github-worktree-cleanup`, `azure-devops-worktree-cleanup` | Task, delivery | Inspection can end with a list of targets. Removal needs provider merge evidence, exact approvals, `delivery-common` checks and `worktree-runtime-cleanup`. |
+| `worktree-cleanup` | Task, delivery | Inspection can end with a list of targets. Removal needs provider merge evidence, exact approvals, `delivery-common` checks and `worktree-runtime-cleanup`. |
 
 ### External responsibilities
 
