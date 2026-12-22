@@ -62,7 +62,7 @@ function readSelection(file, pin) {
 
 // Build the same visible comparison for the capacity check and both readbacks.
 // A declined side has no entry in the approved selection, even as a placeholder.
-function comparison(head, selected, unsent = new Set()) {
+function comparison(heading, selected, unsent = new Set()) {
   const images = new Map(selected.map(i => [i.role, i]));
   const roles = new Set();
   for (const role of images.keys()) {
@@ -71,7 +71,7 @@ function comparison(head, selected, unsent = new Set()) {
     else roles.add("Before " + number).add("After " + number);
   }
   const missing = [];
-  const lines = ["### Screenshots (" + head + ")"];
+  const lines = [heading];
   for (const role of roles) {
     if (!images.has(role) || unsent.has(role)) {
       missing.push(role);
@@ -138,9 +138,18 @@ async function run([marker, file, pin, action, index, ...extra]) {
     return { ...i, name, route, intent, receipt: intent + ".id",
       markdown: "![" + i.role + "](" + host + route + ")" };
   });
+  const heading = "### Screenshots (" + head + ")";
+  function uploadDescriptionChanged(body) {
+    // Only verify has the checked original to distinguish placement from an edit.
+    return body.includes(heading) ? undefined : hash(body) !== descriptionHash;
+  }
   function checkNoReferences(body) {
-    check(!body.includes("### Screenshots (" + head + ")") &&
-      selected.every(i => !body.toLowerCase().includes(i.name)), "duplicate screenshot references");
+    // Decode unreserved URL characters once for filename matching only.
+    const text = body.replace(/%([0-9a-f]{2})/gi, (escape, hex) => {
+      const char = String.fromCharCode(Number.parseInt(hex, 16));
+      return /[a-z0-9._~-]/i.test(char) ? char : escape;
+    }).toLowerCase();
+    check(!body.includes(heading) && selected.every(i => !text.includes(i.name)), "duplicate screenshot references");
   }
   function checkPlacement(body, markdown) {
     check(body.length + 2 + markdown.length <= 4000, "overlong description");
@@ -184,7 +193,7 @@ async function run([marker, file, pin, action, index, ...extra]) {
     if (existsSync(image.intent)) {
       const id = await confirm(image, entries);
       return { status: "reconciled", role: image.role, id,
-        descriptionChanged: hash(await current()) !== descriptionHash };
+        descriptionChanged: uploadDescriptionChanged(await current()) };
     }
     check(!existsSync(image.receipt) && !matches(entries, image).length, "name collision, reconcile without resending");
     for (const other of selected) {
@@ -193,7 +202,7 @@ async function run([marker, file, pin, action, index, ...extra]) {
     }
     const bytes = snapshot(image);
     const body = await current();
-    checkPlacement(body, comparison(head, selected).markdown);
+    checkPlacement(body, comparison(heading, selected).markdown);
     // Exclusive even on a timeout. Keep this record for subsequent read-only reconciliation.
     exclusive(image.intent, { pin, date, ids: entries.map(a => a.id) });
     const { data } = await request(image.route, bytes);
@@ -202,7 +211,7 @@ async function run([marker, file, pin, action, index, ...extra]) {
     exclusive(image.receipt, data.id);
     const id = await confirm(image, (await list()).entries);
     return { status: "uploaded", role: image.role, id,
-      descriptionChanged: hash(await current()) !== descriptionHash };
+      descriptionChanged: uploadDescriptionChanged(await current()) };
   }
 
   const { entries } = await list();
@@ -219,7 +228,7 @@ async function run([marker, file, pin, action, index, ...extra]) {
     published.push({ role: image.role, id });
   }
   check(published.length, "no verified uploads");
-  const { markdown, missing } = comparison(head, selected, unsent);
+  const { markdown, missing } = comparison(heading, selected, unsent);
   const body = await current();
   if (action === "prepare") {
     checkPlacement(body, markdown);

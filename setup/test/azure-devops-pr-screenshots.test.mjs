@@ -140,6 +140,47 @@ test("publish approved bytes once and reject missing, changed, reordered or extr
   assert.equal(writes().length, 2);
 });
 
+test("detect percent-encoded extra references without decoding the required block", posix, async t => {
+  const { run, state, save, writes } = fixture(t, "Progress 50% (%zz, %ff)");
+  run("upload 0");
+  const { markdown } = run("prepare");
+  const ref = markdown.split("\n\n").find(line => line.startsWith("!["));
+  const encoded = ref.replace("verification-", "verification%2D");
+  const original = state().body;
+  save({ ...state(), body: markdown.replace(ref, encoded) });
+  run("verify", "", /missing or changed/);
+  save({ ...state(), body: original + "\n" + markdown });
+  assert.equal(run("verify").descriptionChanged, false);
+  for (const [name, action, text] of [
+    ["before", "verify", encoded + "\n" + markdown],
+    ["after", "verify", markdown + "\n" + ref.replace("verification-", "%76erification%2d").replace(".png", "%2Epng")],
+    ["prepare", "prepare", original + "\n" + encoded],
+    ["upload", "upload 1", original + "\n" + encoded]
+  ]) {
+    await t.test(name, () => {
+      save({ ...state(), body: text });
+      run(action, "", /duplicate screenshot references/);
+      assert.equal(writes().length, 1);
+    });
+  }
+});
+
+test("after placement only verify reports edits, including on upload reconciliation", posix, t => {
+  const { run, state, save, writes } = fixture(t);
+  run("upload 0");
+  run("upload 1");
+  const { markdown } = run("prepare");
+  for (const changed of [false, true]) {
+    const text = changed ? body.replace("[ ]", "[x]") : body;
+    save({ ...state(), body: text.replace("\n\n", "\r\n" + markdown + "\n\n") });
+    const same = run("upload 0");
+    assert.equal(same.status, "reconciled");
+    assert.equal(Object.hasOwn(same, "descriptionChanged"), false);
+    assert.equal(run("verify").descriptionChanged, changed);
+    assert.equal(writes().length, 2);
+  }
+});
+
 test("one approved comparison side shows the missing role without selecting the other file", posix, t => {
   for (const [side, omitted] of [["Before 1", "After 1"], ["After 1", "Before 1"]]) {
     const { run, state, save, selection, writes } = fixture(t);
@@ -336,6 +377,7 @@ test("only the Work Item coordinator offers uploads and holds for verified manua
   assert.match(text, /Wait for placement.*both merge checks.*Stop and report/);
   assert.doesNotMatch(text, /--confirmed-description/);
   assert.match(text, /descriptionChanged.*show.*difference/);
+  assert.match(text, /After placement, use only `verify`.*descriptionChanged/);
   assert.match(text, /verify <.*original.*bodyHash/);
   assert.match(text, /pending rendered confirmation.*Before advancing, confirm in the rendered Azure PR.*same body hash and head/);
   assert.match(text, /PAT-only authentication remains available for ordinary PR work/);

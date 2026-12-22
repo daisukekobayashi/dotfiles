@@ -115,6 +115,11 @@ substitute comment. Show only the addition and ask the user to paste this
 exact Markdown once anywhere in the description, preserving the existing
 content. Wait for placement.
 
+After placement, use only `verify` to decide whether the description
+changed. When the screenshot heading for this head is present, `upload`
+omits `descriptionChanged`, including during reconciliation. Run `verify`
+with the original before drawing any conclusion about edits or placement.
+
 When `upload`, `prepare` or `verify` reports `descriptionChanged: true`,
 show the user the difference from the checked original safely so they can
 spot lost content. Compare against a fresh PR read. After placement, check
@@ -131,7 +136,8 @@ them against `descriptionHash`. Recheck the actual approvals,
 report hash, local evidence and exact PR bindings each time. Require a
 successful result matching the recorded roles, IDs and gaps. The helper
 checks links, live head, local and remote bytes. It requires the exact
-Markdown once, with no other reference to a selected image. Missing, changed,
+Markdown once, with no other reference to a selected image, including
+filenames with percent-encoded unreserved characters. Missing, changed,
 duplicated or reordered content fails. Surrounding text and line breaks
 can change. The returned `bodyHash` covers the full actual description,
 including all line breaks. Never fetch URLs from the description.
