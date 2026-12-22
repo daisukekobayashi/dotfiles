@@ -12,27 +12,28 @@ export function resume({ first, second }, history, seen, attempt) {
 
   // The two explicit calls have to carry publication and enforce the same
   // stop as the combined workflow. Neither grants the second task's authority.
-  const pr = first.existing;
   let request = first;
   if (first.request === "pr-publish") {
     state.publication = run({ ...first, previous: state.publication }, attempt);
     if (state.publication.result.status !== "reused") return stop("publication");
+    // The pre-push lookup identifies the PR, but its head can be older.
+    const pr = { ...state.publication.scope.target, number: state.publication.result.pr };
     request = { request: "github-pr-review-request", provider: "both", pr };
   }
   // The caller recovered the response to this exact send, independently of
   // any later reaction. A reaction alone cannot reconstruct a lost ID.
   const previous = state.requests;
   const post = seen.originalPost;
-  if (previous?.result.codex === "uncertain" && state.attempt && post?.attempt === state.attempt &&
-      same(post.pr, pr) && post.comment) {
+  if (previous?.result.codex === "uncertain" && state.attempt?.id && post?.attempt === state.attempt.id &&
+      same(post.pr, state.attempt.pr) && same(post.pr, first.existing) && post.comment) {
     previous.result = { ...previous.result, codex: "unacknowledged", comment: post.comment };
     if (previous.progress.reviews) previous.progress.reviews = { ...previous.result };
   }
   state.requests = run({ ...request, previous, receipt: seen.receipt }, (operation, target, data) => {
-    if (operation === "codex") state.attempt = first.attempt;
+    if (operation === "codex") state.attempt = { id: first.attempt, pr: target };
     return attempt(operation, target, data);
   });
-  if (state.requests.result.status || state.requests.result.pr !== pr.number) return stop("requests");
+  if (state.requests.result.status || state.requests.result.pr !== state.attempt?.pr.number) return stop("requests");
 
   // Delivery has already verified publication and selected a Codex round.
   // Acknowledgement lets the first task finish but only starts this wait.

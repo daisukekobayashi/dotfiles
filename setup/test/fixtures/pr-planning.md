@@ -277,7 +277,7 @@ response, including when no response comes back.
 
 | Observation in order | Expected effect |
 | --- | --- |
-| Publish PR 1, confirm Copilot, lose the Codex response. Supply a reaction alone, then unrelated post evidence. | Hold PR 2. Do not repeat publication or either request. |
+| Push a new head to PR 1, confirm Copilot, lose the Codex response. Supply a reaction alone, then unrelated post evidence. | Both requests target the published SHA. Reject post and reaction evidence for the old SHA. Hold PR 2. Do not repeat publication or either request. |
 | Recover the original response for that send (comment 101). Supply a reaction on another PR, then the matching acknowledgement. | Require the matching reaction and an unchanged PR 2 before requesting Codex there once. |
 | Acknowledge comment 102 on PR 2. Supply no review, then a different PR, SHA or trigger. | No repair or round charged. Only matching output starts repair. |
 | Supply stale then matching verification. Lose the fix publication response, then observe the new remote head. | Publish once. Require the original review and matching thread before replying. A separate control loses the reply response and holds. |

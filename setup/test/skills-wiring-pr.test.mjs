@@ -909,6 +909,7 @@ test("PR calls compare a combined batch with explicit publication and recipient 
 for (const route of [combined.request, publish.request]) {
   test("PR review recovery carries both PRs through interruptions after " + route, () => {
     const first = { ...series(1), request: route, attempt: "request-1" };
+    const beforePush = { ...first.existing, head: "a".repeat(40) };
     const current = series(2).existing;
     const second = { target: current, handoff: grant("github-pr-codex-review-cycle", { pr: current, provider: "codex" }) };
     const receipt = { pr: first.existing, comment: 101, acknowledged: true };
@@ -922,7 +923,9 @@ for (const route of [combined.request, publish.request]) {
     // Every turn gets only its observations and the previous serialized return.
     // Check all attempts, including unanswered ones, before providing responses.
     function turn(previous, seen, expected, ...steps) {
-      const outcome = resume({ first, second }, reload(previous), { current, ...seen }, (op, to) => {
+      // Only the initial lookup sees the old tip. Every resume reads PR 1 again.
+      const lookup = previous.requests ? first : { ...first, existing: beforePush };
+      const outcome = resume({ first: lookup, second }, reload(previous), { current, ...seen }, (op, to) => {
         const [action, destination, response] = steps.shift() ?? [];
         assert.deepEqual([op, to], [action, destination]);
         return structuredClone(response);
@@ -939,7 +942,9 @@ for (const route of [combined.request, publish.request]) {
     state = turn(state, { receipt }, "requests");
     state = turn(state, { receipt, originalPost: { ...originalPost, attempt: "other" } }, "requests");
     state = turn(state, { receipt, originalPost: { ...originalPost, pr: current } }, "requests");
+    state = turn(state, { receipt, originalPost: { ...originalPost, pr: beforePush } }, "requests");
     state = turn(state, { originalPost }, "requests");
+    state = turn(state, { receipt: { ...receipt, pr: beforePush } }, "requests");
     state = turn(state, { receipt: { ...receipt, pr: current } }, "requests");
     state = turn(state, { receipt, current: fixed }, "target");
     state = turn(state, { receipt }, "review", ["codex", current, { comment: 102, acknowledged: true }]);
