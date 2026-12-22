@@ -149,7 +149,7 @@ const pushScriptClause = "where `<push-script>` is [`check-push-target.mjs`](../
 const pushTargetRule = "push only to the remote the user names, or the single remote that names the repository, with an explicit `<branch>:refs/heads/<branch>` refspec; with more than one remote and none named, ask.";
 
 test("publish skills check the upstream with the push target script around a visible push", async () => {
-  for (const publish of ["github-pr-publish", "azure-devops-pr-publish"]) {
+  for (const publish of ["pr-publish"]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", publish, "SKILL.md"));
     const push = flat(skill.match(/^### Push the branch\n[\s\S]*?(?=\n##)/m)?.[0]);
 
@@ -170,9 +170,10 @@ test("publish skills check the upstream with the push target script around a vis
 });
 
 test("publish skills check the branch name and resolve the push remote with the push target script", async () => {
-  for (const publish of ["github-pr-publish", "azure-devops-pr-publish"]) {
-    const skill = await readText(path.join(repoRoot, "skills", "local", publish, "SKILL.md"));
-    const context = flat(skill.match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
+  for (const publish of ["github-common", "azure-devops-common"]) {
+    const skill = await readText(path.join(repoRoot, "skills", "local", publish, "references/pr-publish.md"));
+    const shared = await readText(path.join(repoRoot, "skills", "local", "pr-publish", "SKILL.md"));
+    const context = flat(skill.match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]) + " " + flat(shared.match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
     assert.ok(context, `${publish}: missing Resolve the target`);
     assert.match(context, safeBranchRun("the branch", "'<branch>'"), `${publish}: safe branch name`);
@@ -184,16 +185,16 @@ test("publish skills check the branch name and resolve the push remote with the 
     assert.doesNotMatch(context, /git remote -v|ignoring the scheme|decoding percent-encoding|letter case/, `${publish}: URL normalization moved into the script`);
   }
 
-  const github = flat(await readText(path.join(repoRoot, "skills", "local", "github-pr-publish", "SKILL.md")));
+  const github = flat(await readText(path.join(repoRoot, "skills", "local", "github-common", "references/pr-publish.md")));
   assert.match(github, /`node <push-script> resolve --github '<host>' '<owner>\/<repo>'` with the resolved repository's `url` host and `nameWithOwner`/, "github: resolve run");
   assert.match(github, /On exit 0, line 1 is `<remote>` and line 2 is the head repository `<owner>\/<repo>`\./, "github: resolve output");
-  const azure = flat(await readText(path.join(repoRoot, "skills", "local", "azure-devops-pr-publish", "SKILL.md")));
+  const azure = flat(await readText(path.join(repoRoot, "skills", "local", "azure-devops-common", "references/pr-publish.md")));
   assert.match(azure, /`node <push-script> resolve --azure '<org>' '<project>' '<repo>'` with the resolved organization, project, and repository/, "azure: resolve run");
   assert.match(azure, /accepted remote URL shapes from the common context/, "azure: URL shapes from the common context");
 });
 
-test("azure-devops-pr-publish writes the Azure DevOps names into the push target check only when safe", async () => {
-  const skill = await readText(path.join(repoRoot, "skills", "local", "azure-devops-pr-publish", "SKILL.md"));
+test("pr-publish writes the Azure DevOps names into the push target check only when safe", async () => {
+  const skill = await readText(path.join(repoRoot, "skills", "local", "azure-devops-common", "references/pr-publish.md"));
   const context = flat(skill.match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
   assert.ok(context, "missing Resolve the target");
@@ -202,7 +203,7 @@ test("azure-devops-pr-publish writes the Azure DevOps names into the push target
 
 test("GitHub skills write the host and repository into the push target check only when safe", async () => {
   const gate = "writing the host into the command only when it uses solely ASCII letters, digits, `.`, and `-`, optionally followed by `:` and digits, and `<owner>/<repo>` only when it uses solely ASCII letters, digits, `.`, `_`, `-`, and one `/` (otherwise stop and report)";
-  for (const name of ["github-pr-publish/SKILL.md", "github-common/references/pr-create.md", "github-pr-codex-review-cycle/SKILL.md"]) {
+  for (const name of ["github-common/references/pr-publish.md", "github-common/references/pr-create.md", "github-pr-codex-review-cycle/SKILL.md"]) {
     const skill = flat(await readText(path.join(repoRoot, "skills", "local", name)));
     const run = skill.indexOf("`node <push-script> resolve --github '<");
     assert.ok(run >= 0, `${name}: missing resolve run`);
@@ -212,8 +213,8 @@ test("GitHub skills write the host and repository into the push target check onl
 });
 
 test("publish skills drop the fork-layout lookups", async () => {
-  for (const publish of ["github-pr-publish", "azure-devops-pr-publish"]) {
-    const context = flat((await readText(path.join(repoRoot, "skills", "local", publish, "SKILL.md"))).match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
+  for (const publish of ["github-common", "azure-devops-common"]) {
+    const context = flat((await readText(path.join(repoRoot, "skills", "local", publish, "references/pr-publish.md"))).match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
     assert.ok(context, `${publish}: missing Resolve the target`);
     assert.doesNotMatch(context, /parent,isFork|fork layout|has a parent|fork of a fork|set-default/, `${publish}: fork-layout check removed`);
@@ -265,7 +266,7 @@ test("PR create and publish skills check base and target names with the same scr
     );
   }
 
-  for (const [name, target] of [["github-pr-publish", "base"], ["azure-devops-pr-publish", "target"]]) {
+  for (const [name, target] of [["pr-publish", "base"]]) {
     const skill = await readText(path.join(repoRoot, "skills", "local", name, "SKILL.md"));
     const context = flat(skill.match(/^### Resolve the target\n[\s\S]*?(?=\n##)/m)?.[0]);
 
@@ -292,14 +293,13 @@ test("skills state the safe branch name rule only through the shared script", as
   }
 
   assert.deepEqual(callers.sort(), [
-    "azure-devops-pr-publish",
     "azure-devops-work-item-delivery",
     "azure-devops-worktree-cleanup",
     "github-issue-delivery",
     "github-pr-codex-review-cycle",
-    "github-pr-publish",
     "github-worktree-cleanup",
     "pr-create",
+    "pr-publish",
     "task-start",
   ]);
   assert.equal(existsSync(path.join(skillsDir, "delivery-common", "scripts", "check-branch-name.mjs")), true);

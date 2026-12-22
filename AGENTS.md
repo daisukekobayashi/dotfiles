@@ -65,11 +65,11 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/*-worktree-cleanup/SKILL.md`
 - add `skills/local/worktree-runtime-cleanup/SKILL.md`
 - add `skills/local/worktree-build-warmup/SKILL.md`
-- add `skills/local/github-pr-*/SKILL.md`
+- add `skills/local/*-pr-*/SKILL.md`
 - add `skills/local/github-pr-codex-review-cycle/evals/evals.json`
 - add `skills/local/github-pr-review-request/references/*.md`
-- add `skills/local/azure-devops-pr-*/SKILL.md`
 - add `skills/local/azure-devops-common/**`
+- add `skills/local/pr-publish/SKILL.md`
 - add `skills/local/pr-create/SKILL.md`
 - add `skills/local/github-common/references/pr-create.md`
 - add `skills/local/github-common/scripts/create-with-screenshots.mjs`

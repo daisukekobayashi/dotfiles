@@ -284,7 +284,7 @@ test("installed delivery callers share the workflow and resume before and after 
   const install = await createFixture();
   t.after(install.cleanup);
   const callers = ["github-issue-delivery", "azure-devops-work-item-delivery"];
-  const local = ["delivery-common", ...callers, "github-pr-publish", "azure-devops-pr-publish"];
+  const local = ["delivery-common", ...callers, "pr-publish"];
   for (const name of local) {
     cpSync(path.resolve(skillRoot, "..", name), path.join(install.dotfiles, "skills/local", name), { recursive: true });
   }
@@ -310,7 +310,7 @@ test("installed delivery callers share the workflow and resume before and after 
     const sequence = common.match(/^## Delivery workflow\n([\s\S]*?)(?=^## )/m)[1];
     assert.match(sequence.replace(/\s+/g, " "), /Resume.*earliest incomplete phase.*verified publication.*merged PR/);
     assert.deepEqual([...sequence.matchAll(/^(\d+)\. /gm)].map(m => m[1]), ["1", "2", "3", "4", "5"]);
-    const publisher = caller === "github-issue-delivery" ? "github-pr-publish" : "azure-devops-pr-publish";
+    const publisher = "pr-publish";
     assert.ok(skill.includes("`" + publisher + "`"));
     const publish = readFileSync(path.resolve(root, "..", publisher, "SKILL.md"), "utf8");
     const [, reference] = publish.match(/\[PR publication\]\(([^)]+)\)/);

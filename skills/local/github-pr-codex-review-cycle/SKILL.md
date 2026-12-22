@@ -16,7 +16,7 @@ This skill intentionally composes existing skills. Do not copy their detailed
 workflows here.
 
 Required sub-skills:
-- `github-pr-publish`
+- `pr-publish`
 - `github-pr-review-request`
 - `github-pr-ai-review-followup`
 
@@ -41,7 +41,7 @@ the exact target is the requested feature branches. Honor stricter applicable
 approval instructions. Within those rules, treat the explicit request as
 approval for the normal, non-destructive cycle:
 
-- verification required by `github-pr-publish`
+- verification required by `pr-publish`
 - ordinary commit of the requested implementation work
 - normal push of the current feature branch
 - pull request creation or reuse
@@ -100,7 +100,7 @@ Still stop and ask before:
      its PR and verification result. Recheck the PR, source branch and published
      head against the assignment, then start at step 3. Keep the recorded remote
      name only as a candidate for step 6. A mismatch returns to delivery.
-2. Use `github-pr-publish`.
+2. Use `pr-publish`.
    - Preserve that skill's verification, staging, commit, push, and PR rules.
    - Stop on partial or uncertain publication. Keep the PR number, PR URL,
      repositories, refs, push remote, full published head, verification

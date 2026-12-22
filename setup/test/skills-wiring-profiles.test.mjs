@@ -28,7 +28,7 @@ const githubLocalSkills = [
   "github-pr-ai-review-followup",
   "github-pr-review-request",
   "github-pr-codex-review-cycle",
-  "github-pr-publish",
+  "pr-publish",
   "github-pr-publish-and-ai-review-request",
   "pr-review",
 ];
@@ -41,7 +41,7 @@ const azureDevOpsLocalSkills = [
   "task-start",
   "azure-devops-work-item-delivery",
   "pr-create",
-  "azure-devops-pr-publish",
+  "pr-publish",
   "pr-review",
   "azure-devops-worktree-cleanup",
 ];

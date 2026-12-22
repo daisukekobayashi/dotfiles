@@ -15,7 +15,7 @@
     "task-start",
     "azure-devops-work-item-delivery",
     "pr-create",
-    "azure-devops-pr-publish",
+    "pr-publish",
     "pr-review",
     "azure-devops-worktree-cleanup"
   ]

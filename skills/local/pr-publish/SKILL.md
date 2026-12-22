@@ -1,14 +1,14 @@
 ---
-name: github-pr-publish
-description: Use only when the user explicitly requests `github-pr-publish`, or its publication phase through `github-pr-codex-review-cycle`, `github-pr-publish-and-ai-review-request`, or `github-issue-delivery`, for specified local branches or worktrees. Publish as a PR without requesting AI review in this phase.
+name: pr-publish
+description: Use only when the user explicitly requests pr-publish, or its publication phase through github-issue-delivery, github-pr-codex-review-cycle or github-pr-publish-and-ai-review-request on GitHub, or azure-devops-work-item-delivery on Azure DevOps. For unnamed skill requests show the exact invocation and wait. Stop if the selected provider is missing. Verify, commit if needed, push and delegate to pr-create with the prior PR lookup result. Never request review or merge.
 ---
 
-# GitHub PR Publish
+# PR Publish
 
 ## Scope
 
 Use this orchestration skill to publish one or more local branches or worktrees
-as GitHub pull requests. It covers the normal path from local changes to a
+as GitHub or Azure DevOps pull requests. It covers the normal path from local changes to a
 remote PR: inspect state, verify, commit when needed, push, and create or reuse
 the PR. Pull request templates are optional; use them when present and fall
 back to a minimal generic PR body when absent.
@@ -40,8 +40,26 @@ Still stop and ask before any action outside that narrow scope, including:
 - staging unrelated files that are not part of the requested work
 - staging or publishing dependency manifests or lockfiles when the user did not explicitly ask for those changes
 - publishing from the default branch
+- on Azure DevOps, completing PRs, enabling auto-complete, changing policies,
+  voting, approving, or requesting reviewers
 
 ## Workflow
+
+Require an explicit request for this skill or the authorized publication
+phase of a listed workflow for the same service. Never redirect retired
+names. For a request to use skills without naming one, show `$pr-publish`
+on Codex or `/pr-publish` on Claude Code with the intended target and wait.
+Outcome-only planning and separately authorized direct action stay unchanged.
+
+For each target match the request, delegation and repository to one service.
+Ask on ambiguity. Stop on conflicting evidence. Require the selected guide
+and provider from this installation. Check profile or bundle records where
+present. Stop before any operation if missing, excluded, stale or uncertain.
+Never borrow another catalog or switch providers.
+
+- GitHub uses `github-common` → `references/pr-publish.md`.
+- Azure DevOps uses `azure-devops-common` → `references/pr-publish.md`.
+  Read its `references/context.md` before resolving the target.
 
 Follow [PR publication](../delivery-common/references/pr-publication.md)
 in order. Stop if the shared procedure is unavailable.
@@ -50,9 +68,11 @@ in order. Stop if the shared procedure is unavailable.
 
 - Confirm the target is inside a git repository.
 - Resolve the current branch with `git branch --show-current`. Stop and report the branch unless it is a **safe branch name** before running any command with it: run `node <script> -- '<branch>'`, where `<script>` is [`check-branch-name.mjs`](../delivery-common/scripts/check-branch-name.mjs) resolved from this skill's directory, and continue only on exit 0. Write a name into this or any command only when it uses solely ASCII letters, digits, `/`, `.`, `_`, and `-`; any other name is not safe, without running the check. The check also refuses a leading `+`, which would make the push refspec a force push.
-- Resolve the remote repository with `gh repo view --json nameWithOwner,url,defaultBranchRef`.
+- Resolve the default branch with the selected guide.
 - Stop and report the default branch, and a base the user specifies, unless each is a **safe branch name** before running any command with it: run `node <script> -- '<default branch>'`, adding `'<base>'` when the user specifies one, with the script above, and continue only on exit 0. Write a name into this or any command only when it uses solely ASCII letters, digits, `/`, `.`, `_`, and `-`; any other name is not safe, without running the check.
-- Resolve the push remote and the **head repository** by the **push target rule**: push only to the remote the user names, or the single remote that names the repository, with an explicit `<branch>:refs/heads/<branch>` refspec; with more than one remote and none named, ask. Run `node <push-script> resolve --github '<host>' '<owner>/<repo>'` with the resolved repository's `url` host and `nameWithOwner`, writing the host into the command only when it uses solely ASCII letters, digits, `.`, and `-`, optionally followed by `:` and digits, and `<owner>/<repo>` only when it uses solely ASCII letters, digits, `.`, `_`, `-`, and one `/` (otherwise stop and report), adding `--remote '<name>'` when the user names a remote that uses solely ASCII letters, digits, `/`, `.`, `_`, and `-` (ask again for any other name), where `<push-script>` is [`check-push-target.mjs`](../delivery-common/scripts/check-push-target.mjs) resolved from this skill's directory. On exit 0, line 1 is `<remote>` and line 2 is the head repository `<owner>/<repo>`. On exit 3, stop and ask the user to name the remote, listing the candidates it reports; stop and report any other status.
+- The base is the target branch on Azure DevOps. Resolve the push remote
+  using the selected guide, where `<push-script>` is [`check-push-target.mjs`](../delivery-common/scripts/check-push-target.mjs) resolved from this skill's directory.
+  Stop if a required script is unavailable.
 
 ### Push the branch
 
@@ -62,20 +82,12 @@ in order. Stop if the shared procedure is unavailable.
 - After the push, run `node <push-script> post --branch '<branch>' --remote '<remote>'`; stop and report unless it exits 0.
 - Do not force push, delete remote branches, or rewrite history.
 
-### Create or reuse the PR
+### Provider steps
 
-- Use the `pr-create` skill for the target branch on GitHub. Pass the actual
-  publication request, approvals, both repositories and refs, full pushed SHA
-  and prior PR lookup result (number or confirmed absence).
-- Only for `github-issue-delivery`, forward its [screenshot selection](../github-issue-delivery/SKILL.md#verification-screenshots), digest and explicit approvals unchanged. Stop on a target or revision change. Standalone publication never discovers or attaches files.
-- Pass the push remote and the head repository `<owner>/<repo>` from **Resolve the target**; that skill uses them as given and opens a PR from another repository than the base as `--head <owner>:<branch>`.
-- That skill should use a pull request template when present and a minimal generic body when no template exists.
-- That skill should apply its related issue rules: `Closes #123` for issues fully completed by the PR, and `Refs #123` for parent trackers, partial work, follow-ups, or context.
-
-### Confirm the PR
-
-- Return any screenshot outcomes, missing roles and uncertainty in the delegated report's `Verification:` rows, separately from the exact verification summary. A partial or uncertain create goes back to the coordinator for reconciliation before any other action. Never repeat creation to recover attachments.
-- Run `gh pr view <number> --json number,url,title,state,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner` with the PR number returned by `pr-create`. Verify the head repository from **Resolve the target** as well as the published SHA.
+Use only the selected guide for the publication hold, creation or reuse
+through `pr-create` and confirmation. Keep the same service, repositories,
+refs, pushed SHA, prior lookup result and approvals throughout. Stop if
+`pr-create` is unavailable. Never repeat a successful or uncertain write.
 
 ## Output Format
 

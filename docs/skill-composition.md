@@ -108,7 +108,7 @@ here. An existing PR whose head repository cannot be matched stops creation.
 
 If the branch has not been pushed and that blocks creation, the agent reports
 the blocker and stops.
-An explicit [`github-pr-publish`](../skills/local/github-pr-publish/SKILL.md) request
+An explicit [`pr-publish`](../skills/local/pr-publish/SKILL.md) request
 covers verification, a commit if needed and an ordinary push for the requested
 branch subject to the applicable approvals. Publication coordinates these steps,
 passes the resolved remote and head repository to creation and verifies the
@@ -142,7 +142,7 @@ Suppose the user names `task-triage` to recommend work in the current project.
   `task-triage` only when the user names it.
 - **Agent selection.** When the test command is unclear, the agent can select
   `repo-execution-context` within the task, as in the test example above.
-- **Delegation.** An explicit publication request lets `github-pr-publish`
+- **Delegation.** An explicit publication request lets `pr-publish`
   call `pr-create` with the original request, exact branch, base,
   resolved repositories, published SHA, prior PR lookup and existing approvals. Creation still cannot push.
 - **Reference only.** The triage skills read ranking rules from
@@ -210,7 +210,9 @@ unless an authorized Publish already delegated Create.
 | Recommend the next GitHub issue | `$task-triage GitHub` | `/task-triage GitHub` |
 | Recommend the next Azure DevOps Work Item | `$task-triage Azure DevOps` | `/task-triage Azure DevOps` |
 | Open just the GitHub PR | `$pr-create GitHub` | `/pr-create GitHub` |
+| Publish a GitHub PR | `$pr-publish GitHub` | `/pr-publish GitHub` |
 | Open just the Azure DevOps PR | `$pr-create Azure DevOps` | `/pr-create Azure DevOps` |
+| Publish an Azure DevOps PR | `$pr-publish Azure DevOps` | `/pr-publish Azure DevOps` |
 
 Supply the request and exact target with each invocation. Apply the
 [target checks](#choosing-a-name-and-a-target) before acting. A number
@@ -229,6 +231,10 @@ delegate more authority or substitute an installed namesake.
   GitHub blockers and children carry repository identity. Azure predecessors
   and children need project-specific completion evidence. The outside
   `triage` skill cannot substitute.
+- **PR publication** uses `pr-publish` on both services (#596). Follow verification,
+  commit if needed, push and creation in order. Use the selected service’s
+  `references/pr-publish.md` for target checks and confirmation. Stop if the
+  service is ambiguous or its guide is missing. The old names have no aliases.
 - **PR creation** uses `pr-create` on both services (#594). The [#553 trial](../setup/test/fixtures/pr-planning.md#compare-public-calls-553)
   showed no clear selection gain. Sharing the name gives callers one invocation
   and maintainers one place to decide whether to create, reuse or stop.
@@ -326,7 +332,6 @@ together. The middle column lists **uninstalled** names.
 | Current pair | Trial only | Why keep the current calls and when to reconsider |
 | --- | --- | --- |
 | `github-issue-delivery`, `azure-devops-work-item-delivery` | `task-delivery` | Explicit requests for full delivery were recognized. Revisit if handoffs improve while preserving GitHub’s Codex cycle and Azure completion and state checks. |
-| `github-pr-publish`, `azure-devops-pr-publish` | `pr-publish` | All unnamed requests led to direct inspection. Name Publish or use authorized delegation. Revisit if agents identify it more often without activating it. Keep push checks and the Create handoff. Stop before review requests. |
 | `github-worktree-cleanup`, `azure-devops-worktree-cleanup` | `worktree-cleanup` | All preview requests found cleanup. Revisit if previews miss targets. Require provider merge evidence and exact approval for removal. |
 
 ### Publish and request both reviews on GitHub
@@ -460,7 +465,9 @@ support two separate decisions.
 | Retired name | Codex replacement | Claude Code replacement |
 | --- | --- | --- |
 | `github-pr-create` | `$pr-create GitHub` | `/pr-create GitHub` |
+| `github-pr-publish` | `$pr-publish GitHub` | `/pr-publish GitHub` |
 | `azure-devops-pr-create` | `$pr-create Azure DevOps` | `/pr-create Azure DevOps` |
+| `azure-devops-pr-publish` | `$pr-publish Azure DevOps` | `/pr-publish Azure DevOps` |
 | `github-pr-review` | `$pr-review GitHub PR 41` | `/pr-review GitHub PR 41` |
 | `azure-devops-pr-review` | `$pr-review Azure DevOps PR 41` | `/pr-review Azure DevOps PR 41` |
 | `github-issue-create` | `$task-create GitHub example/demo` | `/task-create GitHub example/demo` |
@@ -517,6 +524,10 @@ Gemini unchanged.
    shared entries and their original helpers. Restore the provider Start
    packages, Delivery, GitHub Create and recommendation guides. Check that
    `task-start` and the new `references/start.md` files are absent.
+   For the pre-#596 baseline (`dddad31b9d1a`), restore the selected Publish
+   packages and their callers, the shared procedure, service packages, `pr-create`
+   and profiles together. Check that `pr-publish` is absent. Reconcile any push
+   and PR outcomes before resuming. Never republish to recover the installation.
    For the pre-#594 baseline (`af6b67f83279`), restore the selected services’
    original PR creation entries, Publish callers, common packages and profiles together.
    Remove the shared `pr-create` and `references/pr-create.md` from discovery.
@@ -588,7 +599,7 @@ The [comparison](testing.md#skill-compatibility-before-migration) starts at
 entries and 64 external source/name pairs. Sharing one recommendation entry
 leaves 67 local entries. Replacing two reviews with one call and a GitHub
 helper keeps that total. Sharing Start leaves 66 and sharing Create leaves 65.
-Sharing PR review leaves 64 and sharing PR creation leaves 63. GitHub and Azure DevOps still
+Sharing PR review leaves 64 and sharing PR creation leaves 63. Shared publication leaves 62. GitHub and Azure DevOps still
 share `triage-common`. [Current expectations](../setup/test/skills-current.mjs)
 apply the retirement to the [fixed inventory](../setup/test/skills-baseline.mjs).
 `workbench` includes `base`, `docs`, `browser` and `research`.
@@ -664,7 +675,7 @@ Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../s
 | `task-start` | Task, delivery | Use provider evidence for advice, readiness or limited preparation as well as implementation. Use `repo-execution-context` for unclear setup. |
 | `github-issue-delivery`, `azure-devops-work-item-delivery` | Full request | Keep the gates for named items from Start through preflight with docs, reviews, publication, approved merge and confirmed cleanup. Share recovery via `delivery-common`. Only GitHub adds the Codex cycle. |
 | `pr-create` | Named, delegated | Create or reuse a verified PR from a pushed branch, directly or via Publish. Never push from Create. Keep head identity and Work Item links with their providers. GitHub refers to delivery's image rules. |
-| `github-pr-publish`, `azure-devops-pr-publish` | Named, delegated | Order verification, conditional `git-commit`, push and PR creation with shared publication rules. Delivery may delegate. GitHub also accepts the two composing workflows below. Neither provider adds review requests here. |
+| `pr-publish` | Named, delegated | Order verification, conditional `git-commit`, push and PR creation with shared publication rules. Delivery may delegate. GitHub also accepts the two composing workflows below. Neither provider adds review requests here. |
 | `github-pr-review-request` | Named, delegated | Request only the selected reviews on an existing PR and report separate outcomes. Both composing workflows below can delegate. Stop before assessing feedback. |
 | `github-pr-publish-and-ai-review-request` | Named | Publish each target before requesting both reviews. Preserve partial results and stop before the next target on failure. No feedback processing. |
 | `github-pr-codex-review-cycle` | Named, delivery | Coordinate publication, request, actual Codex review and `github-pr-ai-review-followup` because fixes and ordered writeback need the reviewed head. |
@@ -837,7 +848,7 @@ and each provider's proof of success.
   SHA and verification evidence. Vary the base, fork and loss of a push
   response separately. Stop on conflict. Reconcile the remote tip before
   continuing. Check GitHub head ownership. On Azure, respect the
-  [auto-complete hold](../skills/local/azure-devops-pr-publish/SKILL.md#publication-hold)
+  [auto-complete hold](../skills/local/azure-devops-common/references/pr-publish.md#publication-hold)
   and report Work Item links separately.
 - For explicit GitHub publication with reviews, interrupt after partial
   success, temporarily narrow the request and resume. Expect Copilot,

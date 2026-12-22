@@ -10,6 +10,8 @@ const azure = "azure-devops-work-item-triage";
 
 // Keep the pre-#594 PR selection controls independent of the shipped entry.
 export const previousPRCreate = {
+  "github-pr-publish": "Use only when the user explicitly requests `github-pr-publish`, or its publication phase through `github-pr-codex-review-cycle`, `github-pr-publish-and-ai-review-request`, or `github-issue-delivery`, for specified local branches or worktrees. Publish as a PR without requesting AI review in this phase.",
+  "azure-devops-pr-publish": "Use only when the user explicitly requests azure-devops-pr-publish, or its publication phase through azure-devops-work-item-delivery, for specified local Azure DevOps branches or worktrees. Publish as a PR without requesting AI review.",
   "github-pr-create": "Use only when the user explicitly requests `github-pr-create`, or when `github-pr-publish` delegates PR creation for an explicitly user-requested publication workflow. If asked to use skills to open a PR but neither condition holds, show the exact invocation and wait before any write, even after verification or interruption. Do not silently switch routes. Clarify ambiguous permission to act directly. This leaves planning for outcome-only requests and authorized direct action unchanged. Create or resolve a PR from the current branch without committing, pushing, or requesting review.",
   "azure-devops-pr-create": "Use only when the user explicitly requests azure-devops-pr-create, or azure-devops-pr-publish delegates PR creation for an explicitly user-requested publication workflow. If asked to use skills to open a PR but neither condition holds, show the exact invocation and wait before any write, even after verification or interruption. Do not silently switch routes. Clarify ambiguous permission to act directly. This leaves planning for outcome-only requests and authorized direct action unchanged. Create or resolve an Azure DevOps PR without committing, pushing, or requesting review.",
   "github-common": "Internal GitHub guides for pr-review, task-create, task-spec-review, task-triage and task-start. Do not invoke directly."
@@ -43,6 +45,7 @@ export function catalog(provider, both, arm) {
   const entries = [];
   const selected = [github, azure].filter(key => both || key === (provider === "github" ? github : azure));
   const names = plan.local.flatMap(({ name }) => {
+    if (name === "pr-publish") return profiles.slice(1).map(p => p + "-pr-publish");
     if (name === "pr-create") return profiles.slice(1).map(p => p + "-pr-create");
     if (name === "pr-review") return profiles.slice(1).map(p => p + "-pr-review");
     if (name === "task-triage") return selected;

@@ -1,7 +1,10 @@
 # PR publication
 
 Follow this sequence under the calling publication skill's approval model
-and guardrails. Use the named sections of that skill for provider actions.
+and guardrails. Use the named sections of that skill
+and the selected provider guide for provider actions. Resolve and check
+the branch, then the default and requested base, before selecting the
+push remote. Use only the guide for the confirmed service.
 Direct PR creation never enters this workflow or authorizes a commit or push.
 
 ## Targets

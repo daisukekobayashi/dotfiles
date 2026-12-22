@@ -474,6 +474,7 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
     for (const skill of manifest.local) {
       lines.push(skill.requiredBy ? `- \`${skill.name}\` (added because it is linked from ${quoted(skill.requiredBy)})` : `- \`${skill.name}\``);
     }
+    const prPublish = manifest.local.some(skill => skill.name === "pr-publish");
     const prCreate = manifest.local.some(skill => skill.name === "pr-create");
     const prReview = manifest.local.some(skill => skill.name === "pr-review");
     const review = manifest.local.some(skill => skill.name === "task-spec-review");
@@ -481,9 +482,9 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
     const start = manifest.local.some(skill => skill.name === "task-start");
     const create = manifest.local.some(skill => skill.name === "task-create");
     // A partial bundle can contain new callers even when it omits every entry.
-    const taskUpdate = prCreate || prReview || review || triage || start || create || manifest.local.some(({ name }) => [
+    const taskUpdate = prPublish || prCreate || prReview || review || triage || start || create || manifest.local.some(({ name }) => [
       "github-issue-delivery", "azure-devops-work-item-delivery",
-      "github-common", "azure-devops-common", "github-pr-publish", "azure-devops-pr-publish",
+      "github-common", "azure-devops-common", "github-pr-codex-review-cycle", "github-pr-publish-and-ai-review-request", "delivery-common",
     ].includes(name));
     if (taskUpdate) {
       lines.push(
@@ -498,7 +499,9 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
         "   Before moving anything, check included and retained callers across all affected services.",
         "   Check `github-issue-delivery`, `azure-devops-work-item-delivery`, `task-create` and",
         "   the recommendation guide `references/triage.md` in `github-common` or `azure-devops-common`.",
-        "   Check included and retained `github-pr-publish` and `azure-devops-pr-publish` callers.",
+        "   Check both Delivery callers, `github-pr-codex-review-cycle` and `github-pr-publish-and-ai-review-request`.",
+        "   Match included and retained `pr-publish` to each service’s `references/pr-publish.md` and the shared",
+        "   `delivery-common/references/pr-publication.md`. Stop if any caller would lose its matching Publish workflow.",
         "   Match `pr-create` to `references/pr-create.md` for each selected service and the GitHub screenshot helper where applicable.",
         "   Stop if the switch would leave Publish without its matching Create entry, guide or helper.",
         "   Check included and retained `pr-review` entries against each selected service’s `references/pr-review.md`.",
@@ -522,6 +525,10 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
         ...(triage ? [
           "   For `task-triage`, retire `github-issue-triage` and `azure-devops-work-item-triage`.",
           "   Its `references/triage.md` moves from Review to the service's common package.",
+        ] : []),
+        ...(prPublish ? [
+          "   For `pr-publish`, retire `github-pr-publish` and `azure-devops-pr-publish`.",
+          "   Switch all affected callers, the entry, shared procedure, provider guides and `pr-create` together.",
         ] : []),
         ...(prCreate ? [
           "   For `pr-create`, retire `github-pr-create` and `azure-devops-pr-create`.",

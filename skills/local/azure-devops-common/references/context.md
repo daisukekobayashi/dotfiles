@@ -37,7 +37,7 @@ Resolution rules:
   target. When they name different targets and the user named none, ask.
 - Target resolution does not choose a push remote. A skill that pushes chooses
   it by the push target rule in
-  [`azure-devops-pr-publish`](../../azure-devops-pr-publish/SKILL.md#resolve-the-target).
+  [the Azure DevOps publication guide](pr-publish.md#resolve-the-target).
 - Compare git remote context with `az devops configure --list` defaults.
 - Stop if organization, project, or repository cannot be resolved to one target.
 - Stop if git remote context conflicts with `az devops` defaults.

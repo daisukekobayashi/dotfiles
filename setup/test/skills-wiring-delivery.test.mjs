@@ -178,7 +178,7 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
   assert.doesNotMatch(providers["github-issue-delivery"], /three hosted Codex/);
   assert.match(providers["github-issue-delivery"], /Hosted-fix follow-ups use the same local review budget/);
   const github = flat(providers["github-issue-delivery"]);
-  const publish = github.indexOf("Delegate initial publication to a fresh agent running `github-pr-publish`");
+  const publish = github.indexOf("Delegate initial publication to a fresh agent running `pr-publish`");
   const decision = github.indexOf("**Before each new hosted request**");
   const request = github.indexOf("For a request, delegate `github-pr-codex-review-cycle`");
   assert.ok(publish >= 0 && publish < decision && decision < request,
@@ -343,7 +343,7 @@ test("change review skills are explicit-only and share target selection", async 
     "skills/local/azure-devops-work-item-delivery/SKILL.md",
     "skills/local/github-worktree-cleanup/SKILL.md",
     "skills/local/azure-devops-worktree-cleanup/SKILL.md",
-    "skills/local/github-pr-publish/SKILL.md",
+    "skills/local/pr-publish/SKILL.md",
     "skills/local/azure-devops-common/SKILL.md",
     "skills/local/azure-devops-common/references/context.md",
   ]) {
@@ -1352,7 +1352,7 @@ test("a Codex cycle resumes verified publication, Prepare or Writeback before tr
   const skillDir = path.join(repoRoot, "skills", "local");
   const delivery = flat(await readText(path.join(skillDir, "github-issue-delivery", "SKILL.md")));
   const cycle = await readText(path.join(skillDir, "github-pr-codex-review-cycle", "SKILL.md"));
-  const resume = flat(cycle.match(/On resume, revalidate[\s\S]*?(?=\n2\. Use `github-pr-publish`)/)?.[0] ?? "");
+  const resume = flat(cycle.match(/On resume, revalidate[\s\S]*?(?=\n2\. Use `pr-publish`)/)?.[0] ?? "");
   assert.match(delivery, /select the earliest incomplete phase/);
   assert.match(delivery, /pass the verified phase, PR, trigger, review and publication records to the cycle\. The cycle reconciles the trigger only while the request or review wait is pending\./);
   assert.doesNotMatch(delivery, /codex\.md#recover-a-delivery-trigger/);
@@ -1606,7 +1606,7 @@ test("delivery delegates component-skill phases under one Phase Delegation home"
       /Delegate `github-worktree-cleanup` for this issue's branch and worktree to a fresh agent under Phase Delegation\./,
     ],
     "azure-devops-work-item-delivery": [
-      /Delegate `azure-devops-pr-publish` to a fresh agent under Phase Delegation/,
+      /Delegate `pr-publish` to a fresh agent under Phase Delegation/,
       /Read the current remote source ref yourself, before checking the agent's report/,
       /have a fresh agent use `azure-devops-worktree-cleanup`'s caller preview for the cleanup targets under Phase Delegation\./,
       /delegate `azure-devops-worktree-cleanup` for the exact item branch\/worktree to a fresh agent under Phase Delegation\./,
@@ -1615,11 +1615,11 @@ test("delivery delegates component-skill phases under one Phase Delegation home"
   for (const [delivery, rules] of Object.entries(phases)) {
     const skill = flat(await read(delivery, "SKILL.md"));
     for (const rule of rules) assert.match(skill, rule, `${delivery}: ${rule}`);
-    assert.doesNotMatch(skill, /(?:^|[.;] )Use `(github-pr-codex-review-cycle|azure-devops-pr-publish|github-worktree-cleanup|azure-devops-worktree-cleanup)`|, use `(github-worktree-cleanup|azure-devops-worktree-cleanup)` for/, `${delivery} runs a component skill inline`);
+    assert.doesNotMatch(skill, /(?:^|[.;] )Use `(github-pr-codex-review-cycle|pr-publish|github-worktree-cleanup|azure-devops-worktree-cleanup)`|, use `(github-worktree-cleanup|azure-devops-worktree-cleanup)` for/, `${delivery} runs a component skill inline`);
   }
 
   // Component skills stay as they are on their own; delegation lives only in the delivery layer.
-  for (const component of ["github-pr-codex-review-cycle", "github-pr-publish", "pr-create", "github-pr-review-request", "github-worktree-cleanup", "azure-devops-pr-publish", "azure-devops-worktree-cleanup", "worktree-runtime-cleanup"]) {
+  for (const component of ["github-pr-codex-review-cycle", "pr-publish", "pr-create", "github-pr-review-request", "github-worktree-cleanup", "azure-devops-worktree-cleanup", "worktree-runtime-cleanup"]) {
     assert.doesNotMatch(await read(component, "SKILL.md"), /phase-delegation|Phase Delegation/, `${component} mentions Phase Delegation`);
   }
 });
