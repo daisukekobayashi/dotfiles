@@ -183,6 +183,20 @@ for (const selection of [...providers.map(name => [name]), providers]) {
       });
       assertOk(runExport(["--profile", provider, "--out", fixture.out], fixture));
       const manifest = await readManifest(fixture.out);
+      const guide = await readFile(path.join(fixture.out, "README.md"), "utf8");
+      const [update, install] = guide.split("Copy every directory under");
+      assert.ok(install);
+      assert.match(update, /previous bundle.*ownership/);
+      assert.match(update, /physical paths.*aliases/);
+      assert.match(update, /Stop on .*edits/);
+      assert.match(update, /verified backup.*outside/);
+      assert.match(update, /only confirmed bundle directories/);
+      assert.match(update, /vacant paths only.*Never overlay trees/);
+      assert.match(update, /Merge.*rules/);
+      assert.match(update, /fresh session/);
+      for (const name of Object.values(calls)) assert.ok(update.includes(name));
+      assert.match(update, /Restore the exact prior trees and rules/);
+      assert.match(update, /references\/triage\.md/);
       const selected = [...new Set(selection.flatMap(name => local[name]))];
       const added = ["delivery-common", "worktree-runtime-cleanup"];
       assert.deepEqual(manifest.local.filter((s) => s.origin === "profile").map((s) => s.name).sort(), [...selected].sort());
@@ -289,7 +303,7 @@ test("export writes only the selected agent's rules", () =>
     assert.ok(existsSync(path.join(fixture.out, "AGENTS.md")));
     assert.ok(!existsSync(path.join(fixture.out, "CLAUDE.md")));
     const readme = await readFile(path.join(fixture.out, "README.md"), "utf8");
-    assert.doesNotMatch(readme, /claude-code/);
+    assert.doesNotMatch(readme, /claude-code|task-triage/);
   }));
 
 test("export never includes personal configuration", () =>

@@ -1102,12 +1102,31 @@ Threat model: the person running export and the dotfiles checkout are trusted. E
   skills-bundle.json   # Manifest
 ```
 
-For standalone use, install the matching rules separately before activating
-the skills. Merge the exported `AGENTS.md` or `CLAUDE.md` into that host's
-instructions, preserving local edits. Copying only `skills/` omits the rule
-to stop on unavailable explicit calls. Restore the prior rules with the
-prior skills on rollback. Check the loaded rules in a fresh session after
-either change.
+For every standalone installation, merge the matching `AGENTS.md` or
+`CLAUDE.md` separately. Copying only `skills/` omits the rule to stop on
+unavailable explicit calls.
+
+**Standalone updates to `task-triage`.** Copying over an old bundle leaves
+retired skills available. The rule for unavailable calls cannot stop them.
+
+1. Pause use on all affected hosts. Check user and project catalogs, including
+   named environments. Confirm ownership and contents against the previous
+   bundle, its manifest and install records. Check declared names, physical
+   paths, links and aliases. Stop before changing anything on edits, conflicts
+   or uncertainty. A matching name alone does not establish ownership.
+2. Keep a verified backup of the old trees, rules, manifests and local changes
+   outside discovery paths. Move aside only confirmed bundle directories being
+   replaced or retired. Leave unrelated entries intact. Copy whole packages
+   into vacant paths. Merge the rules, preserving local instructions, and
+   update callers.
+3. In a fresh session on each host, verify the loaded rules and `task-triage`.
+   Even with one provider, confirm that both `github-issue-triage` and
+   `azure-devops-work-item-triage` are unavailable. Keep old requests stopped.
+4. To roll back, repeat the checks and preserve later edits separately. Set
+   aside the verified replacements and restore the exact prior trees, rules
+   and callers. Avoid overlays in either direction. When restoring the retired
+   names, check in fresh sessions that the old catalog and rules are back and
+   neither `task-triage` nor new Review `references/triage.md` files remain.
 
 The bundle is built only from `skills/local/<name>/`, `skills/profiles/`, and `ai-rules/`. It never contains `claude/settings.json`, `codex/config.toml`, `codex/profiles/`, MCP configuration, or any other file.
 

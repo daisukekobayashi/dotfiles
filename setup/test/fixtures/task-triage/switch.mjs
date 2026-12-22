@@ -51,6 +51,85 @@ function inspect(views, local, selected, userRoot) {
   }
 }
 
+// Replay the exported README by hand. Standalone recipients have neither
+// setup nor its copy markers. The two exports are retained outside discovery.
+function verifyStandalone(root, before, after) {
+  const names = bundle => JSON.parse(read(path.join(bundle, "..", "skills-bundle.json"))).local.map(s => s.name);
+  const previousNames = names(before);
+  const nextNames = names(after);
+  const old = previousNames.find(name => Object.values(calls).includes(name));
+  assert.ok(old);
+  assert.ok(nextNames.includes(entry));
+  for (const [host, file] of [[".agents", "AGENTS.md"], [".claude", "CLAUDE.md"]]) {
+    const project = path.join(root, "manual-" + host);
+    const dir = path.join(project, host, "skills");
+    const rule = path.join(project, file);
+    const merged = bundle => "Local instructions.\n" + read(path.join(bundle, "..", file));
+    const saved = path.join(root, "manual-backup-" + host);
+    copy(before, dir);
+    writeFileSync(rule, merged(before));
+    const unrelated = path.join(dir, "unrelated");
+    mkdirSync(unrelated);
+    writeFileSync(path.join(unrelated, "SKILL.md"), "name: unrelated\n");
+    const original = snapshot(project);
+    const check = (bundle, installed) => {
+      assert.equal(realpathSync(dir), dir);
+      assert.deepEqual(readdirSync(dir).sort(), [...installed, "unrelated"].sort(), "unknown occupant");
+      for (const name of installed) {
+        const target = path.join(dir, name);
+        assert.equal(realpathSync(target), target);
+        assert.deepEqual(snapshot(target), snapshot(path.join(bundle, name)), "edited package");
+      }
+      assert.equal(read(rule), merged(bundle));
+      assert.equal(read(path.join(unrelated, "SKILL.md")), "name: unrelated\n");
+    };
+
+    // A local edit or an unowned occupant must stop the switch before any move.
+    const edit = path.join(dir, old, "local.txt");
+    writeFileSync(edit, "local");
+    assert.throws(() => check(before, previousNames), /edited package/);
+    assert.equal(read(edit), "local");
+    mkdirSync(saved);
+    renameSync(edit, path.join(saved, "edit"));
+    const conflict = path.join(dir, entry);
+    mkdirSync(conflict);
+    writeFileSync(path.join(conflict, "SKILL.md"), "foreign");
+    assert.throws(() => check(before, previousNames), /unknown occupant/);
+    renameSync(conflict, path.join(saved, "conflict"));
+    check(before, previousNames);
+
+    const setAside = (installed, backup) => {
+      mkdirSync(backup);
+      for (const name of installed) renameSync(path.join(dir, name), path.join(backup, name));
+      renameSync(rule, path.join(backup, file));
+    };
+    const backup = path.join(saved, "prior");
+    copy(project, backup);
+    assert.deepEqual(snapshot(backup), original);
+    setAside(previousNames, path.join(saved, "retired"));
+    for (const name of nextNames) copy(path.join(after, name), path.join(dir, name));
+    writeFileSync(rule, merged(after), { flag: "wx" });
+    check(after, nextNames);
+    assert.match(read(rule), /## Explicit skill requests/);
+    for (const name of Object.values(calls)) assert.equal(stat(path.join(dir, name)), undefined);
+
+    const later = path.join(dir, entry, "local.txt");
+    writeFileSync(later, "later");
+    assert.throws(() => check(after, nextNames), /edited package/);
+    renameSync(later, path.join(saved, "later"));
+    check(after, nextNames);
+    setAside(nextNames, path.join(saved, "replacements"));
+    for (const name of previousNames) copy(path.join(backup, host, "skills", name), path.join(dir, name));
+    copy(path.join(backup, file), rule);
+    check(before, previousNames);
+    assert.deepEqual(snapshot(project), original);
+    assert.equal(read(path.join(saved, "later")), "later");
+    assert.equal(read(path.join(saved, "conflict/SKILL.md")), "foreign");
+    copyFileSync(path.join(saved, "edit"), edit, constants.COPYFILE_EXCL);
+    assert.equal(read(edit), "local");
+  }
+}
+
 export function verifySwitch(fixture, profiles, runExport) {
   const { root, dotfiles, project, home } = fixture;
   const local = path.join(dotfiles, "skills/local");
@@ -176,6 +255,7 @@ export function verifySwitch(fixture, profiles, runExport) {
   copy(path.join(repoRoot, "skills/local", entry), path.join(local, entry));
   swap(repoRoot, "old");
   const after = install("candidate", selected);
+  verifyStandalone(root, before, after);
   check(selected);
   for (const { dir, call } of paused) assert.equal(compareOldCall(call, catalog(dir), targets[call.target.provider]), "stop: name missing");
   for (const dir of [after, ...views.map(v => v.dir)]) {
