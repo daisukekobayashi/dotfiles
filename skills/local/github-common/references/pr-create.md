@@ -42,7 +42,7 @@ resolved host and repository. Never accept a prompt to push.
    - If a PR exists and its head repository is the head repository (`headRepositoryOwner.login`/`headRepository.name`, compared case-insensitively), return that PR and do not create another one.
    - If a PR exists with another head repository or none, stop and report its number, URL, and head repository; do not create or reuse a PR.
 5. Create the PR.
-   - With a delivery screenshot selection from `github-issue-delivery` (Verification screenshots), follow **Create with screenshots** below in place of the ordinary command. Without one, including standalone use, never attach files.
+   - With a delivery screenshot selection from `task-delivery` (Verification screenshots), follow **Create with screenshots** below in place of the ordinary command. Without one, including standalone use, never attach files.
    - Use `gh pr create --base <base> --head <branch> --body-file <tmp-file>`.
    - For a cross-repository PR, pass `--head <owner>:<branch>` with the head repository's owner instead of `--head <branch>`.
    - If a title is not provided, derive a concise title from the branch name and recent commits.

@@ -1,6 +1,6 @@
 ---
 name: github-pr-codex-review-cycle
-description: Use only when the user explicitly invokes `$github-pr-codex-review-cycle`, names `github-pr-codex-review-cycle`, or requests the full `github-issue-delivery` workflow for named issues.
+description: Use only when the user explicitly invokes `$github-pr-codex-review-cycle`, names `github-pr-codex-review-cycle`, or requests the full `task-delivery` workflow for named GitHub issues.
 ---
 
 # GitHub PR Codex Review Cycle
@@ -34,7 +34,7 @@ This skill is not for:
 ## Approval Model
 
 An explicit invocation of this cycle, or an explicit request for the full
-`github-issue-delivery` workflow for named issues, selects this cycle on the
+`task-delivery` workflow for named GitHub issues, selects this cycle on the
 requested feature branches. Delegated calls follow
 [Delegated Authorization](../delivery-common/SKILL.md#delegated-authorization);
 the exact target is the requested feature branches. Honor stricter applicable

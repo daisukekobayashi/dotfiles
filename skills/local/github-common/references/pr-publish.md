@@ -13,7 +13,7 @@ branch checks and `<push-script>`. Use its **Push the branch** unchanged.
 - Use the `pr-create` skill for the target branch on GitHub. Pass the actual
   publication request, approvals, both repositories and refs, full pushed SHA
   and prior PR lookup result (number or confirmed absence).
-- Only for `github-issue-delivery`, forward its screenshot selection under **Verification screenshots**, digest and explicit approvals unchanged. Stop on a target or revision change. Standalone publication never discovers or attaches files.
+- Only for `task-delivery`, forward its screenshot selection under **Verification screenshots**, digest and explicit approvals unchanged. Stop on a target or revision change. Standalone publication never discovers or attaches files.
 - Pass the push remote and the head repository `<owner>/<repo>` from **Resolve the target**; that skill uses them as given and opens a PR from another repository than the base as `--head <owner>:<branch>`.
 - That skill should use a pull request template when present and a minimal generic body when no template exists.
 - That skill should apply its related issue rules: `Closes #123` for issues fully completed by the PR, and `Refs #123` for parent trackers, partial work, follow-ups, or context.

@@ -18,14 +18,14 @@ import { isDeepStrictEqual as same } from "node:util";
 
 const combined = "github-pr-publish-and-ai-review-request";
 const cycle = "github-pr-codex-review-cycle";
-const delivery = "github-issue-delivery";
+const delivery = "task-delivery";
 const review = "github-pr-review-request";
 const blocked = { status: "blocked" };
 const uncertain = operation => ({ status: "uncertain", operation });
 
 export const callers = {
   "pr-create": ["pr-publish"],
-  "pr-publish": [cycle, combined, delivery, "azure-devops-work-item-delivery"],
+  "pr-publish": [cycle, combined, delivery],
   [combined]: [],
   [review]: [cycle, combined],
 };
@@ -91,7 +91,7 @@ function create(input, target, attempt, azure, progress) {
   const { existing, selection, digest, approvals } = input;
   const links = azure ? authorizedLinks(input) : [];
   const attaching = input.handoff?.caller === delivery && (selection || digest || approvals);
-  if (attaching && !approved(selection, digest, approvals, target)) return blocked;
+  if (attaching && (azure || !approved(selection, digest, approvals, target))) return blocked;
   if (attaching) progress.expected = selection.images;
   if (links.length) progress.links = links;
   if (existing) {
@@ -231,7 +231,8 @@ function runTarget(input, attempt, next, prefixVerified = true) {
   if (!Object.hasOwn(callers, request)) return finish(blocked);
   if (request === "pr-create" || request === "pr-publish") {
     if (!["github", "azure-devops"].includes(input.service)) return finish(blocked);
-    if (handoff && request === "pr-publish" && !handoff.caller?.startsWith(input.service + "-")) return finish(blocked);
+    if (handoff && request === "pr-publish" &&
+        (handoff.caller === delivery ? handoff.service !== input.service : !handoff.caller?.startsWith(input.service + "-"))) return finish(blocked);
     if (request === "pr-create" && handoff && (handoff.caller !== "pr-publish" || handoff.service !== input.service ||
         handoff.lookup === undefined || (handoff.lookup !== null && handoff.lookup !== input.existing?.number))) {
       return finish(blocked);

@@ -1,6 +1,6 @@
 ---
 name: blast-radius
-description: Use only when the user explicitly invokes `blast-radius` to test the assumptions a change's safety depends on, or as the High-tier Local Review step of an explicitly user-requested `github-issue-delivery` or `azure-devops-work-item-delivery` workflow for named issues or Work Items. May create isolated verification artifacts. Never repairs the implementation.
+description: Use only when the user explicitly invokes `blast-radius` to test the assumptions a change's safety depends on, or as the High-tier Local Review step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items. May create isolated verification artifacts. Never repairs the implementation.
 license: MIT
 ---
 
@@ -8,7 +8,7 @@ license: MIT
 
 Run only when the user explicitly invokes `blast-radius`, such as `$blast-radius`
 in Codex or `/blast-radius` in Claude Code, or through the user's explicit
-request for the full `github-issue-delivery` or `azure-devops-work-item-delivery`
+request for the full `task-delivery`
 workflow for named issues or Work Items, as its High-tier Local Review step.
 A caller must forward that request and exact target under
 [Blast radius](../delivery-common/references/local-review.md#blast-radius).

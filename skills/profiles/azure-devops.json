@@ -13,7 +13,7 @@
     "task-triage",
     "triage-common",
     "task-start",
-    "azure-devops-work-item-delivery",
+    "task-delivery",
     "pr-create",
     "pr-publish",
     "pr-review",

@@ -102,9 +102,9 @@ test("benchmark-checklist gains only the scoped delivery exception and is a deli
   const frontmatter = skill.match(/^---\n([\s\S]*?)\n---/)[1];
   assert.doesNotMatch(frontmatter, /disable-model-invocation/);
   assert.match(await readText(path.join(root, "agents", "openai.yaml")), /^policy:\n  allow_implicit_invocation: false$/m);
-  assert.match(frontmatter, /^description: Use only when the user explicitly invokes benchmark-checklist .*, or as the implementation and fix verification step of an explicitly user-requested `github-issue-delivery` or `azure-devops-work-item-delivery` workflow for named issues or Work Items\./m);
+  assert.match(frontmatter, /^description: Use only when the user explicitly invokes benchmark-checklist .*, or as the implementation and fix verification step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items\./m);
   const body = flat(skill);
-  assert.match(body, /Run only when the user explicitly invokes `benchmark-checklist`, such as `\$benchmark-checklist` in Codex or `\/benchmark-checklist` in Claude Code, or through the user's explicit request for the full `github-issue-delivery` or `azure-devops-work-item-delivery` workflow for named issues or Work Items, as its implementation and fix verification step for a number the worker's own report claims\. A caller must forward that request and exact target under the verification step of `delivery-common`'s Worker Dialogue\./);
+  assert.match(body, /Run only when the user explicitly invokes `benchmark-checklist`, such as `\$benchmark-checklist` in Codex or `\/benchmark-checklist` in Claude Code, or through the user's explicit request for the full `task-delivery` workflow for named issues or Work Items, as its implementation and fix verification step for a number the worker's own report claims\. A caller must forward that request and exact target under the verification step of `delivery-common`'s Worker Dialogue\./);
   // Named, not linked: a link to delivery-common would make the export require it for standalone use.
   assert.doesNotMatch(skill, /\]\(\.\.\/delivery-common\//);
   assert.match(body, /A generic performance question or a reference from another skill, including \[principle-explain-the-number\]\(\.\.\/principle-explain-the-number\/SKILL\.md\), does not activate this workflow\./);

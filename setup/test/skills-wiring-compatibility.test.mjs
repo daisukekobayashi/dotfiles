@@ -26,7 +26,7 @@ test("current inventory reconciles profile expansion, overlaps and source/name p
   assert.equal(profiles.length, 11);
   const files = readdirSync(path.join(repoRoot, "skills/profiles")).filter((file) => file.endsWith(".json"));
   assert.deepEqual(files.sort(), profiles.map((p) => p + ".json").sort());
-  assert.equal(names.length, 61);
+  assert.equal(names.length, 60);
   assert.deepEqual(readdirSync(directory).filter((name) => existsSync(path.join(directory, name, "SKILL.md"))).sort(), names);
   const expectedPairs = new Set();
   for (const profile of profiles) {
@@ -84,7 +84,7 @@ test("local names and invocation restrictions match the baseline on both hosts",
     const policy = path.join(directory, name, "agents/openai.yaml");
     const blocked = existsSync(policy) && parse(readFileSync(policy, "utf8")).policy?.allow_implicit_invocation === false;
     assert.equal(blocked, noImplicit.includes(name), name);
-    if (name.endsWith("-delivery")) assert.match(metadata.description, /user requests this full delivery workflow/);
+    if (name.endsWith("-delivery")) assert.match(metadata.description, /user explicitly requests full delivery of named GitHub issues or Azure DevOps Work Items/);
   }
 });
 
@@ -94,6 +94,7 @@ test("named workflow calls retain their invocation sites", () => {
   for (const [caller, targets] of Object.entries(calls)) {
     const root = path.join(directory, caller);
     const files = ["SKILL.md"];
+    if (caller === "github-common") files.push("references/task-delivery.md");
     if (caller === "delivery-common") {
       files.push(...readdirSync(path.join(root, "references")).map((file) => "references/" + file));
     }

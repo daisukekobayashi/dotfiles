@@ -1,6 +1,6 @@
 ---
 name: benchmark-checklist
-description: Use only when the user explicitly invokes benchmark-checklist to vet a performance measurement (limiter, tuning, limits, errors, repeatability, relevance, and whether the work happened) before reporting or acting on it, or as the implementation and fix verification step of an explicitly user-requested `github-issue-delivery` or `azure-devops-work-item-delivery` workflow for named issues or Work Items. Runs only the existing measurement of trusted code and installed, unprivileged profilers; asks before running unconfirmed code or making other changes.
+description: Use only when the user explicitly invokes benchmark-checklist to vet a performance measurement (limiter, tuning, limits, errors, repeatability, relevance, and whether the work happened) before reporting or acting on it, or as the implementation and fix verification step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items. Runs only the existing measurement of trusted code and installed, unprivileged profilers; asks before running unconfirmed code or making other changes.
 license: MIT
 ---
 
@@ -8,8 +8,7 @@ license: MIT
 
 Run only when the user explicitly invokes `benchmark-checklist`, such as
 `$benchmark-checklist` in Codex or `/benchmark-checklist` in Claude Code, or
-through the user's explicit request for the full `github-issue-delivery` or
-`azure-devops-work-item-delivery` workflow for named issues or Work Items, as
+through the user's explicit request for the full `task-delivery` workflow for named issues or Work Items, as
 its implementation and fix verification step for a number the worker's own
 report claims. A caller must
 forward that request and exact target under the verification step of

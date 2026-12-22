@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { repoRoot } from "./skills-helpers.mjs";
 
-const skill = path.join(repoRoot, "skills/local/github-issue-delivery");
+const skill = path.join(repoRoot, "skills/local/github-common");
 const script = path.join(skill, "scripts/compare-pr-diff.mjs");
 
 // Preload only in the child. Exercise the CLI and real Git on all platforms
@@ -229,7 +229,7 @@ test("failed reads, invalid arguments and non-ancestors provide no evidence", (t
 });
 
 test("delivery uses the same read-only comparison across the decision and rechecks", () => {
-  const text = readFileSync(path.join(skill, "SKILL.md"), "utf8").replace(/\s+/g, " ");
+  const text = readFileSync(path.join(skill, "references/task-delivery.md"), "utf8").replace(/\s+/g, " ");
   assert.match(text, /For every scope comparison .*after fixes, on resume and before merge, run .*scripts\/compare-pr-diff\.mjs/);
   assert.match(text, /Missing evidence or a failed run leaves the comparison unconfirmed/);
   assert.match(text, /The coordinator decides whether to request review/);

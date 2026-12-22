@@ -52,7 +52,7 @@ and rollback for approval. Authority or safety changes also need prior approval.
 
 ### A user selects issue delivery
 
-1. The user requests [`github-issue-delivery`](../skills/local/github-issue-delivery/SKILL.md)
+1. The user requests [`task-delivery`](../skills/local/task-delivery/SKILL.md)
    for one issue. The coordinator tracks the issue, branch and worktree.
    The worker drafts the design and the coordinator brings material questions
    to the user. Once settled, the worker plans implementation and verification.
@@ -153,7 +153,7 @@ Suppose the user names `task-triage` to recommend work in the current project.
 
 Trace the publication example in both directions. Publication **invokes**
 creation to get a verified PR. Creation **refers** back to the
-[delivery screenshot policy](../skills/local/github-issue-delivery/SKILL.md#verification-screenshots)
+[delivery screenshot policy](../skills/local/github-common/references/task-delivery.md#verification-screenshots)
 without starting delivery. Standalone creation attaches nothing. For a new
 delivery PR with attachments, publication forwards the checked selection,
 digest and separate approvals for each image and destination. If a PR exists
@@ -326,17 +326,17 @@ or Work Items and policies on [Azure DevOps](../skills/local/azure-devops-common
 The review returns findings and a verdict locally without posting, voting,
 requesting a review or changing branches.
 
-### Three other pairs
+### Delivery and cleanup after the comparison
 
-Keep both names in each row. In [#556](../setup/test/fixtures/public-calls/README.md#observations),
-all named choices matched. For free requests, no shared name beat both
-current and description-only results. The trial changed all seven pairs
-together. The middle column lists **uninstalled** names.
+[#556](../setup/test/fixtures/public-calls/README.md#observations) compared
+seven pairs together. All named choices matched. For free requests, no shared
+name beat both the old names and the description-only changes. These two
+pairs subsequently moved to shared entries.
 
-| Current pair | Trial only | Why keep the current calls and when to reconsider |
+| Retired names | Current entry | Constraints retained |
 | --- | --- | --- |
-| `github-issue-delivery`, `azure-devops-work-item-delivery` | `task-delivery` | Explicit requests for full delivery were recognized. Revisit if handoffs improve while preserving GitHub’s Codex cycle and Azure completion and state checks. |
-| `github-worktree-cleanup`, `azure-devops-worktree-cleanup` | `worktree-cleanup` | All preview requests found cleanup. Revisit if previews miss targets. Require provider merge evidence and exact approval for removal. |
+| `github-issue-delivery`, `azure-devops-work-item-delivery` | `task-delivery` (#602) | Explicit full delivery for named items. Only GitHub decides whether to run the Codex cycle. Azure verifies PR completion and Work Item state independently. |
+| `github-worktree-cleanup`, `azure-devops-worktree-cleanup` | `worktree-cleanup` (#598) | Preview removes nothing. Removal requires provider merge evidence and exact approval. |
 
 ### Publish and request both reviews on GitHub
 
@@ -483,6 +483,8 @@ support two separate decisions.
 | Retired name | Codex replacement | Claude Code replacement |
 | --- | --- | --- |
 | `github-pr-create` | `$pr-create GitHub` | `/pr-create GitHub` |
+| `github-issue-delivery` | `$task-delivery GitHub issue 12` | `/task-delivery GitHub issue 12` |
+| `azure-devops-work-item-delivery` | `$task-delivery Azure DevOps Work Item 123` | `/task-delivery Azure DevOps Work Item 123` |
 | `github-worktree-cleanup` | `$worktree-cleanup GitHub` | `/worktree-cleanup GitHub` |
 | `azure-devops-worktree-cleanup` | `$worktree-cleanup Azure DevOps` | `/worktree-cleanup Azure DevOps` |
 | `github-pr-publish` | `$pr-publish GitHub` | `/pr-publish GitHub` |
@@ -544,6 +546,10 @@ Gemini unchanged.
    shared entries and their original helpers. Restore the provider Start
    packages, Delivery, GitHub Create and recommendation guides. Check that
    `task-start` and the new `references/start.md` files are absent.
+   For the pre-#602 baseline (`ddf307e2bd74`), restore the selected Delivery
+   entries, provider guides and helpers, profiles, Start, Publish, GitHub cycle
+   and all base preflight, review and optional workflow packages together.
+   Check that `task-delivery` is absent. Reconcile previous writes before resuming.
    For the pre-#598 baseline (`c6b340ca0aa8`), restore the selected cleanup
    entries, Delivery callers, service packages, shared procedures and profiles together.
    Verify `worktree-cleanup` is absent. Reconcile prior stops and removals without replay.
@@ -622,7 +628,7 @@ The [comparison](testing.md#skill-compatibility-before-migration) starts at
 entries and 64 external source/name pairs. Sharing one recommendation entry
 leaves 67 local entries. Replacing two reviews with one call and a GitHub
 helper keeps that total. Sharing Start leaves 66 and sharing Create leaves 65.
-Sharing PR review leaves 64 and sharing PR creation leaves 63. Shared publication leaves 62 and shared cleanup leaves 61. GitHub and Azure DevOps still
+Sharing PR review leaves 64 and sharing PR creation leaves 63. Shared publication leaves 62, shared cleanup leaves 61 and shared delivery leaves 60. GitHub and Azure DevOps still
 share `triage-common`. [Current expectations](../setup/test/skills-current.mjs)
 apply the retirement to the [fixed inventory](../setup/test/skills-baseline.mjs).
 `workbench` includes `base`, `docs`, `browser` and `research`.
@@ -696,7 +702,7 @@ Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../s
 | `task-spec-review`, `pr-review` | Named | Assess one specification and its readiness, or a PR diff and review state before merge. Both return judgments without posting or starting work. |
 | `task-triage` | Named | Rank open items and propose parallel groups with `triage-common`. Recommendation needs comparison across items but never starts them. |
 | `task-start` | Task, delivery | Use provider evidence for advice, readiness or limited preparation as well as implementation. Use `repo-execution-context` for unclear setup. |
-| `github-issue-delivery`, `azure-devops-work-item-delivery` | Full request | Keep the gates for named items from Start through preflight with docs, reviews, publication, approved merge and confirmed cleanup. Share recovery via `delivery-common`. Only GitHub adds the Codex cycle. |
+| `task-delivery` | Full request | Keep the gates for named items from Start through preflight with docs, reviews, publication, approved merge and confirmed cleanup. Share recovery via `delivery-common`. Only GitHub adds the Codex cycle. |
 | `pr-create` | Named, delegated | Create or reuse a verified PR from a pushed branch, directly or via Publish. Never push from Create. Keep head identity and Work Item links with their providers. GitHub refers to delivery's image rules. |
 | `pr-publish` | Named, delegated | Order verification, conditional `git-commit`, push and PR creation with shared publication rules. Delivery may delegate. GitHub also accepts the two composing workflows below. Neither provider adds review requests here. |
 | `github-pr-review-request` | Named, delegated | Request only the selected reviews on an existing PR and report separate outcomes. Both composing workflows below can delegate. Stop before assessing feedback. |

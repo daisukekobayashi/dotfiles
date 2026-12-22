@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// One new PR, only on github-issue-delivery's checked handoff. See SKILL.md.
+// One new PR, only on task-delivery's checked handoff. See SKILL.md.
 // node create-with-screenshots.mjs -- <selection.json> <selection-sha256> <title> <body-file>
 // Exit 0: all references observed. 2: pre-send limitation. 1: stop and reconcile.
 // Never print the input, CLI diagnostics or private paths.

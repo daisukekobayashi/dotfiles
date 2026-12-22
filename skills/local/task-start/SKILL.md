@@ -9,7 +9,7 @@ Direct Start includes implementation unless the user sets an earlier stop.
 Workspace only ends before setup. Baseline only ends before edits or
 worker dispatch. Follow the latest scope, including when it narrows.
 
-When `github-issue-delivery` or `azure-devops-work-item-delivery` supplies
+When `task-delivery` supplies
 an implementation brief, prepare the workspace and baseline first, then
 dispatch one worker per item under **Parallel Worker Rules**, also for a
 single item when delegation is available. The delivery caller coordinates

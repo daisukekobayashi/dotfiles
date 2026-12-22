@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { repoRoot } from "./skills-helpers.mjs";
 
-const skill = path.join(repoRoot, "skills/local/azure-devops-work-item-delivery");
+const skill = path.join(repoRoot, "skills/local/azure-devops-common");
 const script = path.join(skill, "scripts/pr-screenshots.mjs");
 const posix = { skip: process.platform === "win32" && "delivery records require private POSIX directories" };
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -275,14 +275,14 @@ test("a push during upload invalidates placement and further sends", posix, t =>
 });
 
 test("delivery retains recoverable description baselines across resume and repeated edits", () => {
-  const text = readFileSync(path.join(skill, "SKILL.md"), "utf8").replace(/\s+/g, " ");
+  const text = readFileSync(path.join(skill, "references/task-delivery.md"), "utf8").replace(/\s+/g, " ");
   assert.match(text, /Before the first upload and at every reconfirmation.*exact UTF-8 text.*immutable version.*upload <index>/);
   assert.match(text, /untrusted data.*Never store or print sensitive text/);
   assert.match(text, /On resume and before comparing.*latest confirmed baseline.*SHA-256.*Stop.*missing.*conflicting/);
 });
 
 test("only the Work Item coordinator offers uploads and holds for verified manual placement", () => {
-  const text = readFileSync(path.join(skill, "SKILL.md"), "utf8").replace(/\s+/g, " ");
+  const text = readFileSync(path.join(skill, "references/task-delivery.md"), "utf8").replace(/\s+/g, " ");
   assert.match(text, /Proactively show eligible images.*separate explicit approval per image and destination/);
   assert.match(text, /Reconcile .*all.*prior intents.*Never repeat an uncertain or successful POST/);
   assert.match(text, /Wait for placement.*both merge checks.*Stop and report/);

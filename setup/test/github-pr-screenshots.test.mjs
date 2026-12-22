@@ -156,9 +156,9 @@ for (const mode of ["partial", "timeout", "foreign", "duplicate", "edited", "mov
 }
 
 test("only the delivery handoff reaches the helper, with existing PRs kept separate", () => {
-  const skill = name => readFileSync(path.join(skills, name, "SKILL.md"), "utf8").replace(/\s+/g, " ");
-  assert.match(skill("github-issue-delivery"), /explicit approval per image.*atomic edit safeguards/);
-  assert.match(skill("github-issue-delivery"), /recovery.*lastEditedAt.*null.*Never repeat a create/);
+  const delivery = readFileSync(path.join(skills, "github-common/references/task-delivery.md"), "utf8").replace(/\s+/g, " ");
+  assert.match(delivery, /explicit approval per image.*atomic edit safeguards/);
+  assert.match(delivery, /recovery.*lastEditedAt.*null.*Never repeat a create/);
   assert.match(readFileSync(path.join(skills, "github-common/references/pr-publish.md"), "utf8").replace(/\s+/g, " "), /forward its .*screenshot selection.*Standalone publication never/);
   assert.match(readFileSync(path.join(skills, "github-common/references/pr-create.md"), "utf8").replace(/\s+/g, " "), /including standalone use, never attach files.*create-with-screenshots\.mjs/);
 });

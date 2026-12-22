@@ -44,7 +44,7 @@
 
 ### ユーザーが issue のデリバリーを選ぶ場合
 
-1. ユーザーが1件の issue を指定して [`github-issue-delivery`](../skills/local/github-issue-delivery/SKILL.md) を依頼します。
+1. ユーザーが1件の issue を指定して [`task-delivery`](../skills/local/task-delivery/SKILL.md) を依頼します。
    コーディネーターは issue、ブランチ、作業ツリーの対応を管理します。
    ワーカーが設計案を作り、コーディネーターが重要な判断をユーザーに確認します。
    判断が決まると、ワーカーが実装と検証の計画を立てます。
@@ -130,7 +130,7 @@ issue の変更も実装の開始もしません。
 ### スキルと一緒に何が必要か
 
 公開の例を両方向からたどります。公開側は検証済みの PR を得るために作成を**呼び出します**。
-作成側は[デリバリーの画像規則](../skills/local/github-issue-delivery/SKILL.md#verification-screenshots)を**参照**しますが、
+作成側は[デリバリーの画像規則](../skills/local/github-common/references/task-delivery.md#verification-screenshots)を**参照**しますが、
 デリバリーを開始しません。単独での作成では何も添付しません。
 デリバリーで新規 PR に画像を添付する場合、公開側が確認済みの画像選択、そのダイジェストと画像・送信先ごとの個別承認を引き継ぎます。
 PR に2枚のうち1枚目しかなければ、PR と確認済みの送信結果を保ちます。
@@ -267,17 +267,16 @@ GitHub はホストと所有者、Azure は組織・プロジェクト・リポ�
 Work Item とポリシーをそれぞれ照合します。指摘と判定を手元に返し、
 投稿、投票、レビュー依頼、ブランチ切替は行いません。
 
-### 残りの3組
+### Delivery と後片付けの比較結果
 
-各組とも現在の2つの名前を残します。[#556](../setup/test/fixtures/public-calls/README.md#observations)
-では明示指定での選択がすべて一致しました。名前を指定しない依頼で該当スキルを特定した件数が、
-現行と説明だけの改善の両方を上回った共通名はありません。試験では7組を一斉に変更しました。
-中央列の名前は**未導入**です。
+[#556](../setup/test/fixtures/public-calls/README.md#observations) は7組を同時に比較しました。
+明示指定はすべて一致し、自由依頼で旧名と説明だけの改善の両方を上回った共通名はありません。
+その後、次の2組も共通名に移行しました。
 
-| 現行の組 | 比較名 | 維持する理由と再検討の条件 |
+| 旧名 | 現在の入口 | 維持する条件 |
 | --- | --- | --- |
-| `github-issue-delivery`, `azure-devops-work-item-delivery` | `task-delivery` | 全手順を明示的に頼むと認識できた。GitHub の Codex サイクルや Azure の完了・状態確認を保って引き継ぎが改善するなら再検討。 |
-| `github-worktree-cleanup`, `azure-devops-worktree-cleanup` | `worktree-cleanup` | 事前確認の全件で後片付けを選択。対象を見落とすなら再検討。削除には各サービスのマージの証拠と対象ごとの承認が必要。 |
+| `github-issue-delivery`, `azure-devops-work-item-delivery` | `task-delivery` (#602) | 指定した項目の全工程を明示依頼。GitHub のみ Codex サイクルの要否を判断。Azure は PR 完了と Work Item の状態を別々に確認。 |
+| `github-worktree-cleanup`, `azure-devops-worktree-cleanup` | `worktree-cleanup` (#598) | 事前確認だけでは削除しない。削除には各サービスのマージの証拠と対象ごとの承認が必要。 |
 
 ### GitHub で公開と両方のレビュー依頼をまとめる
 
@@ -397,6 +396,8 @@ Azure DevOps では組織、プロジェクト、リポジトリを示します�
 | 廃止する名前 | Codex の置換例 | Claude Code の置換例 |
 | --- | --- | --- |
 | `github-pr-create` | `$pr-create GitHub` | `/pr-create GitHub` |
+| `github-issue-delivery` | `$task-delivery GitHub issue 12` | `/task-delivery GitHub issue 12` |
+| `azure-devops-work-item-delivery` | `$task-delivery Azure DevOps Work Item 123` | `/task-delivery Azure DevOps Work Item 123` |
 | `github-worktree-cleanup` | `$worktree-cleanup GitHub` | `/worktree-cleanup GitHub` |
 | `azure-devops-worktree-cleanup` | `$worktree-cleanup Azure DevOps` | `/worktree-cleanup Azure DevOps` |
 | `github-pr-publish` | `$pr-publish GitHub` | `/pr-publish GitHub` |
@@ -447,6 +448,9 @@ Azure DevOps では組織、プロジェクト、リポジトリを示します�
    #587 直前の `520e0d052903` に戻すなら共通の推薦・レビューと元の内部資料を維持します。
    サービス別の Start、Delivery、GitHub の起票、推薦の資料を戻し、
    `task-start` と新しい `references/start.md` の残存がないことを確認します。
+   #602 直前の `ddf307e2bd74` に戻す場合は、対象の旧 Delivery、サービス別手順とスクリプト、
+   プロファイル、Start、Publish、GitHub サイクル、base の設計確認・レビュー・任意手順を
+   まとめて復元します。`task-delivery` がないことを確認し、再開前に既存の書き込みを照合します。
    #598 直前の `c6b340ca0aa8` に戻す場合は、対象の旧入口、Delivery、サービス別資料、
    共通手順とプロファイルをまとめて復元します。`worktree-cleanup` がないことを確認し、
    すでに停止・削除した対象を照合して、実行済みの操作を繰り返さないでください。
@@ -512,7 +516,7 @@ Codex と Claude Code がスキルの説明を提示し、明示的に選んだ�
 [比較基準](testing.md#skill-compatibility-before-migration)は `d90b79d` です。
 `beads`、`beads-issue-create`、`beads-issue-triage`、`beads-issue-worktree`、
 `beads-merge-cleanup` の廃止後は11プロファイル、ローカル68件、外部の取得元と名前の組が64件です。
-推薦の入口を統合してローカル67件になりました。仕様レビュー2件を共通の入口と GitHub の内部資料に置き換えても総数は同じです。Start の統合で66件、起票の統合で65件、PR レビューの統合で64件、PR 作成の統合で63件、PR 公開の統合で62件、後片付けの統合で61件になります。GitHub と Azure DevOps は `triage-common` を共有します。
+推薦の入口を統合してローカル67件になりました。仕様レビュー2件を共通の入口と GitHub の内部資料に置き換えても総数は同じです。Start の統合で66件、起票の統合で65件、PR レビューの統合で64件、PR 作成の統合で63件、PR 公開の統合で62件、後片付けの統合で61件、Delivery の統合で60件になります。GitHub と Azure DevOps は `triage-common` を共有します。
 [現在の期待値](../setup/test/skills-current.mjs)は[固定した一覧](../setup/test/skills-baseline.mjs)に廃止を反映します。
 `workbench` は `base`、`docs`、`browser`、`research` を含みます。
 
@@ -575,7 +579,7 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 | `task-spec-review`, `pr-review` | Named | 個別の仕様と着手可否、またはマージ前の PR 差分とレビュー状況を評価。投稿も着手もせずに判定を返す。 |
 | `task-triage` | Named | 未完了の項目を `triage-common` で比較し、優先順位と並行候補を推薦。着手はしない。 |
 | `task-start` | Task, delivery | 各サービスの根拠から助言、着手可否、準備だけの依頼にも実装にも対応。設定が曖昧なら `repo-execution-context` を使う。 |
-| `github-issue-delivery`, `azure-devops-work-item-delivery` | Full request | 指定項目の開始、文書化を伴う設計確認、レビュー、公開、承認後のマージ、確認後の後片付けの条件を保つ。復旧は `delivery-common` で共有。GitHub のみ Codex サイクルを追加。 |
+| `task-delivery` | Full request | 指定項目の開始、文書化を伴う設計確認、レビュー、公開、承認後のマージ、確認後の後片付けの条件を保つ。復旧は `delivery-common` で共有。GitHub のみ Codex サイクルを追加。 |
 | `pr-create` | Named, delegated | 直接または公開手順から、push 済みブランチの PR を作成・再利用して検証。作成側では push しない。head の特定や Work Item の関連付けは各サービスが担当。GitHub はデリバリーの画像規則を参照。 |
 | `pr-publish` | Named, delegated | 共通の公開手順で検証、必要な `git-commit`、push、PR 作成の順序を守る。デリバリーから委任でき、GitHub は下の複合手順2件からも利用可能。両サービスともここでレビューは依頼しない。 |
 | `github-pr-review-request` | Named, delegated | 既存 PR に指定先のみのレビューを依頼し、依頼先別の結果を返す。下の複合手順2件から委任可能。指摘の評価には進まない。 |

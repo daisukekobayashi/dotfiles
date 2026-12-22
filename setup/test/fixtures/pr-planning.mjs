@@ -17,7 +17,9 @@ export function catalog(provider, both, arm) {
   const plan = resolveProfiles(root, ["base", ...providers], ["codex", "claude-code"], "validate");
   const entries = [];
   let shared = false;
-  const prior = plan.local.flatMap(entry => ["pr-create", "pr-publish"].includes(entry.name)
+  const prior = plan.local.flatMap(entry => entry.name === "task-delivery"
+    ? providers.map(p => ({ name: p === "github" ? "github-issue-delivery" : "azure-devops-work-item-delivery" }))
+    : ["pr-create", "pr-publish"].includes(entry.name)
     ? providers.map(p => ({ name: p + "-" + entry.name })) : entry);
   for (const { name, path: dir } of prior.sort((a, b) => a.name < b.name ? -1 : 1)) {
     let description = previousPRCreate[name];
