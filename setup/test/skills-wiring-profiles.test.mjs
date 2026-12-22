@@ -23,7 +23,7 @@ const githubLocalSkills = [
   "triage-common",
   "task-start",
   "github-issue-delivery",
-  "github-worktree-cleanup",
+  "worktree-cleanup",
   "pr-create",
   "github-pr-ai-review-followup",
   "github-pr-review-request",
@@ -43,7 +43,7 @@ const azureDevOpsLocalSkills = [
   "pr-create",
   "pr-publish",
   "pr-review",
-  "azure-devops-worktree-cleanup",
+  "worktree-cleanup",
 ];
 const baseLocalSkills = [
   "change-adversarial-review",

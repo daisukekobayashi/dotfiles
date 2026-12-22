@@ -17,6 +17,6 @@
     "pr-create",
     "pr-publish",
     "pr-review",
-    "azure-devops-worktree-cleanup"
+    "worktree-cleanup"
   ]
 }

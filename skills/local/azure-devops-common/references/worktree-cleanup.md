@@ -1,26 +1,11 @@
----
-name: azure-devops-worktree-cleanup
-description: Inspect Azure DevOps worktree cleanup targets without removing them, or clean up a completed PR branch and its worktree after confirmation.
----
-
 # Azure DevOps Worktree Cleanup
 
-## Scope
+Use only under `worktree-cleanup` and its guardrails. Use the entry's
+**Shared checks** for `<script>` and `<cleanup-script>`. Stop if unavailable.
 
-Clean up only the local branch, local worktree, the remote source branch
-confirmed in step 6, and confirmed runtime resources covered by
-`../worktree-runtime-cleanup/SKILL.md` after Azure DevOps work is complete.
-
-Read `../azure-devops-common/references/context.md` before checking PR status.
+Read `context.md` before checking PR status.
 
 ## Workflow
-
-Read [Worktree cleanup](../delivery-common/references/worktree-cleanup.md)
-first. If unavailable, stop. On interruption apply its **Interruption** rules
-before any other step. For inspection only, follow **Inspection** and return
-the inventory even if merge evidence is unavailable. Never stop or delete
-anything on that path. For delivery's pre-merge preview use only
-[Caller preview](#caller-preview). For execution use the steps below.
 
 1. Resolve the cleanup target.
    - Use the original target on standalone recovery. Otherwise prefer an
@@ -28,14 +13,8 @@ anything on that path. For delivery's pre-merge preview use only
    - Otherwise use the current feature branch.
    - If the current branch is the default branch and no target is specified,
      stop and ask for the branch.
-   - Stop and report the branch unless it is a **safe branch name** before
-     running any command with it: run `node <script> -- '<branch>'`, where
-     `<script>` is
-     [`check-branch-name.mjs`](../delivery-common/scripts/check-branch-name.mjs)
-     resolved from this skill's directory, and continue only on exit 0. Write a
-     name into this or any command only when it uses solely ASCII letters,
-     digits, `/`, `.`, `_`, and `-`; any other name is not safe, without running
-     the check.
+   - Apply the entry's safe branch name check with `<script>` before any
+     command with the branch. Stop unless it passes.
 2. Detect whether the target checkout has an associated git worktree and record
    the path if present.
 3. Verify cleanup safety from the PR's merge evidence, never from the local
@@ -82,15 +61,11 @@ anything on that path. For delivery's pre-merge preview use only
    when the user names one, writing the organization, project, and repository
    percent-decoded and only when each uses solely ASCII letters, digits, space,
    `.`, `_`, and `-`, and every other value only when it uses solely ASCII
-   letters, digits, `/`, `:`, `.`, `_`, and `-` (otherwise stop and report),
-   and `<cleanup-script>` is
-   [`check-cleanup-targets.mjs`](../delivery-common/scripts/check-cleanup-targets.mjs)
-   resolved from this skill's directory. Exit 0 proposes deleting the remote
+   letters, digits, `/`, `:`, `.`, `_`, and `-` (otherwise stop and report).
+   Exit 0 proposes deleting the remote
    branch or reports it absent; exit 3 keeps it, so report the reason and
    continue without it; any other status stops the whole cleanup.
-6. Follow [Confirmation and execution](../delivery-common/references/worktree-cleanup.md#confirmation-and-execution)
-   through step 10. Before removal, follow `../worktree-runtime-cleanup/SKILL.md`
-   for the confirmed worktree only at the point step 7 specifies.
+6. For execution, return to step 6 of the `worktree-cleanup` entry.
 
 ## Caller preview
 
@@ -114,15 +89,3 @@ previewed runtime resources the confirmed stop removed. A combined
 confirmation authorizes stopping or removing only runtime resources whose
 identifiers match the preview; any new or different resource needs its own
 confirmation.
-
-## Guardrails
-
-- Treat cleanup as destructive and require explicit confirmation.
-- Never delete an unmerged branch. Decide merged from the PR's merge evidence,
-  never from the local default branch.
-- Remove a remote branch only when step 5 proposed it and the user confirmed
-  it, or when the user explicitly asks.
-- Never assume the current branch is disposable just because the prompt says
-  "merged" or "completed."
-- If git refuses removal because the worktree is busy or dirty, stop and report
-  the exact blocker.

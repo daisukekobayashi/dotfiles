@@ -21,6 +21,8 @@ export const previousPRCreate = {
 // resolve a retired call through the installed task-triage entry.
 const previous = {
   ...previousPRCreate,
+  "azure-devops-worktree-cleanup": "Inspect Azure DevOps worktree cleanup targets without removing them, or clean up a completed PR branch and its worktree after confirmation.",
+  "github-worktree-cleanup": "Inspect GitHub worktree cleanup targets without removing them, or clean up a merged branch and its worktree after confirmation.",
   "github-pr-review": "Use only when the user explicitly invokes `$github-pr-review` or names `github-pr-review` to review a GitHub pull request in the current repository before merge.",
   "azure-devops-pr-review": "Use only when the user explicitly invokes `$azure-devops-pr-review` or names `azure-devops-pr-review` to review an Azure DevOps pull request in the current repository before merge.",
   "github-issue-create": "Use when the user wants to create GitHub issues from a discussion, investigation, rough idea, plan, bug report, feature request, or a conversation meant to discover the right issue breakdown.",
@@ -45,6 +47,7 @@ export function catalog(provider, both, arm) {
   const entries = [];
   const selected = [github, azure].filter(key => both || key === (provider === "github" ? github : azure));
   const names = plan.local.flatMap(({ name }) => {
+    if (name === "worktree-cleanup") return profiles.slice(1).map(p => p + "-worktree-cleanup");
     if (name === "pr-publish") return profiles.slice(1).map(p => p + "-pr-publish");
     if (name === "pr-create") return profiles.slice(1).map(p => p + "-pr-create");
     if (name === "pr-review") return profiles.slice(1).map(p => p + "-pr-review");

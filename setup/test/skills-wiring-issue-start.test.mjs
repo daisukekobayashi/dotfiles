@@ -223,16 +223,17 @@ test("publish skills drop the fork-layout lookups", async () => {
 });
 
 test("PR create and cleanup skills check the branch name in step 1", async () => {
-  for (const name of [
-    "pr-create",
-    "github-worktree-cleanup",
-    "azure-devops-worktree-cleanup",
-  ]) {
-    const skill = await readText(path.join(repoRoot, "skills", "local", name, "SKILL.md"));
+  const local = path.join(repoRoot, "skills", "local");
+  const cleanup = await readText(path.join(local, "worktree-cleanup/SKILL.md"));
+  assert.match(flat(cleanup), safeBranchRun("the branch", "'<branch>'"));
+  assert.doesNotMatch(withoutCheckRuns(cleanup), /["']<(?:feature-)?branch>["']/);
+  for (const name of ["pr-create/SKILL.md", "github-common/references/worktree-cleanup.md", "azure-devops-common/references/worktree-cleanup.md"]) {
+    const skill = await readText(path.join(local, name));
     const step1 = flat(skill.match(/^1\. [\s\S]*?(?=\n\d\. )/m)?.[0]);
-
     assert.ok(step1, `${name}: missing step 1`);
-    assert.match(step1, safeBranchRun("the branch", "'<branch>'"), `${name}: branch checked in step 1`);
+    const check = name.startsWith("pr-create") ? safeBranchRun("the branch", "'<branch>'") :
+      /Apply the entry's safe branch name check with `<script>` before any command with the branch\. Stop unless it passes\./;
+    assert.match(step1, check, `${name}: branch checked in step 1`);
     assert.doesNotMatch(withoutCheckRuns(skill), /["']<(?:feature-)?branch>["']/, `${name}: the charset rule replaces quoting <branch>`);
   }
 });
@@ -294,13 +295,12 @@ test("skills state the safe branch name rule only through the shared script", as
 
   assert.deepEqual(callers.sort(), [
     "azure-devops-work-item-delivery",
-    "azure-devops-worktree-cleanup",
     "github-issue-delivery",
     "github-pr-codex-review-cycle",
-    "github-worktree-cleanup",
     "pr-create",
     "pr-publish",
     "task-start",
+    "worktree-cleanup",
   ]);
   assert.equal(existsSync(path.join(skillsDir, "delivery-common", "scripts", "check-branch-name.mjs")), true);
 });

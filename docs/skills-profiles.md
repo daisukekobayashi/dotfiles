@@ -141,7 +141,7 @@ Custom skills live under `skills/local/<name>`.
 Issue tasks use `task-create`, `task-triage`,
 `task-spec-review`, and `task-start` as needed. The start skill
 prepares an isolated worktree and continues implementation.
-`github-worktree-cleanup` removes completed local worktrees and branches after
+`worktree-cleanup` removes completed local worktrees and branches after
 safety checks and approval, and proposes deleting the remote branch when its tip
 still matches the merged PR head.
 
@@ -423,8 +423,7 @@ DevOps publish skills, `pr-create` on direct GitHub invocation, and
 `tests/check_push_target.bats` covers the script.
 
 `check-cleanup-targets.mjs` holds the **remote branch deletion check** and the
-**cleanup target manifest** for `github-worktree-cleanup` and
-`azure-devops-worktree-cleanup`. `remote` proposes deleting the remote branch
+**cleanup target manifest** for `worktree-cleanup`. `remote` proposes deleting the remote branch
 only when the PR's head repository is not a fork, the push target rule resolves
 its remote and that remote names the PR head repository,
 the PR is merged (completed on Azure DevOps), the branch is not the default
@@ -915,7 +914,7 @@ GitHub workflow skills:
 
 - `gh-cli`
 - custom GitHub issue, pull request, AI review, and merge cleanup skills from `skills/local/`
-- `pr-publish`, `pr-create`, `pr-review`, `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
+- `worktree-cleanup`, `pr-publish`, `pr-create`, `pr-review`, `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
 - `triage-common` for the [triage lenses](#triage-lenses)
 
 GitHub `issue` skills map to Azure DevOps `work-item` skills when using the Azure DevOps provider profile.
@@ -966,12 +965,12 @@ Azure DevOps workflow skills:
 - `pr-create`
 - `pr-publish`
 - `pr-review`
-- `azure-devops-worktree-cleanup`
+- `worktree-cleanup`
 
 `task-start` prepares an isolated worktree and continues into
 implementation. `pr-create` creates or reuses a PR, while
 `pr-publish` handles verification, commit, and push before delegating
-PR creation. `azure-devops-worktree-cleanup` removes completed work's local
+PR creation. `worktree-cleanup` removes completed work's local
 branches and worktrees, and proposes deleting the remote source branch when its
 tip still matches the completed PR's merged source.
 
@@ -1011,7 +1010,7 @@ GitHub to Azure DevOps workflow mapping:
 | `pr-create` | `pr-create` |
 | `pr-publish` | `pr-publish` |
 | `pr-review` | `pr-review` |
-| `github-worktree-cleanup` | `azure-devops-worktree-cleanup` |
+| `worktree-cleanup` | `worktree-cleanup` |
 
 ### `frontend`
 
@@ -1149,6 +1148,10 @@ retired skills available. The rule for unavailable calls cannot stop them.
 3. Switch included entries with their selected common packages. For `task-triage`,
    retire `github-issue-triage` and `azure-devops-work-item-triage`. For
    `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.
+   Switch `worktree-cleanup` together with affected Delivery callers, selected
+   `references/worktree-cleanup.md` guides, `delivery-common` and `worktree-runtime-cleanup`.
+   Retire `github-worktree-cleanup` and `azure-devops-worktree-cleanup` without aliases.
+   Stop before a partial update would leave any caller without its cleanup procedure.
    Switch `pr-publish` with both Delivery callers, GitHub composite workflows,
    the shared publication procedure, selected `references/pr-publish.md` and `pr-create`.
    Retire `github-pr-publish` and `azure-devops-pr-publish` without aliases.

@@ -8,11 +8,12 @@ import {
 // #430 removed the Beads profile. Both remaining providers own triage-common.
 export const { beads: removedProfile, ...local } = originalLocal;
 export const providers = ["github", "azure-devops"];
-// #579, #582, #587, #590, #592, #594 and #596 retire seven pairs. Keep the earlier catalogs independent.
+// #579, #582, #587, #590, #592, #594, #596 and #598 retire eight pairs. Keep the earlier catalogs independent.
 const reviews = ["github-issue-review", "azure-devops-work-item-review"];
 for (const profile of providers) {
   local[profile] = local[profile].flatMap(n => {
     if (n.endsWith("-issue-create") || n.endsWith("-work-item-create")) return "task-create";
+    if (n.endsWith("-worktree-cleanup")) return "worktree-cleanup";
     if (n.endsWith("-pr-publish")) return "pr-publish";
     if (n.endsWith("-pr-create")) return "pr-create";
     if (n.endsWith("-pr-review")) return "pr-review";
@@ -41,7 +42,7 @@ export const deliveryGuides = [
   "delivery-common/references/worktree-cleanup.md",
   "delivery-common/references/completion.md",
 ];
-const current = name => name.endsWith("-start") ? "task-start" : name.endsWith("-pr-create") ? "pr-create" : name.endsWith("-pr-publish") ? "pr-publish" : name;
+const current = name => name.endsWith("-worktree-cleanup") ? "worktree-cleanup" : name.endsWith("-start") ? "task-start" : name.endsWith("-pr-create") ? "pr-create" : name.endsWith("-pr-publish") ? "pr-publish" : name;
 export const calls = Object.fromEntries(Object.entries(originalCalls).map(([caller, targets]) =>
   [current(caller), targets.map(current)]));
 delete calls["beads-issue-worktree"];

@@ -10,9 +10,8 @@ Dev servers, watchers, tool daemons, and Compose dependencies can outlive their
 worktree or launcher. Tie cleanup to confirmed runtime ownership and retain
 verification evidence.
 
-Worktree cleanup skills (`github-worktree-cleanup` and
-`azure-devops-worktree-cleanup`) read this file and run
-it for the worktree they are about to remove. Review skills that run Codex
+`worktree-cleanup` reads this file and runs it for the worktree it is about
+to remove. Review skills that run Codex
 follow only [Process Trees Started by a Codex Review](#process-trees-started-by-a-codex-review),
 so a broker or sandboxed command tree found at cleanup is a leak to report.
 

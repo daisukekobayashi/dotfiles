@@ -3,7 +3,7 @@
   "supporting_skills": [
     "github-common",
     "azure-devops-common",
-    "azure-devops-worktree-cleanup",
+    "worktree-cleanup",
     "delivery-common",
     "triage-common",
     "worktree-runtime-cleanup"
