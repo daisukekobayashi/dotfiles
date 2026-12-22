@@ -348,6 +348,20 @@ Claude Code tried to publish PR 42 before Codex acknowledged the request
 on PR 41. Keep the combined call until separate calls reliably carry
 the stop rule and receipts across targets.
 
+For one target, a user can explicitly name `pr-publish` and then
+`github-pr-review-request` for both recipients. Pass the verified GitHub
+repository pair, refs, PR and full head to the second step. Check them
+again before writing. If the PR is already published, start with an
+explicit review request. For example, after confirming Copilot and
+verifying that Codex was never attempted, continue only with Codex under
+the original authorization. A plan alone grants no permission.
+
+In the [#600 comparison](../setup/test/fixtures/pr-planning.md#composing-from-a-verified-publication),
+both hosts could plan the two steps when the combined entry and references
+to it were absent. Removing just the entry left Claude Code recommending
+the missing name. Independent decisions cannot establish that a caller
+will retain the first PR's history through an interruption.
+
 On resume, reconcile the original PR and full head with publication and
 recipient histories. Hold uncertain writes and stop before the next target
 on incomplete results. Never repeat confirmed work. Follow the
