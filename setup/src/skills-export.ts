@@ -474,12 +474,13 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
     for (const skill of manifest.local) {
       lines.push(skill.requiredBy ? `- \`${skill.name}\` (added because it is linked from ${quoted(skill.requiredBy)})` : `- \`${skill.name}\``);
     }
+    const prReview = manifest.local.some(skill => skill.name === "pr-review");
     const review = manifest.local.some(skill => skill.name === "task-spec-review");
     const triage = manifest.local.some(skill => skill.name === "task-triage");
     const start = manifest.local.some(skill => skill.name === "task-start");
     const create = manifest.local.some(skill => skill.name === "task-create");
     // A partial bundle can contain new callers even when it omits every entry.
-    const taskUpdate = review || triage || start || create || manifest.local.some(({ name }) => [
+    const taskUpdate = prReview || review || triage || start || create || manifest.local.some(({ name }) => [
       "github-issue-delivery", "azure-devops-work-item-delivery",
       "github-common", "azure-devops-common",
     ].includes(name));
@@ -496,6 +497,8 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
         "   Before moving anything, check included and retained callers across all affected services.",
         "   Check `github-issue-delivery`, `azure-devops-work-item-delivery`, `task-create` and",
         "   the recommendation guide `references/triage.md` in `github-common` or `azure-devops-common`.",
+        "   Check included and retained `pr-review` entries against each selected service’s `references/pr-review.md`.",
+        "   Stop before replacing a common package if this would remove a required PR review guide.",
         "   Check Delivery's follow-up calls to Create and GitHub Create's recommendation of Start.",
         "   Stop if a new caller requires or recommends `task-create` or `task-start` without a compatible entry",
         "   and provider guide (`references/create.md` or `references/start.md`),",
@@ -515,6 +518,10 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
         ...(triage ? [
           "   For `task-triage`, retire `github-issue-triage` and `azure-devops-work-item-triage`.",
           "   Its `references/triage.md` moves from Review to the service's common package.",
+        ] : []),
+        ...(prReview ? [
+          "   For `pr-review`, retire `github-pr-review` and `azure-devops-pr-review`.",
+          "   Switch the entry with `references/pr-review.md` for every selected provider.",
         ] : []),
         ...(review ? [
           "   For `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.",

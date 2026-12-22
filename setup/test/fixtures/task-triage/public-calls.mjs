@@ -11,6 +11,8 @@ const azure = "azure-devops-work-item-triage";
 // Frozen #578 descriptions for the earlier selection controls. Never
 // resolve a retired call through the installed task-triage entry.
 const previous = {
+  "github-pr-review": "Use only when the user explicitly invokes `$github-pr-review` or names `github-pr-review` to review a GitHub pull request in the current repository before merge.",
+  "azure-devops-pr-review": "Use only when the user explicitly invokes `$azure-devops-pr-review` or names `azure-devops-pr-review` to review an Azure DevOps pull request in the current repository before merge.",
   "github-issue-create": "Use when the user wants to create GitHub issues from a discussion, investigation, rough idea, plan, bug report, feature request, or a conversation meant to discover the right issue breakdown.",
   "azure-devops-work-item-create": "Use when the user wants to create Azure DevOps Work Items from a discussion, investigation, rough idea, plan, bug report, or feature request.",
   "azure-devops-work-item-start": "Start implementation from one or more Azure DevOps Work Item IDs in the current repository. For readiness or test advice, workspace preparation or baseline checks alone, use only the steps through the requested result.",
@@ -33,6 +35,7 @@ export function catalog(provider, both, arm) {
   const entries = [];
   const selected = [github, azure].filter(key => both || key === (provider === "github" ? github : azure));
   const names = plan.local.flatMap(({ name }) => {
+    if (name === "pr-review") return profiles.slice(1).map(p => p + "-pr-review");
     if (name === "task-triage") return selected;
     if (name === "task-create") return selected.map(n => n.replace("-triage", "-create"));
     if (name === "task-start") return selected.map(n => n.replace("-triage", "-start"));

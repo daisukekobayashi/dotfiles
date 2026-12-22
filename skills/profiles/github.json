@@ -16,6 +16,6 @@
     "github-pr-codex-review-cycle",
     "github-pr-publish",
     "github-pr-publish-and-ai-review-request",
-    "github-pr-review"
+    "pr-review"
   ]
 }
