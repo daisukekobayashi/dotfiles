@@ -70,6 +70,7 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/github-pr-review-request/references/*.md`
 - add `skills/local/azure-devops-pr-*/SKILL.md`
 - add `skills/local/azure-devops-common/**`
+- add `skills/local/pr-review/SKILL.md`
 - add `skills/local/task-create/SKILL.md`
 - add `skills/local/task-create/evals/evals.json`
 - add `skills/local/*/evals/claude-settings.json`

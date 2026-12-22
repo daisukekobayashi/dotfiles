@@ -115,6 +115,7 @@ Target layout:
 skills/
   local/
     github-pr-create/
+    pr-review/
     task-create/
     task-start/
     ...
@@ -145,7 +146,7 @@ still matches the merged PR head.
 
 `github-pr-create` creates or reuses a PR from a published branch;
 `github-pr-publish` owns verification, commit, push, and PR creation.
-`github-pr-review` provides a read-only review. Request AI review with
+Explicitly request a read-only assessment with `$pr-review 41` or `/pr-review 41`. Request AI review with
 `$github-pr-review-request #123 codex`, `copilot`, or `both`. Provider-specific
 procedures live in that skill's `references/` directory.
 
@@ -910,7 +911,7 @@ GitHub workflow skills:
 
 - `gh-cli`
 - custom GitHub issue, pull request, AI review, and merge cleanup skills from `skills/local/`
-- `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
+- `pr-review`, `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
 - `triage-common` for the [triage lenses](#triage-lenses)
 
 GitHub `issue` skills map to Azure DevOps `work-item` skills when using the Azure DevOps provider profile.
@@ -960,7 +961,7 @@ Azure DevOps workflow skills:
 - `azure-devops-work-item-delivery`
 - `azure-devops-pr-create`
 - `azure-devops-pr-publish`
-- `azure-devops-pr-review`
+- `pr-review`
 - `azure-devops-worktree-cleanup`
 
 `task-start` prepares an isolated worktree and continues into
@@ -1005,7 +1006,7 @@ GitHub to Azure DevOps workflow mapping:
 | `github-issue-delivery` | `azure-devops-work-item-delivery` |
 | `github-pr-create` | `azure-devops-pr-create` |
 | `github-pr-publish` | `azure-devops-pr-publish` |
-| `github-pr-review` | `azure-devops-pr-review` |
+| `pr-review` | `pr-review` |
 | `github-worktree-cleanup` | `azure-devops-worktree-cleanup` |
 
 ### `frontend`
@@ -1144,6 +1145,8 @@ retired skills available. The rule for unavailable calls cannot stop them.
 3. Switch included entries with their selected common packages. For `task-triage`,
    retire `github-issue-triage` and `azure-devops-work-item-triage`. For
    `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.
+   For `pr-review`, retire `github-pr-review` and `azure-devops-pr-review`.
+   Switch the selected providers’ `references/pr-review.md` files together with the entry.
    For `task-create`, retire `github-issue-create` and `azure-devops-work-item-create`.
    Switch the selected `references/create.md` and Delivery callers together.
    For `task-start`, retire `github-issue-start` and `azure-devops-work-item-start`.

@@ -8,22 +8,23 @@ import {
 // #430 removed the Beads profile. Both remaining providers own triage-common.
 export const { beads: removedProfile, ...local } = originalLocal;
 export const providers = ["github", "azure-devops"];
-// #579, #582, #587 and #590 retire four pairs. Keep the earlier catalogs independent.
+// #579, #582, #587, #590 and #592 retire five pairs. Keep the earlier catalogs independent.
 const reviews = ["github-issue-review", "azure-devops-work-item-review"];
 for (const profile of providers) {
   local[profile] = local[profile].flatMap(n => {
     if (n.endsWith("-issue-create") || n.endsWith("-work-item-create")) return "task-create";
+    if (n.endsWith("-pr-review")) return "pr-review";
     if (n.endsWith("-start")) return "task-start";
     if (n.endsWith("-triage")) return "task-triage";
     if (!reviews.includes(n)) return n;
     return profile === "github" ? ["github-common", "task-spec-review"] : "task-spec-review";
   });
 }
-const shared = ["task-triage", "task-spec-review"];
+const shared = ["pr-review", "task-triage", "task-spec-review"];
 export const indirectOnly = [...previousIndirect, "github-common"];
 export const disabled = [...previousDisabled, "github-common", ...shared];
 export const noImplicit = [...previousNoImplicit, ...shared];
-export const explicit = [...previousExplicit.filter(n => !n.endsWith("-triage") && !reviews.includes(n)), ...shared];
+export const explicit = [...previousExplicit.filter(n => !n.endsWith("-triage") && !n.endsWith("-pr-review") && !reviews.includes(n)), ...shared];
 export const triageGuides = [
   "triage-common/references/task-planning.md",
   "triage-common/references/lenses.md",

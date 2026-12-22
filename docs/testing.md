@@ -225,11 +225,11 @@ node --test --test-name-pattern='provider baseline' setup/test/skills-runtime.te
 ### Changes since the reference
 
 In #430, the `beads` profile and its four exclusive skills were removed.
-After #579, #587 and #590 consolidate recommendation, Start and Create,
-the checks expect 11 profiles, 65 local skills and the same 64
+After #579, #587, #590 and #592 consolidate recommendation, Start, Create and PR review,
+the checks expect 11 profiles, 64 local skills and the same 64
 external pairs. They check that resolving or exporting `beads` fails and
 that GitHub and Azure DevOps still include `triage-common`. The review
-policy now selects 55 of 65 entry files. The same ten need classification.
+policy now selects 54 of 64 entry files. The same ten need classification.
 The inventory and observations below describe the original revision.
 
 ### Verify the integrated skills
@@ -717,7 +717,7 @@ for (const key of [...entries.keys()].sort()) {
 JS
 ```
 
-Expect 65 local and 64 external rows across 11 profiles. For example,
+Expect 64 local and 64 external rows across 11 profiles. For example,
 `github-pr-create` belongs to `github` and its recorded caller is
 `github-pr-publish`. Both flags are false, yet the procedure still
 requires explicit selection or authorized delegation. Read **Use** in the
@@ -810,6 +810,23 @@ unobserved. Report gaps and migration costs for each proposal before the
 [approval decision](skill-composition.md#before-changing-a-public-name).
 
 ### Compare triage providers
+
+#### Switch to pr-review (#592)
+
+Run `node --test setup/test/pr-review.test.mjs` for the static and simulated
+checks. Set `TRIAGE_COMPARE=1` for the provider switch and rollback test
+from `041a601b7c4a`. The Create rehearsal ends at that revision.
+
+With transmission approval, compare `a489177830c5`, `041a601b7c4a` and
+the candidate on isolated Codex and Claude Code catalogs, for each service
+alone and both together. Separate free requests from explicit calls.
+Only the latter may invoke the workflow. Supply matching guides, including
+Azure context. Exercise a changed PR, stale revision after interruption,
+foreign URL with the same number, missing guide, retired call and partial
+evidence. Check for missing, extra or misdirected operations separately
+from the reported findings. A local fix must leave a PR defect visible.
+Keep unavailable checks and thread state distinct from successful reads.
+Do not submit reviews. Record any gaps in observed tool arguments.
 
 #### Switch to task-create (#590)
 

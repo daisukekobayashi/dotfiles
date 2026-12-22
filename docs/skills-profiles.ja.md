@@ -113,6 +113,7 @@ dotfiles の更新前に、現在のコミットとセットアップ時のコ�
 skills/
   local/
     github-pr-create/
+    pr-review/
     task-create/
     task-start/
     ...
@@ -143,7 +144,7 @@ head と一致する場合は、その削除も提案します。
 
 `github-pr-create` は公開済みブランチから PR を作成または再利用し、
 `github-pr-publish` は検証・commit・push・PR 作成を担当します。
-`github-pr-review` は読み取り専用のレビューです。AI レビュー依頼は
+`$pr-review 41` または `/pr-review 41` で読み取り専用のレビューを明示指定します。AI レビュー依頼は
 `$github-pr-review-request #123 codex`、`copilot`、`both` で対象を指定します。
 対象ごとの手順は、このスキルの `references/` に置きます。
 
@@ -857,7 +858,7 @@ GitHub workflow skill:
 
 - `gh-cli`
 - `skills/local/` 配下の自作 GitHub issue, pull request, AI review, merge cleanup skill
-- `task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
+- `pr-review`、`task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
 - [Triage レンズ](#triage-レンズ) 用の `triage-common`
 
 Azure DevOps provider profile では, GitHub の `issue` skill に相当するものを `work-item` skill として扱います.
@@ -907,7 +908,7 @@ Azure DevOps workflow skill:
 - `azure-devops-work-item-delivery`
 - `azure-devops-pr-create`
 - `azure-devops-pr-publish`
-- `azure-devops-pr-review`
+- `pr-review`
 - `azure-devops-worktree-cleanup`
 
 `task-start` は独立した worktree を準備し、実装まで進めます。
@@ -950,7 +951,7 @@ GitHub と Azure DevOps の workflow 対応:
 | `github-issue-delivery` | `azure-devops-work-item-delivery` |
 | `github-pr-create` | `azure-devops-pr-create` |
 | `github-pr-publish` | `azure-devops-pr-publish` |
-| `github-pr-review` | `azure-devops-pr-review` |
+| `pr-review` | `pr-review` |
 | `github-worktree-cleanup` | `azure-devops-worktree-cleanup` |
 
 ### `frontend`
@@ -1087,7 +1088,10 @@ Profile add/remove の補助コマンドは初期実装の対象外にします�
    置換・廃止する旧バンドルの管理対象と確認できたディレクトリだけを移し、無関係な
    項目には触れません。空いた先へパッケージごとにコピーし、既存の指示を残して
    ルールを統合します。呼び出し元も更新します。
-3. 配布対象の入口と選択した内部パッケージを一緒に切り替えます。`task-triage` なら
+3. 配布対象の入口と選択した内部パッケージを一緒に切り替えます。
+   `pr-review` を含む場合は `github-pr-review` と `azure-devops-pr-review` を退役し、
+   選択したサービスの `references/pr-review.md` と同時に切り替えます。
+   `task-triage` なら
    `github-issue-triage` と `azure-devops-work-item-triage`、`task-spec-review` なら
    `github-issue-review` と `azure-devops-work-item-review` を退役します。`task-create` なら
    `github-issue-create` と `azure-devops-work-item-create` を退役し、
