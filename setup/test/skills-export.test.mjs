@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { isPathComponentName, resolveProfiles } from "../skill-profiles.js";
 import { repoRoot, skillsRuntime, createFixture, runSkills } from "./skills-helpers.mjs";
-import { reviewBases, verifySwitch } from "./fixtures/task-triage/switch.mjs";
+import { reviewBases, startBase, verifySwitch } from "./fixtures/task-triage/switch.mjs";
 import { calls, targets, example } from "./fixtures/task-triage/cases.mjs";
 import { controller } from "./fixtures/task-triage/controller.mjs";
 import { checkCommands } from "./fixtures/task-triage/commands.mjs";
@@ -197,6 +197,7 @@ for (const selection of [...providers.map(name => [name]), providers]) {
       for (const name of Object.values(calls)) {
         assert.ok(update.includes(name));
         assert.ok(update.includes(name.replace("-triage", "-review")));
+        assert.ok(update.includes(name.replace("-triage", "-start")));
       }
       assert.match(update, /Restore the exact prior trees and rules/);
       assert.match(update, /references\/triage\.md/);
@@ -213,7 +214,7 @@ for (const selection of [...providers.map(name => [name]), providers]) {
           await readFile(path.join(repoRoot, "skills/local", file), "utf8"), file);
       }
       for (const service of providers) {
-        for (const guide of ["triage.md", "review.md"]) {
+        for (const guide of ["triage.md", "review.md", "start.md"]) {
           const relative = path.join(service + "-common", "references", guide);
           const file = path.join(fixture.out, "skills", relative);
           assert.equal(existsSync(file), selection.includes(service));
@@ -234,6 +235,7 @@ test("provider baseline: standalone guidance follows included entries and missin
     for (const [exclude, included, absent] of [
       ["task-spec-review", "github-issue-triage", "github-issue-review"],
       ["task-triage", "github-issue-review", "github-issue-triage"],
+      ["task-start", "github-issue-review", "github-issue-start"],
     ]) {
       const out = path.join(fixture.outParent, exclude);
       assertOk(runExport(["--profile", "github", "--exclude", exclude, "--out", out], fixture));
@@ -244,12 +246,18 @@ test("provider baseline: standalone guidance follows included entries and missin
       assert.equal(existsSync(path.join(out, "skills", exclude)), false);
       if (exclude === "task-spec-review") assert.match(guide, /moves from Review to the service's common package/);
     }
+    const onlyStart = path.join(fixture.outParent, "only-start");
+    assertOk(runExport(["--profile", "github", "--exclude", "task-triage", "--exclude", "task-spec-review",
+      "--out", onlyStart], fixture));
+    const instructions = await readFile(path.join(onlyStart, "README.md"), "utf8");
+    assert.match(instructions, /For `task-start`, retire `github-issue-start` and `azure-devops-work-item-start`/);
+    assert.doesNotMatch(instructions, /github-issue-(triage|review)/);
     const out = path.join(fixture.outParent, "without-github");
     assertOk(runExport(["--profile", "github,azure-devops", "--exclude", "github-common", "--out", out], fixture));
     assert.equal(existsSync(path.join(out, "skills/github-common")), false);
     assert.ok(existsSync(path.join(out, "skills/azure-devops-common/references/review.md")));
     assert.match(await readFile(path.join(out, "README.md"), "utf8"), /excluded, stop requests for that service/);
-    for (const name of ["task-spec-review", "task-triage"]) {
+    for (const name of ["task-spec-review", "task-triage", "task-start"]) {
       const body = await readFile(path.join(out, "skills", name, "SKILL.md"), "utf8");
       assert.match(body, /Stop if excluded, missing,/);
     }
@@ -260,11 +268,58 @@ test("provider baseline: standalone guidance follows included entries and missin
     assert.match(result.stderr, /azure-devops-common is required by/);
   }));
 
+test("provider baseline: partial task updates stop before moving either side of a changed call", () =>
+  withFixture(async fixture => {
+    await useRepositorySources(fixture);
+    for (const [profile, delivery] of [
+      ["github", "github-issue-delivery"],
+      ["azure-devops", "azure-devops-work-item-delivery"],
+    ]) {
+      const scenarios = [
+        ["task-start"],
+        ["task-start", "task-spec-review", "task-triage"],
+        // GitHub PR creation and publication link to Delivery's screenshot rules.
+        profile === "github" ? [delivery, "github-pr-create", "github-pr-publish"] : [delivery],
+        ["task-triage"],
+      ];
+      if (profile === "github") scenarios.push(["github-issue-create"], ["github-common"]);
+      for (const excluded of scenarios) {
+        const out = path.join(fixture.outParent, profile + "-" + excluded.join("-"));
+        const args = excluded.flatMap(name => ["--exclude", name]);
+        assertOk(runExport(["--profile", profile, ...args, "--out", out], fixture));
+        const names = (await readManifest(out)).local.map(skill => skill.name);
+        for (const name of local[profile]) assert.equal(names.includes(name), !excluded.includes(name), name);
+        const readme = await readFile(path.join(out, "README.md"), "utf8");
+        const [update, fresh] = readme.split("### Fresh install only");
+        assert.ok(fresh, out);
+        assert.match(fresh, /Keep intentional exclusions.*remains unavailable/);
+        assert.match(fresh, /Copy every directory under .*vacant/);
+        assert.doesNotMatch(update, /Copy every directory under/);
+        const [check, move] = update.split("Move aside");
+        assert.ok(move, out);
+        assert.doesNotMatch(check, /Copy the checked|, retire `/);
+        assert.match(check, /Before moving anything.*included and retained callers/);
+        assert.match(check, /Stop if .*caller.*requires or recommends.*task-start/);
+        assert.match(check, /replace or retire an entry or guide a retained caller still needs/);
+        assert.match(check, /excluded caller, workflow or shared package/);
+        assert.match(check, /On a mismatch, re-export.*affected provider profiles.*without.*exclusions/);
+        const instructions = check.split("### Updating an existing installation")[1];
+        assert.ok(instructions);
+        for (const name of [delivery, "github-issue-create", "references/triage.md", profile + "-common"]) {
+          assert.ok(instructions.includes(name), name);
+        }
+        assert.equal(move.includes("For `task-start`, retire"), !excluded.includes("task-start"));
+      }
+    }
+  }));
+
 // Request the historical packages explicitly and fail on missing history.
 if (process.env.TRIAGE_COMPARE === "1") {
   for (const selection of [...providers.map(name => [name]), providers]) {
     test("provider baseline: switch and recover task-triage " + selection, () =>
       withFixture(fixture => verifySwitch(fixture, selection, runExport)));
+    test("provider baseline: switch and recover task-start " + selection, () =>
+      withFixture(fixture => verifySwitch(fixture, selection, runExport, startBase)));
     for (const base of reviewBases) {
       test(`provider baseline: switch and recover task-spec-review ${selection} from ${base.slice(0, 12)}`, () =>
         withFixture(fixture => verifySwitch(fixture, selection, runExport, base)));
@@ -1996,23 +2051,27 @@ for (const renamed of [false, true]) {
       withFixture(async fixture => {
         // Keep the shipped entry, metadata and provider files out of the
         // old experiment, even when its shared arm spells the name the same.
-        const omit = new Set(["task-triage", "task-spec-review", "github-common",
+        const omit = new Set(["task-triage", "task-spec-review", "task-start", "github-common",
+          "azure-devops-common/references/start.md",
           "azure-devops-common/references/triage.md", "azure-devops-common/references/review.md"].map(file => path.join(repoRoot, "skills/local", file)));
         for (const host of ["codex", "claude"]) omit.add(path.join(repoRoot, "ai-rules/agents", host + ".md"));
         await useRepositorySources(fixture, source => !omit.has(source));
-        // Only the old Review names and descriptions participate in this trial.
+        // Keep the old Review and Start names and descriptions in this trial.
         const prior = catalog(selected[0], selected.length === 2, "current");
         for (const p of selected) {
           const profile = p === "github" ? "github" : "azure-devops";
           const file = path.join(fixture.dotfiles, "skills/profiles", profile + ".json");
           const data = JSON.parse(await readFile(file, "utf8"));
-          const name = calls[p].replace("-triage", "-review");
-          data.local = data.local.filter(n => n !== "github-common").map(n => n === "task-spec-review" ? name : n);
+          data.local = data.local.filter(n => n !== "github-common");
+          for (const role of ["review", "start"]) {
+            const name = calls[p].replace("-triage", "-" + role);
+            data.local = data.local.map(n => n === (role === "review" ? "task-spec-review" : "task-start") ? name : n);
+            const dir = path.join(fixture.dotfiles, "skills/local", name);
+            await mkdir(dir);
+            const { description } = prior.find(e => e.name === name);
+            await writeFile(path.join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\n`);
+          }
           await writeProfile(fixture.dotfiles, profile, data);
-          const dir = path.join(fixture.dotfiles, "skills/local", name);
-          await mkdir(dir);
-          const { description } = prior.find(e => e.name === name);
-          await writeFile(path.join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${description}\n---\n`);
         }
         await prepareTrial(fixture, selected, renamed);
         const args = ["--profile", profiles];

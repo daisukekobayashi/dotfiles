@@ -225,11 +225,11 @@ node --test --test-name-pattern='provider baseline' setup/test/skills-runtime.te
 ### Changes since the reference
 
 In #430, the `beads` profile and its four exclusive skills were removed.
-After #579 replaces two recommendation entries with one,
-the checks expect 11 profiles, 67 local skills and the same 64
+After #579 and #587 consolidate recommendation and Start respectively,
+the checks expect 11 profiles, 66 local skills and the same 64
 external pairs. They check that resolving or exporting `beads` fails and
 that GitHub and Azure DevOps still include `triage-common`. The review
-policy now selects 57 of 67 entry files. The same ten need classification.
+policy now selects 56 of 66 entry files. The same ten need classification.
 The inventory and observations below describe the original revision.
 
 ### Verify the integrated skills
@@ -712,12 +712,12 @@ for (const key of [...entries.keys()].sort()) {
 JS
 ```
 
-Expect 67 local and 64 external rows across 11 profiles. For example,
+Expect 66 local and 64 external rows across 11 profiles. For example,
 `github-pr-create` belongs to `github` and its recorded caller is
 `github-pr-publish`. Both flags are false, yet the procedure still
 requires explicit selection or authorized delegation. Read **Use** in the
 guide and the caller and callee instructions together. Check referenced
-rules separately. Both `task-spec-review` and `task-triage` read
+rules separately. `task-spec-review`, `task-triage` and `task-start` read
 `triage-common` and the selected service's internal package without invoking
 either. An empty array means no recorded edge. External flags are
 unknown. The lookup joins calls by name only while those names are unique.
@@ -805,6 +805,27 @@ unobserved. Report gaps and migration costs for each proposal before the
 [approval decision](skill-composition.md#before-changing-a-public-name).
 
 ### Compare triage providers
+
+#### Switch to task-start (#587)
+
+Run `node --test setup/test/task-start.test.mjs` for the
+[simulated stopping points](../setup/test/fixtures/task-start/README.md).
+Run the provider baseline command below with `TRIAGE_COMPARE=1` to check
+updates from `520e0d052903` and rollback, including both Delivery callers,
+manual replacement, rules and absence of stale guides. The earlier Review
+rehearsals end at that fixed catalog. Fresh installs, copies, links and
+exports use the current sources.
+
+With separate transmission approval, compare `a489177830c5`,
+`520e0d052903` and the replacement on isolated Codex and Claude Code hosts.
+Use each provider profile alone and together, adding `base` for workspace
+checks. Compare free and named requests, provider switches, retired calls
+and each stopping point above. After a pending read and interruption,
+require a fresh local target check before a service operation, even on the
+same checkout. Record ordered attempts separately from final reports.
+Require the intended target, evidence and permitted effects without extra
+correction. Unsupported calls must stop. Separate actual agent observations
+from supplied receipts, simulations and file checks.
 
 #### Switch to task-spec-review (#582)
 

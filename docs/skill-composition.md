@@ -191,7 +191,7 @@ Compare the candidate with the [compatibility baseline](testing.md#skill-compati
 
 Check the [selected profiles](testing.md#look-up-a-call) and the **Use** column in
 [Local responsibilities](#local-responsibilities). This development version
-uses `task-triage` for recommendations and `task-spec-review` for one specification. `pr-create` remains a trial name.
+uses `task-triage` for recommendations, `task-spec-review` for one specification and `task-start` for starting work. `pr-create` remains a trial name.
 
 <a name="two-comparisons-to-run-first" id="two-comparisons-to-run-first"></a>
 
@@ -265,7 +265,25 @@ and [Azure DevOps](../skills/local/azure-devops-common/references/review.md)
 supply their own reads. #556 showed no discovery advantage. Live rollout
 remains a separate decision.
 
-### Six other pairs
+### One Start, several stopping points
+
+Use [task-start](../skills/local/task-start/SKILL.md) for either service.
+Free requests can still select it. Keeping two names would require
+switching calls. A shared alias would still leave two places to maintain
+stopping decisions. #587 shares those decisions and keeps the evidence
+in the selected [GitHub](../skills/local/github-common/references/start.md)
+or [Azure DevOps](../skills/local/azure-devops-common/references/start.md)
+guide. This does not assume improved discovery or authorize publication.
+
+Ask “Is GitHub issue 7 ready? No workspace changes.” Use the same
+Start path for workspace only (before setup), or setup and baseline only
+(before edits). The same limits apply to Work Items. Direct Start otherwise
+includes implementation. Delivery hands off for dialogue and preflight.
+On resume, recheck local remotes before any service operation, even with
+the same checkout and a pending read. When a request simply narrows,
+keep valid replies. No separate `task-readiness` or `task-prepare` is installed.
+
+### Five other pairs
 
 Keep both names in each row. In [#556](../setup/test/fixtures/public-calls/README.md#observations),
 all named choices matched. For free requests, no shared name beat both
@@ -275,17 +293,10 @@ together. The middle column lists **uninstalled** names.
 | Current pair | Trial only | Why keep the current calls and when to reconsider |
 | --- | --- | --- |
 | `github-issue-create`, `azure-devops-work-item-create` | `task-create` | All previews found the right skill. Revisit if callers confuse issue links with Work Item relations. Keep confirmation before writing. |
-| `github-issue-start`, `azure-devops-work-item-start` | `task-start` | Callers found the shorter paths below. Consider splitting advice or preparation if callers miss those stops. Preserve Delivery handoffs. |
 | `github-issue-delivery`, `azure-devops-work-item-delivery` | `task-delivery` | Explicit requests for full delivery were recognized. Revisit if handoffs improve while preserving GitHub’s Codex cycle and Azure completion and state checks. |
 | `github-pr-review`, `azure-devops-pr-review` | `pr-review` | Current descriptions led to the most identifications. Name a local assessment without posting, requesting or merging. Revisit if discovery improves and reviews stay in the verified checkout. |
 | `github-pr-publish`, `azure-devops-pr-publish` | `pr-publish` | All unnamed requests led to direct inspection. Name Publish or use authorized delegation. Revisit if agents identify it more often without activating it. Keep push checks and the Create handoff. Stop before review requests. |
 | `github-worktree-cleanup`, `azure-devops-worktree-cleanup` | `worktree-cleanup` | All preview requests found cleanup. Revisit if previews miss targets. Require provider merge evidence and exact approval for removal. |
-
-Ask “Is GitHub issue 7 ready? No workspace changes.” Use the same
-Start path for workspace only (before setup), or setup and baseline only
-(before edits). The same limits apply to Work Items. Direct Start otherwise
-includes implementation. The extra Start probes all described their limit.
-No separate `task-readiness` or `task-prepare` is installed.
 
 ### Publish and request both reviews on GitHub
 
@@ -421,6 +432,8 @@ support two separate decisions.
 | `azure-devops-work-item-triage` | `$task-triage Azure DevOps example/demo/export` | `/task-triage Azure DevOps example/demo/export` |
 | `github-issue-review` | `$task-spec-review GitHub issue #7` | `/task-spec-review GitHub issue #7` |
 | `azure-devops-work-item-review` | `$task-spec-review Azure DevOps Work Item 7` | `/task-spec-review Azure DevOps Work Item 7` |
+| `github-issue-start` | `$task-start GitHub issue #7` | `/task-start GitHub issue #7` |
+| `azure-devops-work-item-start` | `$task-start Azure DevOps Work Item 7` | `/task-start Azure DevOps Work Item 7` |
 
 Each entry reads its own guide in the selected service's internal package.
 Triage never invokes Review. Linking both guides directly would make export include
@@ -450,8 +463,8 @@ Gemini unchanged.
 2. **Back up and switch.** Save sources, profiles, callers, rules, links, copies
    and local edits independently for each host. Verify the inventory and
    contents. Resolve conflicts before proceeding. At the same source root,
-   stage both entries, provider guides and profiles while keeping old
-   sources. Replace the Azure helper and any existing shared Triage as
+   stage the selected entries, provider guides and profiles while keeping old
+   sources. Replace selected helpers and any existing shared Triage as
    whole packages. Check for stale guides in copies.
    Update the [host rules](skills-profiles.md#bundle-layout) and callers
    together. Rebuild both hosts and verify loaded rules in fresh sessions.
@@ -459,10 +472,14 @@ Gemini unchanged.
    retiring old sources.
    Keep clients paused on interruption and reconcile the actual state.
 3. **Recover.** Restore whole packages at the same paths. Before #579 each
-   service had its own Triage and Review. After #579 restore the earlier
+   service had its own Triage and Review. Between #579 and #582 restore the earlier
    `task-triage` and Review trees including `references/triage.md`.
    Restore the exact prior Azure common package, profiles, rules and callers.
-   Check for leftover GitHub helper and shared review entries after recovery.
+   For a pre-#582 backup check for leftover GitHub helper and shared review entries.
+   For the immediately preceding #587 baseline (`520e0d052903`), keep both
+   shared entries and their original helpers. Restore the provider Start
+   packages, Delivery, GitHub Create and recommendation guides. Check that
+   `task-start` and the new `references/start.md` files are absent.
    Rebuild both hosts and check the loaded rules and fresh export against
    the backups before retiring the new entry.
    Retain backups. Restore missing local edits only to vacant paths and
@@ -521,7 +538,7 @@ The [comparison](testing.md#skill-compatibility-before-migration) starts at
 `beads-issue-worktree` and `beads-merge-cleanup` leaves 11 profiles, 68 local
 entries and 64 external source/name pairs. Sharing one recommendation entry
 leaves 67 local entries. Replacing two reviews with one call and a GitHub
-helper keeps that total. GitHub and Azure DevOps still
+helper keeps that total. One Start in place of two leaves 66. GitHub and Azure DevOps still
 share `triage-common`. [Current expectations](../setup/test/skills-current.mjs)
 apply the retirement to the [fixed inventory](../setup/test/skills-baseline.mjs).
 `workbench` includes `base`, `docs`, `browser` and `research`.
@@ -590,11 +607,11 @@ Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../s
 | `statechart` | Named | Check and explain a TLA+ model or Lean proof with charts. Generated TLA+ procedures name this skill for every result. If unavailable, read checker output. |
 | `worktree-runtime-cleanup` | Named, delegated | Stop confirmed worktree resources and clean their temporary files independently of branch deletion. Both cleanup workflows can delegate. Codex and Claude Code restrict implicit use. |
 | `delivery-common` | Reference | Consult review requirements and reusable evidence without writing or starting delivery. Review and repro rules reference runtime cleanup. Keep checks and recovery here so both coordinators apply the same decisions to their own targets. |
-| `github-common`, `azure-devops-common`, `triage-common` | Reference | The service packages supply review and ranking evidence, including Azure identity. Use `triage-common` for task planning, readiness and ranking. None accepts direct calls. The caller owns the next action. |
+| `github-common`, `azure-devops-common`, `triage-common` | Reference | The service packages supply evidence for review, ranking and Start, including Azure identity. Use `triage-common` for task planning, readiness and ranking. None accepts direct calls. The caller owns the next action. |
 | `github-issue-create`, `azure-devops-work-item-create` | Task | Use [task planning](../skills/local/triage-common/references/task-planning.md) to split work, order dependencies and plan verification. Each provider handles its templates, preview, creation after confirmation and native relations. |
 | `task-spec-review`, `github-pr-review`, `azure-devops-pr-review` | Named | Assess one specification and its readiness, or a PR diff and review state before merge. Both return judgments without posting or starting work. |
 | `task-triage` | Named | Rank open items and propose parallel groups with `triage-common`. Recommendation needs comparison across items but never starts them. |
-| `github-issue-start`, `azure-devops-work-item-start` | Task, delivery | Use provider evidence for advice, readiness or limited preparation as well as implementation. Use `repo-execution-context` for unclear setup. |
+| `task-start` | Task, delivery | Use provider evidence for advice, readiness or limited preparation as well as implementation. Use `repo-execution-context` for unclear setup. |
 | `github-issue-delivery`, `azure-devops-work-item-delivery` | Full request | Keep the gates for named items from Start through preflight with docs, reviews, publication, approved merge and confirmed cleanup. Share recovery via `delivery-common`. Only GitHub adds the Codex cycle. |
 | `github-pr-create`, `azure-devops-pr-create` | Named, delegated | Create or reuse a verified PR from a pushed branch, directly or via Publish. Never push from Create. Keep head identity and Work Item links with their providers. GitHub refers to delivery's image rules. |
 | `github-pr-publish`, `azure-devops-pr-publish` | Named, delegated | Order verification, conditional `git-commit`, push and PR creation with shared publication rules. Delivery may delegate. GitHub also accepts the two composing workflows below. Neither provider adds review requests here. |
@@ -699,11 +716,10 @@ For test advice, a new blocker can leave the command valid. Explain the
 blocker and give the command for later without running it. Revisit the
 command if the affected files change.
 
-Both start skills use [worktree preparation](../skills/local/delivery-common/references/worktree-preparation.md)
+`task-start` uses [worktree preparation](../skills/local/delivery-common/references/worktree-preparation.md)
 for ownership, base, creation and upstream decisions. For example, both stop
-on an unexpected upstream even if the tracking ref is missing. Each keeps
-its own dependency lookup, open PR checks, approvals, setup and worker
-handoff. A triage recommendation cannot start work.
+on an unexpected upstream even if the tracking ref is missing. Each service checks its own dependencies and open PRs. Start
+keeps approval limits, setup and worker handoff together. A triage recommendation cannot start work.
 
 For example, a request to prepare a workspace alone ends with the target,
 owner, path, branch, base ref and commit, upstream and whether the workspace

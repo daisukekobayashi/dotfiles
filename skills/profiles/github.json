@@ -7,7 +7,7 @@
     "task-spec-review",
     "task-triage",
     "triage-common",
-    "github-issue-start",
+    "task-start",
     "github-issue-delivery",
     "github-worktree-cleanup",
     "github-pr-create",

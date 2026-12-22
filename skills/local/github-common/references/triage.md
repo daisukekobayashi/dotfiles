@@ -69,7 +69,7 @@ Use this structure:
 - Next wave after #<n> closes: #<c>, #<d>
 
 **Next Step**
-- Start with `$github-issue-start #<n>` if the user wants to implement the top recommendation.
+- Start with `$task-start #<n>` if the user wants to implement the top recommendation.
 ```
 
 Keep the report concise, but include enough reasoning that the recommendation

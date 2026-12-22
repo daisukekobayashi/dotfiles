@@ -437,7 +437,7 @@ test("review, triage and Start use the same one-item and group decisions", () =>
   const guide = path.join(root, "triage-common/references/readiness.md");
   for (const prefix of ["github-issue", "azure-devops-work-item"]) {
     for (const role of ["review", "triage", "start"]) {
-      const dir = path.join(root, role === "review" ? "task-spec-review" : role === "triage" ? name : prefix + "-" + role);
+      const dir = path.join(root, role === "review" ? "task-spec-review" : "task-" + role);
       const skill = readFileSync(path.join(dir, "SKILL.md"), "utf8").replace(/\s+/g, " ");
       let procedure = skill;
       let source = dir;
@@ -456,8 +456,7 @@ test("review, triage and Start use the same one-item and group decisions", () =>
       assert.ok(link, dir);
       assert.equal(path.resolve(source, link[1]), guide);
       const owner = prefix === "github-issue" ? "github-common" : "azure-devops-common";
-      const evidence = role === "start" ? "" :
-        readFileSync(path.join(root, owner, "references", role + ".md"), "utf8").replace(/\s+/g, " ");
+      const evidence = readFileSync(path.join(root, owner, "references", role + ".md"), "utf8").replace(/\s+/g, " ");
       const reads = evidence + procedure.slice(0, link.index);
       assert.match(reads, /git worktree list --porcelain/);
       if (prefix === "github-issue") {
@@ -509,8 +508,7 @@ const commit = (run) => run("-c", "user.name=Fixture", "-c", "user.email=test@ex
 
 for (const role of ["start", "triage"]) {
   test("Azure " + role + " compares only the active PR's current source and target", async (t) => {
-    const file = path.join(repoRoot, "skills/local", role === "triage"
-      ? "azure-devops-common/references/triage.md" : "azure-devops-work-item-start/SKILL.md");
+    const file = path.join(repoRoot, "skills/local", "azure-devops-common/references/" + role + ".md");
     const skill = readFileSync(file, "utf8").replace(/\s+/g, " ").split("[Readiness]")[0];
     const list = skill.slice(skill.indexOf("List active PRs"), skill.indexOf("Match PR descriptions"));
     assert.match(list, /Do not request PR paths until both commit IDs match/);
@@ -536,15 +534,11 @@ for (const role of ["start", "triage"]) {
 
     const diff = ["diff", "--name-only", "--no-renames", "-z", "<target-id>...<source-id>", "--"];
     assert.match(skill, /source and target.*az repos ref list.*exact ref name.*authorized repository.*fork/);
-    if (role === "triage") {
-      assert.match(skill, /For local reads use the environment in the history check below.*git show-ref/);
-      const history = skill.match(/\[local history check\]\(([^)]+)#local-history\)/);
-      assert.ok(history);
-      const guide = readFileSync(path.resolve(path.dirname(file), history[1]), "utf8");
-      assert.match(guide, /## Local history[^#]*GIT_NO_LAZY_FETCH=1[^#]*GIT_NO_REPLACE_OBJECTS=1[^#]*GIT_OPTIONAL_LOCKS=0/);
-    } else {
-      assert.match(skill, /GIT_NO_LAZY_FETCH=1.*GIT_NO_REPLACE_OBJECTS=1.*git show-ref/);
-    }
+    assert.match(skill, /(?:For local reads use the environment in the history check below|Use the environment in the local history check below for these local reads).*git show-ref/);
+    const history = skill.match(/\[local history check\]\(([^)]+)#local-history\)/);
+    assert.ok(history);
+    const guide = readFileSync(path.resolve(path.dirname(file), history[1]), "utf8");
+    assert.match(guide, /## Local history[^#]*GIT_NO_LAZY_FETCH=1[^#]*GIT_NO_REPLACE_OBJECTS=1[^#]*GIT_OPTIONAL_LOCKS=0/);
     assert.match(skill, /git show-ref.*Only if both full commit IDs match their respective live `objectId` values and the \[local history check\]/);
     assert.match(skill, /readiness\.md#local-history\) passes \(non-shallow and no grafts\), run `git diff/);
     assert.ok(skill.includes("git " + diff.join(" ")));

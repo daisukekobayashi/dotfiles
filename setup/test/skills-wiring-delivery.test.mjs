@@ -84,13 +84,10 @@ test("delivery starts the worker, then runs the shared understanding before pref
     assert.match(check, new RegExp(`^## ${section}$`, "m"));
   }
 
-  for (const [delivery, start] of [
-    ["github-issue-delivery", "github-issue-start"],
-    ["azure-devops-work-item-delivery", "azure-devops-work-item-start"],
-  ]) {
+  for (const delivery of ["github-issue-delivery", "azure-devops-work-item-delivery"]) {
     const deliverySkill = await readText(path.join(repoRoot, "skills", "local", delivery, "SKILL.md"));
     const dialogueIndex = deliverySkill.indexOf("[Worker Dialogue](../delivery-common/references/worker-dialogue.md)");
-    const startIndex = deliverySkill.indexOf(`Use \`${start}\``);
+    const startIndex = deliverySkill.indexOf("Use `task-start`");
     const preflightIndex = deliverySkill.indexOf("Use `design-preflight-with-docs`");
     assert.ok(startIndex > 0, `${delivery}: missing start`);
     assert.ok(startIndex < dialogueIndex, `${delivery}: start must dispatch the worker before the shared understanding`);
@@ -539,15 +536,12 @@ test("delivery workers draft the understanding and preflight for the coordinator
   }
 
   const rule = /defaults only for implementation tactics[^.]*?; return contract, boundary, compatibility, and security decisions to the coordinator as questions with options and a recommendation, even when they look low-risk/;
-  const githubStart = flat(await read("github-issue-start", "SKILL.md"));
-  assert.match(githubStart, rule);
-  assert.match(githubStart, /never ask the user directly/);
-  assert.match(githubStart, /open questions, every default chosen/);
-  assert.match(githubStart, /also for a single issue when delegation is available/);
-  const azureStart = flat(await read("azure-devops-work-item-start", "SKILL.md"));
-  assert.match(azureStart, /A worker chooses defaults only for implementation tactics\. It returns contract, boundary, compatibility, and security decisions to the coordinator as questions with options and a recommendation, even when they look low-risk/);
-  assert.match(azureStart, /It never asks the user directly, and its report lists open questions and every default it chose\./);
-  assert.match(azureStart, /also for a single item when delegation is available/);
+  const start = flat(await read("task-start", "SKILL.md"));
+  assert.match(start, rule);
+  assert.match(start, /never ask the user directly/);
+  assert.match(start, /open questions, every default chosen/);
+  assert.match(start, /also for a single item when delegation is available/);
+  assert.match(start, /delivery caller coordinates these workers without launching a second set/);
 
   const check = flat(await read("shared-understanding", "SKILL.md"));
   assert.match(check, /## Draft for a coordinator .*Ask the user nothing and settle nothing; every decision and point stays open until the coordinator returns the user's answers\./);
@@ -1221,8 +1215,7 @@ test("foreground checks have one home that workers and reviewers reach", async (
   const linking = {
     "worker-dialogue.md": [path.join(localRoot, "delivery-common", "references", "worker-dialogue.md"), fromCommon],
     "local-review.md": [path.join(localRoot, "delivery-common", "references", "local-review.md"), fromCommon],
-    "github-issue-start": [path.join(localRoot, "github-issue-start", "SKILL.md"), fromSkill],
-    "azure-devops-work-item-start": [path.join(localRoot, "azure-devops-work-item-start", "SKILL.md"), fromSkill],
+    "task-start": [path.join(localRoot, "task-start", "SKILL.md"), fromSkill],
   };
   for (const [name, [file, link]] of Object.entries(linking)) {
     const text = flat(await readText(file));
@@ -1320,10 +1313,10 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
     for (const rule of rules) assert.match(skill, rule, `${delivery}: ${rule}`);
   }
   // Standalone start keeps the plugin route; every CLI read names the resolved host and target, so GH_HOST or GH_REPO cannot redirect it.
-  const start = flat(await read("github-issue-start", "SKILL.md"));
+  const start = flat(await read("github-common", "references/start.md"));
   assert.match(start, /Resolve the current repo and its host from local git context/);
-  assert.match(start, /Fetch each issue once from the repository resolved in step 1, with the GitHub plugin or `gh issue view <number> --repo <host>\/<owner>\/<repo> --json number,title,body,state,url,updatedAt`/);
-  assert.match(flat(await read("azure-devops-work-item-start", "SKILL.md")), /Fetch each Work Item once from the organization resolved in step 1 with `az boards work-item show --id <id> --org <org-url> --expand all`/);
+  assert.match(start, /Fetch each issue once from the repository resolved above, with the GitHub plugin or `gh issue view <number> --repo <host>\/<owner>\/<repo> --json number,title,body,state,url,updatedAt`/);
+  assert.match(flat(await read("azure-devops-common", "references/start.md")), /Fetch each Work Item once from the organization resolved above with `az boards work-item show --id <id> --org <org-url> --expand all`/);
 });
 
 test("GitHub delivery binds each Codex request to its recorded intent", async () => {
@@ -1701,8 +1694,8 @@ test("review and worker reports hand off through a file and a fixed summary", as
   assert.match(localReview, /open a report only for the finding you need\s+to verify/);
   assert.match(localReview, /or a report that fails\s+\[Check a handoff\]\(report-handoff\.md#check-a-handoff\), is not a pass/);
   const dialogue = await readText(path.join(references, "worker-dialogue.md"));
-  for (const [name, text] of [["worker-dialogue.md", flat(await readText(path.join(references, "worker-dialogue.md")))],
-    ...await Promise.all(["github-issue-start", "azure-devops-work-item-start"].map(async (start) => [start, flat(await readText(path.join(local, start, "SKILL.md")))]))]) {
+  const start = flat(await readText(path.join(local, "task-start", "SKILL.md")));
+  for (const [name, text] of [["worker-dialogue.md", flat(dialogue)], ["task-start", start]]) {
     assert.match(text, /the full report, the delimiter line, and the (?:\[Worker summary\]\([^)]*\)|worker summary) (?:to|in) that file/, name);
     assert.match(text, /report-handoff\.md#report-file\)/, name);
   }
@@ -1711,10 +1704,7 @@ test("review and worker reports hand off through a file and a fixed summary", as
   assert.doesNotMatch(completion, /handed off as before/);
   assert.match(completion, /\[Report Handoff\]\(report-handoff\.md\)/);
   assert.match(flat(completion), /The root and every directory above it must not be writable by another account unless sticky/);
-  for (const start of ["github-issue-start", "azure-devops-work-item-start"]) {
-    assert.match(await readText(path.join(local, start, "SKILL.md")),
-      /\(\.\.\/delivery-common\/references\/report-handoff\.md#worker-summary\)/, start);
-  }
+  assert.match(start, /\(\.\.\/delivery-common\/references\/report-handoff\.md#worker-summary\)/);
 });
 
 test("blast-radius is an optional High-tier Local Review step with its own trusted evidence", async () => {

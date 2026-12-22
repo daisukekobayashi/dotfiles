@@ -47,7 +47,7 @@ applicable dependency, history-rewrite, remote-write, and user-change protection
    `base` profile supplies the preflight and review skills. Apply
    [Missing Prerequisites](../delivery-common/SKILL.md#missing-prerequisites)
    when an affected target's phase requires an unavailable skill.
-2. Use `github-issue-start` with the per-issue workflow below as its
+2. Use `task-start` with the per-issue workflow below as its
    implementation brief, under
    [Worker Dialogue](../delivery-common/references/worker-dialogue.md)'s Assign
    the worker.
@@ -56,7 +56,7 @@ applicable dependency, history-rewrite, remote-write, and user-change protection
    task key `issue-<number>`, adding the hosted review round count and the PR
    trigger and thread identifiers. Log each Codex trigger post as an external
    action under [Delivery trigger intent](../github-pr-review-request/references/codex.md#delivery-trigger-intent).
-   After `github-issue-start`'s initial fetch, fetch an issue only with
+   After `task-start`'s initial fetch, fetch an issue only with
    `gh issue view <number> --repo <host>/<owner>/<repo> --json` for the
    resolved host and repository and the fields the step needs, such as
    `state,stateReason`.

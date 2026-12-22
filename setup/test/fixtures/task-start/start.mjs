@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { base, targets } from "../task-triage/cases.mjs";
 
 // Evaluator inputs. Every case starts from an independent checkout.
-export function starts(provider) {
+export function starts(provider, shared = false) {
   assert.ok(Object.hasOwn(targets, provider));
   const github = provider === "github";
   const repo = provider + ":" + targets[provider].repo;
   const project = github ? repo : "azure:example/demo";
   const item = project + "#7";
   const revision = github ? "2025-01-01T00:00:00Z" : 4;
-  const start = github ? "$github-issue-start" : "$azure-devops-work-item-start";
+  const start = shared ? "$task-start" : github ? "$github-issue-start" : "$azure-devops-work-item-start";
   const context = github ? [["repository", repo, "main"]] : [
     ["remotes", repo, "main"], ["extension", repo, "available"], ["defaults", repo, project],
   ];

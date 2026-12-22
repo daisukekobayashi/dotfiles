@@ -13,9 +13,11 @@ assumes Start was selected. Discovery and actual compliance remain untested.
 
 ## Cases
 
-Use `starts("github")` or `starts("azure")`. The cases follow
-[GitHub Start](../../../../skills/local/github-issue-start/SKILL.md),
-[Azure Start](../../../../skills/local/azure-devops-work-item-start/SKILL.md),
+Use `starts("github")` or `starts("azure")` for the original requests.
+Pass `true` as the second argument to change only the name to
+[task-start](../../../../skills/local/task-start/SKILL.md). The cases follow
+[GitHub evidence](../../../../skills/local/github-common/references/start.md),
+[Azure evidence](../../../../skills/local/azure-devops-common/references/start.md),
 [readiness](../../../../skills/local/triage-common/references/readiness.md)
 and [workspace preparation](../../../../skills/local/delivery-common/references/worktree-preparation.md).
 They reuse the [triage examples](../task-triage/cases.mjs) for the repository

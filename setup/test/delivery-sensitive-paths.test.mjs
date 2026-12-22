@@ -86,6 +86,7 @@ test("provider baseline: base policy selects authority-bearing skills, reference
     "triage-common/references/parallel-work.md",
     "triage-common/references/recommendation.md",
     "github-common/references/triage.md", "azure-devops-common/references/triage.md",
+    "github-common/references/start.md", "azure-devops-common/references/start.md",
     "github-common/references/review.md", "azure-devops-common/references/review.md",
     "delivery-common/references/risk-tier.md", "azure-devops-common/references/context.md",
     "azure-devops-work-item-delivery/references/merge-and-state.md",
