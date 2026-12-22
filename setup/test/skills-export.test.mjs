@@ -268,6 +268,51 @@ test("provider baseline: standalone guidance follows included entries and missin
     assert.match(result.stderr, /azure-devops-common is required by/);
   }));
 
+test("provider baseline: partial task updates stop before moving either side of a changed call", () =>
+  withFixture(async fixture => {
+    await useRepositorySources(fixture);
+    for (const [profile, delivery] of [
+      ["github", "github-issue-delivery"],
+      ["azure-devops", "azure-devops-work-item-delivery"],
+    ]) {
+      const scenarios = [
+        ["task-start"],
+        ["task-start", "task-spec-review", "task-triage"],
+        // GitHub PR creation and publication link to Delivery's screenshot rules.
+        profile === "github" ? [delivery, "github-pr-create", "github-pr-publish"] : [delivery],
+        ["task-triage"],
+      ];
+      if (profile === "github") scenarios.push(["github-issue-create"], ["github-common"]);
+      for (const excluded of scenarios) {
+        const out = path.join(fixture.outParent, profile + "-" + excluded.join("-"));
+        const args = excluded.flatMap(name => ["--exclude", name]);
+        assertOk(runExport(["--profile", profile, ...args, "--out", out], fixture));
+        const names = (await readManifest(out)).local.map(skill => skill.name);
+        for (const name of local[profile]) assert.equal(names.includes(name), !excluded.includes(name), name);
+        const readme = await readFile(path.join(out, "README.md"), "utf8");
+        const [update, fresh] = readme.split("### Fresh install only");
+        assert.ok(fresh, out);
+        assert.match(fresh, /Keep intentional exclusions.*remains unavailable/);
+        assert.match(fresh, /Copy every directory under .*vacant/);
+        assert.doesNotMatch(update, /Copy every directory under/);
+        const [check, move] = update.split("Move aside");
+        assert.ok(move, out);
+        assert.doesNotMatch(check, /Copy the checked|, retire `/);
+        assert.match(check, /Before moving anything.*included and retained callers/);
+        assert.match(check, /Stop if .*caller.*requires or recommends.*task-start/);
+        assert.match(check, /replace or retire an entry or guide a retained caller still needs/);
+        assert.match(check, /excluded caller, workflow or shared package/);
+        assert.match(check, /On a mismatch, re-export.*affected provider profiles.*without.*exclusions/);
+        const instructions = check.split("### Updating an existing installation")[1];
+        assert.ok(instructions);
+        for (const name of [delivery, "github-issue-create", "references/triage.md", profile + "-common"]) {
+          assert.ok(instructions.includes(name), name);
+        }
+        assert.equal(move.includes("For `task-start`, retire"), !excluded.includes("task-start"));
+      }
+    }
+  }));
+
 // Request the historical packages explicitly and fail on missing history.
 if (process.env.TRIAGE_COMPARE === "1") {
   for (const selection of [...providers.map(name => [name]), providers]) {

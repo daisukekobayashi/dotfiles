@@ -477,25 +477,37 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
     const review = manifest.local.some(skill => skill.name === "task-spec-review");
     const triage = manifest.local.some(skill => skill.name === "task-triage");
     const start = manifest.local.some(skill => skill.name === "task-start");
-    if (review || triage || start) {
+    // A partial bundle can contain new callers even when it omits all three entries.
+    const taskUpdate = review || triage || start || manifest.local.some(({ name }) => [
+      "github-issue-delivery", "azure-devops-work-item-delivery", "github-issue-create",
+      "github-common", "azure-devops-common",
+    ].includes(name));
+    if (taskUpdate) {
       lines.push(
         "",
-        "### Before copying shared task skills",
+        "### Updating an existing installation",
         "",
-        "1. Pause affected sessions. Check every user and project catalog, including named environments.",
-        "   For updates, compare the previous bundle and install records to confirm ownership and unchanged contents.",
-        "   Check declared names, physical paths, links and aliases. Stop on conflicts, edits or uncertainty.",
-        ...(!triage || !review || !start ? [
-          "   Leave excluded workflows and their callers alone. Stop before replacing or retiring a package",
-          "   they still need, such as Review supplying guides for an earlier recommendation entry.",
-        ] : []),
+        "Pause affected sessions. Check every user and project catalog, including named environments.",
+        "Check declared names, physical paths, links and aliases. Stop on conflicts, edits or uncertainty.",
+        "If there are no prior workflows to update, follow Fresh install only below.",
+        "",
+        "1. Compare the previous bundle and install records to confirm ownership and unchanged contents.",
+        "   Before moving anything, check included and retained callers across all affected services.",
+        "   Check `github-issue-delivery`, `azure-devops-work-item-delivery`, `github-issue-create` and",
+        "   the recommendation guide `references/triage.md` in `github-common` or `azure-devops-common`.",
+        "   Stop if a new caller requires or recommends `task-start` without a compatible entry and provider guide,",
+        "   or if you would replace or retire an entry or guide a retained caller still needs.",
+        "   This includes older Review packages supplying recommendation guides.",
+        "   Leave excluded workflows and their callers alone.",
+        "   If the switch requires changing an excluded caller, workflow or shared package, stop unchanged.",
+        "   On a mismatch, re-export the affected provider profiles together without the conflicting exclusions.",
+        "   Include matching callers, entries and shared packages, then repeat these checks.",
         "2. Keep a verified backup of skills, manifests, rules and local changes outside all catalogs.",
         "   Move aside only confirmed bundle directories being replaced or retired.",
-        "   Copy whole packages into vacant paths only. Never overlay trees.",
+        "   Copy the checked replacements and additions as whole packages into vacant paths only. Never overlay trees.",
         "   Leave unrelated entries untouched.",
-        "3. Merge the matching rules below, preserving local instructions. In a fresh session on each host,",
-        "   verify the loaded rules and selected guides for each included task skill.",
-        "   Switch included entries and selected common packages together. Use guides only from this catalog.",
+        "3. Merge the matching rules below, preserving local instructions.",
+        "   Switch included entries, callers and selected common packages together. Use guides only from this catalog.",
         "   If a service package is excluded, stop requests for that service. Never borrow a stale guide.",
         ...(triage ? [
           "   For `task-triage`, retire `github-issue-triage` and `azure-devops-work-item-triage`.",
@@ -508,18 +520,24 @@ function readmeText(manifest: BundleManifest, hasNodeScripts: boolean): string {
           "   For `task-start`, retire `github-issue-start` and `azure-devops-work-item-start`.",
           "   Switch `references/start.md` with Delivery, creation and recommendation callers.",
         ] : []),
-        "   Verify retired names are absent even for one provider. Update callers and keep old requests stopped.",
+        "   In a fresh session on each host, verify the loaded rules, selected guides and callers.",
+        "   Verify retired names are absent even for one provider. Keep old requests stopped.",
         "4. To roll back, repeat the checks and set aside the verified replacements.",
         "   Restore the exact prior trees and rules from backup. Restore callers and preserve later edits separately.",
         "   Verify each prior catalog and its loaded rules in fresh sessions. Restore `references/triage.md`",
         "   inside Review only if the backup contained it. Check that no replacement files remain.",
         "",
-        "### Install",
+        "### Fresh install only",
+        "",
+        "Keep intentional exclusions. A workflow missing its entry or provider guide remains unavailable.",
+        "Use only this catalog's guides. Verify the selected skills and merged rules in a fresh session.",
       );
     }
     lines.push(
       "",
-      "Copy every directory under `skills/` into one agent skill directory, side by side.",
+      taskUpdate
+        ? "Copy every directory under `skills/` side by side into vacant paths in one agent skill directory."
+        : "Copy every directory under `skills/` into one agent skill directory, side by side.",
       "Skills link to each other relative to their own directory, such as",
       "`../delivery-common/scripts/check-branch-name.mjs`, so keep them together.",
       "",
