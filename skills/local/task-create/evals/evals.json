@@ -3,7 +3,6 @@
   "supporting_skills": [
     "github-common",
     "azure-devops-common",
-    "azure-devops-pr-publish",
     "azure-devops-worktree-cleanup",
     "delivery-common",
     "triage-common",

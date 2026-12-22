@@ -113,6 +113,7 @@ dotfiles の更新前に、現在のコミットとセットアップ時のコ�
 skills/
   local/
     pr-create/
+    pr-publish/
     pr-review/
     task-create/
     task-start/
@@ -143,7 +144,7 @@ worktree とブランチを削除します。リモートブランチの先頭�
 head と一致する場合は、その削除も提案します。
 
 `pr-create` は公開済みブランチから PR を作成または再利用し、
-`github-pr-publish` は検証・commit・push・PR 作成を担当します。
+`pr-publish` は検証・commit・push・PR 作成を担当します。
 `$pr-review 41` または `/pr-review 41` で読み取り専用のレビューを明示指定します。AI レビュー依頼は
 `$github-pr-review-request #123 codex`、`copilot`、`both` で対象を指定します。
 対象ごとの手順は、このスキルの `references/` に置きます。
@@ -239,7 +240,7 @@ delivery スキルは、共通のポリシー層と薄いプロバイダー別�
   `azure-devops-work-item-delivery`）は、各フェーズをそのプロバイダーでどう実行するかを
   担当します。公開、API や CLI の呼び出し、ホスト側のレビューサイクル、
   Work Item のリンクや状態遷移などのプロバイダー固有の状態が含まれます。共通の
-  ポリシーは書き直さずに `delivery-common` を参照し、承認は `github-pr-publish` など
+  ポリシーは書き直さずに `delivery-common` を参照し、承認は `pr-publish` など
   呼び出す各スキルに委ねます。承認ルールはそれぞれのスキルが持ちます。
   hosted レビューのラウンド上限を含む tier ごとのレビュー量は、リスク tier の表にある
   共通のポリシーです。Codex のトリガーや material な差分の判定のように、hosted
@@ -508,7 +509,7 @@ triage スキルは、まず一覧のデータですべての open な項目を�
 Azure DevOps のスキルは `azure-devops-common/references/context.md` を読みます。
 その target 解決は、受け付ける remote URL の形に合う remote と `az devops` の
 既定値だけを使います。push remote は選びません。push remote を選ぶのは push する
-スキルだけで、[`azure-devops-pr-publish`](../skills/local/azure-devops-pr-publish/SKILL.md#resolve-the-target) にある push target rule に
+スキルだけで、[`pr-publish`](../skills/local/azure-devops-common/references/pr-publish.md#resolve-the-target) にある push target rule に
 従います。
 
 `setup/test/skills-wiring-profiles.test.mjs` は各プロバイダー profile を単体で
@@ -860,7 +861,7 @@ GitHub workflow skill:
 
 - `gh-cli`
 - `skills/local/` 配下の自作 GitHub issue, pull request, AI review, merge cleanup skill
-- `pr-create`、`pr-review`、`task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
+- `pr-publish`、`pr-create`、`pr-review`、`task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
 - [Triage レンズ](#triage-レンズ) 用の `triage-common`
 
 Azure DevOps provider profile では, GitHub の `issue` skill に相当するものを `work-item` skill として扱います.
@@ -909,13 +910,13 @@ Azure DevOps workflow skill:
 - `task-start`
 - `azure-devops-work-item-delivery`
 - `pr-create`
-- `azure-devops-pr-publish`
+- `pr-publish`
 - `pr-review`
 - `azure-devops-worktree-cleanup`
 
 `task-start` は独立した worktree を準備し、実装まで進めます。
 `pr-create` は PR の作成・再利用を担当し、
-`azure-devops-pr-publish` は検証・commit・push の後に PR 作成を委譲します。
+`pr-publish` は検証・commit・push の後に PR 作成を委譲します。
 `azure-devops-worktree-cleanup` は完了した作業のローカル branch と worktree を削除します。
 リモートの source branch の先頭が完了済み PR のマージ元と一致する場合は、その削除も提案します。
 
@@ -931,7 +932,7 @@ GitHub 版と Azure 版は、worker が草稿を作りコーディネーター�
 PR 公開への委譲を含み、既存の承認条件に従います。マージと cleanup はそれぞれ
 対象を示して確認します。Work Item の状態遷移には明示的な意図が必要で、
 マージ後の実状態も確認します。再開記録は一時的な agent-work 領域に残します。
-公開には `azure-devops-pr-publish` を使い、公開後の AI レビュー依頼・対応
+公開には `pr-publish` を使い、公開後の AI レビュー依頼・対応
 サイクルは実行しません。必須 policy、CI、人間の承認はマージ前に確認します。
 
 Work Item のリンクと状態遷移のルールは
@@ -952,7 +953,7 @@ GitHub と Azure DevOps の workflow 対応:
 | `task-start` | `task-start` |
 | `github-issue-delivery` | `azure-devops-work-item-delivery` |
 | `pr-create` | `pr-create` |
-| `github-pr-publish` | `azure-devops-pr-publish` |
+| `pr-publish` | `pr-publish` |
 | `pr-review` | `pr-review` |
 | `github-worktree-cleanup` | `azure-devops-worktree-cleanup` |
 
@@ -1091,6 +1092,9 @@ Profile add/remove の補助コマンドは初期実装の対象外にします�
    項目には触れません。空いた先へパッケージごとにコピーし、既存の指示を残して
    ルールを統合します。呼び出し元も更新します。
 3. 配布対象の入口と選択した内部パッケージを一緒に切り替えます。
+   `pr-publish` は両 Delivery、GitHub の複合手順、共通の公開手順、対象の
+   `references/pr-publish.md`、`pr-create` と一緒に切り替えます。
+   `github-pr-publish` と `azure-devops-pr-publish` は別名を残さず退役します。
    `pr-create` を含む場合は、対象の Publish と `references/pr-create.md` を同時に切り替え、
    `github-pr-create` と `azure-devops-pr-create` を退役します。GitHub では
    `github-common/scripts/create-with-screenshots.mjs` も確認します。

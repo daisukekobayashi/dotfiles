@@ -115,6 +115,7 @@ Target layout:
 skills/
   local/
     pr-create/
+    pr-publish/
     pr-review/
     task-create/
     task-start/
@@ -145,7 +146,7 @@ safety checks and approval, and proposes deleting the remote branch when its tip
 still matches the merged PR head.
 
 `pr-create` creates or reuses a PR from a published branch;
-`github-pr-publish` owns verification, commit, push, and PR creation.
+`pr-publish` owns verification, commit, push, and PR creation.
 Explicitly request a read-only assessment with `$pr-review 41` or `/pr-review 41`. Request AI review with
 `$github-pr-review-request #123 codex`, `copilot`, or `both`. Provider-specific
 procedures live in that skill's `references/` directory.
@@ -258,7 +259,7 @@ adapters.
   cycles, and provider-specific state such as Work Item links and state
   transitions. They reference `delivery-common` for shared policy instead of
   restating it, and forward approvals to the component skills they call, such
-  as `github-pr-publish`, which keep their own approval rules.
+  as `pr-publish`, which keep their own approval rules.
   Per-tier review effort, including the hosted review round limits, is shared
   policy in the Risk Tier's table. How a hosted review runs and when its delta
   needs another round, such as the Codex trigger and the material-delta test,
@@ -547,7 +548,7 @@ None of these skills pushes or opens PRs or requires a [shared script](#shared-s
 The Azure DevOps skills read `azure-devops-common/references/context.md`, whose
 target resolution uses only the remotes in the accepted remote URL shapes and
 the `az devops` defaults. It does not choose a push remote; only a skill that
-pushes does, by the push target rule in [`azure-devops-pr-publish`](../skills/local/azure-devops-pr-publish/SKILL.md#resolve-the-target).
+pushes does, by the push target rule in [`pr-publish`](../skills/local/azure-devops-common/references/pr-publish.md#resolve-the-target).
 
 `setup/test/skills-wiring-profiles.test.mjs` copies each provider profile alone
 and, from each of these skills, checks every Markdown link and every backtick
@@ -914,7 +915,7 @@ GitHub workflow skills:
 
 - `gh-cli`
 - custom GitHub issue, pull request, AI review, and merge cleanup skills from `skills/local/`
-- `pr-create`, `pr-review`, `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
+- `pr-publish`, `pr-create`, `pr-review`, `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
 - `triage-common` for the [triage lenses](#triage-lenses)
 
 GitHub `issue` skills map to Azure DevOps `work-item` skills when using the Azure DevOps provider profile.
@@ -963,13 +964,13 @@ Azure DevOps workflow skills:
 - `task-start`
 - `azure-devops-work-item-delivery`
 - `pr-create`
-- `azure-devops-pr-publish`
+- `pr-publish`
 - `pr-review`
 - `azure-devops-worktree-cleanup`
 
 `task-start` prepares an isolated worktree and continues into
 implementation. `pr-create` creates or reuses a PR, while
-`azure-devops-pr-publish` handles verification, commit, and push before delegating
+`pr-publish` handles verification, commit, and push before delegating
 PR creation. `azure-devops-worktree-cleanup` removes completed work's local
 branches and worktrees, and proposes deleting the remote source branch when its
 tip still matches the completed PR's merged source.
@@ -987,7 +988,7 @@ selects delegated preflight, adversarial review, and publication, subject to the
 governing approval rules; merge and cleanup require separate target-specific
 confirmation. Work Item state transitions need explicit intent and actual state
 verification. Resume records stay in temporary agent-work storage. PR publication
-uses `azure-devops-pr-publish`; no hosted AI review request/follow-up cycle is run.
+uses `pr-publish`; no hosted AI review request/follow-up cycle is run.
 Required policies, CI, and human approvals still gate merging.
 
 Work Item link and state-transition rules are maintained in the
@@ -1008,7 +1009,7 @@ GitHub to Azure DevOps workflow mapping:
 | `task-start` | `task-start` |
 | `github-issue-delivery` | `azure-devops-work-item-delivery` |
 | `pr-create` | `pr-create` |
-| `github-pr-publish` | `azure-devops-pr-publish` |
+| `pr-publish` | `pr-publish` |
 | `pr-review` | `pr-review` |
 | `github-worktree-cleanup` | `azure-devops-worktree-cleanup` |
 
@@ -1148,6 +1149,9 @@ retired skills available. The rule for unavailable calls cannot stop them.
 3. Switch included entries with their selected common packages. For `task-triage`,
    retire `github-issue-triage` and `azure-devops-work-item-triage`. For
    `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.
+   Switch `pr-publish` with both Delivery callers, GitHub composite workflows,
+   the shared publication procedure, selected `references/pr-publish.md` and `pr-create`.
+   Retire `github-pr-publish` and `azure-devops-pr-publish` without aliases.
    For `pr-create`, switch the selected Publish callers and `references/pr-create.md` files
    together and retire `github-pr-create` and `azure-devops-pr-create`. On GitHub check
    `github-common/scripts/create-with-screenshots.mjs` too. Stop before changes if

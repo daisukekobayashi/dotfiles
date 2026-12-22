@@ -717,9 +717,9 @@ for (const key of [...entries.keys()].sort()) {
 JS
 ```
 
-Expect 63 local and 64 external rows across 11 profiles. For example,
-`pr-create` belongs to both `github` and `azure-devops`. Its recorded callers are
-`github-pr-publish` and `azure-devops-pr-publish`. Both flags are false, yet the procedure still
+Expect 62 local and 64 external rows across 11 profiles. For example,
+`pr-create` belongs to both `github` and `azure-devops`. Its recorded caller is
+`pr-publish`. Both flags are false, yet the procedure still
 requires explicit selection or authorized delegation. Read **Use** in the
 guide and the caller and callee instructions together. Check referenced
 rules separately. `task-create`, `task-spec-review`, `task-triage` and `task-start` read
@@ -810,6 +810,18 @@ unobserved. Report gaps and migration costs for each proposal before the
 [approval decision](skill-composition.md#before-changing-a-public-name).
 
 ### Compare triage providers
+
+#### Switch to pr-publish (#596)
+
+Run `node --test setup/test/skills-wiring-pr.test.mjs setup/test/skills-wiring-delivery-recovery.test.mjs`
+for service-specific delegation, simulated publication and local Git recovery.
+Use `TRIAGE_COMPARE=1 node --test --test-name-pattern='switch and recover pr-publish' setup/test/skills-export.test.mjs`
+for update, collisions, export and rollback from `dddad31b9d1a`.
+With transmission approval compare the original, that revision and the candidate
+on isolated Codex and Claude Code sessions with separate and combined profiles.
+Check free and explicit requests, old names, missing providers, delegated
+targets, changed bases, publication holds and interruption. Use synthetic
+receipts to detect missing, extra or misdirected actions. Never publish in trials.
 
 #### Switch to pr-create (#594)
 

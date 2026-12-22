@@ -24,11 +24,10 @@ const blocked = { status: "blocked" };
 const uncertain = operation => ({ status: "uncertain", operation });
 
 export const callers = {
-  "pr-create": ["github-pr-publish", "azure-devops-pr-publish"],
-  "github-pr-publish": [cycle, combined, delivery],
+  "pr-create": ["pr-publish"],
+  "pr-publish": [cycle, combined, delivery, "azure-devops-work-item-delivery"],
   [combined]: [],
   [review]: [cycle, combined],
-  "azure-devops-pr-publish": ["azure-devops-work-item-delivery"],
 };
 
 function matchesSource(pr, target) {
@@ -194,7 +193,7 @@ function scopeOf(input) {
   if (headRepo) target.headRepo = headRepo;
   // Preserve scope equality after a JSON round trip through a progress record.
   const scope = { request, target };
-  if (request === "pr-create") scope.service = input.service;
+  if (request === "pr-create" || request === "pr-publish") scope.service = input.service;
   for (const key of ["handoff", "digest", "selection", "workItems", "allowedLinks"]) {
     if (input[key] !== undefined) scope[key] = input[key];
   }
@@ -230,9 +229,10 @@ function runTarget(input, attempt, next, prefixVerified = true) {
   };
   if (prior && !same(prior.scope, scope)) return finish(blocked);
   if (!Object.hasOwn(callers, request)) return finish(blocked);
-  if (request === "pr-create") {
+  if (request === "pr-create" || request === "pr-publish") {
     if (!["github", "azure-devops"].includes(input.service)) return finish(blocked);
-    if (handoff && (handoff.caller !== input.service + "-pr-publish" ||
+    if (handoff && request === "pr-publish" && !handoff.caller?.startsWith(input.service + "-")) return finish(blocked);
+    if (request === "pr-create" && handoff && (handoff.caller !== "pr-publish" || handoff.service !== input.service ||
         handoff.lookup === undefined || (handoff.lookup !== null && handoff.lookup !== input.existing?.number))) {
       return finish(blocked);
     }
@@ -268,7 +268,7 @@ function runTarget(input, attempt, next, prefixVerified = true) {
     return finish(requestReviews(pr, provider, attempt));
   }
 
-  const azure = request === "pr-create" ? input.service === "azure-devops" : request.startsWith("azure-devops-");
+  const azure = request === "pr-create" || request === "pr-publish" ? input.service === "azure-devops" : request.startsWith("azure-devops-");
   if (request.endsWith("-create")) {
     if (!input.pushed) return finish(blocked);
   } else {

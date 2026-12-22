@@ -96,7 +96,7 @@ reviewers selected by [Risk Tier](../delivery-common/references/risk-tier.md#tie
 
 Apply [Verification screenshots](#verification-screenshots) before dispatch
 and reconcile them before relying on any publication.
-Delegate initial publication to a fresh agent running `github-pr-publish` for
+Delegate initial publication to a fresh agent running `pr-publish` for
 the exact branch and worktree under
 [Phase Delegation](../delivery-common/references/phase-delegation.md).
 Reuse verified publication on resume. Independently read the PR's remote source

@@ -1,6 +1,6 @@
 ---
 name: pr-create
-description: Use only when the user explicitly requests pr-create, or github-pr-publish or azure-devops-pr-publish delegates creation for an explicitly user-requested publication workflow. On delegation, stop before any service read if the prior PR lookup result is missing. If asked to use skills to open a PR without either, show the exact pr-create invocation and wait before any write, even after verification or interruption. Clarify ambiguous permission to act directly. Preserve planning for outcome-only requests and authorized direct action. Create or resolve one GitHub or Azure DevOps PR from the published branch without committing, pushing or requesting review.
+description: Use only when the user explicitly requests pr-create, or pr-publish delegates creation on the same service for an explicitly user-requested publication workflow. On delegation, stop before any service read if the prior PR lookup result is missing. If asked to use skills to open a PR without either, show the exact pr-create invocation and wait before any write, even after verification or interruption. Clarify ambiguous permission to act directly. Preserve planning for outcome-only requests and authorized direct action. Create or resolve one GitHub or Azure DevOps PR from the published branch without committing, pushing or requesting review.
 ---
 
 # PR Create

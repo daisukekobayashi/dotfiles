@@ -26,7 +26,7 @@ test("current inventory reconciles profile expansion, overlaps and source/name p
   assert.equal(profiles.length, 11);
   const files = readdirSync(path.join(repoRoot, "skills/profiles")).filter((file) => file.endsWith(".json"));
   assert.deepEqual(files.sort(), profiles.map((p) => p + ".json").sort());
-  assert.equal(names.length, 63);
+  assert.equal(names.length, 62);
   assert.deepEqual(readdirSync(directory).filter((name) => existsSync(path.join(directory, name, "SKILL.md"))).sort(), names);
   const expectedPairs = new Set();
   for (const profile of profiles) {
@@ -104,7 +104,13 @@ test("named workflow calls retain their invocation sites", () => {
         directive = "| `" + target + "` |";
       } else if (target.startsWith("change-")) {
         directive = "`" + target + "` skill ";
-      } else if (target === "git-commit" && ["github-pr-publish", "azure-devops-pr-publish"].includes(caller)) {
+      } else if (caller === "pr-publish" && target === "pr-create") {
+        for (const service of ["github", "azure-devops"]) {
+          const guide = readFileSync(path.join(root, "..", service + "-common/references/pr-publish.md"), "utf8");
+          assert.match(guide, /Use (?:the )?`pr-create`/);
+        }
+        continue;
+      } else if (target === "git-commit" && caller === "pr-publish") {
         const publication = "../delivery-common/references/pr-publication.md";
         assert.ok(body.includes("Follow [PR publication](" + publication + ") in order"), caller);
         assert.match(readFileSync(path.join(root, publication), "utf8"), /Use the `git-commit` skill to stage only the\s+requested work/);

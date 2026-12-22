@@ -89,7 +89,7 @@ reviewers selected by [Risk Tier](../delivery-common/references/risk-tier.md#tie
 
 ### 3. Publish the PR
 
-Delegate `azure-devops-pr-publish` to a fresh agent under Phase Delegation and
+Delegate `pr-publish` to a fresh agent under Phase Delegation and
 honor its stop-on-failure behavior. Supply known Work Item IDs, completion
 scope, and the user's state-transition intent.
 

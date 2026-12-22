@@ -29,7 +29,7 @@ This skill is not for:
      PR and full published head, when available, with GitHub before
      writing. Resolve earlier attempts before starting any new ones. Stop on drift,
      missing evidence or conflicting histories.
-2. Use `github-pr-publish` for the target unless publication is already confirmed.
+2. Use `pr-publish` for the target unless publication is already confirmed.
    - Delegate repository checks, verification, staging, commit, push, and PR
      creation or reuse to that skill; do not maintain a second publication workflow.
    - Apply its approval model to the requested publication; delegated calls

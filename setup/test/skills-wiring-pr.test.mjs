@@ -62,7 +62,7 @@ test("Codex review cycle pushes review fixes to the publication remote", async (
   const cycle = await readText(
     path.join(repoRoot, "skills", "local", "github-pr-codex-review-cycle", "SKILL.md"),
   );
-  const publish = cycle.match(/\n2\. Use `github-pr-publish`\.\n[\s\S]*?(?=\n3\. )/)?.[0]?.replace(/\s+/g, " ");
+  const publish = cycle.match(/\n2\. Use `pr-publish`\.\n[\s\S]*?(?=\n3\. )/)?.[0]?.replace(/\s+/g, " ");
   const push = cycle.match(/\n6\. If review fixes changed files[\s\S]*?(?=\n7\. )/)?.[0]?.replace(/\s+/g, " ");
 
   assert.match(flatText(cycle), /For a fresh request from issue delivery with verified publication, reuse its PR and verification result\. Recheck the PR, source branch and published head against the assignment, then start at step 3/);
@@ -84,7 +84,7 @@ test("Codex review cycle pushes review fixes to the publication remote", async (
   assert.match(push, /On exit 0 require line 2 to equal the PR head repository ignoring case, even for a named remote/);
   assert.match(push, /on failure or mismatch stop before pushing/);
   assert.match(push, /with line 1 of that successful check/);
-  assert.doesNotMatch(push, /compared as in `github-pr-publish` step 2|git config --get-all branch\.<branch>\.remote/, "resume prose replaced by the script");
+  assert.doesNotMatch(push, /compared as in `pr-publish` step 2|git config --get-all branch\.<branch>\.remote/, "resume prose replaced by the script");
   assert.doesNotMatch(push, /normal push/, "a plain push follows pushRemote away from the PR head");
   assert.match(push, /Stop before commit or push if required verification is unsuccessful or unavailable\. If commit or push fails, stop the cycle and report the failure before Writeback\./, "failed required checks or publication stop the cycle before writeback");
   assert.match(push, /Add the published commit to the prepared record\./);
@@ -111,7 +111,7 @@ test("PR create opens a fork PR with the head owner and reuses only its own head
     path.join(repoRoot, "skills", "local", "github-common", "references", "pr-create.md"),
   );
   const publish = await readText(
-    path.join(repoRoot, "skills", "local", "github-pr-publish", "SKILL.md"),
+    path.join(repoRoot, "skills", "local", "github-common", "references", "pr-publish.md"),
   );
   const step = (text, n) =>
     text.match(new RegExp(`\\n${n}\\. [\\s\\S]*?(?=\\n${n + 1}\\. |\\n## )`))?.[0]?.replace(/\s+/g, " ");
@@ -126,9 +126,9 @@ test("PR create opens a fork PR with the head owner and reuses only its own head
   assert.ok(context && reuse && createStep && verify, "missing create steps");
   assert.ok(resolve && handoff && report, "missing publish steps");
 
-  assert.match(context, /the push remote and `<owner>\/<repo>` that `github-pr-publish` passes, as given/, "publish handoff used as given");
+  assert.match(context, /the push remote and `<owner>\/<repo>` that `pr-publish` passes, as given/, "publish handoff used as given");
   assert.match(context, /`gh repo view --json nameWithOwner,url,defaultBranchRef`\. This is the PR \*\*base repository\*\*; `<base host>` is the host of its `url`\./, "base host comes from the base url");
-  assert.match(context, /Otherwise, when the skill is invoked directly, resolve it by the push target rule in `github-pr-publish` \(Resolve the target\): run `node <push-script> resolve --github '<base host>' '<owner>\/<repo>'` with the base repository's `nameWithOwner`/, "direct call resolves with the shared script");
+  assert.match(context, /Otherwise, when the skill is invoked directly, resolve it by the push target rule in `pr-publish` \(Resolve the target\): run `node <push-script> resolve --github '<base host>' '<owner>\/<repo>'` with the base repository's `nameWithOwner`/, "direct call resolves with the shared script");
   const entry = flatText(await localSkill("pr-create", "SKILL.md"));
   assert.match(entry, /GitHub uses `github-common` → `references\/pr-create\.md`\. For this guide, `<push-script>` is \[`check-push-target\.mjs`\]\(\.\.\/delivery-common\/scripts\/check-push-target\.mjs\) resolved from the `pr-create` entry's directory\./);
   assert.match(context, /where `<push-script>` is the `check-push-target\.mjs` path defined under GitHub in step 1 of `pr-create`\. On exit 0, line 2 is the head repository\./);
@@ -136,7 +136,7 @@ test("PR create opens a fork PR with the head owner and reuses only its own head
   assert.doesNotMatch(create, /\.\.\/\.\.\//);
   assert.match(context, /Otherwise stop and ask the user to name the head `<owner>\/<repo>` or the remote; do not fall back to a bare `--head <branch>`/);
   assert.match(context, /\*\*safe owner name\*\*, using only `\[A-Za-z0-9-\]` and not starting with `-`/);
-  assert.match(context, /before any command uses it, including an owner that `github-pr-publish` passes/);
+  assert.match(context, /before any command uses it, including an owner that `pr-publish` passes/);
   assert.match(context, /\*\*cross-repository\*\* when the head repository differs from the base repository, compared case-insensitively\./);
   assert.doesNotMatch(context, /pushRemote|pushDefault|git ls-remote|normalized as in/, "direct-call derivation replaced by the script");
   assert.doesNotMatch(context, /owners match but the repository names differ|users\/<owner>|Organization|set-url/, "same-owner and Organization stops removed");
@@ -160,14 +160,14 @@ test("PR create opens a fork PR with the head owner and reuses only its own head
 const localSkill = (...parts) => readText(path.join(repoRoot, "skills", "local", ...parts));
 const flatText = (text) => text.replace(/\s+/g, " ");
 const sectionOf = (text, heading) => text.match(new RegExp(`\\n## ${heading}\\n[\\s\\S]*?(?=\\n## |$)`))?.[0];
-const action = (text, name) => flatText(text.match(new RegExp("^### " + name + "\\n([\\s\\S]*?)(?=\\n##)", "m"))?.[1] ?? "");
+const action = (text, name) => flatText(text.match(new RegExp("^### " + name + "\\n([\\s\\S]*?)(?=\\n##|(?![\\s\\S]))", "m"))?.[1] ?? "");
 const delegationLink = "[Delegated Authorization](../delivery-common/SKILL.md#delegated-authorization)";
 
 for (const id of ["create", "reuse", "create-unpublished", "publish", "verification-failed",
   "dirty-verification-failed", "request", "partial"]) {
   test(`PR pilot matches the fixed baseline: ${id}`, () =>
-    replay(id, (input, attempt) => run(input.request === "github-pr-create"
-      ? { ...input, request: "pr-create", service: "github" } : input, attempt).result));
+    replay(id, (input, attempt) => run(["github-pr-create", "github-pr-publish"].includes(input.request)
+      ? { ...input, request: input.request.slice("github-".length), service: "github" } : input, attempt).result));
 }
 
 // Extra cases use the same candidate. Assert every attempted write before
@@ -186,7 +186,7 @@ function simulate(input, script, expected) {
 
 const target = { repo: "example/project", branch: "topic/3", base: "main", head: "c".repeat(40) };
 const open = { ...target, number: 17 };
-const publish = { ...target, request: "github-pr-publish", clean: true, verified: true };
+const publish = { ...target, request: "pr-publish", service: "github", clean: true, verified: true };
 const combined = { ...publish, request: "github-pr-publish-and-ai-review-request",
   nextBranch: "topic/4", next: { ...publish, head: "b".repeat(40) } };
 const review = { request: "github-pr-review-request", pr: open, provider: "codex" };
@@ -204,7 +204,7 @@ test("PR calls isolate Create in single and joint catalogs without changing othe
   for (const [provider, service] of [["github", "github"], ["azure", "azure-devops"]]) {
     for (const both of [false, true]) {
       const profiles = both ? ["base", "github", "azure-devops"] : ["base", service];
-      const names = new Set(profiles.flatMap(p => local[p].map(n => n === "pr-create" ? p + "-pr-create" : n)));
+      const names = new Set(profiles.flatMap(p => local[p].map(n => ["pr-create", "pr-publish"].includes(n) ? p + "-" + n : n)));
       const sources = new Set(profiles.flatMap(p => Object.entries(external[p] ?? {})
         .flatMap(([source, skills]) => skills.map(name => source + "/" + name))));
       const current = catalog(provider, both, "current");
@@ -254,7 +254,10 @@ test("PR calls count every attempt before replies, including refusals", () => {
 });
 
 test("PR planning describes the same entry points and callers in the isolated catalog", () => {
-  const { "pr-create": publishers, ...prior } = callers;
+  const { "pr-create": createCallers, "pr-publish": owners, ...prior } = callers;
+  assert.deepEqual(createCallers, ["pr-publish"]);
+  const publishers = ["github-pr-publish", "azure-devops-pr-publish"];
+  for (const name of publishers) prior[name] = owners.filter(c => c.startsWith(name.replace(/pr-publish$/, "")));
   for (const publish of publishers) prior[publish.replace(/-publish$/, "-create")] = [publish];
   assert.deepEqual(Object.keys(descriptions).sort(), Object.keys(prior).sort());
   for (const [skill, description] of Object.entries(descriptions)) {
@@ -346,7 +349,7 @@ test("PR pilot ties permitted callers to skill descriptions and rejects scope ch
     const text = await localSkill(skill, "SKILL.md");
     const description = text.match(/^description: (.*)$/m)[1];
     assert.match(description, /only when the user explicitly/i);
-    const names = description.match(/(?:azure-devops|github)-[a-z-]+/g);
+    const names = description.match(/(?:azure-devops|github)-[a-z-]+|\bpr-publish\b/g);
     assert.deepEqual([...new Set(names)].sort(), (skill === "pr-create" ? [...allowed] : [skill, ...allowed]).sort());
     if (skill === "pr-create") {
       assert.match(description, /explicitly requests pr-create.*stop before any service read if the prior PR lookup result is missing/);
@@ -365,6 +368,12 @@ test("PR pilot ties permitted callers to skill descriptions and rejects scope ch
   }
 
   const caller = "github-issue-delivery";
+  simulate({ ...publish, service: undefined }, [], blocked);
+  for (const service of ["github", "azure-devops"]) {
+    simulate({ ...publish, service, request: service + "-pr-publish" }, [], blocked);
+    const other = service === "github" ? "azure-devops-work-item-delivery" : "github-issue-delivery";
+    simulate({ ...publish, service, handoff: grant(other) }, [], blocked);
+  }
   simulate({ ...publish, handoff: grant(caller) }, [push, create], created);
   simulate({ ...publish, handoff: { caller } }, [], blocked);
   simulate({ ...publish, handoff: { ...grant(caller), caller: combined.request } }, [], blocked);
@@ -389,7 +398,7 @@ test("PR pilot ties permitted callers to skill descriptions and rejects scope ch
 for (const provider of ["github", "azure-devops"]) {
   test(provider + " checks the existing PR base before any publication write", () => {
     const existing = { ...open, links: [] };
-    const input = { ...publish, request: provider + "-pr-publish", existing };
+    const input = { ...publish, request: "pr-publish", service: provider, existing };
     const caller = provider === "github" ? "github-issue-delivery" : "azure-devops-work-item-delivery";
     for (const clean of [true, false]) {
       for (const base of ["release", "Main", undefined]) {
@@ -418,7 +427,7 @@ for (const provider of ["github", "azure-devops"]) {
     const fork = provider === "github" ? { headRepo: "fork/project" } : {};
     const release = { ...target, ...fork, base: "release" };
     const current = { ...release, number: 17, links: [] };
-    const input = { ...publish, ...fork, request: provider + "-pr-publish", base: undefined,
+    const input = { ...publish, ...fork, request: "pr-publish", service: provider, base: undefined,
       defaultBase: "main", existing: { ...current, head: "a".repeat(40) },
       workItems: [7], allowedLinks: [7] };
     const sent = ["push", release, release.head];
@@ -431,7 +440,7 @@ for (const provider of ["github", "azure-devops"]) {
     const request = "pr-create";
     const direct = { ...release, request, service: provider, pushed: true, existing: current };
     simulate(direct, [], reused);
-    const handoff = { ...grant(input.request, release), lookup: 17 };
+    const handoff = { ...grant(input.request, release), service: provider, lookup: 17 };
     simulate({ ...direct, handoff }, [], reused);
     simulate({ ...direct, service: undefined }, [], blocked);
     simulate({ ...direct, request: provider + "-pr-create" }, [], blocked);
@@ -459,7 +468,7 @@ test("PR pilot checks verification before commit or push and binds reviews to th
   const input = { ...fork, request: "pr-create", service: "github", pushed: true };
   const existing = { ...open, headRepo: "Fork/Project" };
   simulate({ ...input, existing }, [], reused);
-  simulate({ ...input, handoff: { ...grant("github-pr-publish", fork), lookup: 17 }, existing }, [], reused);
+  simulate({ ...input, handoff: { ...grant("pr-publish", fork), service: "github", lookup: 17 }, existing }, [], reused);
   for (const headRepo of [null, undefined, "other/project"]) {
     simulate({ ...input, existing: { ...open, headRepo } }, [], blocked);
   }
@@ -477,13 +486,13 @@ test("PR pilot adds only missing authorized Azure links and rechecks an uncertai
   const pendingLink = simulate(input, [["link", link[1], undefined]],
     { status: "uncertain", operation: "link", pr: 17, confirmed: [1], unknown: [2], unattempted: [], observed: [1] });
   simulate({ ...input, previous: pendingLink }, [], pendingLink.result);
-  simulate({ ...input, handoff: { ...grant("azure-devops-pr-publish", to), lookup: 17 } }, [link], reused);
+  simulate({ ...input, handoff: { ...grant("pr-publish", to), service: "azure-devops", lookup: 17 } }, [link], reused);
   assert.deepEqual(pr.links, [1, 9]);
   simulate({ ...input, existing: null }, [["create", { ...to, links: [1, 2] }, { ...pr, links: [1, 2] }]], created);
   simulate({ ...input, existing: null }, [["create", { ...to, links: [1, 2] }, pr]],
     pendingLink.result);
   simulate({ ...input, existing: { ...pr, links: undefined } }, [], blocked);
-  const delegation = { ...input, request: "azure-devops-pr-publish", clean: true, verified: true,
+  const delegation = { ...input, request: "pr-publish", clean: true, verified: true,
     handoff: grant("azure-devops-work-item-delivery", to) };
   simulate(delegation, [["push", to, to.head], link], reused);
   simulate({ ...delegation, verified: false }, [], blocked);
@@ -501,7 +510,7 @@ test("PR pilot resumes Azure PR 41 without repeating link 92 after a lost reply"
   const complete = { ...existing, links: [91, 92] };
   const uncertain = { status: "uncertain", operation: "link", pr: 41,
     confirmed: [91], unknown: [92], unattempted: [], observed: [91] };
-  for (const handoff of [undefined, { ...grant("azure-devops-pr-publish", to), lookup: null }]) {
+  for (const handoff of [undefined, { ...grant("pr-publish", to), service: "azure-devops", lookup: null }]) {
     const input = { ...to, request: "pr-create", service: "azure-devops", pushed: true, handoff,
       workItems: [91, 92], allowedLinks: [91, 92] };
     const lost = simulate(input, [["create", { ...to, links: [91, 92] }, undefined]],
@@ -906,7 +915,7 @@ function interruptedPush(input, script) {
 
 for (const provider of ["github", "azure-devops"]) {
   test(provider + " PR pilot resumes unanswered publication operations after serialized holds", () => {
-    const input = { ...publish, request: provider + "-pr-publish" };
+    const input = { ...publish, request: "pr-publish", service: provider };
     const observed = { ...open, links: [] };
     const remoteTip = { repo: target.repo, branch: target.branch, head: target.head };
     const missing = { status: "uncertain", operation: "push" };
@@ -940,11 +949,11 @@ test("PR pilot keeps the original batch across repeated changes of request", () 
   const c = series(3);
   const unrelated = series(1, { ...c, previous: simulate(c, seriesSteps(c), receiptFor(3)) });
   for (const previous of [single, waiting, done]) {
-    const changed = reload(simulate({ ...unrelated, request: "github-pr-publish", previous }, [], blocked));
+    const changed = reload(simulate({ ...unrelated, request: "pr-publish", previous }, [], blocked));
     assert.deepEqual(changed.next, previous.next);
     assert.equal(changed.end, previous.end);
   }
-  const sameTarget = { ...a, request: "github-pr-publish", next: { ...b, previous: done.next } };
+  const sameTarget = { ...a, request: "pr-publish", next: { ...b, previous: done.next } };
   const confirmed = simulate({ ...sameTarget, previous: waiting }, [], blocked);
   simulate({ ...a, previous: reload(confirmed) }, [], complete);
   const other = reload(done.next);
@@ -967,7 +976,7 @@ test("PR pilot keeps the original batch across repeated changes of request", () 
   ]) {
     let previous = reload(record);
     simulate({ ...a, previous }, pending, complete);
-    for (const request of ["github-pr-publish", "pr-create", "github-pr-review-request"]) {
+    for (const request of ["pr-publish", "pr-create", "github-pr-review-request"]) {
       previous = reload(simulate({ ...series(1), request, previous }, [], blocked));
       assert.deepEqual(previous.next, record.next);
     }
@@ -987,7 +996,7 @@ test("PR pilot matches independent history by target when a changed request skip
   const conflict = { ...receiptFor(1), next: { ...receiptFor(2), next: blocked } };
   const third = { ...c, previous: independent };
   for (const next of [series(2, third), third, series(4, third)]) {
-    const change = { ...series(1, next), request: "github-pr-publish" };
+    const change = { ...series(1, next), request: "pr-publish" };
     const held = reload(simulate({ ...change, previous: reload(waiting) }, [], blocked));
     const done = simulate({ ...a, previous: held }, seriesSteps(b), complete);
     simulate({ ...a, previous: reload(done) }, [], complete);
@@ -1331,12 +1340,11 @@ test("delegated authorization has one home that the PR skills link", async () =>
   assert.match(home, /Each called skill keeps its own approval model/);
 
   const skills = {
-    "github-pr-publish": /the exact target is the target branches\. Subject to governing approval instructions, treat the explicit publication request as approval for ordinary non-destructive commits/,
+    "pr-publish": /the exact target is the target branches\. Subject to governing approval instructions, treat the explicit publication request as approval for ordinary non-destructive commits/,
     "pr-create": /the exact target is the branch and base, for PR creation\..*the exact target is the branch and target branch, for PR creation or update\./,
     "github-pr-review-request": /the exact target is the PR and the selected providers\./,
     "github-pr-codex-review-cycle": /the exact target is the requested feature branches\. Honor stricter applicable approval instructions\./,
     "github-pr-publish-and-ai-review-request": /Apply its approval model to the requested publication; delegated calls follow/,
-    "azure-devops-pr-publish": /the exact target is the target branches\. Subject to governing approval instructions, treat that request as approval/,
   };
   for (const [name, kept] of Object.entries(skills)) {
     const text = flatText(await localSkill(name, "SKILL.md"));
@@ -1369,15 +1377,16 @@ test("both publication workflows follow the same ordered checks before writing",
   assert.match(flatText(sectionOf(shared, "Interrupted publication")), /partial or uncertain.*confirmed, failed, unknown and unattempted.*reconcile.*Do not repeat/i);
 
   for (const provider of ["github", "azure-devops"]) {
-    const publish = await localSkill(provider + "-pr-publish", "SKILL.md");
+    const publish = await localSkill("pr-publish", "SKILL.md");
+    const guide = await localSkill(provider + "-common", "references", "pr-publish.md");
     const workflow = sectionOf(publish, "Workflow");
     assert.ok(workflow.includes("Follow " + link), provider);
     assert.doesNotMatch(workflow, /step \d|^(\d+)\. /im);
     assert.doesNotMatch(publish, /sequentially|first failure|git diff --check|successful verification log/);
-    assert.match(action(workflow, "Resolve the target"), /push target rule/);
+    assert.match(action(guide, "Resolve the target"), /push target rule/);
     assert.match(action(workflow, "Push the branch"), /<push-script> pre .*git push -u .*<push-script> post /);
-    const handoff = action(workflow, "Create or reuse the PR");
-    const report = action(publish, "Confirm the PR");
+    const handoff = action(guide, "Create or reuse the PR");
+    const report = action(guide, "Confirm the PR");
     assert.ok(handoff.includes("`pr-create`"));
     assert.match(handoff, /both repositories and refs, full pushed SHA and prior PR lookup result/);
     const create = await localSkill("pr-create", "SKILL.md");
@@ -1390,7 +1399,7 @@ test("both publication workflows follow the same ordered checks before writing",
     assert.match(flatText(create), /prior PR number.*Reuse that PR/);
     assert.ok(create.includes(provider + "-common` → `references/pr-create.md"));
     if (provider === "azure-devops") {
-      assert.match(action(workflow, "Publication hold"), /active PR.*auto-complete.*unknown, stop.*hold publication.*explicit decision.*Do not silently disable it/);
+      assert.match(action(guide, "Publication hold"), /active PR.*auto-complete.*unknown, stop.*hold publication.*explicit decision.*Do not silently disable it/);
       assert.match(handoff, /Work Item IDs, completion scope, and the user's state-transition intent/);
       assert.match(report, /az repos pr show.*links separately/);
     } else {
@@ -1410,7 +1419,7 @@ test("combined GitHub workflows use the shared target order throughout", async (
 
 test("review requests and follow-up preserve independent effects", async () => {
   const combined = flatText(await localSkill("github-pr-publish-and-ai-review-request", "SKILL.md"));
-  const publication = flatText(sectionOf(await localSkill("github-pr-publish", "SKILL.md"), "Output Format"));
+  const publication = flatText(sectionOf(await localSkill("pr-publish", "SKILL.md"), "Output Format"));
   assert.match(publication, /Source:.*head repository.*branch.*Base:.*base repository.*base.*Published head:.*full SHA.*Push:.*remote.*PR:.*number.*url.*created or reused.*Verification:/);
   assert.match(combined, /Capture.*creation or reuse.*Recheck.*GitHub.*before requesting review/);
   assert.match(combined, /On resume.*publication and recipient history.*before writing.*unless publication is already confirmed.*prior recipient outcomes.*unknown.*stop before moving to another target/);
@@ -1457,7 +1466,7 @@ test("AI review follow-up links the shared triage classes", async () => {
 test("PR skill guardrails keep only lines their workflow does not state", async () => {
   const guardrails = async (name) => sectionOf(await localSkill(name, "SKILL.md"), "Guardrails") ?? "";
   const cases = {
-    "github-pr-publish": {
+    "pr-publish": {
       kept: [/^- Do not create a PR from the default branch\.$/m, /^- Do not force push, merge, delete remote branches, rewrite history, or clean up worktrees\.$/m, /^- Do not stage dependency manifests or lockfiles/m, /^- Do not hardcode or print secrets/m],
       removed: [/until verification has succeeded/, /later targets/, /duplicate PRs/, /request AI, Copilot, Codex, or human review/],
     },
@@ -1468,10 +1477,6 @@ test("PR skill guardrails keep only lines their workflow does not state", async 
     "github-pr-publish-and-ai-review-request": {
       kept: [/^- Do not force push, merge, delete remote branches, or clean up worktrees\.$/m],
       removed: [/partial AI review failures/, /per-target record/],
-    },
-    "azure-devops-pr-publish": {
-      kept: [/^- Do not create PRs from the default branch\.$/m, /^- Do not force push, rewrite history, merge, complete, or clean up worktrees\.$/m, /^- Do not hardcode or print secrets/m],
-      removed: [/later targets/],
     },
   };
   for (const [name, { kept, removed }] of Object.entries(cases)) {
