@@ -9,7 +9,7 @@
   "local": [
     "azure-devops-common",
     "azure-devops-work-item-create",
-    "azure-devops-work-item-review",
+    "task-spec-review",
     "task-triage",
     "triage-common",
     "azure-devops-work-item-start",

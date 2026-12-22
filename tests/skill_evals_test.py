@@ -780,7 +780,7 @@ class SkillEvaluationTests(unittest.TestCase):
 
     @staticmethod
     def documented_gh_commands():
-        skill = (ROOT / "skills/local/github-issue-review/references/triage.md").read_text()
+        skill = (ROOT / "skills/local/github-common/references/triage.md").read_text()
         return re.findall(r"`(gh [^`]+)`", skill)
 
     @staticmethod
@@ -790,7 +790,7 @@ class SkillEvaluationTests(unittest.TestCase):
 
     def test_triage_suite_pairs_default_and_full_read_runs_over_offline_snapshots(self):
         data = json.loads(TRIAGE_SUITE.read_text())
-        self.assertEqual(data["supporting_skills"], ["triage-common", "github-issue-review"])
+        self.assertEqual(data["supporting_skills"], ["triage-common", "github-common"])
         execution = data["execution"]
         self.assertEqual((execution["runs_per_condition"], execution["run_timeout_minutes"]), (3, 30))
         self.assertEqual(set(execution["conditions"]), {"default", "full-read"})
@@ -897,9 +897,9 @@ class SkillEvaluationTests(unittest.TestCase):
                                          for name in result["initial_files"]))
                     guidance = workspace / ".guidance/skills"
                     self.assertEqual(sorted(p.name for p in guidance.iterdir()),
-                                     ["github-issue-review", "task-triage", "triage-common"])
-                    self.assertEqual((guidance / "github-issue-review/references/triage.md").read_bytes(),
-                                     (ROOT / "skills/local/github-issue-review/references/triage.md").read_bytes())
+                                     ["github-common", "task-triage", "triage-common"])
+                    self.assertEqual((guidance / "github-common/references/triage.md").read_bytes(),
+                                     (ROOT / "skills/local/github-common/references/triage.md").read_bytes())
                     self.assertFalse((guidance / "task-triage/evals").exists())
         self.assertEqual(PREPARE.digest_tree(TRIAGE_SUITE.parent), source_before)
 

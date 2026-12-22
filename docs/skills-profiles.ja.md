@@ -80,7 +80,7 @@ Codex の user skill は、OpenAI の Codex skills docs に合わせて `$HOME/.
 
 ## 自作スキルの更新とロールバック
 
-[task-triage の一括切替](skill-composition.ja.md#task-triage-に移行するには)では、
+[仕様レビューと推薦の一括切替](skill-composition.ja.md#task-triage-に移行するには)では、
 ソースを変更する前に専用の手順を確認してください。先に旧ソースを消すと、
 両ホストで旧名のリンクが切れることがあります。スキルだけを導入してもホストのルールは
 更新されません。切替前にルールの配布元と導入先を退避します。シェル版セットアップは
@@ -134,7 +134,7 @@ skills/
 ### GitHub ワークフローの構成
 
 Issue の仕事には、必要に応じて `github-issue-create`、
-`task-triage`、`github-issue-review`、`github-issue-start` を使います。
+`task-triage`、`task-spec-review`、`github-issue-start` を使います。
 `start` は独立した worktree を準備し、実装まで進めます。
 `github-worktree-cleanup` は安全確認と承認を経て、完了した仕事のローカル
 worktree とブランチを削除します。リモートブランチの先頭がマージ済み PR の
@@ -423,10 +423,16 @@ PR がマージ済み（Azure DevOps
 この開発版では GitHub と Azure DevOps のどちらにも `task-triage` を明示します。
 たとえば Codex なら `$task-triage GitHub github.com/example/demo`、
 Claude Code なら `/task-triage Azure DevOps example/demo/export` です。
-両 profile を選んでも入口は1つです。対象の profile に含まれる Review パッケージの
-`references/triage.md` だけを読み、Review は起動しません。export 時にそのパッケージを
-除外すると、そのサービスの推薦は利用できません。別のインストールやリンク先の
-ソースから補いません。旧名からの[切替と復旧](skill-composition.ja.md#task-triage-に移行するには)
+仕様1件の確認は Codex なら `$task-spec-review GitHub issue #7`、
+Claude Code なら `/task-spec-review Azure DevOps Work Item 7` のように指定します。
+どちらのホストでも両サービスを扱い、仕様の妥当性と着手可否を分けて報告します。
+
+両 profile を選んでも各入口は1つです。`github-common` または `azure-devops-common`
+のうち対象に合うものから `references/triage.md` または `references/review.md` を読みます。
+推薦時に Review は起動しません。内部資料が未導入または除外済みならそのサービスでは
+両方とも利用できません。Azure の対象確認資料などに直接依存するスキルが残る場合、
+export は除外を拒みます。別の導入先やリンク先のソースから補いません。
+旧名からの[切替と復旧](skill-composition.ja.md#task-triage-に移行するには)
 を通常の更新より先に確認してください。
 
 ### Triage レンズ
@@ -482,13 +488,10 @@ triage スキルは、まず一覧のデータですべての open な項目を�
 
 ### 単体で動く読み取り系スキル
 
-各プロバイダー profile の読み取り系スキルは、`base` なしでその profile だけを
-入れても動きます。`github` の `task-triage`、`github-issue-create`、
-`github-issue-review`、`azure-devops` の `task-triage`、
-`azure-devops-work-item-create`、`azure-devops-work-item-review` です。
-これらは issue や Work Item を
-作ることはあっても push や PR の作成はしないため、[共有スクリプト](#共有スクリプト)
-も `base` の他のスキルも必要としません。
+各プロバイダー profile は単独で `task-triage` と `task-spec-review` を利用できます。
+両者は読み取り専用です。別の `github-issue-create`、`azure-devops-work-item-create`
+は確認後に項目を作成できます。いずれも push や PR 作成は行わず、
+[共有スクリプト](#共有スクリプト)や `base` は必要ありません。
 
 Azure DevOps のスキルは `azure-devops-common/references/context.md` を読みます。
 その target 解決は、受け付ける remote URL の形に合う remote と `az devops` の
@@ -845,6 +848,7 @@ GitHub workflow skill:
 
 - `gh-cli`
 - `skills/local/` 配下の自作 GitHub issue, pull request, AI review, merge cleanup skill
+- `task-spec-review`、`task-triage` と両者で使う GitHub の資料 `github-common`
 - [Triage レンズ](#triage-レンズ) 用の `triage-common`
 
 Azure DevOps provider profile では, GitHub の `issue` skill に相当するものを `work-item` skill として扱います.
@@ -887,7 +891,7 @@ Azure DevOps workflow skill:
 - `azure-devops-cli`
 - `azure-devops-common`
 - `azure-devops-work-item-create`
-- `azure-devops-work-item-review`
+- `task-spec-review`
 - `task-triage`
 - `triage-common`
 - `azure-devops-work-item-start`
@@ -931,7 +935,7 @@ GitHub と Azure DevOps の workflow 対応:
 | GitHub skill | Azure DevOps skill |
 |---|---|
 | `github-issue-create` | `azure-devops-work-item-create` |
-| `github-issue-review` | `azure-devops-work-item-review` |
+| `task-spec-review` | `task-spec-review` |
 | `task-triage` | `task-triage` |
 | `github-issue-start` | `azure-devops-work-item-start` |
 | `github-issue-delivery` | `azure-devops-work-item-delivery` |
@@ -1061,7 +1065,7 @@ Profile add/remove の補助コマンドは初期実装の対象外にします�
 バンドルを単体で使う場合は、`AGENTS.md` または `CLAUDE.md` を別途統合します。
 `skills/` だけをコピーすると、明示指定されたスキルが使えない場合の停止ルールが届きません。
 
-**単体バンドルでの `task-triage` への更新**。上書きコピーでは旧入口が残り、
+**単体バンドルでの推薦と仕様レビューの更新**。上書きコピーでは旧入口が残り、
 利用できないスキルを明示した場合の停止ルールが働きません。
 
 1. 対象ホストの利用を止め、名前付き環境を含むユーザーとプロジェクトの一覧を確認します。
@@ -1072,13 +1076,17 @@ Profile add/remove の補助コマンドは初期実装の対象外にします�
    置換・廃止する旧バンドルの管理対象と確認できたディレクトリだけを移し、無関係な
    項目には触れません。空いた先へパッケージごとにコピーし、既存の指示を残して
    ルールを統合します。呼び出し元も更新します。
-3. 各ホストの新しいセッションでルールと `task-triage` の読み込みを確認します。
-   単独導入でも `github-issue-triage` と `azure-devops-work-item-triage` の両方が
+3. 配布対象の入口と選択した内部パッケージを一緒に切り替えます。`task-triage` なら
+   `github-issue-triage` と `azure-devops-work-item-triage`、`task-spec-review` なら
+   `github-issue-review` と `azure-devops-work-item-review` を退役します。推薦だけを
+   導入する場合も内部資料を切り替えます。対象外の手順や無関係な項目は残します。
+   退役予定の Review を旧版の推薦が使っている場合は変更前に止めます。
+   各ホストの新しいセッションでルールの読み込み、対象の資料、退役した名前が
    利用できないことを確認し、旧依頼は停止したままにします。
 4. 復旧時も同じ照合を行い、後から加えた編集を別途保全します。確認済みの新版を移し、
    旧ツリー、ルール、呼び出し元を正確に戻します。どちらの方向にも上書きコピーは使いません。
-   旧名に戻す場合は、新しいセッションで旧一覧とルールを確認し、`task-triage` も
-   Review 内の新しい `references/triage.md` も残っていないことを確認します。
+   新しいセッションで旧一覧とルールを退避内容と比較します。Review 内の
+   `references/triage.md` は退避時にあった場合だけ復元し、無関係なファイルには触れません。
 
 ルールファイルは Node で組み立て、`ai-rules/scripts/compose-rules.sh <agent>` を `--with-metadata` なしで実行した結果と同じ内容 (UTF-8 のバイトオーダーマークも含む。スクリプトの `grep` と同じく、バイトオーダーマークだけの上書きファイルも内容ありとして扱う) にします。これにより `setup.ps1` からも Bash なしで export できます。`ai-rules/base/global.md` はそのまま共有します。
 

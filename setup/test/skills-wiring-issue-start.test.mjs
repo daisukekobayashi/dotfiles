@@ -49,7 +49,7 @@ test("both starts check every item's readiness before choosing a branch", async 
     assert.match(steps[1], /Stop before fetching if the requested target conflicts/, name);
     assert.match(steps[2], /Even for one .*git worktree list --porcelain.*fresh PR data/, name);
     assert.doesNotMatch(steps[2], /When multiple .*list (open|active) PRs/i, name);
-    assert.doesNotMatch(workflow, /github-issue-review|azure-devops-work-item-review/, name);
+    assert.doesNotMatch(workflow, /github-issue-review|azure-devops-work-item-review|task-spec-review/, name);
     if (name === "github-issue-start") {
       assert.match(steps[2], /gh pr list .*--state open .*closingIssuesReferences.*report the gap/);
       for (const relation of ["dependencies/blocked_by", "sub_issues"]) {

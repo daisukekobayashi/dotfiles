@@ -32,7 +32,7 @@ test("the shipped recommendation entry stops before substitution and keeps the s
   assert.match(entry, /Announce.*before the first connection, even on resume.*verify access and identity/);
   for (const old of Object.values(calls)) {
     assert.equal(entry.includes(old), false);
-    assert.equal(readFileSync(path.join(dir, old.replace("-triage", "-review"), "references/triage.md"), "utf8")
+    assert.equal(readFileSync(path.join(dir, old === calls.github ? "github-common" : "azure-devops-common", "references/triage.md"), "utf8")
       .includes("Do not invoke Review or start work."), true);
   }
 });
@@ -437,7 +437,7 @@ test("review, triage and Start use the same one-item and group decisions", () =>
   const guide = path.join(root, "triage-common/references/readiness.md");
   for (const prefix of ["github-issue", "azure-devops-work-item"]) {
     for (const role of ["review", "triage", "start"]) {
-      const dir = path.join(root, role === "triage" ? name : prefix + "-" + role);
+      const dir = path.join(root, role === "review" ? "task-spec-review" : role === "triage" ? name : prefix + "-" + role);
       const skill = readFileSync(path.join(dir, "SKILL.md"), "utf8").replace(/\s+/g, " ");
       let procedure = skill;
       let source = dir;
@@ -455,8 +455,9 @@ test("review, triage and Start use the same one-item and group decisions", () =>
       const link = procedure.match(/\[Readiness\]\(([^)]+)\)/);
       assert.ok(link, dir);
       assert.equal(path.resolve(source, link[1]), guide);
-      const evidence = role === "triage"
-        ? readFileSync(path.join(root, prefix + "-review/references/triage.md"), "utf8").replace(/\s+/g, " ") : "";
+      const owner = prefix === "github-issue" ? "github-common" : "azure-devops-common";
+      const evidence = role === "start" ? "" :
+        readFileSync(path.join(root, owner, "references", role + ".md"), "utf8").replace(/\s+/g, " ");
       const reads = evidence + procedure.slice(0, link.index);
       assert.match(reads, /git worktree list --porcelain/);
       if (prefix === "github-issue") {
@@ -467,7 +468,13 @@ test("review, triage and Start use the same one-item and group decisions", () =>
         assert.match(reads, /az repos pr list .*--status active .*artifact links.*truncated description.*az repos pr show/);
       }
       if (role === "review") {
-        assert.match(skill, /explicitly invokes.*read-only.*one-hop/i);
+        assert.match(skill, /explicitly names task-spec-review.*Read only/i);
+        assert.match(evidence, /direct(?:ly)? (?:same-repository|related)/i);
+        assert.doesNotMatch(skill, /`(?:gh|az) /);
+        assert.match(skill, /free request, delegation or an unavailable named call cannot invoke it.*Never redirect or continue a retired call/);
+        assert.match(skill, /Never rank the backlog, review a PR diff, start implementation.*or change local or remote state/);
+        assert.match(skill, /On resume recheck.*Refresh dependencies.*even when the item revision is unchanged/);
+        assert.match(skill, /Ready to implement only if actionable now.*Otherwise give Hold/);
         assert.match(skill, /Specification: .*Start now: .*missing evidence/);
         assert.doesNotMatch(skill, /implementation-ready unless/);
       }
@@ -503,7 +510,7 @@ const commit = (run) => run("-c", "user.name=Fixture", "-c", "user.email=test@ex
 for (const role of ["start", "triage"]) {
   test("Azure " + role + " compares only the active PR's current source and target", async (t) => {
     const file = path.join(repoRoot, "skills/local", role === "triage"
-      ? "azure-devops-work-item-review/references/triage.md" : "azure-devops-work-item-start/SKILL.md");
+      ? "azure-devops-common/references/triage.md" : "azure-devops-work-item-start/SKILL.md");
     const skill = readFileSync(file, "utf8").replace(/\s+/g, " ").split("[Readiness]")[0];
     const list = skill.slice(skill.indexOf("List active PRs"), skill.indexOf("Match PR descriptions"));
     assert.match(list, /Do not request PR paths until both commit IDs match/);

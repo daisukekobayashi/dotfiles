@@ -12,8 +12,9 @@ or establish how a skill behaves. No live observations are included.
 
 ## Reusing the comparison
 
-The cases follow [GitHub Issue Review](../../../../skills/local/github-issue-review/SKILL.md),
-[Azure DevOps Work Item Review](../../../../skills/local/azure-devops-work-item-review/SKILL.md)
+The cases preserve the original calls. Compare the [shared review](../../../../skills/local/task-spec-review/SKILL.md),
+[GitHub reads](../../../../skills/local/github-common/references/review.md),
+[Azure DevOps reads](../../../../skills/local/azure-devops-common/references/review.md)
 and [Readiness](../../../../skills/local/triage-common/references/readiness.md).
 They reuse the fictional repositories and Azure completion rule from the
 [readiness comparison](../task-triage/README.md#reproducing-the-readiness-comparison-538).

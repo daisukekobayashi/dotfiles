@@ -2,7 +2,7 @@
   "skill_name": "task-triage",
   "supporting_skills": [
     "triage-common",
-    "github-issue-review"
+    "github-common"
   ],
   "execution": {
     "runs_per_condition": 3,

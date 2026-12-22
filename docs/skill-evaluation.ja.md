@@ -147,7 +147,7 @@ hooks・memories・plugins・apps と設定済みの MCP サーバーは準備�
 既知以外の検証済み欠陥を両レビュアーにまたがってまとめます。判定規則は実行前に固定し、有効な実行だけを数えます。`tests/skill_evals_test.py` は、名指ししたケースが存在し入力を
 共有することを確認します。結果は無視される保存先に置き、コミットしません。
 
-`task-triage` の GitHub 評価では `triage-common` と `github-issue-review` 内の
+`task-triage` の GitHub 評価では `triage-common` と `github-common` 内の
 照会資料を同梱します。Review は起動しません。推奨が本文に左右される issue だけを詳しく読む
 detail band のトリアージが、すべての issue を詳しく読むトリアージと同じ推奨を
 保つことを確認します。4つのシナリオはどれも、一覧のデータ、ネイティブの関係、

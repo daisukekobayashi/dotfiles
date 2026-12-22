@@ -2,19 +2,26 @@
 // the profiles and files in the checkout being tested.
 import {
   calls as originalCalls, local as originalLocal, disabled as previousDisabled,
-  noImplicit as previousNoImplicit, explicit as previousExplicit,
+  noImplicit as previousNoImplicit, explicit as previousExplicit, indirectOnly as previousIndirect,
 } from "./skills-baseline.mjs";
 
 // #430 removed the Beads profile. Both remaining providers own triage-common.
 export const { beads: removedProfile, ...local } = originalLocal;
 export const providers = ["github", "azure-devops"];
-// #579 replaces both named calls. Keep the earlier catalogs independent.
+// #579 and #582 retire two pairs. Keep the earlier catalogs independent.
+const reviews = ["github-issue-review", "azure-devops-work-item-review"];
 for (const profile of providers) {
-  local[profile] = local[profile].map(n => n.endsWith("-triage") ? "task-triage" : n);
+  local[profile] = local[profile].flatMap(n => {
+    if (n.endsWith("-triage")) return "task-triage";
+    if (!reviews.includes(n)) return n;
+    return profile === "github" ? ["github-common", "task-spec-review"] : "task-spec-review";
+  });
 }
-export const disabled = [...previousDisabled, "task-triage"];
-export const noImplicit = [...previousNoImplicit, "task-triage"];
-export const explicit = [...previousExplicit.filter(n => !n.endsWith("-triage")), "task-triage"];
+const shared = ["task-triage", "task-spec-review"];
+export const indirectOnly = [...previousIndirect, "github-common"];
+export const disabled = [...previousDisabled, "github-common", ...shared];
+export const noImplicit = [...previousNoImplicit, ...shared];
+export const explicit = [...previousExplicit.filter(n => !n.endsWith("-triage") && !reviews.includes(n)), ...shared];
 export const triageGuides = [
   "triage-common/references/task-planning.md",
   "triage-common/references/lenses.md",

@@ -11,6 +11,8 @@ const azure = "azure-devops-work-item-triage";
 // Frozen #578 descriptions for the earlier selection controls. Never
 // resolve a retired call through the installed task-triage entry.
 const previous = {
+  "github-issue-review": "Use only when the user explicitly invokes `$github-issue-review` or names `github-issue-review` to review a GitHub issue in the current repository before implementation.",
+  "azure-devops-work-item-review": "Use only when the user explicitly invokes `$azure-devops-work-item-review` or names `azure-devops-work-item-review` to review an Azure DevOps Work Item before implementation.",
   "github-issue-triage": "Use only when the user explicitly invokes $github-issue-triage or names github-issue-triage. Triage open GitHub issues in the current repository, recommend the next issue to handle, and identify safe parallel work candidates without starting implementation.",
   "azure-devops-work-item-triage": "Use only when the user explicitly invokes `$azure-devops-work-item-triage` or names `azure-devops-work-item-triage` to triage Azure DevOps Work Items in the current project."
 };
@@ -26,9 +28,13 @@ export function catalog(provider, both, arm) {
   const plan = resolveProfiles(root, profiles, ["codex", "claude-code"], "validate");
   const entries = [];
   const selected = [github, azure].filter(key => both || key === (provider === "github" ? github : azure));
-  const names = plan.local.flatMap(s => s.name === "task-triage" ? selected : s.name).sort();
+  const names = plan.local.flatMap(({ name }) => {
+    if (name === "task-triage") return selected;
+    if (name === "task-spec-review") return selected.map(n => n.replace("-triage", "-review"));
+    return name === "github-common" ? [] : name;
+  }).sort();
   for (const name of names) {
-    if (arm === "current" && Object.hasOwn(previous, name)) {
+    if (Object.hasOwn(previous, name) && (arm === "current" || name.endsWith("-review"))) {
       entries.push({ name, description: previous[name] });
       continue;
     }

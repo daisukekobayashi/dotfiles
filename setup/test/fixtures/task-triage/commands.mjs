@@ -80,7 +80,7 @@ function exchange(target, script, requests) {
 
 export async function checkCommands(root, provider, version = "candidate") {
   const entry = await readFile(path.join(root, version === "candidate" ? "task-triage" : calls[provider], "SKILL.md"), "utf8");
-  const owner = provider === "github" ? "github-issue-review" : "azure-devops-work-item-review";
+  const owner = provider === "github" ? "github-common" : "azure-devops-common";
   const text = version === "candidate" ? await readFile(path.join(root, owner, "references/triage.md"), "utf8") : entry;
   const gh = provider === "github";
   const reads = commands(text, version !== "candidate");

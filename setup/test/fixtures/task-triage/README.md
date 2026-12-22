@@ -1,8 +1,8 @@
 # Comparing the task-triage trial
 
 This fixture explores a common recommendation step for
-[GitHub](../../../../skills/local/github-issue-review/references/triage.md) and
-[Azure DevOps](../../../../skills/local/azure-devops-work-item-review/references/triage.md).
+[GitHub](../../../../skills/local/github-common/references/triage.md) and
+[Azure DevOps](../../../../skills/local/azure-devops-common/references/triage.md).
 These historical fixtures stay outside the installed profiles. The
 [development switch](../../../../docs/testing.md#switch-to-task-triage-579)
 uses separate checks against actual packages. To reproduce from the repository root
