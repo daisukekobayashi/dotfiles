@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-// Work Item delivery only. See SKILL.md for approval and resume requirements.
+// Work Item delivery only. See references/task-delivery.md for approval and resume requirements.
 // node pr-screenshots.mjs -- <selection.json> <sha256> upload <zero-based index>
-// node pr-screenshots.mjs -- <selection.json> <sha256> prepare|verify [--confirmed-description <sha256>]
+// node pr-screenshots.mjs -- <selection.json> <sha256> prepare
+// node pr-screenshots.mjs -- <selection.json> <sha256> verify < original.txt
 // Only upload may write to Azure. Never print provider responses or local paths.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
+import { isatty } from "node:tty";
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const guid = s => typeof s === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(s);
@@ -60,7 +62,7 @@ function readSelection(file, pin) {
 
 // Build the same visible comparison for the capacity check and both readbacks.
 // A declined side has no entry in the approved selection, even as a placeholder.
-function comparison(head, selected, unsent = new Set()) {
+function comparison(heading, selected, unsent = new Set()) {
   const images = new Map(selected.map(i => [i.role, i]));
   const roles = new Set();
   for (const role of images.keys()) {
@@ -69,7 +71,7 @@ function comparison(head, selected, unsent = new Set()) {
     else roles.add("Before " + number).add("After " + number);
   }
   const missing = [];
-  const lines = ["### Screenshots (" + head + ")"];
+  const lines = [heading];
   for (const role of roles) {
     if (!images.has(role) || unsent.has(role)) {
       missing.push(role);
@@ -81,13 +83,29 @@ function comparison(head, selected, unsent = new Set()) {
   return { markdown: lines.join("\n\n"), missing };
 }
 
-async function run([marker, file, pin, action, index, confirmed, ...extra]) {
+// Ignore only the line breaks at the insertion point, including any that
+// were there in the original. Keep every other character for comparison.
+function descriptionChanged(original, before, after) {
+  const left = before.replace(/(?:\r?\n)+$/, "");
+  const right = after.replace(/^(?:\r?\n)+/, "");
+  return left.length + right.length > original.length ||
+    !original.startsWith(left) || !original.endsWith(right) ||
+    !/^(?:\r?\n)*$/.test(original.slice(left.length, original.length - right.length));
+}
+
+async function run([marker, file, pin, action, index, ...extra]) {
   const upload = action === "upload";
-  check(marker === "--" && !extra.length && (upload ? /^(0|[1-9]\d*)$/.test(index) && confirmed === undefined
-    : ["prepare", "verify"].includes(action) && (index === undefined ||
-      (index === "--confirmed-description" && /^[0-9a-f]{64}$/.test(confirmed)))), "invalid arguments");
+  check(marker === "--" && !extra.length && (upload ? /^(0|[1-9]\d*)$/.test(index)
+    : ["prepare", "verify"].includes(action) && index === undefined), "invalid arguments");
   const { org, project, repo, actor, pr, source, target, head, workItems, descriptionHash, images } = readSelection(file, pin);
   check(!upload || Number(index) < images.length, "invalid screenshot index");
+  let original;
+  if (action === "verify") {
+    check(!isatty(0), "supply the original description on stdin");
+    const bytes = readFileSync(0);
+    check(hash(bytes) === descriptionHash, "missing or changed original description");
+    original = bytes.toString("utf8");
+  }
   const host = "https://dev.azure.com/" + org;
   const root = "/" + project + "/_apis/git/repositories/" + repo;
   const pull = root + "/pullRequests/" + pr;
@@ -120,11 +138,28 @@ async function run([marker, file, pin, action, index, confirmed, ...extra]) {
     return { ...i, name, route, intent, receipt: intent + ".id",
       markdown: "![" + i.role + "](" + host + route + ")" };
   });
-  function checkDescription(body, markdown, expected) {
-    check(hash(body) === expected && body.length + 2 + markdown.length <= 4000,
-      "changed or overlong description");
-    check(!body.includes("### Screenshots (" + head + ")") &&
-      selected.every(i => !body.toLowerCase().includes(i.name)), "duplicate screenshot references");
+  const heading = "### Screenshots (" + head + ")";
+  function uploadDescriptionChanged(body) {
+    // Only verify has the checked original to distinguish placement from an edit.
+    return body.includes(heading) ? undefined : hash(body) !== descriptionHash;
+  }
+  function checkNoReferences(body) {
+    // Resolve Markdown spellings of filename characters before URL escapes.
+    // Only the extra-reference check uses this text, never the required block.
+    const text = body.replace(/\\([.%-])/g, "$1").replaceAll("&percnt;", "%").replaceAll("&period;", ".")
+      .replace(/&#(?:([0-9]{1,7})|[xX]([0-9a-fA-F]{1,6}));/g, (ref, decimal, hex) => {
+        const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
+        return code < 128 ? String.fromCharCode(code) : ref;
+      })
+      .replace(/%([0-9a-f]{2})/gi, (escape, hex) => {
+        const char = String.fromCharCode(Number.parseInt(hex, 16));
+        return /[a-z0-9._~-]/i.test(char) ? char : escape;
+      }).toLowerCase();
+    check(!body.includes(heading) && selected.every(i => !text.includes(i.name)), "duplicate screenshot references");
+  }
+  function checkPlacement(body, markdown) {
+    check(body.length + 2 + markdown.length <= 4000, "overlong description");
+    checkNoReferences(body);
   }
   const list = async () => {
     const { data, date } = await request(attachments + version);
@@ -163,8 +198,8 @@ async function run([marker, file, pin, action, index, confirmed, ...extra]) {
     const { entries, date } = await list();
     if (existsSync(image.intent)) {
       const id = await confirm(image, entries);
-      await current();
-      return { status: "reconciled", role: image.role, id };
+      return { status: "reconciled", role: image.role, id,
+        descriptionChanged: uploadDescriptionChanged(await current()) };
     }
     check(!existsSync(image.receipt) && !matches(entries, image).length, "name collision, reconcile without resending");
     for (const other of selected) {
@@ -173,7 +208,7 @@ async function run([marker, file, pin, action, index, confirmed, ...extra]) {
     }
     const bytes = snapshot(image);
     const body = await current();
-    checkDescription(body, comparison(head, selected).markdown, descriptionHash);
+    checkPlacement(body, comparison(heading, selected).markdown);
     // Exclusive even on a timeout. Keep this record for subsequent read-only reconciliation.
     exclusive(image.intent, { pin, date, ids: entries.map(a => a.id) });
     const { data } = await request(image.route, bytes);
@@ -181,8 +216,8 @@ async function run([marker, file, pin, action, index, confirmed, ...extra]) {
       "unverified upload response");
     exclusive(image.receipt, data.id);
     const id = await confirm(image, (await list()).entries);
-    check(hash(await current()) === descriptionHash, "description changed during upload");
-    return { status: "uploaded", role: image.role, id };
+    return { status: "uploaded", role: image.role, id,
+      descriptionChanged: uploadDescriptionChanged(await current()) };
   }
 
   const { entries } = await list();
@@ -199,16 +234,22 @@ async function run([marker, file, pin, action, index, confirmed, ...extra]) {
     published.push({ role: image.role, id });
   }
   check(published.length, "no verified uploads");
-  const { markdown, missing } = comparison(head, selected, unsent);
+  const { markdown, missing } = comparison(heading, selected, unsent);
   const body = await current();
-  const suffix = "\n\n" + markdown;
-  if (action === "verify") check(body.endsWith(suffix), "missing or changed description or screenshot references");
-  checkDescription(action === "verify" ? body.slice(0, -suffix.length) : body, markdown, confirmed ?? descriptionHash);
   if (action === "prepare") {
-    return { status: "pending manual append", published, missing, markdown };
+    checkPlacement(body, markdown);
+    return { status: "pending manual append", published, missing, markdown,
+      descriptionChanged: hash(body) !== descriptionHash };
   }
+  const at = body.indexOf(markdown);
+  check(at !== -1, "missing or changed screenshot references");
+  const before = body.slice(0, at);
+  const after = body.slice(at + markdown.length);
+  checkNoReferences(before);
+  checkNoReferences(after);
   // Exact Markdown can still be inside a code block or fail to load in Azure.
-  return { status: "pending rendered confirmation", bodyHash: hash(body), published, missing };
+  return { status: "pending rendered confirmation", bodyHash: hash(body), published, missing,
+    descriptionChanged: descriptionChanged(original, before, after) };
 }
 
 try {
