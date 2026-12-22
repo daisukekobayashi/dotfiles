@@ -168,7 +168,7 @@ reviewers. The decision rule is fixed before any run and counts only valid runs.
 and share their inputs. Results stay in ignored storage and are not committed.
 
 The `task-triage` suite supplies `triage-common` and the GitHub evidence guide
-in `github-issue-review` without invoking Review. It checks that triage under
+in `github-common` without invoking Review. It checks that triage under
 the detail band, which
 reads issue text only where the recommendation depends on it, keeps the
 recommendation of a triage that reads every issue in full. Each of its four

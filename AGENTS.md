@@ -88,13 +88,11 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/azure-devops-work-item-start/SKILL.md`
 - add `skills/local/architect/SKILL.md`
 - add `skills/local/arena/SKILL.md`
-- add `skills/local/azure-devops-work-item-review/SKILL.md`
-- add `skills/local/azure-devops-work-item-review/references/triage.md`
 - add `skills/local/design-preflight-with-docs/SKILL.md`
 - add `skills/local/design-preflight/SKILL.md`
 - add `skills/local/find-unknowns/SKILL.md`
-- add `skills/local/github-issue-review/SKILL.md`
-- add `skills/local/github-issue-review/references/triage.md`
+- add `skills/local/github-common/**`
+- add `skills/local/task-spec-review/SKILL.md`
 - add `skills/local/how/SKILL.md`
 - add `skills/local/interrogate/SKILL.md`
 - add `skills/local/learning-partner/SKILL.md`

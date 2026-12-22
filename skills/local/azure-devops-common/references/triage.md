@@ -6,7 +6,7 @@ Do not invoke Review or start work.
 
 ## Target
 
-Apply [Azure DevOps Context](../../azure-devops-common/references/context.md).
+Apply [Azure DevOps Context](context.md).
 First check the local extension, defaults and remotes. For the shared
 notification use Azure DevOps and the organization, project and repository.
 Only after that notification, verify access, repository and default branch

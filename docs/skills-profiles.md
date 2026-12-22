@@ -80,7 +80,7 @@ User-scope regeneration preserves externally synchronized skills under `synced/`
 
 ## Updating and rolling back local skills
 
-For the coordinated [task-triage switch](skill-composition.md#what-would-moving-to-task-triage-require),
+For the coordinated [review and triage switch](skill-composition.md#what-would-moving-to-task-triage-require),
 follow its staging order before changing any source files. Updating sources
 first can break both hosts' old links. A skills-only install leaves host
 rules untouched. Save both source and installed rules before switching.
@@ -136,7 +136,7 @@ Custom skills live under `skills/local/<name>`.
 ### GitHub Workflow Composition
 
 Issue tasks use `github-issue-create`, `task-triage`,
-`github-issue-review`, and `github-issue-start` as needed. The start skill
+`task-spec-review`, and `github-issue-start` as needed. The start skill
 prepares an isolated worktree and continues implementation.
 `github-worktree-cleanup` removes completed local worktrees and branches after
 safety checks and approval, and proposes deleting the remote branch when its tip
@@ -448,10 +448,17 @@ stops the cleanup. `tests/check_cleanup_targets.bats` covers the script.
 In this development version, explicitly name `task-triage` on either service.
 Try `$task-triage GitHub github.com/example/demo` on Codex or
 `/task-triage Azure DevOps example/demo/export` on Claude Code.
-Selecting both profiles installs one entry. Read only the selected service's
-`references/triage.md` in its Review package. Never invoke Review. Excluding
-that package from an export makes recommendations for that service unavailable.
-Do not fall back to another install or the sources behind a link.
+For one specification, use `$task-spec-review GitHub issue #7` on Codex or
+`/task-spec-review Azure DevOps Work Item 7` on Claude Code. Both hosts
+support either service. Report specification quality separately from
+whether work can start.
+
+Selecting both profiles installs each entry once. Read only the matching
+`references/triage.md` or `references/review.md` in `github-common` or
+`azure-devops-common`. Triage never invokes Review. A missing or excluded
+helper makes both calls unavailable for that service. A direct dependency,
+such as an Azure workflow linking to its context guide, prevents exclusion.
+Never borrow evidence from another install or the sources behind a link.
 Before an ordinary update, check the [switch and recovery procedure](skill-composition.md#what-would-moving-to-task-triage-require).
 
 ### Triage Lenses
@@ -515,13 +522,10 @@ owns only its fetch commands.
 
 ### Standalone Read-Only Skills
 
-The read-only skills of each provider profile work when that profile is
-installed alone, without `base`: `task-triage`, `github-issue-create`,
-and `github-issue-review` in `github` and `task-triage`,
-`azure-devops-work-item-create`, and `azure-devops-work-item-review` in
-`azure-devops`.
-They may create issues or Work Items but never push or open a pull request, so
-they need no [shared script](#shared-scripts) and nothing else from `base`.
+Each provider profile alone supports `task-triage` and `task-spec-review`
+without `base`. Both are read-only. The separate `github-issue-create` and
+`azure-devops-work-item-create` entries can create items with confirmation.
+None of these skills pushes or opens PRs or requires a [shared script](#shared-scripts).
 
 The Azure DevOps skills read `azure-devops-common/references/context.md`, whose
 target resolution uses only the remotes in the accepted remote URL shapes and
@@ -893,6 +897,7 @@ GitHub workflow skills:
 
 - `gh-cli`
 - custom GitHub issue, pull request, AI review, and merge cleanup skills from `skills/local/`
+- `task-spec-review`, `task-triage` and their GitHub evidence in `github-common`
 - `triage-common` for the [triage lenses](#triage-lenses)
 
 GitHub `issue` skills map to Azure DevOps `work-item` skills when using the Azure DevOps provider profile.
@@ -935,7 +940,7 @@ Azure DevOps workflow skills:
 - `azure-devops-cli`
 - `azure-devops-common`
 - `azure-devops-work-item-create`
-- `azure-devops-work-item-review`
+- `task-spec-review`
 - `task-triage`
 - `triage-common`
 - `azure-devops-work-item-start`
@@ -981,7 +986,7 @@ GitHub to Azure DevOps workflow mapping:
 | GitHub skill | Azure DevOps skill |
 |---|---|
 | `github-issue-create` | `azure-devops-work-item-create` |
-| `github-issue-review` | `azure-devops-work-item-review` |
+| `task-spec-review` | `task-spec-review` |
 | `task-triage` | `task-triage` |
 | `github-issue-start` | `azure-devops-work-item-start` |
 | `github-issue-delivery` | `azure-devops-work-item-delivery` |
@@ -1106,7 +1111,7 @@ For every standalone installation, merge the matching `AGENTS.md` or
 `CLAUDE.md` separately. Copying only `skills/` omits the rule to stop on
 unavailable explicit calls.
 
-**Standalone updates to `task-triage`.** Copying over an old bundle leaves
+**Standalone updates to recommendation and specification review.** Copying over an old bundle leaves
 retired skills available. The rule for unavailable calls cannot stop them.
 
 1. Pause use on all affected hosts. Check user and project catalogs, including
@@ -1119,14 +1124,19 @@ retired skills available. The rule for unavailable calls cannot stop them.
    replaced or retired. Leave unrelated entries intact. Copy whole packages
    into vacant paths. Merge the rules, preserving local instructions, and
    update callers.
-3. In a fresh session on each host, verify the loaded rules and `task-triage`.
-   Even with one provider, confirm that both `github-issue-triage` and
-   `azure-devops-work-item-triage` are unavailable. Keep old requests stopped.
+3. Switch included entries with their selected common packages. For `task-triage`,
+   retire `github-issue-triage` and `azure-devops-work-item-triage`. For
+   `task-spec-review`, retire `github-issue-review` and `azure-devops-work-item-review`.
+   Even if only installing Triage, move to the common guides. Leave excluded
+   workflows and unrelated entries alone. Stop before making changes if an
+   older Triage still requires a Review package being retired. Verify loaded
+   rules, selected guides and absent retired calls in fresh sessions on each
+   host. Keep old requests stopped.
 4. To roll back, repeat the checks and preserve later edits separately. Set
-   aside the verified replacements and restore the exact prior trees, rules
-   and callers. Avoid overlays in either direction. When restoring the retired
-   names, check in fresh sessions that the old catalog and rules are back and
-   neither `task-triage` nor new Review `references/triage.md` files remain.
+   aside the verified replacements and restore exact prior packages, rules
+   and callers. Avoid overlays in either direction. In fresh sessions compare
+   the catalog and loaded rules against the backup. Restore Review with
+   `references/triage.md` only if it was present, and remove no unrelated files.
 
 The bundle is built only from `skills/local/<name>/`, `skills/profiles/`, and `ai-rules/`. It never contains `claude/settings.json`, `codex/config.toml`, `codex/profiles/`, MCP configuration, or any other file.
 

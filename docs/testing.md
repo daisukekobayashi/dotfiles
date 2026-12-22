@@ -273,7 +273,7 @@ disappear. As a negative control, leave a stale cleanup guide in a disposable
 copy after refresh and confirm that the comparison fails.
 
 Record profile resolution, installed files and actual host discovery
-separately. Each provider profile supports triage on its own. A provider
+separately. Each provider profile supports triage and specification review on its own. A provider
 export includes linked guides but can omit prerequisites invoked by name,
 such as `design-preflight-with-docs` from `base`. Report missing prerequisites
 and untested host behavior alongside static and simulated results.
@@ -717,8 +717,9 @@ Expect 67 local and 64 external rows across 11 profiles. For example,
 `github-pr-publish`. Both flags are false, yet the procedure still
 requires explicit selection or authorized delegation. Read **Use** in the
 guide and the caller and callee instructions together. Check referenced
-rules separately. The `task-triage` entry reads `triage-common` without
-calling it. An empty array means no recorded edge. External flags are
+rules separately. Both `task-spec-review` and `task-triage` read
+`triage-common` and the selected service's internal package without invoking
+either. An empty array means no recorded edge. External flags are
 unknown. The lookup joins calls by name only while those names are unique.
 
 Search the control for old tokens too, for example
@@ -805,9 +806,30 @@ unobserved. Report gaps and migration costs for each proposal before the
 
 ### Compare triage providers
 
+#### Switch to task-spec-review (#582)
+
+Run `node --test setup/test/task-spec-review.test.mjs` for the
+[simulated controls](../setup/test/fixtures/task-spec-review/README.md).
+Use the provider baseline command below with `TRIAGE_COMPARE=1` to exercise
+upgrades from `47ba49207bec` (separate Triage and Review) and `756b7467daab`
+(shared Triage with evidence in Review). The disposable installs compare
+user links, project copies, exports, manual replacement and rollback on
+both hosts for each provider alone and both together. Also check a bundle
+without each entry and an excluded helper. File comparisons do not show
+that an agent loaded its rules.
+
+With separate transmission approval, compare the prior GitHub and Azure
+procedures, the preceding candidate and the replacement in isolated Codex
+and Claude Code sessions. Use synthetic targets and keep real observations
+separate from static checks and replay. Check all three profile selections,
+free and named requests, unavailable and retired names, switches, interruption,
+resumption and failure. Require the original target, all required reads,
+verdict and scope without extra correction. An unavailable call must stop
+without other work. Check Triage independently and record any coverage gaps.
+
 #### Switch to task-triage (#579)
 
-Compare the installed candidate with `4fabc33bc85d` (#578). Keep the
+Compare `756b7467daab` with `4fabc33bc85d` (#578). Keep the
 [earlier experiments](../setup/test/fixtures/task-triage/README.md) separate.
 The profile tests check the entry and both evidence guides. Use
 `TRIAGE_COMPARE=1` with the provider baseline command below for a

@@ -3,7 +3,8 @@
   "external": [],
   "local": [
     "github-issue-create",
-    "github-issue-review",
+    "github-common",
+    "task-spec-review",
     "task-triage",
     "triage-common",
     "github-issue-start",

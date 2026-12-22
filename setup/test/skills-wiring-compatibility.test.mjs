@@ -6,8 +6,8 @@ import { parse } from "yaml";
 import { resolveProfiles } from "../skill-profiles.js";
 import { repoRoot } from "./skills-helpers.mjs";
 import { replay } from "./skills-replay.mjs";
-import { external, indirectOnly, optional } from "./skills-baseline.mjs";
-import { calls, disabled, explicit, local, noImplicit, providers, removedProfile } from "./skills-current.mjs";
+import { external, optional } from "./skills-baseline.mjs";
+import { calls, disabled, explicit, indirectOnly, local, noImplicit, providers, removedProfile } from "./skills-current.mjs";
 
 const profiles = [...new Set([...Object.keys(local), ...Object.keys(external), "workbench"])].sort();
 const directory = path.join(repoRoot, "skills/local");

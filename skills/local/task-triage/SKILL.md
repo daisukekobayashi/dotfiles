@@ -21,8 +21,8 @@ Stop on conflicting evidence, an unsupported service or a missing provider.
 
 Use only the matching evidence guide from the same installed catalog:
 
-- GitHub uses `github-issue-review` → `references/triage.md`.
-- Azure DevOps uses `azure-devops-work-item-review` → `references/triage.md`.
+- GitHub uses `github-common` → `references/triage.md`.
+- Azure DevOps uses `azure-devops-common` → `references/triage.md`.
 
 These packages carry files only. Never invoke Review. Start from the
 installed catalog, never the source directory behind a link. Require the

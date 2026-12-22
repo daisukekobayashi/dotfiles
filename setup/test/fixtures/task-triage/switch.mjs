@@ -1,4 +1,4 @@
-// Disposable #579 rehearsal. The normal installer has no migration mode.
+// Disposable #579 and #582 rehearsals. The normal installer has no migration mode.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -13,8 +13,10 @@ import { calls, targets } from "./cases.mjs";
 import { compareOldCall, pauseOldCall } from "./migration.mjs";
 import { catalog as trialCatalog } from "./public-calls.mjs";
 
-const entry = "task-triage";
-const previous = "4fabc33bc85d30ffa3d3143f7f3f17d88bddd40e";
+const originalBase = "4fabc33bc85d30ffa3d3143f7f3f17d88bddd40e";
+const triage = "756b7467daab7ee84df691ff100cf6765dd5a0d6";
+export const reviewBases = ["47ba49207bece337f73ef82f21c1f79eab5c966b", triage];
+const reviews = Object.values(calls).map(n => n.replace("-triage", "-review"));
 const agents = ["codex", "claude-code"];
 const read = file => readFileSync(file, "utf8");
 const stat = file => lstatSync(file, { throwIfNoEntry: false });
@@ -53,11 +55,11 @@ function inspect(views, local, selected, userRoot) {
 
 // Replay the exported README by hand. Standalone recipients have neither
 // setup nor its copy markers. The two exports are retained outside discovery.
-function verifyStandalone(root, before, after) {
+function verifyStandalone(root, before, after, entry, retired) {
   const names = bundle => JSON.parse(read(path.join(bundle, "..", "skills-bundle.json"))).local.map(s => s.name);
   const previousNames = names(before);
   const nextNames = names(after);
-  const old = previousNames.find(name => Object.values(calls).includes(name));
+  const old = previousNames.find(name => retired.includes(name));
   assert.ok(old);
   assert.ok(nextNames.includes(entry));
   for (const [host, file] of [[".agents", "AGENTS.md"], [".claude", "CLAUDE.md"]]) {
@@ -111,7 +113,7 @@ function verifyStandalone(root, before, after) {
     writeFileSync(rule, merged(after), { flag: "wx" });
     check(after, nextNames);
     assert.match(read(rule), /## Explicit skill requests/);
-    for (const name of Object.values(calls)) assert.equal(stat(path.join(dir, name)), undefined);
+    for (const name of retired) assert.equal(stat(path.join(dir, name)), undefined);
 
     const later = path.join(dir, entry, "local.txt");
     writeFileSync(later, "later");
@@ -130,26 +132,39 @@ function verifyStandalone(root, before, after) {
   }
 }
 
-export function verifySwitch(fixture, profiles, runExport) {
+function unpackSources(revision, destination) {
+  const archive = spawnSync("git", ["archive", revision, "skills", "ai-rules/base", "ai-rules/agents"], {
+    cwd: repoRoot, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" },
+  });
+  assert.equal(archive.status, 0, archive.stderr.toString());
+  const unpack = spawnSync("tar", ["-xf", "-"], { input: archive.stdout, cwd: destination });
+  assert.equal(unpack.status, 0, unpack.stderr.toString());
+}
+
+export function verifySwitch(fixture, profiles, runExport, previous = originalBase) {
   const { root, dotfiles, project, home } = fixture;
   const local = path.join(dotfiles, "skills/local");
   const userRoot = path.join(dotfiles, ".agents/user/skills");
   const views = [project, home].flatMap(parent => [".agents", ".claude"].map(host =>
     ({ dir: path.join(parent, host, "skills"), project: parent === project })));
-  const archive = spawnSync("git", ["archive", previous, "skills", "ai-rules/base", "ai-rules/agents"], {
-    cwd: repoRoot, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" },
-  });
-  assert.equal(archive.status, 0, archive.stderr.toString());
-  const unpack = spawnSync("tar", ["-xf", "-"], { input: archive.stdout, cwd: dotfiles });
-  assert.equal(unpack.status, 0, unpack.stderr.toString());
+  unpackSources(previous, dotfiles);
+  const historical = previous === originalBase;
+  const candidate = historical ? path.join(root, "triage-only") : repoRoot;
+  if (historical) {
+    mkdirSync(candidate);
+    unpackSources(triage, candidate);
+  }
+  const entry = historical ? "task-triage" : "task-spec-review";
+  const retired = historical ? Object.values(calls) : [...Object.values(calls), ...reviews];
   const ruleFiles = ["ai-rules/agents/codex.md", "ai-rules/agents/claude.md"];
   const profileFiles = profiles.map(p => path.join("skills/profiles", p + ".json"));
   const providers = profiles.map(p => p === "github" ? p : "azure");
-  const owners = providers.map(p => calls[p].replace("-triage", "-review"));
+  const owners = historical ? providers.map(p => calls[p].replace("-triage", "-review")) :
+    profiles.map(p => p + "-common");
   const plan = () => resolveProfiles(dotfiles, profiles, agents, "project");
   const original = plan().local.map(s => s.name);
-  const selected = [...original.filter(n => !Object.values(calls).includes(n)), entry].sort();
-  const next = resolveProfiles(repoRoot, profiles, agents, "project");
+  const selected = [...new Set([...original.filter(n => !retired.includes(n)), entry, "task-triage", ...owners])].sort();
+  const next = resolveProfiles(candidate, profiles, agents, "project");
   assert.deepEqual(next.local.map(s => s.name), selected);
   assert.deepEqual(next.external, plan().external);
   const args = ["--profile", profiles.join(",")];
@@ -158,7 +173,7 @@ export function verifySwitch(fixture, profiles, runExport) {
     const result = runExport([...args, "--out", out], fixture);
     assert.equal(result.status, 0, result.stderr);
     for (const file of ["AGENTS.md", "CLAUDE.md"]) {
-      assert.equal(read(path.join(out, file)).includes("## Explicit skill requests"), label === "candidate");
+      assert.equal(read(path.join(out, file)).includes("## Explicit skill requests"), label === "candidate" || previous === triage);
     }
     const records = profileFiles.map(file => [path.join(dotfiles, file), read(path.join(dotfiles, file))]);
     // Preserve real external declarations for export. Install only the local packages.
@@ -176,9 +191,9 @@ export function verifySwitch(fixture, profiles, runExport) {
 
   const before = install("before", original);
   const control = trialCatalog(providers[0], providers.length === 2, "current");
-  for (const p of providers) {
-    const old = read(path.join(before, calls[p], "SKILL.md"));
-    assert.ok(old.split(/\r?\n/).includes("description: " + control.find(e => e.name === calls[p]).description));
+  for (const name of original.filter(n => retired.includes(n))) {
+    const old = read(path.join(before, name, "SKILL.md"));
+    assert.ok(old.split(/\r?\n/).includes("description: " + control.find(e => e.name === name).description));
   }
   mkdirSync(path.join(userRoot, "synced"), { recursive: true });
   const sentinel = path.join(userRoot, "synced/keep");
@@ -190,7 +205,7 @@ export function verifySwitch(fixture, profiles, runExport) {
   check(original);
   const catalog = dir => new Map(readdirSync(dir).filter(n => !n.startsWith(".") && n !== "synced")
     .map(n => [n, read(path.join(dir, n, "SKILL.md"))]));
-  const paused = views.flatMap(({ dir }) => providers.map(p => ({ dir, call: pauseOldCall(p, catalog(dir)) })));
+  const paused = previous === triage ? [] : views.flatMap(({ dir }) => providers.map(p => ({ dir, call: pauseOldCall(p, catalog(dir)) })));
   const saved = path.join(root, "saved");
   copy(path.join(dotfiles, "skills"), path.join(saved, "skills"));
   copy(path.join(dotfiles, "ai-rules"), path.join(saved, "ai-rules"));
@@ -205,7 +220,7 @@ export function verifySwitch(fixture, profiles, runExport) {
   // Challenge ownership before touching either host. Simulate the owner
   // setting aside each conflict outside the catalog after the stop.
   const projectView = views[1].dir;
-  const old = calls[providers[0]];
+  const old = original.find(n => retired.includes(n));
   const edit = path.join(projectView, old, "local.txt");
   writeFileSync(edit, "local");
   assert.throws(() => check(original), /edited copy/);
@@ -217,7 +232,7 @@ export function verifySwitch(fixture, profiles, runExport) {
   writeFileSync(path.join(foreign, "SKILL.md"), "foreign");
   assert.throws(() => check(original), /unexpected occupant/);
   renameSync(foreign, path.join(saved, "foreign"));
-  const alias = path.join(projectView, "Task-Triage");
+  const alias = path.join(projectView, entry.toUpperCase());
   symlinkSync(path.join(projectView, old), alias, "dir");
   assert.throws(() => check(original), /unexpected occupant/);
   renameSync(alias, path.join(saved, "alias"));
@@ -245,31 +260,45 @@ export function verifySwitch(fixture, profiles, runExport) {
   renameSync(withheld, priorSource);
   check(original);
 
+  // Preserve old source paths until the installer has retired their links.
+  const added = selected.filter(n => !original.includes(n));
+  const removed = original.filter(n => !selected.includes(n));
+  const replacements = [...owners, "task-triage"].filter(n => original.includes(n));
   const swap = (from, retired) => {
-    for (const file of [...ruleFiles, ...profileFiles, ...owners.map(name => path.join("skills/local", name))]) {
+    for (const file of [...ruleFiles, ...profileFiles, ...replacements.map(name => path.join("skills/local", name))]) {
       const target = path.join(dotfiles, file);
       renameSync(target, path.join(root, retired + "-" + path.basename(file)));
       copy(path.join(from, file), target);
     }
   };
-  copy(path.join(repoRoot, "skills/local", entry), path.join(local, entry));
-  swap(repoRoot, "old");
+  for (const n of added) copy(path.join(candidate, "skills/local", n), path.join(local, n));
+  swap(candidate, "old");
   const after = install("candidate", selected);
-  verifyStandalone(root, before, after);
+  verifyStandalone(root, before, after, entry, retired);
   check(selected);
   for (const { dir, call } of paused) assert.equal(compareOldCall(call, catalog(dir), targets[call.target.provider]), "stop: name missing");
   for (const dir of [after, ...views.map(v => v.dir)]) {
-    assert.ok(catalog(dir).has(entry));
-    for (const owner of owners) {
-      const guide = path.join(owner, "references/triage.md");
-      assert.equal(read(path.join(dir, guide)), read(path.join(repoRoot, "skills/local", guide)));
+    for (const n of new Set([...owners, entry, "task-triage"])) {
+      const expected = snapshot(path.join(candidate, "skills/local", n));
+      // Exports omit development fixtures. User links and project copies retain them.
+      if (dir === after) {
+        for (const key of Object.keys(expected)) {
+          if (key === "evals" || key.startsWith("evals/")) delete expected[key];
+        }
+      }
+      assert.deepEqual(snapshot(realpathSync(path.join(dir, n))), expected);
     }
-    for (const n of Object.values(calls)) assert.equal(stat(path.join(dir, n)), undefined);
+    for (const n of retired) assert.equal(stat(path.join(dir, n)), undefined);
+    if (!historical) {
+      for (const p of ["github", "azure-devops"]) {
+        assert.equal(existsSync(path.join(dir, p + "-common")), profiles.includes(p));
+      }
+    }
   }
-  for (const p of providers) renameSync(path.join(local, calls[p]), path.join(root, calls[p]));
+  for (const n of removed) renameSync(path.join(local, n), path.join(root, n));
 
-  // Restore whole Review trees. An overlay would strand references/triage.md.
-  for (const p of providers) copy(path.join(saved, "skills/local", calls[p]), path.join(local, calls[p]));
+  // Restore whole packages. Overlays leave new guides in old installations.
+  for (const n of removed) copy(path.join(saved, "skills/local", n), path.join(local, n));
   swap(saved, "new");
   const restored = install("restored", original);
   check(original);
@@ -277,11 +306,11 @@ export function verifySwitch(fixture, profiles, runExport) {
   for (const file of ["AGENTS.md", "CLAUDE.md"]) {
     assert.equal(read(path.join(restored, "..", file)), read(path.join(before, "..", file)));
   }
-  for (const owner of owners) {
-    assert.deepEqual(snapshot(path.join(local, owner)), snapshot(path.join(saved, "skills/local", owner)));
+  for (const n of added) {
+    renameSync(path.join(local, n), path.join(root, n));
+    for (const { dir } of views) assert.equal(stat(path.join(dir, n)), undefined);
   }
-  renameSync(path.join(local, entry), path.join(root, entry));
-  for (const { dir } of views) assert.equal(stat(path.join(dir, entry)), undefined);
+  assert.deepEqual(snapshot(path.join(dotfiles, "skills")), snapshot(path.join(saved, "skills")));
   copyFileSync(editBackup, edit, constants.COPYFILE_EXCL);
   assert.equal(read(edit), "local");
   writeFileSync(edit, "later");
