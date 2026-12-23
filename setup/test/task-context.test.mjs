@@ -23,6 +23,7 @@ function replay(input, replies) {
   const trace = [];
   const answer = resolve(input, (operation, target) => {
     trace.push([operation, target]);
+    if (operation === "lookup" && "tipAfterLookup" in replies) replies.tip = replies.tipAfterLookup;
     return replies[operation];
   });
   return { trace, answer };
@@ -70,7 +71,7 @@ for (const repo of [github, azure]) {
     const tip = ["tip", { repo: headRepo, ref: branch }];
     const lookup = ["lookup", { repo, headRepo, source: branch }];
     const write = ["create", { repo, headRepo, source: branch, destination: "release", head }];
-    check(repo === headRepo ? "create" : "githubFork", input, [tip, lookup, write], "attempted");
+    check(repo === headRepo ? "create" : "githubFork", input, [tip, lookup, tip, write], "attempted");
     return { input, tip, lookup };
   }
 
@@ -89,6 +90,7 @@ for (const repo of [github, azure]) {
   check("wrongRef", { ...input, grant: { action: "create",
     target: { ...input.handoff.target, destination: "main" } } }, [], "no grant");
   check("movedTip", input, [tip], "stale", { tip: old });
+  check("movedDuringLookup", input, [tip, lookup, tip], "stale", { tipAfterLookup: old });
   check("uncertainLookup", input, [tip, lookup], "reconcile", { lookup: null });
 
   test(repo + " an answer cannot hide a wrong target, stale proof or unapproved write", () => {

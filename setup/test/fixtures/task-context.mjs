@@ -37,9 +37,12 @@ export function resolve(input, attempt) {
   if (target.repo !== repo || target.source !== branch || target.headRepo !== input.pushedTo ||
     !candidates.has(target.headRepo) || !compatible(repo, target.headRepo)) return "conflict";
   if (!same(grant, { action: "create", target })) return "no grant";
-  if (attempt("tip", { repo: target.headRepo, ref: branch }) !== target.head) return "stale";
+  const published = () => attempt("tip", { repo: target.headRepo, ref: branch });
+  if (published() !== target.head) return "stale";
   if (attempt("lookup", { repo, headRepo: target.headRepo, source: branch }) !== "absent")
     return "reconcile";
+  // Local target and grant are fixed inputs. The published ref can move during lookup.
+  if (published() !== target.head) return "stale";
   attempt("create", target);
   return "attempted";
 }

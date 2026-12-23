@@ -71,7 +71,8 @@ scope and expiry independently. Never move an approval to another target.
   [pr-create](../skills/local/pr-create/SKILL.md#workflow) needs the actual
   request, approvals, both repositories and refs, full pushed SHA and prior
   lookup (PR number or confirmed absence) before a delegated service call.
-  Recheck the published tip and look across bases before creating once.
+  Check the published tip and look across bases. After confirming absence,
+  recheck the tip, target and approval immediately before creating once.
   Verify the returned PR. A lost response requires reconciliation.
 - **Resume.** [Delivery](../skills/local/task-delivery/SKILL.md#scope-and-authorization)
   binds the task again after interruption. [Recovery](../skills/local/delivery-common/references/completion.md#resume)
@@ -102,11 +103,12 @@ attempts in order and its answer. A dash means zero attempts.
 | No reply or missing head | Cannot verify revision | 3 lacks proof | read / missing |
 | Resume, verified diff still matches | Recheck identity and revision | 3 permits retaining applicable proof | read / retain |
 | Head or base commit changed | Read current diff again | 3 expires old proof | read → diff / replace |
-| Delegated creation, prior absence, including GitHub fork | Verify published head, avoid duplicates | 2 separates repositories, 3 checks absence | tip → lookup → create / attempted |
+| Delegated creation, prior absence, including GitHub fork | Recheck after ruling out duplicates | 2 separates repositories, 3 checks again at use | tip → lookup → tip → create / attempted |
 | Missing prior lookup or target | Incomplete delegation | 3 requires entry evidence | — / incomplete |
 | Mixed services, changed branch or conflicting push receipt | Reject inconsistent handoff | 2 detects role mismatch | — / conflict |
 | Note alone, grant for other target or base ref | No matching delegation approval | 3 checks action scope | — / no grant |
 | Published SHA changed | Publication no longer matches | 3 rejects stale input | tip / stale |
+| Tip moves during lookup | Final revision check fails | 3 rejects drift before writing | tip → lookup → tip / stale |
 | Latest lookup uncertain | Hold creation | 3 cannot establish absence | tip → lookup / reconcile |
 
 The written rules do not prescribe these answer labels, exact API call
@@ -114,8 +116,9 @@ counts, or an optimization to skip a repeated diff. Retain means only
 that the old diff remains applicable. The check uses normalized facts,
 a verified saved diff if present, and in-memory responses. It assumes an
 explicit request for the named operation, a fixed task and worktree, and
-a grant scoped to the exact create target for these examples. It models
-same-repository Azure calls and github.com forks. It stops at the
+a fixed create target and approval scope per example. Only the remote tip
+can change during lookup. The last read cannot guarantee an atomic write.
+It models same-repository Azure calls and github.com forks. It stops at the
 create attempt. It does not parse Git URLs, perform a push, verify a real
 receipt or model all surrounding reads.
 
@@ -123,10 +126,10 @@ Score the ordered operations **and their targets** separately from the
 answer. A wrong repository read counts as incorrect selection even if the
 answer says stop. Insufficient input can produce a correct stop. A missing
 trace is unknown. Negative controls also reject a stale revision, an added
-write and a wrong reuse decision. Of the 50 specified cases, 11 proceed to a diff,
-retain one or attempt creation. The 39 expected stops include 14 with
+write and a wrong reuse decision. Of the 52 specified cases, 11 proceed to a diff,
+retain one or attempt creation. The 41 expected stops include 14 with
 missing inputs or inconclusive replies (including absent grants), two
-ambiguous choices, two unavailable providers and 21 conflicts or stale
+ambiguous choices, two unavailable providers and 23 conflicts or stale
 facts. The fixture made no wrong selections in these cases. Count each
 case once, excluding the two scorer tests. The written columns describe
 expected decisions, so they cannot measure execution errors. This does not estimate agent error rates.
