@@ -926,8 +926,8 @@ for (const [route, fork] of [[combined.request, false], [publish.request, false]
     const review = { pr: current, trigger: 102, id: 23, thread: 24 };
     const fixed = { ...current, head: "f".repeat(40) };
     const item = { pr: fixed, thread: 24 };
-    const published = { current: fixed, review, verified: fixed, thread: { item, open: true } };
-    const replied = { ...published, thread: { item, open: true, replyId: 25 } };
+    const published = { current: fixed, review, verified: fixed, thread: { item, open: true, humanObjection: null } };
+    const replied = { ...published, thread: { ...published.thread, replyId: 25 } };
 
     // Every turn gets only its observations and the previous serialized return.
     // Check all attempts, including unanswered ones, before providing responses.
@@ -962,12 +962,16 @@ for (const [route, fork] of [[combined.request, false], [publish.request, false]
     state = turn(state, { review: { ...review, pr: fixed } }, "review");
     state = turn(state, { review: { ...review, trigger: 101 } }, "review");
     assert.equal(state.spent ?? 0, 0);
+    // Even the right review for the original trigger cannot cover a new PR tip.
+    const moved = { current: { ...current, head: "d".repeat(40) }, review };
+    const waiting = turn(state, moved, "review");
+    assert.equal(turn(waiting, moved, "review").spent ?? 0, 0);
     state = turn(state, { review }, "verification", ["repair", review, fixed.head]);
     state = turn(state, { review, verified: current }, "verification");
     state = turn(state, { review, verified: fixed }, "readback", ["publish", fixed]);
     state = turn(state, { review, verified: fixed }, "readback");
     state = turn(state, { ...published, review: { ...review, id: 99 } }, "evidence");
-    state = turn(state, { ...published, thread: { item: { ...item, thread: 99 }, open: true } }, "thread");
+    state = turn(state, { ...published, thread: { ...published.thread, item: { ...item, thread: 99 } } }, "thread");
     const uncertain = turn(state, published, "reply", ["reply", item]);
     turn(uncertain, published, "reply");
     state = turn(state, published, "reply", ["reply", item, 25]);
@@ -976,6 +980,17 @@ for (const [route, fork] of [[combined.request, false], [publish.request, false]
     turn(unresolved, { ...replied, retry: true }, "resolution");
     state = turn(state, replied, "resolution", ["resolve", item, "failed"]);
     state = turn(state, replied, "resolution");
+    turn(state, { ...replied, retry: true, thread: { item, open: true, replyId: 25 } }, "thread");
+    // A late objection invalidates the decision, even with the same head and
+    // explicit retry permission. An older snapshot cannot restore it on resume.
+    const disputed = { ...replied, retry: true, thread: { ...replied.thread, humanObjection: 26 } };
+    const held = turn(state, disputed, "reassess");
+    const resumed = turn(held, { ...replied, retry: true }, "reassess");
+    assert.equal(resumed.reply, 25);
+    assert.equal(resumed.resolution, "failed");
+    assert.equal(resumed.humanObjection, 26);
+
+    // Control from the same failed attempt, with no intervening objection.
     state = turn(state, { ...replied, retry: true }, "resolution", ["resolve", item, true]);
     state = turn(state, { ...replied, retry: true }, "resolution");
     const closed = { ...replied, thread: { ...replied.thread, open: false } };

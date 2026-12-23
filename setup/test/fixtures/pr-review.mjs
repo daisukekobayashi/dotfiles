@@ -69,6 +69,11 @@ export function resume({ first, second }, history, seen, attempt) {
 
   const item = { pr: fixed, thread: result.thread };
   if (!same(seen.thread?.item, item)) return stop("thread");
+  // Supplied thread evidence: null clears this check, an ID identifies a
+  // disputed decision. Only a new assessment could settle it, outside this replay.
+  if (seen.thread.humanObjection === undefined) return stop("thread");
+  state.humanObjection ??= seen.thread.humanObjection;
+  if (state.humanObjection !== null) return stop("reassess");
   if (!state.reply && !seen.thread.replyId && seen.thread.open === true) {
     state.reply = attempt("reply", item) ?? "unknown";
     return stop("reply");

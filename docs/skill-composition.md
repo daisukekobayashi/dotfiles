@@ -430,6 +430,9 @@ The split caller had to supply those safeguards. The simulation leaves open
 whether agents preserve them unaided or a host can recover a lost response.
 It gives no reason to retire the combined call or expose a new public one.
 
+[Review lifecycle](pr-review-lifecycle.md) compares the same four calls with
+human feedback on both services and tests a late objection after a reply.
+
 ### Finding a result through common packages
 
 The suffix indicates sharing. The caller still owns the action.

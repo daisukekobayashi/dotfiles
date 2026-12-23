@@ -295,6 +295,25 @@ approvals and Prepare evidence. It does not exercise live APIs, agent
 selection, durable storage or automatic recovery. See the
 [responsibility comparison](../../../docs/skill-composition.md#what-can-a-review-caller-reuse-608).
 
+### A late objection on the same head (#613)
+
+The same command and routes exercise two branches of the replay.
+While waiting on PR 2, move its tip but supply review 23 for the original
+head and trigger 102 twice. Expect no repair and zero rounds spent.
+On the unchanged route continue through confirmed reply 25 and failed
+resolution of thread 24. Compare these authorized retry attempts.
+
+| Supplied thread evidence | Expected effect |
+| --- | --- |
+| No evidence about objections | Hold without attempting resolution. |
+| Human objection 26, then a replay of the older snapshot | Return for reassessment on both turns. Preserve reply 25 and the failed resolution. No writes. |
+| Control from the same failure, explicitly no objection | Retry only resolution, once. Recheck closure and local coverage as above. |
+
+The caller supplies a checked objection ID or explicit absence (`null`)
+when the evidence is available.
+The fixture neither detects intent from text nor settles disputes.
+See the [review lifecycle](../../../docs/pr-review-lifecycle.md).
+
 ## Azure link recovery (#557)
 
 Replay the [Create](#create) final checkpoint for the current Azure-only
