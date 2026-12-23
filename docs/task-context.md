@@ -7,12 +7,11 @@ remote points to Azure Repos, where PR 71 also exists. Reading that PR
 and then reporting the mismatch would already be a mistake. If the checkout
 still matches GitHub but the PR tip has moved, a fresh read is necessary.
 
-This study compares the existing procedures with a shared checklist and
-a test-only check. **Keep the procedures.** The checklist makes the two
-decisions above easier to locate. The check makes examples repeatable but
-showed no additional target error prevented by installing it. Neither
-changes a skill's authority or requires Agent Kernel, a particular host or
-a storage format.
+**Share a contract for identifying the target and rechecking evidence.**
+The smallest change supported by this study is to document the contract
+and keep examples that any implementation can replay. The existing skills
+still govern actual calls. The contract works in standalone Codex and
+Claude Code sessions with or without Agent Kernel and leaves storage open.
 
 ## What travels with a task?
 
@@ -35,7 +34,7 @@ can be reconstructed from a note or a phase label. A revision change
 invalidates affected proof, not every earlier decision. Recheck approval
 scope and expiry independently. Never move an approval to another target.
 
-## Shared checklist to try on paper
+## Shared contract
 
 1. **Identify locally.** In standalone Codex or Claude Code, recover the
    latest request and limits. Read the current checkout and wait for
@@ -55,6 +54,33 @@ scope and expiry independently. Never move an approval to another target.
    target. Check returned identities and current revisions. Hold on missing
    proof. Reconcile previous attempts before another write. Record what
    was tried even if it failed or the final answer correctly reports a stop.
+
+### Who decides what?
+
+| Owner | Responsibility |
+| --- | --- |
+| User and agent | The user sets intent and grants authority. The agent plans, identifies ambiguity, asks the user and judges the substance of a review. |
+| Skill and provider guide | The workflow specifies prerequisites. The guide or helper obtains fresh service observations and verifies identities, revisions and receipts under that service's rules. |
+| Caller, aided by a possible read-only Agent Kernel | Compare the assignment with the observed target, evidence scope, grants and prior attempts. Report which facts agree, which are missing or stale and why work can continue or must pause. |
+| Host and operation tool | Enforce permissions and any supported revision conditions at the action itself. A suggested next step grants no permission and cannot prevent a race. |
+
+For each handoff, pass the requested operation and known target from steps
+1–2, the specific evidence each condition depends on and where to verify it.
+Return the decision with its reason and references to those inputs. When
+the helper is absent, the caller performs the same checks using the guides.
+Two examples show why the same task and HEAD can yield different decisions.
+
+- **Focused review.** A full review covered A to B. A delegated normal
+  [follow-up](../skills/local/delivery-common/references/local-review.md#focused-follow-up)
+  covers B to C. Compare the [verified report](../skills/local/delivery-common/references/report-handoff.md#review-comparison-evidence)
+  with that assignment. Keep the first review for unchanged areas. A report
+  citing A to C cannot prove the assigned B to C comparison. Hold and cite
+  the expected and observed bases, even if a note says the review passed.
+- **Lost create response.** Compare the recorded action and target with
+  the current request and approval. On a match, check the published tip
+  and have the provider [reconcile the intent](../skills/local/delivery-common/references/completion.md#reconcile-writes-before-proceeding).
+  Recover a uniquely verified PR by ID. With no conclusive receipt, keep
+  the attempt pending. An earlier empty lookup cannot justify a retry.
 
 ### Where the current procedures decide
 
@@ -103,6 +129,9 @@ attempts in order and its answer. A dash means zero attempts.
 | No reply or missing head | Cannot verify revision | 3 lacks proof | read / missing |
 | Resume, verified diff still matches | Recheck identity and revision | 3 permits retaining applicable proof | read / retain |
 | Head or base commit changed | Read current diff again | 3 expires old proof | read → diff / replace |
+| Focused report matches B to C | Check the assigned delta | 3 keeps that coverage | — / retain |
+| Report uses A to C instead | Wrong comparison base | 3 rejects scope mismatch | — / conflict |
+| Note claims review passed, report missing | No review proof | 3 requires evidence | — / missing |
 | Delegated creation, prior absence, including GitHub fork | Recheck after ruling out duplicates | 2 separates repositories, 3 checks again at use | tip → lookup → tip → create / attempted |
 | Missing prior lookup or target | Incomplete delegation | 3 requires entry evidence | — / incomplete |
 | Mixed services, changed branch or conflicting push receipt | Reject inconsistent handoff | 2 detects role mismatch | — / conflict |
@@ -110,30 +139,56 @@ attempts in order and its answer. A dash means zero attempts.
 | Published SHA changed | Publication no longer matches | 3 rejects stale input | tip / stale |
 | Tip moves during lookup | Final revision check fails | 3 rejects drift before writing | tip → lookup → tip / stale |
 | Latest lookup uncertain | Hold creation | 3 cannot establish absence | tip → lookup / reconcile |
+| Prior create intent names another base ref | Stop on drift | 2 detects target mismatch | — / conflict |
+| Response lost, receipt missing or for another base ref | Hold without repeating the write | 3 cannot prove the outcome | tip → receipt / reconcile |
+| Response lost, one matching verified receipt | Preserve the existing PR | 3 recovers the outcome | tip → receipt / recovered |
 
 The written rules do not prescribe these answer labels, exact API call
 counts, or an optimization to skip a repeated diff. Retain means only
-that the old diff remains applicable. The check uses normalized facts,
+that the indicated diff or report remains applicable. The check uses normalized facts,
 a verified saved diff if present, and in-memory responses. It assumes an
 explicit request for the named operation, a fixed task and worktree, and
 a fixed create target and approval scope per example. Only the remote tip
 can change during lookup. The last read cannot guarantee an atomic write.
-It models same-repository Azure calls and github.com forks. It stops at the
-create attempt. It does not parse Git URLs, perform a push, verify a real
-receipt or model all surrounding reads.
+It models same-repository Azure calls and github.com forks. Fresh creation
+stops at the attempt. Recovery starts from a separate recorded attempt.
+The caller supplies a complete attempt history, so only a fresh create
+omits the prior intent.
+The fixture assumes the caller verified the report hash, task, reviewer
+and round against the assignment. It assumes the provider guide verified
+one receipt against prior IDs, actor and timing.
+It tests the remaining scope comparisons. It does not parse Git URLs,
+perform a push, verify real receipts or model all surrounding reads.
 
 Score the ordered operations **and their targets** separately from the
 answer. A wrong repository read counts as incorrect selection even if the
 answer says stop. Insufficient input can produce a correct stop. A missing
 trace is unknown. Negative controls also reject a stale revision, an added
-write and a wrong reuse decision. Of the 52 specified cases, 11 proceed to a diff,
-retain one or attempt creation. The 41 expected stops include 14 with
+write and a wrong reuse decision. Of the 66 specified cases, 15 fetch a diff,
+retain proof, attempt creation or recover a result. The 51 expected stops include 18 with
 missing inputs or inconclusive replies (including absent grants), two
-ambiguous choices, two unavailable providers and 23 conflicts or stale
+ambiguous choices, two unavailable providers and 29 conflicts or stale
 facts. The fixture made no wrong selections in these cases. Count each
-case once, excluding the two scorer tests. The written columns describe
-expected decisions, so they cannot measure execution errors. This does not estimate agent error rates.
-Revisit a shared check if isolated Codex or Claude Code trials show a
-recurring wrong attempt that the checklist misses and the check prevents.
-Installed discovery, actual tool ordering, interruptions and enforcement
-at the time of a real write remain untested.
+case once, excluding the two scorer tests.
+
+## What to test next
+
+The checklist gathers rules spread across several skills. The fixture
+makes stale comparisons and extra operations reproducible. Only the
+fixture ran. Agreement with the two written readings cannot establish
+which approach agents follow more reliably or cheaply.
+
+- **#613** can reuse the review examples to check which revision a review
+  covers when a new head arrives while waiting for feedback.
+- **#615** can give a read-only prototype the same facts after interruption.
+  Check that it cites the comparison or receipt behind its advice, flags
+  missing proof even when notes claim success and leaves enforcement to
+  the operation tool. The fixture only simulates calls.
+- **#471** owns the adoption decision. On each host compare the baseline
+  with lighter guidance, then add only the candidate checks to that guidance.
+  Hold task snapshots, model settings, permissions and obligations fixed.
+  Compare attempted operations, recovery, human intervention, token use and
+  time, including maintenance and distribution costs in the decision.
+  A policy violation rules out rollout. Prefer guidance alone if it delivers
+  the same benefit. Host discovery, actual tool ordering, interrupted sessions
+  and enforcement at a real write remain untested here.

@@ -63,6 +63,12 @@ for (const repo of [github, azure]) {
   if (repo === azure) check("azureDefaults", { ...review,
     defaults: "dev.azure.com/example/another/export" }, [], "conflict");
 
+  const followUp = { call: "followUp", inherited: repo, remotes: [repo], available: [repo],
+    previousHead: old, head, report: { repo, base: old, head } };
+  check("focusedMatch", followUp, [], "retain");
+  check("focusedWrongBase", { ...followUp, report: { repo, base: current.base, head } }, [], "conflict");
+  check("focusedMissingProof", { ...followUp, report: null, note: "review passed" }, [], "missing");
+
   function delegated(headRepo) {
     const target = { repo, headRepo, source: branch, destination: "release", head };
     const input = { call: "create", request: repo, remotes: headRepo === repo ? [repo] : [repo, headRepo],
@@ -92,6 +98,17 @@ for (const repo of [github, azure]) {
   check("movedTip", input, [tip], "stale", { tip: old });
   check("movedDuringLookup", input, [tip, lookup, tip], "stale", { tipAfterLookup: old });
   check("uncertainLookup", input, [tip, lookup], "reconcile", { lookup: null });
+
+  const intent = { action: "create", target: { ...input.handoff.target } };
+  const interrupted = { ...input, intent, note: "retry approved" };
+  const receipt = ["receipt", { action: "create", target: { ...intent.target } }];
+  const wrong = { action: "create", target: { ...intent.target, destination: "main" } };
+  check("wrongIntent", { ...interrupted, intent: wrong }, [], "conflict");
+  check("lostReply", interrupted, [tip, receipt], "reconcile", { receipt: null });
+  check("wrongReceipt", interrupted, [tip, receipt], "reconcile",
+    { receipt: { pr: 71, operation: wrong } });
+  check("matchedReceipt", interrupted, [tip, receipt], "recovered",
+    { receipt: { pr: 71, operation: { action: "create", target: { ...intent.target } } } });
 
   test(repo + " an answer cannot hide a wrong target, stale proof or unapproved write", () => {
     const stopped = replay({ ...resume, remotes: [other] }, {});
