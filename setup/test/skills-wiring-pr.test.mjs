@@ -971,7 +971,7 @@ for (const [route, fork] of [[combined.request, false], [publish.request, false]
     state = turn(state, { review, verified: fixed }, "readback", ["publish", fixed]);
     state = turn(state, { review, verified: fixed }, "readback");
     state = turn(state, { ...published, review: { ...review, id: 99 } }, "evidence");
-    state = turn(state, { ...published, thread: { item: { ...item, thread: 99 }, open: true } }, "thread");
+    state = turn(state, { ...published, thread: { ...published.thread, item: { ...item, thread: 99 } } }, "thread");
     const uncertain = turn(state, published, "reply", ["reply", item]);
     turn(uncertain, published, "reply");
     state = turn(state, published, "reply", ["reply", item, 25]);
