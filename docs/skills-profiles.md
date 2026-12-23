@@ -136,6 +136,93 @@ skills/
 
 Custom skills live under `skills/local/<name>`.
 
+### Should skill sources be grouped by role?
+
+Keep the flat tree and use the [role index](skill-composition.md#local-responsibilities)
+and [cross-group references](testing.md#cross-group-references) for navigation
+(#610). For example, start at [pr-create](../skills/local/pr-create/SKILL.md)
+(Capability). Follow the selected service to the
+[GitHub](../skills/local/github-common/references/pr-create.md) or
+[Azure DevOps](../skills/local/azure-devops-common/references/pr-create.md)
+guide (Provider), and the branch check to the
+[shared script](../skills/local/delivery-common/scripts/check-branch-name.mjs)
+(Policy). These are source links for maintainers. A folder would show peers
+in a file browser but still leave this task spread over three roles. A skill
+can have several roles. We checked reachability. Search time is unmeasured.
+
+All four options keep public names and flat Codex and Claude Code catalogs.
+The request and local remote select the service. Start in the caller's
+installation, check its profile or bundle record where present, and stop
+on a missing, excluded, stale or uncertain required target. Never search
+another catalog or switch services to fill a gap.
+
+| Option | How to find the guide and shared check | Cost or failure mode |
+| --- | --- | --- |
+| Flat sources | Find the selected common package by name, then `references/pr-create.md`. Follow the relative script link. | Easy by name. A raw path through a symlink can leave the selected catalog. |
+| Flat with role index | Same lookup. The index also shows responsibilities and related calls. | Maintain the role table when entries change. No distribution change. |
+| Grouped sources, flat distribution | Map each public name to one source folder, then stage selected packages as flat siblings for the same lookup. | Direct links to grouped sources break relative paths. Copies need refreshing. Rewriting links for the grouped tree alone breaks flat copies. |
+| Skill name plus internal path | Bind both targets to entries in this catalog before resolving paths inside them. | Would need one shared ownership and path contract for readers, scripts and export. Bare names do not pull in dependencies. No such resolver was added. |
+
+#### Reproduce the comparison
+
+From the repository root on POSIX with Node 24, run
+`node setup/test/fixtures/skill-layout.mjs`. The [probe](../setup/test/fixtures/skill-layout.mjs)
+uses temporary trees. The following results use the inputs at `30f496f22e88`.
+
+- Place each of the 60 local packages under its primary role from #609,
+  leaving references unchanged. Count each occurrence that the
+  [export parser](../setup/src/skills-export.ts) resolves into another local
+  skill before the move. Skip top-level `evals/` per skill, unresolved paths,
+  paths outside the catalog and internal links. Repeats count, anchors do not
+  change the target. **113 of 142 occurrences failed in 29 of 36 files**.
+  Grouped sources and literal paths through flat directory symlinks to them
+  failed on the same occurrences. Normalizing first in the complete flat
+  view reached all 142. The probe compares device and inode.
+- Deduplicating by ordered package pair gives 59 direct export dependencies,
+  30 across roles. Separately, the [call inventory](../setup/test/skills-current.mjs)
+  has 33 records, 17 across roles, 11 within a role and five external.
+  Neither list enumerates every prerequisite mentioned in prose.
+- With grouped sources, the current [profile resolver](../setup/src/skill-profiles.ts)
+  rejected the GitHub plan. `pr-create/../delivery-common` through a directory
+  symlink looked for the Policy package under Capability. In the opposite case,
+  a GitHub-only view linked to today's flat sources reached an **unselected**
+  `delivery-common` through raw traversal. Normalizing first kept it missing.
+  File existence alone cannot establish membership.
+- On flat sources, normalized links to grouped sources, flat copies from those
+  groups with `base`, and real single-provider exports from flat sources,
+  both service instructions matched their guide. The probe compares entry,
+  guide and checker bytes and runs the checker (`test/layout` exits 0,
+  `-x` exits 3). The script runs use normalized paths.
+
+Local profile counts without / with `base` were GitHub 15 / 58, Azure DevOps
+11 / 54 and both 16 / 59. Exporting each provider alone added
+`delivery-common` and `worktree-runtime-cleanup` (17 and 13 local packages).
+Excluding `delivery-common` from `base,github` failed. Excluding
+`github-common` from `github` succeeded and left `pr-create` without its
+named guide. Stop that operation. Export closure alone cannot validate it.
+
+#### Before reconsidering a move
+
+The shared user view and each project view need separate refreshes. A guide
+edit appeared through a direct link immediately. Moving a source broke its
+old link. A copy retained the original files in both cases. Rebuild copies
+and exports to update them. A flat symlink alias in the source tree would
+fail source validation.
+
+Only revisit a move for a lookup the index cannot serve. First test one
+cross-role chain in an isolated flat distribution. Check fresh Codex and
+Claude Code sessions for discovery, user/project precedence, actual path
+handling, script execution and refresh after rollback. Those host checks
+and Windows link behavior remain unverified. Before moving any files, adapt
+profile lookup, export and path-based tests together. Check the recorded
+base [sensitive paths](../AGENTS.md#delivery-sensitive-paths) against both
+layouts. For example, adding `Capability/` loses the explicit
+`skills/local/pr-create/SKILL.md` match while the Markdown exclusion still
+applies. Land coverage for both paths first. To roll back, restore the
+prior sources, setup and policy together, regenerate each affected scope
+with its original profiles, agents and copy mode, restore prior bundles
+and rules from backup and recheck both guides and the script.
+
 ### GitHub Workflow Composition
 
 Issue tasks use `task-create`, `task-triage`,
