@@ -11,6 +11,16 @@ within the authority it has for a **Task**.
 and the decisions and evidence needed to resume work.
 _Avoid_: Session
 
+**Target context**: The identities and revisions that distinguish what a
+**Task** concerns, as far as they are known for an **Invocation**.
+
+**Task state**: The progress of a **Task**, including completed work,
+pending decisions and the next unfinished step.
+
+**Working memory**: An **Agent**'s editable observations, hypotheses and
+reasons for decisions about a **Task**. A note alone cannot establish a
+result, permission or completed action.
+
 **Plan**: An **Agent**’s current choice of steps for a **Task**, revisable as
 evidence changes.
 _Avoid_: Workflow
