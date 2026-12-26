@@ -20,14 +20,16 @@ or lockfiles, create or switch branches, checkout, commit or push.
 
 1. Check `git status --short --branch`. Before any service access, including
    on resume or after a target change, run
-   `node <target-script> --guide pr-review` and wait. `<target-script>` is
-   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
-   resolved from this skill's directory without following links. Pass only a
-   service, repository or host the user or caller named, as `--help` shows.
-   Continue only on a printed verdict `resolved`, with its target and guide
-   alone. Otherwise stop and report the reason (see `--help`), and ask on
-   `ask`. For a PR URL pass its repository. Reject a foreign URL before
-   reading that target, even if the same PR number exists locally.
+   `node <target-script> --guide pr-review` from the task's checkout and wait.
+   `<target-script>` is the absolute path of
+   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+   resolved from this skill's installed directory without following links.
+   Pass only a service, repository or host the user or caller named, as
+   `--help` shows. Continue only on a printed verdict `resolved`, with its
+   target and guide alone. Otherwise stop and report the reason (see
+   `--help`), and ask on `ask`. For a PR URL pass its repository. Reject a
+   foreign URL before reading that target, even if the same PR number exists
+   locally.
 2. Use existing access only. Apply that guide's identity checks. Accept a PR
    ID, matching URL or, if omitted, the unique PR for the current branch. Ask
    for an ID or URL if unresolved. Bind all reads to that service, repository,

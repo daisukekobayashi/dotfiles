@@ -15,13 +15,13 @@ on delegation. Do not edit, write, install, sign in or start work.
 Follow [Recommendation](../triage-common/references/recommendation.md) from
 the beginning, including the lens check before any operation. At its local
 target step, on every resume too, run `node <target-script> --guide triage`
-and wait. `<target-script>` is
-[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
-resolved from this skill's directory without following links. Pass only a
-service, repository or host the user or caller named, as `--help` shows.
-Continue only on a printed verdict `resolved`, with its target and guide
-alone. Otherwise stop and report the reason (see `--help`), and ask on `ask`.
-Never invoke Review.
+from the task's checkout and wait. `<target-script>` is the absolute path of
+[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+resolved from this skill's installed directory without following links. Pass
+only a service, repository or host the user or caller named, as `--help`
+shows. Continue only on a printed verdict `resolved`, with its target and
+guide alone. Otherwise stop and report the reason (see `--help`), and ask on
+`ask`. Never invoke Review.
 
 Use that guide's Target to finish local resolution. Announce the service
 and target before the first connection, even on resume. Then verify

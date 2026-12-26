@@ -12,13 +12,14 @@ items unless explicitly requested.
 
 1. **Select one target.** On a new request, after interruption or a target
    change, before any service operation run
-   `node <target-script> --guide create` and wait. `<target-script>` is
-   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
-   resolved from this skill's directory without following links. Pass only a
-   service, repository or host the user or caller named, as `--help` shows.
-   Continue only on a printed verdict `resolved`, with its target and guide
-   alone. Otherwise stop and report the reason (see `--help`), and ask on
-   `ask`.
+   `node <target-script> --guide create` from the task's checkout and wait.
+   `<target-script>` is the absolute path of
+   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+   resolved from this skill's installed directory without following links.
+   Pass only a service, repository or host the user or caller named, as
+   `--help` shows. Continue only on a printed verdict `resolved`, with its
+   target and guide alone. Otherwise stop and report the reason (see
+   `--help`), and ask on `ask`.
 
    **Require the service guide even for a draft.** Without it, report the
    missing prerequisite and stop. Do not offer or draft a preview. If file

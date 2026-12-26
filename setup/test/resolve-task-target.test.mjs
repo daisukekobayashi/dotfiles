@@ -134,6 +134,59 @@ test("rewritten and separate push URLs are the ones compared", t => {
   assert.deepEqual(split.candidates.map(c => c.remotes), [["origin"], ["origin"]]);
 });
 
+test("a remote name without a URL is no candidate and does not stop the check", t => {
+  const box = sandbox(t);
+  box.env.GIT_CONFIG_GLOBAL = path.join(box.root, "gitconfig");
+  const global = (...args) => execFileSync("git", ["config", "--file", box.env.GIT_CONFIG_GLOBAL, ...args], { env: box.env });
+  global("remote.origin.prune", "true");
+  global("remote.pulls.fetch", "+refs/pull/*/head:refs/remotes/pulls/*");
+  const valid = run(box, checkout(box, { github: GITHUB }).cwd);
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.deepEqual([valid.result.target, valid.result.unrecognized], [github(), []]);
+  const alone = checkout(box);
+  const asked = run(box, alone.cwd);
+  assert.deepEqual([asked.status, asked.result?.reason, asked.result?.unrecognized], [3, "no-remote", []], asked.stderr);
+  alone.git("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
+  assert.equal(run(box, alone.cwd).result?.reason, "no-remote");
+
+  // A remote that does have a URL is never dropped, wherever the URL is set.
+  const push = checkout(box);
+  push.git("config", "remote.publish.pushurl", "short:example/demo.git");
+  push.git("config", "url.https://github.com/.insteadOf", "short:");
+  const pushed = run(box, push.cwd);
+  assert.equal(pushed.status, 0, pushed.stdout + pushed.stderr);
+  assert.deepEqual([pushed.result.target, pushed.result.candidates[0].remotes], [github(), ["publish"]]);
+  global("remote.shared.url", "https://github.com/example/other.git");
+  const shared = run(box, checkout(box, { github: GITHUB }).cwd);
+  assert.deepEqual([shared.status, shared.result?.reason, shared.result?.unrecognized], [3, "unrecognized-remote", [{ remote: "shared", host: null }]], shared.stderr);
+});
+
+test("a check from inside the skills directory stops, and the repository root still resolves", { skip: process.platform === "win32" }, t => {
+  const box = sandbox(t);
+  const source = checkout(box, { origin: "https://github.com/example/skills-source" }).cwd;
+  for (const name of ["triage-common", "github-common", "azure-devops-common", "task-start"]) {
+    cpSync(path.join(local, name), path.join(source, "skills/local", name), { recursive: true });
+  }
+  // One link per skill, and one link to the whole catalog. No Azure DevOps guide is installed.
+  const each = path.join(box.root, "each/skills");
+  mkdirSync(each, { recursive: true });
+  for (const name of ["triage-common", "github-common", "task-start"]) symlinkSync(path.join(source, "skills/local", name), path.join(each, name));
+  const whole = path.join(box.root, "whole");
+  symlinkSync(each, whole);
+  const task = checkout(box, { origin: GITHUB }).cwd;
+  for (const catalog of [each, whole]) {
+    const absolute = path.join(catalog, relativeScript);
+    for (const script of ["../" + relativeScript, absolute]) {
+      const { status, stdout, stderr } = run(box, path.join(catalog, "task-start"), [], script);
+      assert.deepEqual([status, stdout], [1, ""], script);
+      assert.match(stderr, /task's checkout/);
+    }
+    assert.deepEqual(run(box, task, [], absolute).result.target, github());
+    assert.deepEqual(run(box, source, [], absolute).result.target, github("example/skills-source"));
+  }
+  assert.deepEqual(run(box, source, [], "skills/local/" + relativeScript).result.target, github("example/skills-source"));
+});
+
 test("usage errors and a directory outside Git return no result", t => {
   const box = sandbox(t);
   const { cwd } = checkout(box, { origin: GITHUB });
@@ -150,6 +203,7 @@ test("usage errors and a directory outside Git return no result", t => {
   assert.equal(traversal.status, 2);
   const outside = run({ env: { ...box.env, GIT_CEILING_DIRECTORIES: path.dirname(box.root) } }, box.root);
   assert.deepEqual([outside.status, outside.stdout], [1, ""]);
+  assert.match(outside.stderr, /not a Git checkout/);
 });
 
 test("help covers the options and verdicts briefly and is not a result", t => {
@@ -160,7 +214,7 @@ test("help covers the options and verdicts briefly and is not a result", t => {
     assert.equal(status, 0);
     assert.ok(stdout.length < 1000, `${stdout.length} characters`);
     assert.throws(() => JSON.parse(stdout));
-    for (const word of ["--service", "--repository", "--github-host", "ask", "conflict", "unsupported", "missing-guide", "Exit 1", "Exit 2", "not a result"]) {
+    for (const word of ["--service", "--repository", "--github-host", "ask", "conflict", "unsupported", "missing-guide", "Exit 1", "Exit 2", "not a result", "named remote", "candidates"]) {
       assert.ok(stdout.includes(word), word);
     }
   }
@@ -194,7 +248,7 @@ test("no output holds a credential, and the check only reads local remotes", { s
   assert.deepEqual(tree(), before);
   const calls = readFileSync(log, "utf8").trim().split("\n");
   assert.ok(calls.length > 0);
-  for (const call of calls) assert.match(call, /^git remote(?: get-url (?:--push )?--all -- [a-z]+)?$/);
+  for (const call of calls) assert.match(call, /^git (?:remote(?: get-url (?:--push )?--all -- [a-z]+)?|config --name-only -z --get-regexp \S+)$/);
 });
 
 const skip = process.platform === "win32" && "directory links need privileges on Windows";
@@ -287,7 +341,7 @@ const entries = {
 test("every entry runs the check for its own guide and keeps the stop", () => {
   for (const [entry, guide] of Object.entries(entries)) {
     const text = readFileSync(path.join(local, entry, "SKILL.md"), "utf8").replace(/\s+/g, " ");
-    assert.ok(text.includes(`run \`node <target-script> --guide ${guide}\` and wait. \`<target-script>\` is [\`resolve-task-target.mjs\`](../${relativeScript}) resolved from this skill's directory without following links.`), entry);
+    assert.ok(text.includes(`run \`node <target-script> --guide ${guide}\` from the task's checkout and wait. \`<target-script>\` is the absolute path of [\`resolve-task-target.mjs\`](../${relativeScript}), resolved from this skill's installed directory without following links.`), entry);
     assert.match(text, /Pass only a service, repository or host the user or caller named, as `--help` shows\. Continue only on a printed verdict `resolved`, with its target and guide alone\. Otherwise stop and report the reason \(see `--help`\), and ask on `ask`\./, entry);
     const before = text.slice(0, text.indexOf("--guide " + guide));
     assert.match(before.slice(-260), /resume|after interruption/, `${entry}: resume`);

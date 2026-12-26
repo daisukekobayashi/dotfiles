@@ -51,15 +51,15 @@ names. For a request to use skills without naming one, show `$pr-publish`
 on Codex or `/pr-publish` on Claude Code with the intended target and wait.
 Outcome-only planning and separately authorized direct action stay unchanged.
 
-For each target, from its checkout and before any other operation, on resume
-and after a target change, run `node <target-script> --guide pr-publish` and
-wait. `<target-script>` is
-[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
-resolved from this skill's directory without following links. Pass only a
-service, repository or host the user or caller named, as `--help` shows.
-Continue only on a printed verdict `resolved`, with its target and guide
-alone. Otherwise stop and report the reason (see `--help`), and ask on `ask`.
-Stop if the target conflicts with the delegation. On Azure DevOps read
+For each target, before any other operation, on resume and after a target
+change, run `node <target-script> --guide pr-publish` from the task's checkout
+and wait. `<target-script>` is the absolute path of
+[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+resolved from this skill's installed directory without following links. Pass
+only a service, repository or host the user or caller named, as `--help`
+shows. Continue only on a printed verdict `resolved`, with its target and
+guide alone. Otherwise stop and report the reason (see `--help`), and ask on
+`ask`. Stop if the target conflicts with the delegation. On Azure DevOps read
 `references/context.md` next.
 
 Follow [PR publication](../delivery-common/references/pr-publication.md)

@@ -17,7 +17,7 @@ test("one explicit assessment keeps local findings separate from submission", ()
 });
 
 test("each provider supplies its own evidence and verification limits", () => {
-  assert.match(entry, /Before any service access.*`node <target-script> --guide pr-review` and wait.*Continue only on a printed verdict `resolved`, with its target and guide alone\. Otherwise stop and report the reason/);
+  assert.match(entry, /Before any service access.*`node <target-script> --guide pr-review` from the task's checkout and wait.*Continue only on a printed verdict `resolved`, with its target and guide alone\. Otherwise stop and report the reason/);
   assert.match(entry, /On Azure DevOps.*repository guidance.*On GitHub.*instructions or scripts/);
   const github = read("github-common/references/pr-review.md");
   assert.match(github, /gh repo view.*gh pr view.*gh pr diff.*blocker and stop.*gh pr checks.*reviewThreads.*isResolved.*one level deep/);

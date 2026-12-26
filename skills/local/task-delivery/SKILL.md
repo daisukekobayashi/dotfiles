@@ -18,14 +18,15 @@ Codex:       $task-delivery Azure DevOps Work Item 123
 
 Require at least one actual task in the current repository. Before any service
 access on entry, resume or changed context, run
-`node <target-script> --guide task-delivery` and wait. `<target-script>` is
-[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
-resolved from this skill's directory without following links. Pass only a
-service, repository or host the user or caller named, as `--help` shows.
-Continue only on a printed verdict `resolved`, with its target and guide
-alone. Otherwise stop and report the reason (see `--help`), and ask on `ask`.
-For Azure then read the package's `references/context.md`. Report Azure Boards
-with GitHub repositories and Azure DevOps Server as unsupported.
+`node <target-script> --guide task-delivery` from the task's checkout and
+wait. `<target-script>` is the absolute path of
+[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+resolved from this skill's installed directory without following links. Pass
+only a service, repository or host the user or caller named, as `--help`
+shows. Continue only on a printed verdict `resolved`, with its target and
+guide alone. Otherwise stop and report the reason (see `--help`), and ask on
+`ask`. For Azure then read the package's `references/context.md`. Report Azure
+Boards with GitHub repositories and Azure DevOps Server as unsupported.
 
 Bind the service, repository and issue or Work Item per target. Add the
 worktree, branch, PR, source and target refs and revision as known. Carry this

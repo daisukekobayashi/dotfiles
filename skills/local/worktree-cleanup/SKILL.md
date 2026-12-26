@@ -18,14 +18,15 @@ only the selected guide's **Caller preview**. Neither result grants approval.
 ## Select the provider for this target
 
 Before any service access, including on resume or after a target change, run
-`node <target-script> --guide worktree-cleanup` and wait. `<target-script>` is
-[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
-resolved from this skill's directory without following links. Pass only a
-service, repository or host the user or caller named, as `--help` shows.
-Continue only on a printed verdict `resolved`, with its target and guide
-alone. Otherwise stop and report the reason (see `--help`), and ask on `ask`.
-Inspection still returns the known local inventory with that reason, and marks
-merge and deletion eligibility unverified.
+`node <target-script> --guide worktree-cleanup` from the task's checkout and
+wait. `<target-script>` is the absolute path of
+[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+resolved from this skill's installed directory without following links. Pass
+only a service, repository or host the user or caller named, as `--help`
+shows. Continue only on a printed verdict `resolved`, with its target and
+guide alone. Otherwise stop and report the reason (see `--help`), and ask on
+`ask`. Inspection still returns the known local inventory with that reason,
+and marks merge and deletion eligibility unverified.
 
 For delivery, keep the caller's PR, both repositories and refs, published
 revision and worktree together. Recheck them against local and provider

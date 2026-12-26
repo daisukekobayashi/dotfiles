@@ -19,13 +19,15 @@ files, install dependencies, sign in, fetch branches or create worktrees.
 
 1. Check `git status --short --branch`. Before any service access, including
    on resume or after a target change, run
-   `node <target-script> --guide review` and wait. `<target-script>` is
-   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
-   resolved from this skill's directory without following links. Pass only a
-   service, repository or host the user or caller named, as `--help` shows.
-   Continue only on a printed verdict `resolved`, with its target and guide
-   alone. Otherwise stop and report the reason (see `--help`), and ask on
-   `ask`. Ask for a missing item. Never infer it from the branch.
+   `node <target-script> --guide review` from the task's checkout and wait.
+   `<target-script>` is the absolute path of
+   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+   resolved from this skill's installed directory without following links.
+   Pass only a service, repository or host the user or caller named, as
+   `--help` shows. Continue only on a printed verdict `resolved`, with its
+   target and guide alone. Otherwise stop and report the reason (see
+   `--help`), and ask on `ask`. Ask for a missing item. Never infer it from
+   the branch.
 2. Never invoke another skill to read the item. Follow that guide's Target
    checks before remote reads. Use existing access only. Stop and report any
    identity conflict, access failure or unavailable target. On interruption

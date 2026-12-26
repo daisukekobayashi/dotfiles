@@ -113,7 +113,7 @@ test("delivery starts the worker, then runs the shared understanding before pref
 test("task-delivery binds the service and target before delegating any phase", async () => {
   const root = path.join(repoRoot, "skills/local");
   const entry = flat(await readText(path.join(root, "task-delivery/SKILL.md")));
-  assert.match(entry, /Before any service access on entry, resume or changed context, run `node <target-script> --guide task-delivery` and wait/);
+  assert.match(entry, /Before any service access on entry, resume or changed context, run `node <target-script> --guide task-delivery` from the task's checkout and wait/);
   assert.match(entry, /Continue only on a printed verdict `resolved`, with its target and guide alone\. Otherwise stop and report the reason \(see `--help`\), and ask on `ask`/);
   assert.match(entry, /Bind the service, repository and issue or Work Item per target.*Recheck the current scope, identity, evidence and approvals before action/);
   assert.match(entry, /PR-cycle phase only on GitHub when due.*Automatic discovery or a reference to this file does not select those phases/);

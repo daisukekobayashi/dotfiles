@@ -24,13 +24,15 @@ Keep the selected base, including an existing PR's non-default base.
 
 1. Resolve one target. Check `git status --short --branch`. Before any service
    access, including on resume or after a target change, run
-   `node <target-script> --guide pr-create` and wait. `<target-script>` is
-   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
-   resolved from this skill's directory without following links. Pass only a
-   service, repository or host the user or caller named, as `--help` shows.
-   Continue only on a printed verdict `resolved`, with its target and guide
-   alone. Otherwise stop and report the reason (see `--help`), and ask on
-   `ask`. Stop if the target conflicts with the delegation.
+   `node <target-script> --guide pr-create` from the task's checkout and wait.
+   `<target-script>` is the absolute path of
+   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+   resolved from this skill's installed directory without following links.
+   Pass only a service, repository or host the user or caller named, as
+   `--help` shows. Continue only on a printed verdict `resolved`, with its
+   target and guide alone. Otherwise stop and report the reason (see
+   `--help`), and ask on `ask`. Stop if the target conflicts with the
+   delegation.
    - Stop and report the branch unless it is a **safe branch name** before running any command with it: run `node <script> -- '<branch>'`, where `<script>` is [`check-branch-name.mjs`](../delivery-common/scripts/check-branch-name.mjs) resolved from this skill's directory, and continue only on exit 0. Write a name into this or any command only when it uses solely ASCII letters, digits, `/`, `.`, `_`, and `-`; any other name is not safe, without running the check.
    - Read only the printed guide and apply its numbered instructions at the
      corresponding steps. For the GitHub guide, `<push-script>` is

@@ -5,7 +5,7 @@
 // maintainers.
 //
 // The script's own path selects the installation it checks, so callers use the
-// path in their skill catalog. A path through a skill link's target would check
+// absolute path in their skill catalog, from the task's checkout. A path through a skill link's target would check
 // the source directory instead.
 //
 // It reads the remotes' fetch and push URLs after `insteadOf` rewriting, the
@@ -29,8 +29,8 @@
 //   installationRecord  null before the guide check, then "listed", "not-listed",
 //                       "unreadable", or "none" when no record was found
 //   candidates          each distinct target with the `remotes` that name it
-//   unrecognized        each other {remote, host}; host is null when the URL has
-//                       no readable host, and a recognized host here means a URL
+//   unrecognized        each other {remote, host}; host is null when the URL or
+//                       its host cannot be read, and a recognized host here means a URL
 //                       shape that names no repository
 // Names come from Git configuration, so callers treat them as data. No URL is
 // printed, since one may hold credentials. Exit 1 and 2 print no JSON; Node also
@@ -140,6 +140,7 @@ const HELP = `From the task's checkout: resolve-task-target.mjs --guide <name> [
 Pass only what was named, never a guess from a number, branch or package.
   --service github|azure-devops
   --repository [<host>/]<owner>/<repo>, or <org>/<project>/<repo> on Azure DevOps
+                 For a named remote, pass its repository from candidates.
   --github-host <remote host> <GitHub host>   as the user stated for this request
 Values: ASCII letters, digits and . _ - / : % only. Percent-encode the rest.
 Exit 0: verdict resolved. Exit 3: another verdict, with its reason:
@@ -148,7 +149,7 @@ Exit 0: verdict resolved. Exit 3: another verdict, with its reason:
   conflict       what was named matches no remote
   unsupported    no recognized host; the user may state its GitHub host
   missing-guide  that service's guide is not in this installation
-Exit 1: could not run, such as outside a Git checkout. Exit 2: wrong options.
+Exit 1: could not run; stderr says why. Exit 2: wrong options.
 This help is not a result.
 `;
 
@@ -190,15 +191,27 @@ const parseArguments = (args) => {
   return options;
 };
 
-const git = (...args) => {
+// On Windows, keep the search for git out of the checkout's own directory.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
+const stop = (reason) => {
+  process.stderr.write(`check could not run: ${reason}\n`);
+  process.exit(1);
+};
+
+// Returns null for an exit status listed in `none`. git's own message is never
+// repeated, since it can hold a URL with credentials.
+const git = (args, none = []) => {
   try {
-    return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).split("\n").filter(Boolean);
-  } catch {
-    // git's own message can repeat a URL with credentials.
-    process.stderr.write(`check could not run: git ${args.slice(0, 2).join(" ")} failed; run it inside a Git checkout\n`);
-    process.exit(1);
+    return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (error) {
+    if (none.includes(error.status)) return null;
+    if (error.code === "ENOENT") stop("git was not found");
+    return stop(args.length === 1 ? "this is not a Git checkout, or git cannot read it" : `git ${args.slice(0, 2).join(" ")} failed in this checkout`);
   }
 };
+
+const lines = (text) => (text ?? "").split("\n").filter(Boolean);
 
 // The host a URL connects to, with the port when it is not the scheme's
 // default, which the parser above drops.
@@ -224,15 +237,28 @@ const targetOf = (url, host, hosts) => {
 
 const identity = ({ service, remotes, ...names }) => [service, ...Object.values(names)].join("/").toLowerCase();
 
+// `git remote` also lists a name that only has settings such as prune or fetch,
+// and for a name without a fetch URL get-url fails or prints the name itself.
+// Returns [] for a remote without a URL, and [null] for a URL that get-url does
+// not read, such as one set only in the user's global configuration.
+const urlsOf = (remote, keys) => {
+  const fetches = keys.has(`remote.${remote}.url`);
+  const read = (...options) => lines(git(["remote", "get-url", ...options, "--all", "--", remote], [2, 128]));
+  const urls = [...read(), ...read("--push")].filter((url) => fetches || url !== remote);
+  return urls.length === 0 && (fetches || keys.has(`remote.${remote}.pushurl`)) ? [null] : [...new Set(urls)];
+};
+
 const readRemotes = (hosts) => {
   const candidates = new Map();
   const unrecognized = new Map();
   const seenHosts = new Set();
-  for (const remote of git("remote")) {
-    for (const url of new Set([...git("remote", "get-url", "--all", "--", remote), ...git("remote", "get-url", "--push", "--all", "--", remote)])) {
-      const host = hostOf(url);
+  const names = lines(git(["remote"]));
+  const keys = new Set((git(["config", "--name-only", "-z", "--get-regexp", "^remote\\..*\\.(url|pushurl)$"], [1]) ?? "").split("\0"));
+  for (const remote of names) {
+    for (const url of urlsOf(remote, keys)) {
+      const host = url && hostOf(url);
       seenHosts.add(host);
-      const target = targetOf(url, host, hosts);
+      const target = url && targetOf(url, host, hosts);
       if (target) {
         const entry = candidates.get(identity(target)) ?? { ...target, remotes: [] };
         if (!entry.remotes.includes(remote)) entry.remotes.push(remote);
@@ -269,6 +295,18 @@ const decide = ({ candidates, unrecognized, seenHosts }, { hosts, repository, "-
 // skill to its source, where a package that is not installed still exists.
 const catalog = path.resolve(path.dirname(process.argv[1]), "..", "..");
 
+// In the skills directory the checkout is the skills' own repository, not the
+// task's. Its root stays usable, since that repository can be the target.
+const stopInSkills = () => {
+  const cwd = realpathSync.native(process.cwd());
+  for (const root of [catalog, path.resolve(realpathSync.native(process.argv[1]), "../../..")]) {
+    const relative = path.relative(realpathSync.native(root), cwd);
+    if (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
+      stop("the current directory is inside the skills directory; run it from the task's checkout, at its root");
+    }
+  }
+};
+
 const recordState = (name) => {
   const parent = path.dirname(realpathSync(catalog));
   const file = [
@@ -300,6 +338,7 @@ if (process.argv.includes("--help")) {
   process.exit(0);
 }
 const options = parseArguments(process.argv.slice(2));
+stopInSkills();
 const remotes = readRemotes(options.hosts);
 const decision = decide(remotes, options);
 const result = {

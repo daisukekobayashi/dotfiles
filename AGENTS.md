@@ -80,6 +80,7 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/change-adversarial-review/evals/evals.json`
 - add `skills/local/task-triage/SKILL.md`
 - add `skills/local/task-triage/evals/evals.json`
+- add `skills/local/task-triage/evals/stage_gh.py`
 - add `skills/local/task-triage/evals/files/tasklet/bin/gh`
 - add `skills/local/verification-audit/evals/evals.json`
 - add `skills/local/verification-audit/evals/grade_gate.py`

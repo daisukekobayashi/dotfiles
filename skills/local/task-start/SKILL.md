@@ -40,16 +40,17 @@ fails or is prohibited. Always return the item ID, observed GitHub
 1. **Verify the local target.** On every new or resumed request, including
    after interruption, and whenever the target changes, evidence is stale or
    fresh readiness is requested, before any provider operation run
-   `node <target-script> --guide start` and wait. `<target-script>` is
-   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
-   resolved from this skill's directory without following links. Pass only a
-   service, repository or host the user or caller named, as `--help` shows.
-   Continue only on a printed verdict `resolved`, with its target and guide
-   alone. Otherwise stop and report the reason (see `--help`), and ask on
-   `ask`. Never batch a service read with this check. A prior context receipt
-   or a pending read cannot replace it. Recheck the request, scope and IDs.
-   Ask for a missing item. Never guess it from the branch. Complete the
-   guide's Target checks before fetching.
+   `node <target-script> --guide start` from the task's checkout and wait.
+   `<target-script>` is the absolute path of
+   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+   resolved from this skill's installed directory without following links.
+   Pass only a service, repository or host the user or caller named, as
+   `--help` shows. Continue only on a printed verdict `resolved`, with its
+   target and guide alone. Otherwise stop and report the reason (see
+   `--help`), and ask on `ask`. Never batch a service read with this check. A
+   prior context receipt or a pending read cannot replace it. Recheck the
+   request, scope and IDs. Ask for a missing item. Never guess it from the
+   branch. Complete the guide's Target checks before fetching.
 
 2. Collect the guide's Evidence for every requested item. Even for one
    item, check `git worktree list --porcelain` and fresh PR data. After
