@@ -26,7 +26,7 @@ function checkout({ root, env }, remotes = {}) {
   const cwd = mkdtempSync(path.join(root, "checkout-"));
   const git = (...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", timeout: 10000 });
   git("init", "-q", "--template=");
-  for (const [name, url] of Object.entries(remotes)) git("remote", "add", name, url);
+  for (const [name, url] of Object.entries(remotes)) git("remote", "add", "--", name, url);
   return { cwd, git };
 }
 
@@ -123,6 +123,42 @@ test("a host stated for the request maps an alias, an Enterprise host or a custo
     ["--github-host", "one", "ghe.example.com", "--github-host", "two", "ghe.example.com"], "resolved", null, ghe);
 });
 
+test("an SSH alias with an underscore is named and can be stated", t => {
+  const map = ["--github-host", "GitHub_Work", "github.com"];
+  for (const url of ["git@github_work:example/demo.git", "GitHub_Work:example/demo", "ssh://git@github_work/example/demo.git",
+    "ssh://github_work:22/example/demo", "git+ssh://git@github_work/example/demo", "ssh+git://git@github_work/example/demo"]) {
+    const { unrecognized } = expectVerdict(t, { origin: url }, [], "unsupported", "unrecognized-host");
+    assert.deepEqual(unrecognized, [{ remote: "origin", host: "github_work" }], url);
+    expectVerdict(t, { origin: url }, map, "resolved", null, github());
+  }
+  expectVerdict(t, { origin: "git@github_work:mona_acme/demo.git", upstream: "https://github.com/acme/demo" },
+    [...map, "--repository", "mona_acme/demo"], "resolved", null, github("mona_acme/demo"));
+  const port = { origin: "ssh://git@github_work:2222/example/demo" };
+  assert.equal(expectVerdict(t, port, [], "unsupported", "unrecognized-host").unrecognized[0].host, "github_work:2222");
+  expectVerdict(t, port, map, "conflict", "not-in-remotes");
+  // Only an SSH host can be an alias, and an ambiguous URL still has no host.
+  const login = withLogin("sekret", "github_work/example/demo");
+  for (const url of ["https://github_work/example/demo", "http://github_work/example/demo", "git://github_work/example/demo", login,
+    login.replace("https", "ssh"), "ssh://git@github%5fwork/example/demo", "ssh://git@a%2fb@github_work/example/demo", "-github_work:example/demo",
+    "git@-github_work:example/demo", "ssh://-github_work/example/demo", "git@github_work:example/demo#x", "git@github_work:example/demo?x",
+    "git@github_work:example\\demo", "git@github_work:example/de mo", "github_work::example/demo", "git_hub://github.com/example/demo"]) {
+    const { unrecognized } = expectVerdict(t, { origin: url }, [], "unsupported", "unrecognized-host");
+    assert.deepEqual(unrecognized, [{ remote: "origin", host: null }], url);
+    expectVerdict(t, { origin: url }, map, "conflict", "not-in-remotes");
+  }
+  // Without its scheme, a URL's login sits where an alias would; it must not be shown as one.
+  const bare = withLogin("x", "github.com/example/demo").replace("https://user", "sekret_token");
+  for (const url of [bare, "ssh://" + bare, "git@" + bare]) {
+    const box = sandbox(t);
+    const { stdout, result } = run(box, checkout(box, { origin: url }).cwd);
+    assert.deepEqual(result.unrecognized, [{ remote: "origin", host: null }]);
+    assert.doesNotMatch(stdout, /sekret/);
+  }
+  // A path before the colon is a local path, and a name like a known host is not that host.
+  assert.equal(expectVerdict(t, { origin: "dir_a/b:example/demo" }, [], "unsupported", "unrecognized-host").unrecognized[0].host, null);
+  assert.equal(expectVerdict(t, { origin: "git@a_b.ghe.com:example/demo" }, [], "unsupported", "unrecognized-host").unrecognized[0].host, "a_b.ghe.com");
+});
+
 test("an Enterprise Managed User owner resolves on every GitHub host", t => {
   const managed = github("mona_acme/demo");
   for (const url of ["git@github.com:mona_acme/demo.git", "https://github.com/mona_acme/demo.git"]) {
@@ -198,12 +234,18 @@ test("a check from inside the skills directory stops, and the repository root st
     for (const script of ["../" + relativeScript, absolute]) {
       const { status, stdout, stderr } = run(box, path.join(catalog, "task-start"), [], script);
       assert.deepEqual([status, stdout], [1, ""], script);
-      assert.match(stderr, /task's checkout/);
+      assert.match(stderr, /task's checkout, outside that directory.*root is the skills directory is not supported/);
     }
     assert.deepEqual(run(box, task, [], absolute).result.target, github());
     assert.deepEqual(run(box, source, [], absolute).result.target, github("example/skills-source"));
   }
   assert.deepEqual(run(box, source, [], "skills/local/" + relativeScript).result.target, github("example/skills-source"));
+  // A repository whose root is the catalog stops too, and is told why.
+  const { cwd: root } = checkout(box, { origin: GITHUB });
+  cpSync(path.join(local, "triage-common"), path.join(root, "triage-common"), { recursive: true });
+  const atRoot = run(box, root, ["--repository", "example/demo"], path.join(root, relativeScript));
+  assert.deepEqual([atRoot.status, atRoot.stdout], [1, ""]);
+  assert.match(atRoot.stderr, /root is the skills directory is not supported/);
 });
 
 test("usage errors and a directory outside Git return no result", t => {
@@ -212,7 +254,7 @@ test("usage errors and a directory outside Git return no result", t => {
   for (const args of [["--unknown"], [withLogin("sekret", "github.com/example/demo")], ["--guide", "start"], ["--service", "gitlab"], ["--service"],
     ["--repository", "demo"], ["--repository", withLogin("sekret", "github.com/example/demo")], ["--repository", "a%2Fb/c"], ["--repository", "a//b"],
     ["--github-host", "gh-work"], ["--github-host", "github.com", "ghe.example.com"], ["--github-host", "gh-work", "dev.azure.com"],
-    ["--github-host", "gh work", "ghe.example.com"], ["--github-host", "a", "b", "--github-host", "A", "c"]]) {
+    ["--github-host", "gh work", "ghe.example.com"], ["--github-host", "gh-work", "ghe_example.com"], ["--github-host", "-gh_work", "ghe.example.com"], ["--github-host", "a", "b", "--github-host", "A", "c"]]) {
     const { status, stdout, stderr } = run(box, cwd, args);
     assert.equal(status, 2, args.join(" "));
     assert.equal(stdout, "");

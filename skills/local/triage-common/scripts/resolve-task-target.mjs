@@ -136,6 +136,9 @@ const parseAzure = (url, literalRepoName) => {
 
 const DEFAULT_PORTS = { https: "443", http: "80", ssh: "22", "git+ssh": "22", "ssh+git": "22", git: "9418" };
 const HOST_ARGUMENT = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d+)?$/;
+// An SSH host alias can also hold `_`, which the parser above refuses.
+const ALIAS_ARGUMENT = /^[a-z0-9_](?:[a-z0-9._-]*[a-z0-9_])?(?::\d+)?$/;
+const SSH_ALIAS = new RegExp(`^((?:(?:ssh|git\\+ssh|ssh\\+git)://)?(?:${USERNAME}@)?)([a-z0-9_][a-z0-9._-]*)(?=[:/])`, "i");
 const PACKAGES = { github: "github-common", "azure-devops": "azure-devops-common" };
 
 const HELP = `From the task's checkout: resolve-task-target.mjs --guide <name> [options]
@@ -173,7 +176,7 @@ const parseArguments = (args) => {
     if (values.length !== arity) usage(`missing value for ${name}`);
     if (name === "--github-host") {
       const [from, to] = values.map((value) => value.toLowerCase());
-      if (!HOST_ARGUMENT.test(from) || !HOST_ARGUMENT.test(to)) usage("--github-host needs two host names");
+      if (!ALIAS_ARGUMENT.test(from) || !HOST_ARGUMENT.test(to)) usage("--github-host needs two host names");
       if (isGithub(from) || isAzure(from) || isAzure(to)) usage("--github-host cannot map a recognized host or name an Azure DevOps host");
       if (options.hosts.has(from)) usage(`repeated --github-host for ${from}`);
       options.hosts.set(from, to);
@@ -215,13 +218,23 @@ const git = (args, none = []) => {
 
 const lines = (text) => (text ?? "").split("\n").filter(Boolean);
 
+// Puts a plain name in place of an SSH alias with `_`, so that the parser still
+// checks the rest of the URL. Returns that URL and the alias, if there was one.
+// With an `@` after it, the name can be a login or a token, so it is no alias.
+const replaceAlias = (url) => {
+  const [prefix, start, alias] = url.match(SSH_ALIAS) ?? [];
+  return alias?.includes("_") && !url.includes("@", prefix.length) ? { url: `${start}alias${url.slice(prefix.length)}`, alias: alias.toLowerCase() } : { url };
+};
+
 // The host a URL connects to, with the port when it is not the scheme's
 // default, which the parser above drops.
-const hostOf = (url) => {
+const hostOf = (remoteUrl) => {
+  const { url, alias } = replaceAlias(remoteUrl);
   const parts = splitUrl(url);
   if (!parts) return null;
+  const host = alias ?? parts.host;
   const port = parts.scheme === "scp" ? undefined : url.match(/^[^/]*\/\/[^/]*?:(\d+)\//)?.[1];
-  return port && Number(port) !== Number(DEFAULT_PORTS[parts.scheme]) ? `${parts.host}:${port}` : parts.host;
+  return port && Number(port) !== Number(DEFAULT_PORTS[parts.scheme]) ? `${host}:${port}` : host;
 };
 
 const targetOf = (url, host, hosts) => {
@@ -233,7 +246,7 @@ const targetOf = (url, host, hosts) => {
     return { service: "azure-devops", organization, project, repository };
   }
   const github = isGithub(host ?? "") ? host : hosts.get(host);
-  const parsed = github && parseGithub(url);
+  const parsed = github && parseGithub(replaceAlias(url).url);
   return parsed ? { service: "github", host: github, repository: `${parsed.owner}/${parsed.repo}` } : null;
 };
 
@@ -298,13 +311,14 @@ const decide = ({ candidates, unrecognized, seenHosts }, { hosts, repository, "-
 const catalog = path.resolve(path.dirname(process.argv[1]), "..", "..");
 
 // In the skills directory the checkout is the skills' own repository, not the
-// task's. Its root stays usable, since that repository can be the target.
+// task's. That repository can still be the target from outside the directory, so
+// one whose root is the skills directory is not supported.
 const stopInSkills = () => {
   const cwd = realpathSync.native(process.cwd());
   for (const root of [catalog, path.resolve(realpathSync.native(process.argv[1]), "../../..")]) {
     const relative = path.relative(realpathSync.native(root), cwd);
     if (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
-      stop("the current directory is inside the skills directory; run it from the task's checkout, at its root");
+      stop("the current directory is inside the skills directory; run it from the task's checkout, outside that directory (a repository whose root is the skills directory is not supported)");
     }
   }
 };
