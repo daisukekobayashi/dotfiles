@@ -123,6 +123,25 @@ test("a host stated for the request maps an alias, an Enterprise host or a custo
     ["--github-host", "one", "ghe.example.com", "--github-host", "two", "ghe.example.com"], "resolved", null, ghe);
 });
 
+test("an Enterprise Managed User owner resolves on every GitHub host", t => {
+  const managed = github("mona_acme/demo");
+  for (const url of ["git@github.com:mona_acme/demo.git", "https://github.com/mona_acme/demo.git"]) {
+    expectVerdict(t, { origin: url }, [], "resolved", null, managed);
+    expectVerdict(t, { origin: url }, ["--repository", "mona_acme/demo"], "resolved", null, managed);
+  }
+  const fork = { origin: "git@github.com:mona_acme/demo.git", upstream: "https://github.com/acme/demo" };
+  expectVerdict(t, fork, [], "ask", "several-candidates");
+  expectVerdict(t, fork, ["--repository", "mona_acme/demo"], "resolved", null, managed);
+  expectVerdict(t, fork, ["--repository", "acme/demo"], "resolved", null, github("acme/demo"));
+  expectVerdict(t, { origin: "https://corp.ghe.com/mona_acme/demo" }, [], "resolved", null, github("mona_acme/demo", "corp.ghe.com"));
+  expectVerdict(t, { origin: "git@gh-work:mona_acme/demo.git" }, ["--github-host", "gh-work", "ghe.example.com"], "resolved", null,
+    github("mona_acme/demo", "ghe.example.com"));
+  for (const owner of ["_acme", "-acme", "mona.acme"]) {
+    const { unrecognized } = expectVerdict(t, { origin: `https://github.com/${owner}/demo` }, [], "unsupported", "unrecognized-host");
+    assert.deepEqual(unrecognized, [{ remote: "origin", host: "github.com" }], owner);
+  }
+});
+
 test("rewritten and separate push URLs are the ones compared", t => {
   const box = sandbox(t);
   const { cwd, git } = checkout(box, { origin: "short:example/demo.git" });
@@ -317,20 +336,28 @@ test("an exported provider bundle resolves its own guide and record", { skip }, 
   assert.equal(run(box, checkout(box, { origin: GITHUB }).cwd, [], script).result.verdict, "missing-guide");
 });
 
-test("the URL parser is the same bytes as in the push target check", () => {
+test("the URL parser differs from the push target check only in the owner rule", () => {
   const parser = file => {
     const text = readFileSync(path.join(local, file), "utf8");
     const start = text.indexOf("const stripSuffix");
     const after = file.startsWith("delivery-common") ? "const remoteUrls" : "const DEFAULT_PORTS";
     const end = text.indexOf(after);
     assert.ok(start > 0 && end > start, `${file}: parser markers`);
-    const names = ["SAFE_OWNER", "SAFE_REPO"].map(name => text.match(new RegExp(`^const ${name} = .*$`, "m"))?.[0]);
-    assert.ok(names.every(Boolean), `${file}: name patterns`);
+    // Each file defines each pattern once, so the line compared is the one in use.
+    const [owner, repo] = ["SAFE_OWNER", "SAFE_REPO"].map(name => {
+      const found = text.match(new RegExp(`^.*\\b${name} =.*$`, "gm"));
+      assert.equal(found?.length, 1, `${file}: ${name}`);
+      return found[0];
+    });
     const block = text.slice(start, end);
     for (const name of ["splitUrl", "parseGithub", "decode", "parseAzure"]) assert.ok(block.includes(`const ${name} = `), `${file}: ${name}`);
-    return [...names, block].join("\n");
+    return { owner, rest: [repo, block].join("\n") };
   };
-  assert.equal(parser(relativeScript), parser("delivery-common/scripts/check-push-target.mjs"));
+  const resolver = parser(relativeScript);
+  const push = parser("delivery-common/scripts/check-push-target.mjs");
+  assert.equal(resolver.owner, "const SAFE_OWNER = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;");
+  assert.equal(push.owner, "const SAFE_OWNER = /^[A-Za-z0-9][A-Za-z0-9-]*$/;");
+  assert.equal(resolver.rest, push.rest);
 });
 
 const entries = {

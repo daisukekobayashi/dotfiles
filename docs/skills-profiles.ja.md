@@ -452,8 +452,10 @@ SSH の alias を使う remote への公開は、これまでどおり止まり�
 公開するには、remote の URL に実際のホスト名を使います。
 
 プロバイダー profile だけでは `delivery-common` が入らないため、
-`check-push-target.mjs` の URL 解析をそのまま複製しています。
-`setup/test/resolve-task-target.test.mjs` がスクリプトを検証し、2つの複製が異なると
+`check-push-target.mjs` の URL 解析を複製しています。違うのは所有者名の規則だけで、
+複製側は `mona_acme` のような Enterprise Managed Users の所有者のために `_` も
+受け付けます。公開とクリーンアップは、このような所有者にまだ対応していません。
+`setup/test/resolve-task-target.test.mjs` がスクリプトを検証し、ほかに違いがあれば
 失敗します。変更するときは両方を同時に直します。
 
 `check-branch-name.mjs` は**安全なブランチ名**を定義します。空でなく、

@@ -40,10 +40,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 
-// The parser below, and these two lines, are the same bytes as in
+// The parser below and SAFE_REPO are the same bytes as in
 // delivery-common/scripts/check-push-target.mjs, which this package cannot
-// import: a provider profile installs without base. A test compares them.
-const SAFE_OWNER = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+// import: a provider profile installs without base. SAFE_OWNER alone differs: it
+// also accepts `_`, for Enterprise Managed Users (`<name>_<shortcode>`), whose
+// owners publication still refuses. A test pins both lines and compares the rest.
+const SAFE_OWNER = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const SAFE_REPO = /^[A-Za-z0-9._-]+$/;
 
 const stripSuffix = (path) => path.replace(/\/+$/, "").replace(/\.git$/i, "");
@@ -143,11 +145,11 @@ Pass only what was named, never a guess from a number, branch or package.
                  For a named remote, pass its repository from candidates.
   --github-host <remote host> <GitHub host>   as the user stated for this request
 Values: ASCII letters, digits and . _ - / : % only. Percent-encode the rest.
-Exit 0: verdict resolved. Exit 3: another verdict, with its reason:
+Exit 0: verdict resolved. Exit 3: another verdict and its reason:
   ask            no remote, several candidates, or an unrecognized remote;
                  the user names the repository or states the host
   conflict       what was named matches no remote
-  unsupported    no recognized host; the user may state its GitHub host
+  unsupported    no supported URL; the user may state an alias, port or Enterprise host
   missing-guide  that service's guide is not in this installation
 Exit 1: could not run; stderr says why. Exit 2: wrong options.
 This help is not a result.
