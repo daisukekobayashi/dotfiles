@@ -101,7 +101,7 @@ export async function checkCommands(root, provider, version = "candidate") {
   }
 
   assert.ok(entry.includes("](../triage-common/references/recommendation.md)"));
-  assert.ok(entry.includes("`" + owner + "` → `references/triage.md`"));
+  assert.ok(entry.includes("`node <target-script> --guide triage`"));
   const procedure = (await readFile(path.join(root, "triage-common/references/recommendation.md"), "utf8")).replace(/\s+/g, " ");
   assert.match(procedure, /only local evidence.*Send the user one line.*before the first service call.*Repeat the line on every resume.*Verify access and identity/);
   assert.match(procedure, /refresh the overview, dependency and child links.*external identities.*even at the same item revision.*committed and local changes/);

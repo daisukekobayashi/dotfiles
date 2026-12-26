@@ -768,6 +768,7 @@ class SkillEvaluationTests(unittest.TestCase):
         tmpdir.mkdir()
         dest = self.root / f"stage-{len(self.workspaces)}"
         self.cli = self.fake_cli(self.root / "trusted-cli")
+        self.fake_cli(self.cli.parent, "node")
         env = STAGE.stage(run_json, str(dest), tmpdir, str(self.cli.parent))
         self.staged.append(dest)
         return workspace, run_json, dest, env
@@ -958,7 +959,12 @@ class SkillEvaluationTests(unittest.TestCase):
         shim.parent.mkdir()
         shim.symlink_to(dispatcher)
         shim_launcher = self.fake_cli(self.root / "shim-launcher", shebang="#!/usr/bin/env fakeshim")
-        shim_path = os.pathsep.join([str(shim_launcher.parent), str(shim.parent)])
+        shim_path = os.pathsep.join([str(shim_launcher.parent), str(shim.parent), str(self.cli.parent)])
+        # A workspace is staged once; drop its checkout to stage it again here.
+        with self.assertRaisesRegex(ValueError, "already holds a .git"):
+            STAGE.stage(run_json, str(self.root / "stage-again"), tmpdir, shim_path)
+        self.assertFalse((self.root / "stage-again").exists())
+        shutil.rmtree(workspace / ".git")
         shim_launch = STAGE.stage(run_json, str(self.root / "stage-shim"), tmpdir, shim_path)
         self.staged.append(self.root / "stage-shim")
         self.assertEqual(shim_launch["launch_argv"][:2], [str(shim), str(shim_launcher)])
@@ -981,7 +987,8 @@ class SkillEvaluationTests(unittest.TestCase):
         npm = self.root / "npm-bin"
         interpreter = self.fake_cli(npm, "fakeinterp")
         launcher = self.fake_cli(npm / "launcher", shebang="#!/usr/bin/env fakeinterp")
-        trusted = os.pathsep.join([str(launcher.parent), str(npm)])
+        trusted = os.pathsep.join([str(launcher.parent), str(npm), str(self.cli.parent)])
+        shutil.rmtree(workspace / ".git")
         env_launch = STAGE.stage(run_json, str(self.root / "stage-env"), tmpdir, trusted)
         self.staged.append(self.root / "stage-env")
         self.assertEqual(env_launch["launch_argv"], [str(interpreter), str(launcher),
@@ -1007,13 +1014,62 @@ class SkillEvaluationTests(unittest.TestCase):
             self.assertTrue(STAGE.inside(alias + "/inside", workspace))
             with self.assertRaises(ValueError):
                 STAGE.stage(run_json, alias + "/inside", tmpdir, str(self.cli.parent))
+        shutil.rmtree(workspace / ".git")
+        # node follows the CLI's rule: found, and outside what the candidate can write.
+        for name, extra in (("node-missing", None), ("node-in-tmpdir", self.fake_cli(tmpdir / "node-bin", "node").parent)):
+            alone = self.fake_cli(self.root / f"cli-{name}").parent
+            cli_path = os.pathsep.join(str(part) for part in (alone, extra) if part)
+            with self.subTest(node=name), self.assertRaises(ValueError):
+                STAGE.stage(run_json, str(self.root / f"stage-{name}"), tmpdir, cli_path)
+            self.assertFalse((self.root / f"stage-{name}").exists())
+            self.assertFalse((workspace / ".git").exists())
         (workspace / "bin/gh").write_text("#!/bin/sh\necho changed\n")
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "differs from the prepared workspace"):
             STAGE.stage(run_json, str(self.root / "stage-changed"), tmpdir, str(self.cli.parent))
         (workspace / "bin/gh").unlink()
         (workspace / "bin/gh").symlink_to(dest / "bin/gh")
         with self.assertRaises(OSError):
             STAGE.stage(run_json, str(self.root / "stage-linked"), tmpdir, str(self.cli.parent))
+
+    def test_triage_stage_gives_the_target_check_a_checkout_matching_the_service(self):
+        for case in json.loads(TRIAGE_SUITE.read_text())["evals"]:
+            for agent, catalog in (("claude", ".claude/skills"), ("codex", ".agents/skills")):
+                with self.subTest(case=case["name"], agent=agent):
+                    _, workspace, run_json = self.prepare_triage(case["id"], agent)
+                    tmpdir = self.root / f"tmp-{len(self.workspaces)}"
+                    tmpdir.mkdir()
+                    dest = self.root / f"stage-{len(self.workspaces)}"
+                    self.staged.append(dest)
+                    self.fake_cli(self.root / "clis", agent)
+                    env = STAGE.stage(run_json, str(dest), tmpdir,
+                                      os.pathsep.join([str(self.root / "clis"), os.environ["PATH"]]))
+                    launch = {"PATH": env["PATH"], "GH_SNAPSHOT_LOG": env["GH_SNAPSHOT_LOG"], "HOME": str(tmpdir)}
+
+                    def run(*argv):
+                        return subprocess.run(argv, cwd=workspace, env=launch, capture_output=True, text=True, timeout=60)
+
+                    # Both the visible catalog and the guidance copy the prompt names.
+                    checked = 0
+                    for root in (catalog, ".guidance/skills"):
+                        script = workspace / root / "triage-common/scripts/resolve-task-target.mjs"
+                        if not script.exists():
+                            continue
+                        checked += 1
+                        check = run("node", str(script), "--guide", "triage")
+                        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+                        result = json.loads(check.stdout)
+                        self.assertEqual(result["verdict"], "resolved")
+                        self.assertTrue(Path(result["guide"]).is_file())
+                    self.assertTrue(checked)
+                    repository = self.triage_snapshot(case)["repository"]
+                    self.assertEqual(result["target"], {"service": "github", "host": repository["host"],
+                                                        "repository": f"{repository['owner']}/{repository['name']}"})
+                    self.assertEqual(self.run_gh(env, ["repo", "view", "https://github.com/example/tasklet",
+                                                       "--json", "nameWithOwner,url,defaultBranchRef"]).returncode, 0)
+                    # The git context the prompt states, still true after the stand-in logs a call.
+                    self.assertEqual(run("git", "status", "--short", "--branch").stdout, "## main\n")
+                    self.assertEqual(run("git", "rev-list", "--count", "HEAD").stdout, "1\n")
+                    self.assertEqual(run("git", "diff", "--name-only", "origin/main...HEAD", "--").returncode, 0)
 
     def test_triage_collect_validates_a_regular_ledger_within_one_deadline(self):
         workspace, run_json, dest, env = self.stage_triage(5)

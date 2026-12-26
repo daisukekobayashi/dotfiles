@@ -427,6 +427,37 @@ delivery 以外のスキルも使うため、スクリプトを呼ぶスキル�
 - スクリプトや `node` がない場合や想定外の終了コードの場合は、呼び出し側の
   手順を止めます。確認なしの経路には戻りません。
 
+`resolve-task-target.mjs` だけは置き場所が異なり、
+`skills/local/triage-common/scripts/` にあります。両方のプロバイダー profile に
+含まれるため、[単体で動く3つのスキル](#単体で動く読み取り系スキル)が `base` なしで
+実行できます。`task-create`、`task-delivery`、`task-spec-review`、`task-start`、
+`task-triage`、`pr-create`、`pr-publish`、`pr-review`、`worktree-cleanup` が、
+最初にサービスへ接続する前、再開時、対象の変更後に実行します。作業場所の remote、
+導入済みのガイド、profile または bundle の記録を読み、結果を1つの JSON で出力します。
+`resolved` ならサービス、リポジトリ、ガイドを示し（終了コード 0）、それ以外は `ask`、
+`conflict`、`unsupported`、`missing-guide` のいずれかです（終了コード 3）。
+`--help` はオプションと判定を説明するだけで、判定結果は返しません。2 は使い方の
+誤りで、その他の終了コードは確認を実行できなかったことを意味し、呼び出し側を止めます。
+ネットワークには接続せず、push remote も選びません。`missing-guide` は、ガイドの
+ファイルがないか、記録があるのにそのパッケージが載っていないことを示します。
+古くなったコピーは検出しません。
+
+認識するのは `github.com`、`*.ghe.com`、受け付ける形の Azure DevOps の URL です。
+GitHub Enterprise Server、SSH の host alias、標準外のポートなど、ほかのホストでは
+ホスト名を示して止まります。「gh-work は ghe.example.com」のように、どの GitHub ホスト
+かを依頼に書くと、エージェントがその依頼に限り
+`--github-host gh-work ghe.example.com` を渡します。設定は保存しません。
+SSH の alias を使う remote への公開は、これまでどおり止まります。
+`check-push-target.mjs` は、remote を指定した場合も URL のホスト名を比べるためです。
+公開するには、remote の URL に実際のホスト名を使います。
+
+プロバイダー profile だけでは `delivery-common` が入らないため、
+`check-push-target.mjs` の URL 解析を複製しています。違うのは所有者名の規則だけで、
+複製側は `mona_acme` のような Enterprise Managed Users の所有者のために `_` も
+受け付けます。公開とクリーンアップは、このような所有者にまだ対応していません。
+`setup/test/resolve-task-target.test.mjs` がスクリプトを検証し、ほかに違いがあれば
+失敗します。変更するときは両方を同時に直します。
+
 `check-branch-name.mjs` は**安全なブランチ名**を定義します。空でなく、
 `[A-Za-z0-9/._-]` だけを使い、`-` で始まらない名前です。呼び出し側は各名前を
 シングルクォートで囲んで `node <script> -- '<name>' ...` を実行し、ASCII の英字、
@@ -582,12 +613,14 @@ triage スキルは、まず一覧のデータですべての open な項目を�
 ### 単体で動く読み取り系スキル
 
 各プロバイダー profile は単独で `task-triage` と `task-spec-review` を利用できます。
-両者は読み取り専用です。同じ profile の `task-create` は明示確認後に項目を作成できます。いずれも push や PR 作成は行わず、
-[共有スクリプト](#共有スクリプト)や `base` は必要ありません。
+両者は読み取り専用です。同じ profile の `task-create` は明示確認後に項目を作成できます。いずれも push や PR 作成は行わず、`base` は必要ありません。
+同じ profile に含まれる [`resolve-task-target.mjs`](#共有スクリプト) を実行するため、
+`node` が必要です。ほかの共有スクリプトは使いません。明示的にオフラインで下書きする
+`task-create` は、このスクリプトを実行しません。
 
 Azure DevOps のスキルは `azure-devops-common/references/context.md` を読みます。
-その target 解決は、受け付ける remote URL の形に合う remote と `az devops` の
-既定値だけを使います。push remote は選びません。push remote を選ぶのは push する
+その target 解決は、スクリプトが出力した対象を使い、`az devops` の既定値と
+矛盾すれば止まります。push remote は選びません。push remote を選ぶのは push する
 スキルだけで、[`pr-publish`](../skills/local/azure-devops-common/references/pr-publish.md#resolve-the-target) にある push target rule に
 従います。
 

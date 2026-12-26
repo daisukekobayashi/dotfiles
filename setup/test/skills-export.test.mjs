@@ -263,17 +263,31 @@ test("provider baseline: standalone guidance follows included entries and missin
     assert.equal(existsSync(path.join(out, "skills/github-common")), false);
     assert.ok(existsSync(path.join(out, "skills/azure-devops-common/references/review.md")));
     assert.match(await readFile(path.join(out, "README.md"), "utf8"), /excluded, stop requests for that service/);
-    for (const name of ["task-delivery", "worktree-cleanup", "pr-publish", "pr-create", "pr-review", "task-spec-review", "task-triage", "task-start", "task-create"]) {
-      const body = await readFile(path.join(out, "skills", name, "SKILL.md"), "utf8");
-      assert.match(body, name === "task-delivery" ? /Stop on an excluded, missing,/ : name === "pr-publish" ? /Stop if the selected provider is missing/ : name === "pr-create" ? /Stop if missing, excluded,/ : name === "task-create" ? /Stop if the package or\s+guide is missing, excluded/ : /Stop if excluded, missing,/);
-    }
+    // Each entry's own command stops in the exported bundle.
+    const stops = async (bundle, remote, entries) => {
+      const cwd = mkdtempSync(path.join(fixture.outParent, "checkout-"));
+      for (const args of [["init", "-q"], ["remote", "add", "origin", remote]]) {
+        assert.equal(spawnSync("git", args, { cwd }).status, 0);
+      }
+      for (const name of entries) {
+        const body = await readFile(path.join(bundle, "skills", name, "SKILL.md"), "utf8");
+        const guide = body.match(/`node <target-script> --guide ([a-z-]+)`/)?.[1];
+        const link = body.match(/\]\((\.\.\/[a-z-]+\/scripts\/resolve-task-target\.mjs)\)/)?.[1];
+        assert.ok(guide && link, name);
+        const check = spawnSync(process.execPath, [path.join(bundle, "skills", name, link), "--guide", guide], { cwd, encoding: "utf8" });
+        assert.equal(check.status, 3, name + check.stderr);
+        assert.equal(JSON.parse(check.stdout).verdict, "missing-guide", name);
+        assert.match(body.replace(/\s+/g, " "), /Continue only on a printed verdict `resolved`, with its target and guide alone\. Otherwise stop and report the reason/, name);
+      }
+    };
+    await stops(out, "https://github.com/example/demo.git",
+      ["task-delivery", "worktree-cleanup", "pr-publish", "pr-create", "pr-review", "task-spec-review", "task-triage", "task-start", "task-create"]);
     // Like GitHub, an excluded Azure service package leaves that route unavailable.
     const result = runExport(["--profile", "azure-devops", "--exclude", "azure-devops-common",
       "--out", fixture.out], fixture);
     assertOk(result);
     assert.equal(existsSync(path.join(fixture.out, "skills/azure-devops-common")), false);
-    assert.match(await readFile(path.join(fixture.out, "skills/task-delivery/SKILL.md"), "utf8"),
-      /Stop on an excluded, missing,.*Never\s+borrow another catalog or switch services/s);
+    await stops(fixture.out, "https://dev.azure.com/example/demo/_git/export", ["task-delivery"]);
   }));
 
 test("provider baseline: partial task updates stop before moving either side of a changed call", () =>

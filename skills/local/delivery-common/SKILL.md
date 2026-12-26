@@ -293,6 +293,10 @@ restating it.
 
 ## Shared Scripts
 
+`triage-common/scripts/resolve-task-target.mjs` identifies the task's service,
+repository and guide. It is outside this package because the provider profiles
+install `triage-common` without `base`.
+
 [`scripts/check-branch-name.mjs`](scripts/check-branch-name.mjs) is the shared
 **safe branch name** check. The start, delivery, PR, and cleanup skills of both
 providers run it from their own step. Its header gives the usage and exit codes.

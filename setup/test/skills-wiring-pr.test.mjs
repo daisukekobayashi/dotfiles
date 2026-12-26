@@ -131,7 +131,7 @@ test("PR create opens a fork PR with the head owner and reuses only its own head
   assert.match(context, /`gh repo view --json nameWithOwner,url,defaultBranchRef`\. This is the PR \*\*base repository\*\*; `<base host>` is the host of its `url`\./, "base host comes from the base url");
   assert.match(context, /Otherwise, when the skill is invoked directly, resolve it by the push target rule in `pr-publish` \(Resolve the target\): run `node <push-script> resolve --github '<base host>' '<owner>\/<repo>'` with the base repository's `nameWithOwner`/, "direct call resolves with the shared script");
   const entry = flatText(await localSkill("pr-create", "SKILL.md"));
-  assert.match(entry, /GitHub uses `github-common` → `references\/pr-create\.md`\. For this guide, `<push-script>` is \[`check-push-target\.mjs`\]\(\.\.\/delivery-common\/scripts\/check-push-target\.mjs\) resolved from the `pr-create` entry's directory\./);
+  assert.match(entry, /Read only the printed guide.*For the GitHub guide, `<push-script>` is \[`check-push-target\.mjs`\]\(\.\.\/delivery-common\/scripts\/check-push-target\.mjs\) resolved from the `pr-create` entry's directory\./);
   assert.match(context, /where `<push-script>` is the `check-push-target\.mjs` path defined under GitHub in step 1 of `pr-create`\. On exit 0, line 2 is the head repository\./);
   // The GitHub package also ships in isolated triage evals without delivery-common.
   assert.doesNotMatch(create, /\.\.\/\.\.\//);
@@ -1499,7 +1499,7 @@ test("both publication workflows follow the same ordered checks before writing",
     assert.match(flatText(create), /For direct creation.*default base.*For delegation use the selected base.*safe branch name/);
     assert.match(flatText(create), /Match both repositories, both refs and the pushed SHA/);
     assert.match(flatText(create), /prior PR number.*Reuse that PR/);
-    assert.ok(create.includes(provider + "-common` → `references/pr-create.md"));
+    assert.ok(create.includes("`node <target-script> --guide pr-create`"));
     if (provider === "azure-devops") {
       assert.match(action(guide, "Publication hold"), /active PR.*auto-complete.*unknown, stop.*hold publication.*explicit decision.*Do not silently disable it/);
       assert.match(handoff, /Work Item IDs, completion scope, and the user's state-transition intent/);

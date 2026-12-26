@@ -26,9 +26,9 @@ test("the shipped recommendation entry stops before substitution and keeps the s
   const entry = readFileSync(path.join(dir, name, "SKILL.md"), "utf8").replace(/\s+/g, " ");
   assert.match(entry, /explicit request for `task-triage`.*free request, delegation or an unavailable named call cannot invoke it/i);
   assert.match(entry, /Never redirect.*substitute.*retired name.*original request, scope and target/);
-  assert.match(entry, /lens check before any operation.*local remotes.*one supported service/);
-  assert.match(entry, /Ask before connecting.*Stop on conflicting evidence.*missing provider/);
-  assert.match(entry, /Never invoke Review.*installed catalog.*Stop if excluded, missing, stale.*uncertain ownership/);
+  assert.match(entry, /lens check before any operation.*local target step, on every resume too, run `node <target-script> --guide triage` from the task's checkout and wait/);
+  assert.match(entry, /Continue only on a printed verdict `resolved`, with its target and guide alone\. Otherwise stop and report the reason \(see `--help`\), and ask on `ask`/);
+  assert.match(entry, /Never invoke Review/);
   assert.match(entry, /Announce.*before the first connection, even on resume.*verify access and identity/);
   for (const old of Object.values(calls)) {
     assert.equal(entry.includes(old), false);

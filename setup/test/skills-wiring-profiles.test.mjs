@@ -330,7 +330,7 @@ async function readRecommendation(triage) {
   const dir = path.join(repoRoot, "skills", "local", "task-triage");
   const entry = await readText(path.join(dir, "SKILL.md"));
   assert.ok(entry.includes("[Recommendation](" + recommendation + ")"), triage);
-  assert.ok(entry.includes("`" + triage + "` → `references/triage.md`"), triage);
+  assert.ok(entry.includes("`node <target-script> --guide triage`"), triage);
   return readText(path.join(dir, recommendation));
 }
 
@@ -384,8 +384,13 @@ test("task skills resolve in each copied provider profile without base", async (
         const pending = [path.join(skillDir, "SKILL.md")];
         {
           const owner = provider + "-common";
-          const guide = "references/" + skill.split("-").at(-1) + ".md";
-          assert.ok((await readText(pending[0])).includes("`" + owner + "` → `" + guide + "`"));
+          const name = skill.split("-").at(-1);
+          const guide = "references/" + name + ".md";
+          const entry = await readText(pending[0]);
+          assert.ok(entry.includes("`node <target-script> --guide " + name + "`"), skill);
+          const [, link] = entry.match(/\]\((\.\.\/[a-z-]+\/scripts\/resolve-task-target\.mjs)\)/);
+          const usage = spawnSync(process.execPath, [path.resolve(skillDir, link)], { encoding: "utf8" });
+          assert.equal(usage.status, 2, `${provider}/${skill}: the target check did not run without base`);
           pending.push(path.join(skillsDir, owner, guide));
         }
         const visited = new Set();

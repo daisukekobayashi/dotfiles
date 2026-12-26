@@ -31,15 +31,13 @@ Accepted remote URL shapes:
 
 Resolution rules:
 
-- Resolve the organization, project, and repository from the remotes whose URL
-  uses one of the accepted shapes above: the remote the user names, or, when
-  every such remote names the same organization, project, and repository, that
-  target. When they name different targets and the user named none, ask.
+- Use the organization, project, and repository that the calling entry's target
+  check printed.
 - Target resolution does not choose a push remote. A skill that pushes chooses
   it by the push target rule in
   [the Azure DevOps publication guide](pr-publish.md#resolve-the-target).
-- Compare git remote context with `az devops configure --list` defaults.
 - Stop if organization, project, or repository cannot be resolved to one target.
+- Compare git remote context with `az devops configure --list` defaults.
 - Stop if git remote context conflicts with `az devops` defaults.
 - Do not run `az devops configure --defaults ...` without explicit approval.
 - Before mutating actions, show organization, project, repository, branch, and

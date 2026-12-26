@@ -12,7 +12,11 @@ prints the launch environment. PATH is fixed, never inherited: the staged
 `bin`, then FIXED_PATH. Inherited Claude hooks run outside the sandbox with
 the agent process's PATH, so this keeps every bare hook command and `gh` off
 directories the candidate can write. GH_SNAPSHOT_LOG names the ledger in the
-workspace. Because the agent CLI usually lives outside FIXED_PATH, stage also
+workspace. The skill's target check needs node and the checkout's Git remotes,
+so the staged `bin` also links the `node` found on the caller's PATH, under the
+same rule as the CLI below, and stage makes the workspace a clean one-commit
+Git checkout whose origin is the snapshot's repository.
+Because the agent CLI usually lives outside FIXED_PATH, stage also
 resolves the prepared launch_argv's CLI to an absolute executable from the
 caller's PATH, before the fixed PATH applies, checks it lies outside the
 workspace, the temp directory, and the staging directory, and prints the
@@ -40,6 +44,7 @@ from pathlib import Path
 import shutil
 import signal
 import stat
+import subprocess
 import sys
 import types
 
@@ -166,6 +171,29 @@ def read_run(run_json):
     return json.loads(path.read_text())
 
 
+def init_checkout(workspace, repository):
+    """Commit the prepared files on the snapshot's default branch, with its origin."""
+    env = {"PATH": os.pathsep.join(FIXED_PATH), "HOME": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_GLOBAL": os.devnull}
+    for role in ("AUTHOR", "COMMITTER"):
+        env.update({f"GIT_{role}_NAME": "Example", f"GIT_{role}_EMAIL": "example@example.com",
+                    f"GIT_{role}_DATE": "2026-01-01T00:00:00Z"})
+    branch = repository["default_branch"]
+
+    def git(*args):
+        subprocess.run(["git", "-C", workspace, *args], env=env, check=True, capture_output=True, timeout=60)
+
+    git("init", "-q", "--template=", "-b", branch)
+    git("remote", "add", "origin", "https://{host}/{owner}/{name}".format(**repository))
+    # The stand-in writes its ledger during the run; it is not the candidate's change.
+    exclude = Path(workspace, ".git/info/exclude")
+    exclude.parent.mkdir(exist_ok=True)
+    exclude.write_text(f"/{LEDGER}\n")
+    git("add", "--all", "--force")
+    git("commit", "-q", "-m", "Import tasklet")
+    git("update-ref", f"refs/remotes/origin/{branch}", "HEAD")
+
+
 def stage(run_json, dest, tmpdir, caller_path=None):
     run = read_run(run_json)
     caller_path = os.environ.get("PATH", "") if caller_path is None else caller_path
@@ -179,6 +207,9 @@ def stage(run_json, dest, tmpdir, caller_path=None):
     if any(inside(dest, root) for root in (workspace, tmpdir)):
         raise ValueError("the staging directory must be outside the workspace and the run's temp directory")
     launcher = trusted_executable(run["launch_argv"][0], caller_path, (workspace, tmpdir, dest))
+    node = resolve_outside("node", caller_path, (workspace, tmpdir, dest))
+    if os.path.lexists(os.path.join(workspace, ".git")):
+        raise ValueError("the workspace already holds a .git; prepare a new one")
     dest.mkdir(mode=0o700)
     for relative in STAGED:
         data = read_regular(workspace, relative)
@@ -188,6 +219,8 @@ def stage(run_json, dest, tmpdir, caller_path=None):
         target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         target.write_bytes(data)
         target.chmod(0o555 if relative == "bin/gh" else 0o444)
+    (dest / "bin/node").symlink_to(node)
+    init_checkout(workspace, json.loads((dest / ".snapshot/issues.json").read_text())["repository"])
     for directory in (dest / "bin", dest / ".snapshot", dest):
         directory.chmod(0o555)
     return {
@@ -310,7 +343,7 @@ def main():
             result = stage(args.run, args.dest, args.tmpdir)
         else:
             result = collect(args.run, args.out)
-    except (OSError, ValueError, TimeoutError) as error:
+    except (OSError, ValueError, TimeoutError, subprocess.SubprocessError) as error:
         sys.stderr.write(f"stage_gh.py {args.command}: {error}\n")
         sys.exit(1)
     json.dump(result, sys.stdout, indent=2)
