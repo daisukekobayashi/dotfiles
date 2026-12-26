@@ -193,7 +193,10 @@ fixed launch `PATH`, never inherited: the staged copy, then `/usr/bin`, `/bin`,
 first resolves it to an absolute executable from the coordinator's `PATH`,
 along with the interpreter of a `#!/usr/bin/env <interpreter>` launcher,
 rejects one it cannot resolve or the candidate could write, and prints the
-launch arguments with those paths for both the pre-run checks and the launch. Inherited Claude hooks
+launch arguments with those paths for both the pre-run checks and the launch. It
+also links `node` into the staged directory under the same rule, and makes the
+workspace a clean one-commit Git checkout whose origin is the snapshot's
+repository, because the skill's target check needs both. Inherited Claude hooks
 run outside the sandbox with the fixed `PATH`, and a pre-run check records
 that every hook executable resolves outside the writable roots or not at all. After the run and before cleanup,
 `stage_gh.py collect`, within one deadline, opens the call log without

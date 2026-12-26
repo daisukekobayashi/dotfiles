@@ -324,7 +324,7 @@ test("installed delivery callers share the workflow and resume before and after 
       assert.ok(sections(before.stdout).has("references/completion.md#" + name), name);
     }
     const guide = readFileSync(path.resolve(root, "..", provider, "references/task-delivery.md"), "utf8");
-    assert.ok(skill.includes("`" + provider + "` → `references/task-delivery.md`"));
+    assert.ok(skill.includes("`node <target-script> --guide task-delivery`"));
     assert.equal(guide.includes("`github-pr-codex-review-cycle`"), provider === "github-common");
     const extra = provider === "github-common" ? ["Hosted review"] : [];
     const { status, stdout, stderr } = run(path.resolve(path.dirname(file), reader),

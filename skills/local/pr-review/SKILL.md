@@ -18,26 +18,25 @@ or lockfiles, create or switch branches, checkout, commit or push.
 
 ## Resolve one PR
 
-1. Check `git status --short --branch` and local git remotes. Match the
-   request to one service and current repository before any service read.
-   A number or installed package cannot select the service. Stop and ask
-   on ambiguity. Reject a foreign URL or conflicting identity before reading
-   that target, even if the same PR number exists locally.
-2. Require the selected provider and guide in this installed catalog:
-   - GitHub uses `github-common` → `references/pr-review.md`.
-   - Azure DevOps uses `azure-devops-common` → `references/pr-review.md`.
-
-   Check profile or bundle records where present. Stop if excluded, missing,
-   stale, of uncertain ownership or from another installation. Never follow
-   a link back to the source catalog, search other roots or substitute a
-   different provider. Use existing access only.
-3. Apply that guide's identity checks. Accept a PR ID, matching URL or,
-   if omitted, the unique PR for the current branch. Ask for an ID or URL
-   if unresolved. Bind all reads to that service, repository, PR and
-   revision. Verify returned identities and stop on conflict. After an
-   interruption or change of target, confirm the latest request and
-   recheck identity and revision before reusing evidence. Discard stale
-   evidence and read the current diff again if the revision changed.
+1. Check `git status --short --branch`. Before any service access, including
+   on resume or after a target change, run
+   `node <target-script> --guide pr-review` from the task's checkout and wait.
+   `<target-script>` is the absolute path of
+   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+   resolved from this skill's installed directory without following links.
+   Pass only a service, repository or host the user or caller named, as
+   `--help` shows. Continue only on a printed verdict `resolved`, with its
+   target and guide alone. Otherwise stop and report the reason (see
+   `--help`), and ask on `ask`. For a PR URL pass its repository. Reject a
+   foreign URL before reading that target, even if the same PR number exists
+   locally.
+2. Use existing access only. Apply that guide's identity checks. Accept a PR
+   ID, matching URL or, if omitted, the unique PR for the current branch. Ask
+   for an ID or URL if unresolved. Bind all reads to that service, repository,
+   PR and revision. Verify returned identities and stop on conflict. After an
+   interruption or change of target, confirm the latest request and recheck
+   identity and revision before reusing evidence. Discard stale evidence and
+   read the current diff again if the revision changed.
 
 ## Assess the change
 

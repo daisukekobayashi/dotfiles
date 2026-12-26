@@ -16,28 +16,24 @@ Codex:       $task-delivery Azure DevOps Work Item 123
 
 ## Scope and Authorization
 
-Require at least one actual task in the current repository. Before any
-service access on entry, resume or changed context, read local Git remotes
-and wait for the result. Match the request and local evidence to one service
-and repository. Never infer either from an ID, branch or installed package.
-For Azure read the selected package's `references/context.md` before
-resolving the target. Follow only that service's guide in this installation:
+Require at least one actual task in the current repository. Before any service
+access on entry, resume or changed context, run
+`node <target-script> --guide task-delivery` from the task's checkout and
+wait. `<target-script>` is the absolute path of
+[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+resolved from this skill's installed directory without following links. Pass
+only a service, repository or host the user or caller named, as `--help`
+shows. Continue only on a printed verdict `resolved`, with its target and
+guide alone. Otherwise stop and report the reason (see `--help`), and ask on
+`ask`. For Azure then read the package's `references/context.md`. Report Azure
+Boards with GitHub repositories and Azure DevOps Server as unsupported.
 
-- GitHub issues use `github-common` → `references/task-delivery.md`
-  (normally `base,github`).
-- Azure Boards with Azure Repos Git on Azure DevOps Services uses
-  `azure-devops-common` → `references/task-delivery.md`
-  (normally `base,azure-devops`). Report Azure Boards with GitHub
-  repositories and Azure DevOps Server as unsupported.
-
-Check profile or bundle records when present. Stop on an excluded, missing,
-stale or uncertain package or guide. Ask about ambiguous targets. Never
-borrow another catalog or switch services. Bind the service, repository
-and issue or Work Item per target. Add the worktree, branch, PR, source
-and target refs and revision as known. Carry this context and the user's
-request through every handoff. Recheck the current scope, identity,
-evidence and approvals before action. Stop on drift and reconcile partial
-results before replanning. Never transfer approval between targets.
+Bind the service, repository and issue or Work Item per target. Add the
+worktree, branch, PR, source and target refs and revision as known. Carry this
+context and the user's request through every handoff. Recheck the current
+scope, identity, evidence and approvals before action. Stop on drift and
+reconcile partial results before replanning. Never transfer approval between
+targets.
 
 Read each component skill that this workflow runs itself when its phase starts; after
 context compaction, reread only the section of the current step. Delegate each

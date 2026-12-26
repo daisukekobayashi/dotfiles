@@ -457,6 +457,37 @@ whose skills call a script needs `base`. Use `base,github` or `base,azure-devops
 - A missing script, a missing `node`, or any unexpected exit stops the calling
   step; it never falls back to an unchecked path.
 
+`resolve-task-target.mjs` is the exception to that location. It is in
+`skills/local/triage-common/scripts/`, which both provider profiles install, so
+the three [standalone task skills](#standalone-read-only-skills) can run it
+without `base`. `task-create`, `task-delivery`, `task-spec-review`, `task-start`,
+`task-triage`, `pr-create`, `pr-publish`, `pr-review` and `worktree-cleanup` run
+it before their first service access, on resume and after a target change. It
+reads the checkout's remotes, the installed guide and the profile or bundle
+record, and prints one JSON result: `resolved` with the service, repository and
+guide (exit 0), or `ask`, `conflict`, `unsupported` or `missing-guide` (exit 3).
+`--help` explains the options and
+verdicts without returning a result. Exit 2 is a usage error, and any other status means the check could not run and
+stops the entry. It makes no network call and chooses no push remote. A
+`missing-guide` means the guide file is absent, or a record exists that does not
+list its package. An outdated copy is not detected.
+
+It recognizes `github.com`, `*.ghe.com` and the accepted Azure DevOps URL shapes.
+For any other host, including GitHub Enterprise Server, an SSH host alias or a
+custom port, it reports the host and stops. Say which GitHub host it is in the
+request, such as "gh-work is ghe.example.com", and the agent passes it for that
+request as `--github-host gh-work ghe.example.com`. Nothing is saved.
+Publication still stops on an SSH alias: `check-push-target.mjs` compares the
+host in the remote URL, even for a named remote. Use the real host in the
+remote URL to publish.
+
+It carries a copy of the URL parser of `check-push-target.mjs`, because a
+provider profile alone does not install `delivery-common`. Only the owner rule
+differs: the copy also accepts `_`, for Enterprise Managed User owners such as
+`mona_acme`. Publication and cleanup do not support such owners yet.
+`setup/test/resolve-task-target.test.mjs` covers the script and fails on any
+other difference, so change both together.
+
 `check-branch-name.mjs` defines a **safe branch name**: non-empty, only
 `[A-Za-z0-9/._-]`, and not starting with `-`. A caller runs
 `node <script> -- '<name>' ...` with each name single-quoted, and writes a name
@@ -626,11 +657,13 @@ owns only its fetch commands.
 Each provider profile alone supports `task-triage` and `task-spec-review`
 without `base`. Both are read-only. The same profiles also include `task-create`,
 which creates items with explicit confirmation.
-None of these skills pushes or opens PRs or requires a [shared script](#shared-scripts).
+None of these skills pushes or opens PRs. They need `node`, because each runs
+[`resolve-task-target.mjs`](#shared-scripts), which these profiles install, and
+no other shared script. An explicitly offline `task-create` draft skips it.
 
 The Azure DevOps skills read `azure-devops-common/references/context.md`, whose
-target resolution uses only the remotes in the accepted remote URL shapes and
-the `az devops` defaults. It does not choose a push remote; only a skill that
+target resolution uses the target the script printed and stops when it
+conflicts with the `az devops` defaults. It does not choose a push remote; only a skill that
 pushes does, by the push target rule in [`pr-publish`](../skills/local/azure-devops-common/references/pr-publish.md#resolve-the-target).
 
 `setup/test/skills-wiring-profiles.test.mjs` copies each provider profile alone

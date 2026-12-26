@@ -17,25 +17,23 @@ files, install dependencies, sign in, fetch branches or create worktrees.
 
 ## Resolve one target
 
-1. Check `git status --short --branch`. Use the request and local git
-   remotes to identify one service and repository. Never infer the item
-   from the branch or the service from a number or installed packages.
-   Stop and ask on a missing or ambiguous target. Stop on conflicting
-   evidence, an unsupported service or a missing provider.
-2. Use only the matching package and guide in the same installed catalog:
-   - GitHub uses `github-common` → `references/review.md`.
-   - Azure DevOps uses `azure-devops-common` → `references/review.md`.
-
-   Check the profile or bundle record when present. Start from the catalog,
-   never the source directory behind a link. Stop if excluded, missing,
-   stale, from another installation or of uncertain ownership. Never
-   search other roots, invoke another skill or switch providers.
-3. Follow that guide's Target checks before remote reads. Use existing
-   access only. Stop and report any identity conflict, access failure
-   or unavailable target. On interruption report completed reads and
-   gaps. On resume recheck the original invocation, target and scope.
-   Refresh dependencies, children, their states, PRs and local work even
-   when the item revision is unchanged.
+1. Check `git status --short --branch`. Before any service access, including
+   on resume or after a target change, run
+   `node <target-script> --guide review` from the task's checkout and wait.
+   `<target-script>` is the absolute path of
+   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs),
+   resolved from this skill's installed directory without following links.
+   Pass only a service, repository or host the user or caller named, as
+   `--help` shows. Continue only on a printed verdict `resolved`, with its
+   target and guide alone. Otherwise stop and report the reason (see
+   `--help`), and ask on `ask`. Ask for a missing item. Never infer it from
+   the branch.
+2. Never invoke another skill to read the item. Follow that guide's Target
+   checks before remote reads. Use existing access only. Stop and report any
+   identity conflict, access failure or unavailable target. On interruption
+   report completed reads and gaps. On resume recheck the original invocation,
+   target and scope. Refresh dependencies, children, their states, PRs and
+   local work even when the item revision is unchanged.
 
 ## Assess the specification and whether it can start
 
