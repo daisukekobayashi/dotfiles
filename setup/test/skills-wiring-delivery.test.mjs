@@ -14,7 +14,7 @@ import {
 const deliveryText = async provider => {
   const root = path.join(repoRoot, "skills/local");
   const entry = await readText(path.join(root, "task-delivery/SKILL.md"));
-  assert.ok(entry.includes("`" + provider + "` → `references/task-delivery.md`"));
+  assert.ok(entry.includes("`node <target-script> --guide task-delivery`"));
   const guide = await readText(path.join(root, provider, "references/task-delivery.md"));
   return entry + "\n" + guide;
 };
@@ -113,8 +113,8 @@ test("delivery starts the worker, then runs the shared understanding before pref
 test("task-delivery binds the service and target before delegating any phase", async () => {
   const root = path.join(repoRoot, "skills/local");
   const entry = flat(await readText(path.join(root, "task-delivery/SKILL.md")));
-  assert.match(entry, /Before any service access on entry, resume or changed context, read local Git remotes and wait for the result/);
-  assert.match(entry, /Stop on an excluded, missing, stale or uncertain package or guide.*Never borrow another catalog or switch services/);
+  assert.match(entry, /Before any service access on entry, resume or changed context, run `node <target-script> --guide task-delivery` and wait/);
+  assert.match(entry, /Continue only on a printed verdict `resolved`, with its target and guide alone\. Otherwise stop and report the reason \(see `--help`\), and ask on `ask`/);
   assert.match(entry, /Bind the service, repository and issue or Work Item per target.*Recheck the current scope, identity, evidence and approvals before action/);
   assert.match(entry, /PR-cycle phase only on GitHub when due.*Automatic discovery or a reference to this file does not select those phases/);
   assert.match(entry, /Never resume an interrupted delegated cleanup/);
@@ -932,10 +932,8 @@ test("both providers separate inspection, recovery and approved cleanup", async 
   const entry = flat(await readText(path.join(repoRoot, "skills/local/worktree-cleanup/SKILL.md")));
   assert.ok(entry.includes("Read [Worktree cleanup](../delivery-common/references/worktree-cleanup.md) first."));
   assert.match(entry, /On interruption apply.*Return blocked for interrupted delegation or preview.*For inspection only.*return the inventory even if merge evidence is unavailable/);
-  assert.match(entry, /Never redirect.*both repositories and refs.*Stop on conflict.*Stop if excluded, missing.*Never borrow another catalog/);
-  for (const service of ["github", "azure-devops"]) {
-    assert.ok(entry.includes("`" + service + "-common` → `references/worktree-cleanup.md`"));
-  }
+  assert.match(entry, /Never redirect.*Continue only on a printed verdict `resolved`, with its target and guide alone\. Otherwise stop and report the reason.*Inspection still returns the known local inventory.*eligibility unverified.*both repositories and refs.*Stop on conflict/);
+  assert.ok(entry.includes("`node <target-script> --guide worktree-cleanup`"));
   assert.ok(entry.includes("`<cleanup-script>` is [`check-cleanup-targets.mjs`](../delivery-common/scripts/check-cleanup-targets.mjs) resolved from this skill's directory."));
   assert.ok(entry.includes("6. Follow [Confirmation and execution](../delivery-common/references/worktree-cleanup.md#confirmation-and-execution) through step 10."));
   assert.match(entry, /## Guardrails .*merge approval alone does not authorize cleanup.*require explicit confirmation.*Never delete an unmerged branch.*Remove a remote branch only when step 5 proposed it and the user confirmed it/);

@@ -12,23 +12,16 @@ Never redirect another name, substitute another skill or continue a request
 made under a retired name. Preserve the original request, scope and target
 on delegation. Do not edit, write, install, sign in or start work.
 
-Follow [Recommendation](../triage-common/references/recommendation.md)
-from the beginning, including the lens check before any operation. At its
-local target step, use the request and local remotes to identify one
-supported service in the current checkout. Never infer it from a number
-or from which packages are installed. Ask before connecting if unclear.
-Stop on conflicting evidence, an unsupported service or a missing provider.
-
-Use only the matching evidence guide from the same installed catalog:
-
-- GitHub uses `github-common` → `references/triage.md`.
-- Azure DevOps uses `azure-devops-common` → `references/triage.md`.
-
-These packages carry files only. Never invoke Review. Start from the
-installed catalog, never the source directory behind a link. Require the
-selected package and guide there. Check the profile or bundle record when
-present. Stop if excluded, missing, stale, from another installation or
-of uncertain ownership. Never search other roots for a missing guide.
+Follow [Recommendation](../triage-common/references/recommendation.md) from
+the beginning, including the lens check before any operation. At its local
+target step, on every resume too, run `node <target-script> --guide triage`
+and wait. `<target-script>` is
+[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
+resolved from this skill's directory without following links. Pass only a
+service, repository or host the user or caller named, as `--help` shows.
+Continue only on a printed verdict `resolved`, with its target and guide
+alone. Otherwise stop and report the reason (see `--help`), and ask on `ask`.
+Never invoke Review.
 
 Use that guide's Target to finish local resolution. Announce the service
 and target before the first connection, even on resume. Then verify

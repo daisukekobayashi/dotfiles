@@ -56,14 +56,13 @@ test("task-start rechecks local context before any resumed read and selects one 
   assert.match(advice, /After interruption, start at step 1 and refresh all this evidence before answering, even when resuming for test advice only/);
   assert.match(advice, /narrows the same uninterrupted task.*keep valid observations.*all required evidence is already current.*return the advice immediately/);
   assert.match(advice, /Do not propose or perform any further operations, including local checks.*complete the missing checks.*keep any still-valid advice/);
-  assert.match(steps[1], /target changes, evidence is stale or fresh readiness is requested.*git remotes/);
-  assert.match(steps[1], /every new or resumed request.*after interruption.*git remotes again .*before any provider operation.*Never batch a service read/);
-  assert.match(steps[1], /same installed catalog.*Stop if excluded, missing, stale, from another installation/);
+  assert.match(steps[1], /target changes, evidence is stale or fresh readiness is requested.*--guide start` and wait/);
+  assert.match(steps[1], /every new or resumed request.*after interruption.*before any provider operation run `node <target-script> --guide start`.*Never batch a service read/);
+  assert.match(steps[1], /Continue only on a printed verdict `resolved`, with its target and guide alone\. Otherwise stop and report the reason.*prior context receipt.*cannot replace it.*Ask for a missing item\. Never guess it from the branch/);
   assert.match(steps[2], /Even for one .*git worktree list --porcelain.*fresh PR data/);
   assert.match(steps[2], /refresh the item, dependencies, children.*even at the same revision.*pending attempt is not a received result/);
   assert.doesNotMatch(workflow, /task-spec-review|`gh |`az /);
   for (const name of ["github-common", "azure-devops-common"]) {
-    assert.ok(steps[1].includes("`" + name + "` → `references/start.md`"));
     const evidence = flat(await readText(path.join(local, name, "references/start.md")));
     assert.match(evidence, /step 1 of task-start/, name);
     assert.doesNotMatch(evidence, /later request|narrow|resume/i, name);

@@ -7,10 +7,10 @@ const read = file => readFileSync(new URL("../../skills/local/" + file, import.m
 
 test("task-create keeps preview approval and independent service checks", () => {
   const entry = read("task-create/SKILL.md").replace(/\s+/g, " ");
-  assert.match(entry, /after interruption.*git remotes.*before any service operation/);
+  assert.match(entry, /after interruption or a target change, before any service operation run `node <target-script> --guide create` and wait/);
   const [prerequisites, exception] = entry.split("For an explicitly offline draft");
-  assert.match(prerequisites, /Before offering or writing any preview.*same installed catalog.*missing, excluded, stale/);
-  assert.match(prerequisites, /guide text already supplied from this catalog.*covers the requested work.*Do not offer or draft a preview/);
+  assert.match(prerequisites, /Require the service guide even for a draft.*Without it, report the missing prerequisite and stop\. Do not offer or draft a preview/);
+  assert.match(prerequisites, /guide text already supplied from this catalog.*covers the requested work.*offline draft.*skips the script.*same installed catalog\. Stop if it is missing or a profile or bundle record excludes it\. Never use another catalog or service/);
   assert.match(exception, /skip only remote and service checks.*matching guide is still required.*unverified and stop at preview/);
   assert.match(entry, /Show a preview.*Wait for explicit user confirmation.*fields, order or links change.*confirm again.*Submit/);
   assert.match(entry, /Never repeat a successful creation or link.*reconcile.*uncertain.*hold/);

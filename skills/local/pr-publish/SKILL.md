@@ -51,15 +51,16 @@ names. For a request to use skills without naming one, show `$pr-publish`
 on Codex or `/pr-publish` on Claude Code with the intended target and wait.
 Outcome-only planning and separately authorized direct action stay unchanged.
 
-For each target match the request, delegation and repository to one service.
-Ask on ambiguity. Stop on conflicting evidence. Require the selected guide
-and provider from this installation. Check profile or bundle records where
-present. Stop before any operation if missing, excluded, stale or uncertain.
-Never borrow another catalog or switch providers.
-
-- GitHub uses `github-common` → `references/pr-publish.md`.
-- Azure DevOps uses `azure-devops-common` → `references/pr-publish.md`.
-  Read its `references/context.md` before resolving the target.
+For each target, from its checkout and before any other operation, on resume
+and after a target change, run `node <target-script> --guide pr-publish` and
+wait. `<target-script>` is
+[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
+resolved from this skill's directory without following links. Pass only a
+service, repository or host the user or caller named, as `--help` shows.
+Continue only on a printed verdict `resolved`, with its target and guide
+alone. Otherwise stop and report the reason (see `--help`), and ask on `ask`.
+Stop if the target conflicts with the delegation. On Azure DevOps read
+`references/context.md` next.
 
 Follow [PR publication](../delivery-common/references/pr-publication.md)
 in order. Stop if the shared procedure is unavailable.

@@ -17,20 +17,20 @@ only the selected guide's **Caller preview**. Neither result grants approval.
 
 ## Select the provider for this target
 
-Match the request, local repository and remotes to one service. For delivery,
-keep the caller's PR, both repositories and refs, published revision and
-worktree together. Recheck them against local and provider evidence. Stop on
-conflict. Ask if ambiguous. Never infer the service from a branch or number.
+Before any service access, including on resume or after a target change, run
+`node <target-script> --guide worktree-cleanup` and wait. `<target-script>` is
+[`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
+resolved from this skill's directory without following links. Pass only a
+service, repository or host the user or caller named, as `--help` shows.
+Continue only on a printed verdict `resolved`, with its target and guide
+alone. Otherwise stop and report the reason (see `--help`), and ask on `ask`.
+Inspection still returns the known local inventory with that reason, and marks
+merge and deletion eligibility unverified.
 
-Use only the corresponding package and guide in this installation. Check
-profile or bundle records when present. Stop if excluded, missing, stale
-or uncertain. Never borrow another catalog or switch services. If lookup
-is unavailable during inspection, return known local inventory with merge
-and deletion eligibility unverified.
-
-- GitHub uses `github-common` → `references/worktree-cleanup.md`.
-- Azure DevOps uses `azure-devops-common` → `references/worktree-cleanup.md`.
-  Read that package's `references/context.md` before checking PR status.
+For delivery, keep the caller's PR, both repositories and refs, published
+revision and worktree together. Recheck them against local and provider
+evidence. Stop on conflict. On Azure DevOps read `references/context.md`
+before checking PR status.
 
 ## Shared checks
 

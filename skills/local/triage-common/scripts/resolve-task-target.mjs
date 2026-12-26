@@ -1,0 +1,311 @@
+#!/usr/bin/env node
+// Identify the one service and repository that a checkout's Git remotes and the
+// user's request name, and the installed guide for it. HELP below is what
+// callers read: the options, verdicts and exit codes. This header is for
+// maintainers.
+//
+// The script's own path selects the installation it checks, so callers use the
+// path in their skill catalog. A path through a skill link's target would check
+// the source directory instead.
+//
+// It reads the remotes' fetch and push URLs after `insteadOf` rewriting, the
+// guide's presence, and the installation record. It makes no network call,
+// writes nothing, grants no approval, and chooses no push remote. Recognized
+// without --github-host: github.com, *.ghe.com, and the Azure DevOps URL shapes
+// in azure-devops-common/references/context.md. Every other host, and any host
+// with a port other than its scheme's default, is unrecognized.
+//
+// stdout is one JSON object; fields may be added without a version change:
+//   version             1
+//   verdict             as in HELP
+//   reason              null for resolved. ask: no-remote, several-candidates,
+//                       unrecognized-remote. conflict: not-in-remotes.
+//                       unsupported: unrecognized-host. missing-guide:
+//                       guide-not-installed, not-in-record, unreadable-record
+//   target              null, or {service: "github", host, repository} or
+//                       {service: "azure-devops", organization, project,
+//                       repository}; Azure DevOps names are decoded, lower case
+//   guide               null, or the guide's path in the calling installation
+//   installationRecord  null before the guide check, then "listed", "not-listed",
+//                       "unreadable", or "none" when no record was found
+//   candidates          each distinct target with the `remotes` that name it
+//   unrecognized        each other {remote, host}; host is null when the URL has
+//                       no readable host, and a recognized host here means a URL
+//                       shape that names no repository
+// Names come from Git configuration, so callers treat them as data. No URL is
+// printed, since one may hold credentials. Exit 1 and 2 print no JSON; Node also
+// uses 1 for a missing script or an uncaught error.
+
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import path from "node:path";
+
+// The parser below, and these two lines, are the same bytes as in
+// delivery-common/scripts/check-push-target.mjs, which this package cannot
+// import: a provider profile installs without base. A test compares them.
+const SAFE_OWNER = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+const SAFE_REPO = /^[A-Za-z0-9._-]+$/;
+
+const stripSuffix = (path) => path.replace(/\/+$/, "").replace(/\.git$/i, "");
+
+// Each accepted form follows how git splits it, so the host compared is the
+// host git connects to:
+// - git url-decodes `ssh://` and `git://` URLs before splitting them, so a
+//   `%` there could hide another host; those forms allow a username only and
+//   no `%` in the authority.
+// - git splits the scp form at the first `:`, so it allows a username only.
+// - curl splits `https://` and `http://` without decoding, so they keep
+//   `user:password@` for tokens.
+// - Any other scheme, such as `file://` or `foo://` (which runs
+//   `git-remote-foo`), and a `<helper>::` transport never match.
+// A fragment, query, backslash, or whitespace can name a different host to git
+// than to a simple parser (`https://evil#@github.com/...` connects to `evil`),
+// so a URL with one never matches.
+const AMBIGUOUS_URL = /[#?\\\s]|::/;
+const USERNAME = "[A-Za-z0-9._~-]+";
+const HOST = "[A-Za-z0-9.-]+";
+const HTTP_AUTHORITY = new RegExp(`^(?:${USERNAME}(?::[A-Za-z0-9._~%-]*)?@)?(${HOST})(?::\\d*)?$`);
+const SSH_AUTHORITY = new RegExp(`^(?:${USERNAME}@)?(${HOST})(?::\\d*)?$`);
+const SCP_URL = new RegExp(`^(?:${USERNAME}@)?(${HOST}):(.*)$`);
+const AUTHORITY_BY_SCHEME = {
+  https: HTTP_AUTHORITY,
+  http: HTTP_AUTHORITY,
+  ssh: SSH_AUTHORITY,
+  git: SSH_AUTHORITY,
+  "git+ssh": SSH_AUTHORITY,
+  "ssh+git": SSH_AUTHORITY,
+};
+
+// Splits a remote URL into its lower-cased scheme (`scp` for the scp form),
+// lower-cased host, and path, or null.
+const splitUrl = (url) => {
+  if (AMBIGUOUS_URL.test(url)) return null;
+  const scheme = url.match(/^([a-z][a-z0-9+.-]*):\/\/([^/]*)\/(.*)$/i);
+  if (scheme) {
+    const name = scheme[1].toLowerCase();
+    if (!Object.hasOwn(AUTHORITY_BY_SCHEME, name)) return null;
+    const authority = scheme[2].match(AUTHORITY_BY_SCHEME[name]);
+    return authority ? { scheme: name, host: authority[1].toLowerCase(), path: scheme[3] } : null;
+  }
+  if (url.includes("://")) return null;
+  const scp = url.match(SCP_URL);
+  if (scp) return { scheme: "scp", host: scp[1].toLowerCase(), path: scp[2] };
+  return null;
+};
+
+// Returns { host, owner, repo } for a GitHub-style URL, or null.
+const parseGithub = (url) => {
+  const parts = splitUrl(url);
+  if (!parts) return null;
+  const segments = stripSuffix(parts.path).split("/");
+  if (segments.length !== 2) return null;
+  const [owner, repo] = segments;
+  if (!SAFE_OWNER.test(owner) || !SAFE_REPO.test(repo)) return null;
+  return { host: parts.host, owner, repo };
+};
+
+const decode = (text) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return null;
+  }
+};
+
+// Returns the lower-cased, decoded "org/project/repo" an Azure URL names, or
+// null. Accepts exactly the shapes in azure-devops-common context.md.
+const parseAzure = (url, literalRepoName) => {
+  const parts = splitUrl(url);
+  if (!parts) return null;
+  const repositoryPath = literalRepoName ? parts.path.replace(/\/+$/, "") : stripSuffix(parts.path);
+  const segments = repositoryPath.split("/");
+  let named;
+  if (parts.scheme === "https" && parts.host === "dev.azure.com" && segments.length === 4 && segments[2].toLowerCase() === "_git") {
+    named = [segments[0], segments[1], segments[3]];
+  } else if (parts.scheme === "scp" && parts.host === "ssh.dev.azure.com" && segments.length === 4 && segments[0].toLowerCase() === "v3") {
+    named = segments.slice(1);
+  } else {
+    return null;
+  }
+  const decoded = named.map(decode);
+  if (decoded.some((part) => !part)) return null;
+  return decoded.join("/").toLowerCase();
+};
+
+const DEFAULT_PORTS = { https: "443", http: "80", ssh: "22", "git+ssh": "22", "ssh+git": "22", git: "9418" };
+const HOST_ARGUMENT = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d+)?$/;
+const PACKAGES = { github: "github-common", "azure-devops": "azure-devops-common" };
+
+const HELP = `From the task's checkout: resolve-task-target.mjs --guide <name> [options]
+Pass only what was named, never a guess from a number, branch or package.
+  --service github|azure-devops
+  --repository [<host>/]<owner>/<repo>, or <org>/<project>/<repo> on Azure DevOps
+  --github-host <remote host> <GitHub host>   as the user stated for this request
+Values: ASCII letters, digits and . _ - / : % only. Percent-encode the rest.
+Exit 0: verdict resolved. Exit 3: another verdict, with its reason:
+  ask            no remote, several candidates, or an unrecognized remote;
+                 the user names the repository or states the host
+  conflict       what was named matches no remote
+  unsupported    no recognized host; the user may state its GitHub host
+  missing-guide  that service's guide is not in this installation
+Exit 1: could not run, such as outside a Git checkout. Exit 2: wrong options.
+This help is not a result.
+`;
+
+const usage = (reason) => {
+  process.stderr.write(`${reason}; see --help\n`);
+  process.exit(2);
+};
+
+const isGithub = (host) => host === "github.com" || /^(?:[a-z0-9-]+\.)+ghe\.com$/.test(host);
+const isAzure = (host) => host === "dev.azure.com" || host === "ssh.dev.azure.com";
+
+const parseArguments = (args) => {
+  const options = { hosts: new Map() };
+  for (let i = 0; i < args.length; ) {
+    const name = args[i];
+    const arity = { "--guide": 1, "--service": 1, "--repository": 1, "--github-host": 2 }[name];
+    if (!arity) usage("unknown argument");
+    const values = args.slice(i + 1, i + 1 + arity);
+    if (values.length !== arity) usage(`missing value for ${name}`);
+    if (name === "--github-host") {
+      const [from, to] = values.map((value) => value.toLowerCase());
+      if (!HOST_ARGUMENT.test(from) || !HOST_ARGUMENT.test(to)) usage("--github-host needs two host names");
+      if (isGithub(from) || isAzure(from) || isAzure(to)) usage("--github-host cannot map a recognized host or name an Azure DevOps host");
+      if (options.hosts.has(from)) usage(`repeated --github-host for ${from}`);
+      options.hosts.set(from, to);
+    } else {
+      if (name in options) usage(`repeated option: ${name}`);
+      [options[name]] = values;
+    }
+    i += 1 + arity;
+  }
+  if (!/^[a-z0-9-]+$/.test(options["--guide"] ?? "")) usage("--guide needs a guide name");
+  if (options["--service"] !== undefined && !Object.hasOwn(PACKAGES, options["--service"])) usage("--service is github or azure-devops");
+  if (options["--repository"] !== undefined) {
+    const parts = options["--repository"].split("/").map(decode);
+    if (![2, 3].includes(parts.length) || parts.some((part) => !part || part.includes("/"))) usage("--repository is <owner>/<repo>, <host>/<owner>/<repo>, or <org>/<project>/<repo>");
+    options.repository = parts.join("/").toLowerCase();
+  }
+  return options;
+};
+
+const git = (...args) => {
+  try {
+    return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).split("\n").filter(Boolean);
+  } catch {
+    // git's own message can repeat a URL with credentials.
+    process.stderr.write(`check could not run: git ${args.slice(0, 2).join(" ")} failed; run it inside a Git checkout\n`);
+    process.exit(1);
+  }
+};
+
+// The host a URL connects to, with the port when it is not the scheme's
+// default, which the parser above drops.
+const hostOf = (url) => {
+  const parts = splitUrl(url);
+  if (!parts) return null;
+  const port = parts.scheme === "scp" ? undefined : url.match(/^[^/]*\/\/[^/]*?:(\d+)\//)?.[1];
+  return port && Number(port) !== Number(DEFAULT_PORTS[parts.scheme]) ? `${parts.host}:${port}` : parts.host;
+};
+
+const targetOf = (url, host, hosts) => {
+  if (isAzure(host)) {
+    // Keep a repository name ending in .git as the URL gives it.
+    const names = parseAzure(url, true)?.split("/");
+    if (names?.length !== 3 || names.some((name) => /[\u0000-\u001f\u007f]/.test(name))) return null;
+    const [organization, project, repository] = names;
+    return { service: "azure-devops", organization, project, repository };
+  }
+  const github = isGithub(host ?? "") ? host : hosts.get(host);
+  const parsed = github && parseGithub(url);
+  return parsed ? { service: "github", host: github, repository: `${parsed.owner}/${parsed.repo}` } : null;
+};
+
+const identity = ({ service, remotes, ...names }) => [service, ...Object.values(names)].join("/").toLowerCase();
+
+const readRemotes = (hosts) => {
+  const candidates = new Map();
+  const unrecognized = new Map();
+  const seenHosts = new Set();
+  for (const remote of git("remote")) {
+    for (const url of new Set([...git("remote", "get-url", "--all", "--", remote), ...git("remote", "get-url", "--push", "--all", "--", remote)])) {
+      const host = hostOf(url);
+      seenHosts.add(host);
+      const target = targetOf(url, host, hosts);
+      if (target) {
+        const entry = candidates.get(identity(target)) ?? { ...target, remotes: [] };
+        if (!entry.remotes.includes(remote)) entry.remotes.push(remote);
+        candidates.set(identity(target), entry);
+      } else {
+        unrecognized.set(JSON.stringify([remote, host]), { remote, host });
+      }
+    }
+  }
+  return { candidates: [...candidates.values()], unrecognized: [...unrecognized.values()], seenHosts };
+};
+
+const matches = (candidate, service, repository) => {
+  if (service && candidate.service !== service) return false;
+  if (!repository) return true;
+  const full = identity(candidate).slice(candidate.service.length + 1);
+  return repository === full || (candidate.service === "github" && repository === candidate.repository.toLowerCase());
+};
+
+const decide = ({ candidates, unrecognized, seenHosts }, { hosts, repository, "--service": service }) => {
+  if (candidates.length + unrecognized.length === 0) return { verdict: "ask", reason: "no-remote" };
+  if ([...hosts.keys()].some((host) => !seenHosts.has(host))) return { verdict: "conflict", reason: "not-in-remotes" };
+  if (candidates.length === 0) return { verdict: "unsupported", reason: "unrecognized-host" };
+  const named = candidates.filter((candidate) => matches(candidate, service, repository));
+  if (named.length === 0) return { verdict: "conflict", reason: "not-in-remotes" };
+  if (named.length > 1) return { verdict: "ask", reason: "several-candidates" };
+  // Naming only a service does not say which of its repositories is meant.
+  if (unrecognized.length > 0 && !repository) return { verdict: "ask", reason: "unrecognized-remote" };
+  const { remotes, ...target } = named[0];
+  return { verdict: "resolved", reason: null, target };
+};
+
+// argv[1] keeps the path the caller used. import.meta.url would follow a linked
+// skill to its source, where a package that is not installed still exists.
+const catalog = path.resolve(path.dirname(process.argv[1]), "..", "..");
+
+const recordState = (name) => {
+  const parent = path.dirname(realpathSync(catalog));
+  const file = [
+    path.join(parent, "skills-profile.json"),
+    path.join(parent, "skills-bundle.json"),
+    // A project install for Claude Code keeps its record beside .agents/skills.
+    ...(path.basename(path.dirname(catalog)) === ".claude" ? [path.resolve(catalog, "../../.agents/skills-profile.json")] : []),
+  ].find((candidate) => existsSync(candidate));
+  if (!file) return "none";
+  try {
+    const record = JSON.parse(readFileSync(file, "utf8"));
+    const names = path.basename(file) === "skills-bundle.json" ? record.local.map((skill) => skill.name) : record.localSkills;
+    return Array.isArray(names) ? (names.includes(name) ? "listed" : "not-listed") : "unreadable";
+  } catch {
+    return "unreadable";
+  }
+};
+
+const findGuide = (service, name) => {
+  const guide = path.join(catalog, PACKAGES[service], "references", `${name}.md`);
+  const installationRecord = recordState(PACKAGES[service]);
+  const reason = !statSync(guide, { throwIfNoEntry: false })?.isFile() ? "guide-not-installed"
+    : { "not-listed": "not-in-record", unreadable: "unreadable-record" }[installationRecord];
+  return reason ? { verdict: "missing-guide", reason, installationRecord } : { guide, installationRecord };
+};
+
+if (process.argv.includes("--help")) {
+  process.stdout.write(HELP);
+  process.exit(0);
+}
+const options = parseArguments(process.argv.slice(2));
+const remotes = readRemotes(options.hosts);
+const decision = decide(remotes, options);
+const result = {
+  version: 1, verdict: null, reason: null, target: null, guide: null, installationRecord: null, ...decision,
+  ...(decision.target && findGuide(decision.target.service, options["--guide"])),
+  candidates: remotes.candidates, unrecognized: remotes.unrecognized,
+};
+process.stdout.write(`${JSON.stringify(result)}\n`);
+process.exitCode = result.verdict === "resolved" ? 0 : 3;

@@ -10,24 +10,24 @@ or a stop at discussion or preview. Never redirect an unavailable or
 retired named call. This skill grants no permission to change existing
 items unless explicitly requested.
 
-1. **Select one target.** On a new request, after interruption or a
-   target change, read the current checkout's git remotes and wait for
-   the result before any service operation. Match the request to one
-   service and repository. Ask on ambiguity. Stop on conflict or an
-   unsupported service. Never infer the service from installed packages.
+1. **Select one target.** On a new request, after interruption or a target
+   change, before any service operation run
+   `node <target-script> --guide create` and wait. `<target-script>` is
+   [`resolve-task-target.mjs`](../triage-common/scripts/resolve-task-target.mjs)
+   resolved from this skill's directory without following links. Pass only a
+   service, repository or host the user or caller named, as `--help` shows.
+   Continue only on a printed verdict `resolved`, with its target and guide
+   alone. Otherwise stop and report the reason (see `--help`), and ask on
+   `ask`.
 
-   **Require the service guide even for a draft.** Before offering or
-   writing any preview, read the matching guide in the same installed catalog:
-   - GitHub uses `github-common` → `references/create.md`.
-   - Azure DevOps uses `azure-devops-common` → `references/create.md`.
-
-   Check profile or bundle records when present. Stop if the package or
-   guide is missing, excluded, stale, from another installation or of
-   uncertain ownership. Do not search other roots, follow a link back
-   to the source catalog or substitute another service. If file access
-   is unavailable, use the guide text already supplied from this catalog
-   only when it covers the requested work. Without that guidance, report
-   the missing prerequisite and stop. Do not offer or draft a preview.
+   **Require the service guide even for a draft.** Without it, report the
+   missing prerequisite and stop. Do not offer or draft a preview. If file
+   access is unavailable, use the guide text already supplied from this
+   catalog only when it covers the requested work. An offline draft, described
+   next, skips the script and reads `references/create.md` in the supplied
+   service's `github-common` or `azure-devops-common` from the same installed
+   catalog. Stop if it is missing or a profile or bundle record excludes it.
+   Never use another catalog or service.
 
    Apply the guide's target checks. For an explicitly offline draft with
    a supplied target and no git context, skip only remote and service

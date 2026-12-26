@@ -4,6 +4,7 @@
     "delivery-common",
     "github-common",
     "github-pr-review-request",
+    "triage-common",
     "worktree-runtime-cleanup"
   ],
   "evals": [

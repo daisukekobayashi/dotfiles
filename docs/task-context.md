@@ -42,6 +42,9 @@ scope and expiry independently. Never move an approval to another target.
    scope and local evidence. A number, reviewer choice, installed profile
    or prior approval cannot decide the service. Ask if ambiguous. Stop
    on conflict or a missing provider. Do not try the other service.
+   The task, PR and cleanup entries run
+   [`resolve-task-target.mjs`](../skills/local/triage-common/scripts/resolve-task-target.mjs)
+   for the local comparison (#639). The agent still interprets the request.
 2. **Bind each role.** Use GitHub host and owner/repository or Azure
    DevOps Services organization, project and repository. Check Azure CLI
    defaults locally for conflicts. Require the selected guide in the
