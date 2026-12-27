@@ -481,12 +481,12 @@ Publication still stops on an SSH alias: `check-push-target.mjs` compares the
 host in the remote URL, even for a named remote. Use the real host in the
 remote URL to publish.
 
-It carries a copy of the URL parser of `check-push-target.mjs`, because a
-provider profile alone does not install `delivery-common`. Only the owner rule
-differs: the copy also accepts `_`, for Enterprise Managed User owners such as
-`mona_acme`. Publication and cleanup do not support such owners yet.
-`setup/test/resolve-task-target.test.mjs` covers the script and fails on any
-other difference, so change both together.
+It carries a copy of the URL parser and the owner and repository name rules of
+`check-push-target.mjs`, because a provider profile alone does not install
+`delivery-common`. Both accept `_` after the first character of an owner, for
+Enterprise Managed User owners such as `mona_acme`, and so do publication and
+cleanup. `setup/test/resolve-task-target.test.mjs` covers the script and fails
+on any difference, so change both together.
 
 `check-branch-name.mjs` defines a **safe branch name**: non-empty, only
 `[A-Za-z0-9/._-]`, and not starting with `-`. A caller runs

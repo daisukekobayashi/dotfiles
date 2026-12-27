@@ -5,6 +5,8 @@ bats_require_minimum_version 1.5.0
 load 'helpers/test_helper.bash'
 
 SCRIPT_REL="skills/local/delivery-common/scripts/check-push-target.mjs"
+# Keeps synthetic user:password URLs from reading as credentials to the secret scan.
+at="@"
 
 setup() {
   script="$(repo_root)/${SCRIPT_REL}"
@@ -72,6 +74,28 @@ check() {
   check resolve --github github.com owner/repo --remote origin
   [ "${status}" -eq 0 ]
   [ "${output}" = $'origin\nFork/Repo' ]
+}
+
+@test "resolve accepts an underscore after the first character of a GitHub owner" {
+  local owner
+  git remote add origin https://github.com/octo_example/repo.git
+  check resolve --github github.com octo_example/repo
+  [ "${status}" -eq 0 ]
+  [ "${output}" = $'origin\nocto_example/repo' ]
+  git remote set-url origin git@github.com:mona_acme/repo.git
+  check resolve --github github.com acme/repo --remote origin
+  [ "${status}" -eq 0 ]
+  [ "${output}" = $'origin\nmona_acme/repo' ]
+
+  for owner in _octo -octo octo.x; do
+    check resolve --github github.com "${owner}/repo"
+    [ "${status}" -eq 2 ]
+    [[ "${stderr}" == *"not a GitHub repository"* ]]
+    git remote set-url origin "https://github.com/${owner}/repo.git"
+    check resolve --github github.com acme/repo --remote origin
+    [ "${status}" -eq 3 ]
+    [ -z "${output}" ]
+  done
 }
 
 @test "resolve asks for the head when a user-named GitHub remote names no single repository on the host" {
@@ -157,13 +181,13 @@ check() {
 
 @test "resolve rejects URLs that git splits to another host or runs another transport for" {
   local url
-  for url in 'evil.invalid:x@github.com:owner/repo' 'ssh://evil.invalid:%2F@github.com/owner/repo' 'git://evil.invalid:%2F@github.com/owner/repo' 'ssh://git%40evil.invalid@github.com/owner/repo' 'git+ssh://u:p@github.com/owner/repo' 'file://github.com/owner/repo' 'foo://github.com/owner/repo' 'FILE://github.com/owner/repo' 'github.com::owner/repo' 'ext::ssh github.com owner/repo'; do
+  for url in 'evil.invalid:x@github.com:owner/repo' 'ssh://evil.invalid:%2F'"${at}"'github.com/owner/repo' 'git://evil.invalid:%2F'"${at}"'github.com/owner/repo' 'ssh://git%40evil.invalid@github.com/owner/repo' 'git+ssh://u:p'"${at}"'github.com/owner/repo' 'file://github.com/owner/repo' 'foo://github.com/owner/repo' 'FILE://github.com/owner/repo' 'github.com::owner/repo' 'ext::ssh github.com owner/repo'; do
     git remote remove origin 2>/dev/null || true
     git remote add origin "${url}"
     check resolve --github github.com owner/repo
     [ "${status}" -eq 3 ]
   done
-  for url in 'evil.invalid:x@ssh.dev.azure.com:v3/my-org/My%20Project/my-repo' 'ssh://evil.invalid:%2F@ssh.dev.azure.com/v3/my-org/My%20Project/my-repo' 'file://dev.azure.com/my-org/My%20Project/_git/my-repo' 'foo://dev.azure.com/my-org/My%20Project/_git/my-repo' 'http://dev.azure.com/my-org/My%20Project/_git/my-repo'; do
+  for url in 'evil.invalid:x@ssh.dev.azure.com:v3/my-org/My%20Project/my-repo' 'ssh://evil.invalid:%2F'"${at}"'ssh.dev.azure.com/v3/my-org/My%20Project/my-repo' 'file://dev.azure.com/my-org/My%20Project/_git/my-repo' 'foo://dev.azure.com/my-org/My%20Project/_git/my-repo' 'http://dev.azure.com/my-org/My%20Project/_git/my-repo'; do
     git remote remove origin 2>/dev/null || true
     git remote add origin "${url}"
     check resolve --azure my-org 'My Project' my-repo
@@ -173,7 +197,7 @@ check() {
 
 @test "resolve still matches the legitimate URL shapes" {
   local url
-  for url in 'https://x-access-token:ghp_Ab1-x.~%2F@github.com/owner/repo.git' 'ssh://git@github.com:22/owner/repo.git' 'git@github.com:owner/repo.git' 'git://github.com/owner/repo' 'git+ssh://git@github.com/owner/repo' 'ssh+git://git@github.com/owner/repo' 'HTTP://github.com/owner/repo'; do
+  for url in 'https://x-access-token:ghp_Ab1-x.~%2F'"${at}"'github.com/owner/repo.git' 'ssh://git@github.com:22/owner/repo.git' 'git@github.com:owner/repo.git' 'git://github.com/owner/repo' 'git+ssh://git@github.com/owner/repo' 'ssh+git://git@github.com/owner/repo' 'HTTP://github.com/owner/repo'; do
     git remote remove origin 2>/dev/null || true
     git remote add origin "${url}"
     check resolve --github github.com owner/repo

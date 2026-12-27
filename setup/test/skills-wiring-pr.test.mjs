@@ -136,7 +136,7 @@ test("PR create opens a fork PR with the head owner and reuses only its own head
   // The GitHub package also ships in isolated triage evals without delivery-common.
   assert.doesNotMatch(create, /\.\.\/\.\.\//);
   assert.match(context, /Otherwise stop and ask the user to name the head `<owner>\/<repo>` or the remote; do not fall back to a bare `--head <branch>`/);
-  assert.match(context, /\*\*safe owner name\*\*, using only `\[A-Za-z0-9-\]` and not starting with `-`/);
+  assert.match(context, /\*\*safe owner name\*\*, using only `\[A-Za-z0-9_-\]` and not starting with `-` or `_`/);
   assert.match(context, /before any command uses it, including an owner that `pr-publish` passes/);
   assert.match(context, /\*\*cross-repository\*\* when the head repository differs from the base repository, compared case-insensitively\./);
   assert.doesNotMatch(context, /pushRemote|pushDefault|git ls-remote|normalized as in/, "direct-call derivation replaced by the script");

@@ -76,8 +76,9 @@ import { execFileSync } from "node:child_process";
 // Same pattern as check-branch-name.mjs, which exits on load and so cannot be
 // imported; keep the two in step.
 const SAFE_NAME = /^[A-Za-z0-9/._][A-Za-z0-9/._-]*$/;
-// GitHub owner and repository names.
-const SAFE_OWNER = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+// GitHub owner and repository names. Enterprise Managed User owners contain
+// `_` (`<name>_<shortcode>`).
+const SAFE_OWNER = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const SAFE_REPO = /^[A-Za-z0-9._-]+$/;
 
 const USAGE = [

@@ -66,7 +66,7 @@ function create([marker, file, pin, title, bodyFile, ...extra]) {
   const { host, baseRepo, baseRef, headRepo, headRef, head, images } = JSON.parse(bytes);
   check(typeof host === "string" && /^[a-zA-Z0-9][a-zA-Z0-9.-]*(:[0-9]+)?$/.test(host)
     && [baseRepo, headRepo].every(r => typeof r === "string"
-      && /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+$/.test(r) && !/\/\.{1,2}$/.test(r))
+      && /^[A-Za-z0-9][A-Za-z0-9_-]*\/[A-Za-z0-9_.-]+$/.test(r) && !/\/\.{1,2}$/.test(r))
     && [baseRef, headRef].every(r => typeof r === "string" && /^[A-Za-z0-9/._][A-Za-z0-9/._-]*$/.test(r)
       && !r.includes("..")) && /^[a-f0-9]{40}$/.test(head), "invalid destination");
   check(Array.isArray(images) && images.length

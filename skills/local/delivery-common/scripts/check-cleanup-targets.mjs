@@ -186,7 +186,7 @@ const SAFE_NAME = /^[A-Za-z0-9/._][A-Za-z0-9/._-]*$/;
 const SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const REPOSITORY_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const GITHUB_HOST = /^[A-Za-z0-9.-]+$/;
-const GITHUB_REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
+const GITHUB_REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9_-]*\/[A-Za-z0-9._-]+$/;
 const GITHUB_PR_URL = /^https:\/\/([A-Za-z0-9.-]+)\/([^/]+\/[^/]+)\/pull\/[1-9][0-9]*$/;
 const AZURE_COMPONENT = /^(?=.*[A-Za-z0-9])[A-Za-z0-9. _-]+$/;
 // The runtime executor reads this format. Keep Git-only checks usable when

@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 const sha = /^[0-9a-f]{40}$/;
-const repository = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+$/;
+const repository = /^[A-Za-z0-9][A-Za-z0-9_-]*\/[A-Za-z0-9_.-]+$/;
 const branch = /^[A-Za-z0-9/._][A-Za-z0-9/._-]*$/;
 
 function check(condition, reason) {

@@ -40,11 +40,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 
-// The parser below and SAFE_REPO are the same bytes as in
+// The parser below, SAFE_OWNER and SAFE_REPO are the same bytes as in
 // delivery-common/scripts/check-push-target.mjs, which this package cannot
-// import: a provider profile installs without base. SAFE_OWNER alone differs: it
-// also accepts `_`, for Enterprise Managed Users (`<name>_<shortcode>`), whose
-// owners publication still refuses. A test pins both lines and compares the rest.
+// import: a provider profile installs without base. A test compares them.
 const SAFE_OWNER = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const SAFE_REPO = /^[A-Za-z0-9._-]+$/;
 

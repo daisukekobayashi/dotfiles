@@ -104,6 +104,18 @@ test("CLI reads only the numbered PR and pinned comparison, including from a sub
   }
 });
 
+test("base and head owners can hold an underscore after the first character", (t) => {
+  const { run, args, pr } = fixture(t);
+  const [baseRepo, headRepo] = ["octo_example/repo", "mona_acme/repo"];
+  const input = args.with(2, baseRepo).with(5, headRepo);
+  const before = { ...pr, base: { ...pr.base, repo: { full_name: baseRepo, id: 10 } },
+    head: { ...pr.head, repo: { full_name: headRepo, id: 11 } } };
+  const { status, stderr, stdout } = run({ before, input });
+  assert.equal(status, 0, stderr);
+  const evidence = JSON.parse(stdout);
+  assert.deepEqual([evidence.baseRepo, evidence.headRepo], [baseRepo, headRepo]);
+});
+
 test("PR and compare can abbreviate verified header IDs differently, never hunk text", (t) => {
   const { run, reject, git, pr, args, tree, commit, blob } = fixture(t);
   const example = `index ${"a".repeat(40)}..${"b".repeat(40)} 100644`;
@@ -221,7 +233,8 @@ test("failed reads, invalid arguments and non-ancestors provide no evidence", (t
   const unrelated = revision("unrelated\n");
   const calls = reject({ input: [...args.slice(0, -2), unrelated, args.at(-1)] }, /git merge-base failed/);
   assert.ok(!calls.some(([cmd]) => cmd === "gh"));
-  for (const [index, value] of [[1, "-invalid"], [2, "org/.."], [3, "12?x"], [7, "1234"], [8, "HEAD"]]) {
+  const owners = ["_octo/repo", "-octo/repo", "octo.x/repo"].flatMap((repo) => [[2, repo], [5, repo]]);
+  for (const [index, value] of [[1, "-invalid"], [2, "org/.."], [3, "12?x"], [7, "1234"], [8, "HEAD"], ...owners]) {
     const input = args.slice();
     input[index] = value;
     assert.deepEqual(reject({ input }, /invalid comparison target/), []);

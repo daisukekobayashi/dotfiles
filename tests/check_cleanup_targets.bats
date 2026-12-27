@@ -333,6 +333,37 @@ GH
   [ -z "${output}" ]
 }
 
+@test "GitHub cleanup accepts an underscore after the first character of an owner" {
+  local owner
+  local -a args
+  git branch feat/1-x "${head}"
+  git remote set-url origin git@github.com:octo_example/repo.git
+  mapfile -t args < <(facts)
+  check remote "${args[@]/#owner\/repo/octo_example/repo}"
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "proposed"$'\t'"origin"$'\t'"${head}" ]
+
+  git remote add fork git@github.com:mona_acme/repo.git
+  check github-source --github github.com octo_example/repo --branch feat/1-x --remote fork
+  [ "${status}" -eq 0 ]
+  [ "${output}" = "mona_acme/repo" ]
+  github_merge_response mona_acme feat/1-x "${head}" MERGED true
+  sed -i.bak 's#github.com/owner/repo#github.com/octo_example/repo#' "${state}/pr.json"
+  check verify-merge --github github.com octo_example/repo --branch feat/1-x --remote fork <"${state}/pr.json"
+  [ "${status}" -eq 0 ]
+
+  for owner in _octo -octo octo.x; do
+    check github-source --github github.com "${owner}/repo" --branch feat/1-x --remote fork
+    [ "${status}" -eq 2 ]
+    check verify-merge --github github.com "${owner}/repo" --branch feat/1-x --remote fork <"${state}/pr.json"
+    [ "${status}" -eq 2 ]
+    github_merge_response "${owner}" feat/1-x "${head}" MERGED true
+    verify_github_merge --remote fork
+    [ "${status}" -eq 3 ]
+    [[ "${stderr}" == *"does not identify its source repository"* ]]
+  done
+}
+
 @test "standalone GitHub merge proof rejects incomplete or contradictory repository evidence" {
   git branch feat/1-x "${head}"
   printf '%s' '{"state":"MERGED","headRefName":"feat/1-x"}' >"${state}/pr.json"
