@@ -378,7 +378,7 @@ test("an exported provider bundle resolves its own guide and record", { skip }, 
   assert.equal(run(box, checkout(box, { origin: GITHUB }).cwd, [], script).result.verdict, "missing-guide");
 });
 
-test("the URL parser differs from the push target check only in the owner rule", () => {
+test("the URL parser and name rules match the push target check", () => {
   const parser = file => {
     const text = readFileSync(path.join(local, file), "utf8");
     const start = text.indexOf("const stripSuffix");
@@ -386,20 +386,16 @@ test("the URL parser differs from the push target check only in the owner rule",
     const end = text.indexOf(after);
     assert.ok(start > 0 && end > start, `${file}: parser markers`);
     // Each file defines each pattern once, so the line compared is the one in use.
-    const [owner, repo] = ["SAFE_OWNER", "SAFE_REPO"].map(name => {
+    const rules = ["SAFE_OWNER", "SAFE_REPO"].map(name => {
       const found = text.match(new RegExp(`^.*\\b${name} =.*$`, "gm"));
       assert.equal(found?.length, 1, `${file}: ${name}`);
       return found[0];
     });
     const block = text.slice(start, end);
     for (const name of ["splitUrl", "parseGithub", "decode", "parseAzure"]) assert.ok(block.includes(`const ${name} = `), `${file}: ${name}`);
-    return { owner, rest: [repo, block].join("\n") };
+    return [...rules, block].join("\n");
   };
-  const resolver = parser(relativeScript);
-  const push = parser("delivery-common/scripts/check-push-target.mjs");
-  assert.equal(resolver.owner, "const SAFE_OWNER = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;");
-  assert.equal(push.owner, "const SAFE_OWNER = /^[A-Za-z0-9][A-Za-z0-9-]*$/;");
-  assert.equal(resolver.rest, push.rest);
+  assert.equal(parser(relativeScript), parser("delivery-common/scripts/check-push-target.mjs"));
 });
 
 const entries = {

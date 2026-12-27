@@ -19,6 +19,8 @@ const head = "a".repeat(40);
 const transport = String.raw`
 const fs = require("node:fs");
 const mode = process.env.MODE;
+const { baseRepo, headRepo } = JSON.parse(fs.readFileSync("selection.json", "utf8"));
+const [owner, repo] = baseRepo.split("/");
 let pr;
 require("node:child_process").spawnSync = (cmd, args, options) => {
   if (cmd !== "gh") throw Error();
@@ -28,16 +30,16 @@ require("node:child_process").spawnSync = (cmd, args, options) => {
     if (args.includes("graphql")) {
       const query = args.find(arg => arg.startsWith("query="));
       if (!["body", "viewerDidAuthor", "lastEditedAt", "headRefOid"].every(field => query.includes(field))
-        || !args.includes("owner=org") || !args.includes("repo=app")
+        || !args.includes("owner=" + owner) || !args.includes("repo=" + repo)
         || !args.includes(mode === "wrong-url" ? "number=124" : "number=123")) throw Error();
       return reply({ data: { repository: { pullRequest: pr } },
         errors: mode === "graphql-error" ? [{ message: "private diagnostic" }] : undefined });
     }
     const route = args.at(-1);
-    if (route === "repos/org/app") return reply({ permissions: { push: mode !== "permission" } });
-    if (route === "repos/fork/app/git/ref/heads/feat/test")
+    if (route === "repos/" + baseRepo) return reply({ permissions: { push: mode !== "permission" } });
+    if (route === "repos/" + headRepo + "/git/ref/heads/feat/test")
       return reply({ ref: "refs/heads/feat/test", object: { sha: (mode === "stale" ? "b" : "a").repeat(40) } });
-    if (route === "repos/org/app/pulls?state=open&head=fork%3Afeat%2Ftest")
+    if (route === "repos/" + baseRepo + "/pulls?state=open&head=" + headRepo.split("/")[0] + "%3Afeat%2Ftest")
       return reply(mode === "exists" ? [{}] : []);
     throw Error();
   }
@@ -54,14 +56,14 @@ require("node:child_process").spawnSync = (cmd, args, options) => {
   const partial = mode.endsWith("partial");
   if (partial) refs.pop();
   if (mode === "foreign") refs[0] = "![Before 1](https://example.invalid/file)";
-  pr = { state: "OPEN", number: 123, url: base + "/org/app/pull/123", viewerDidAuthor: mode !== "other-author",
-    baseRepository: { nameWithOwner: "org/app" }, baseRefName: "main",
-    headRepository: { nameWithOwner: "fork/app" }, headRefName: "feat/test",
+  pr = { state: "OPEN", number: 123, url: base + "/" + baseRepo + "/pull/123", viewerDidAuthor: mode !== "other-author",
+    baseRepository: { nameWithOwner: baseRepo }, baseRefName: "main",
+    headRepository: { nameWithOwner: headRepo }, headRefName: "feat/test",
     headRefOid: (mode === "moved" ? "b" : "a").repeat(40),
     lastEditedAt: swapped ? "2026-01-01T00:00:00Z" : null,
     body: [mode === "edited" ? "unrelated" : options.input, ...refs].join("\n\n") };
   if (mode === "missing-edit") delete pr.lastEditedAt;
-  return reply(mode === "wrong-url" ? base + "/org/app/pull/124" : pr.url + "\n", partial ? 1 : 0);
+  return reply(mode === "wrong-url" ? base + "/" + baseRepo + "/pull/124" : pr.url + "\n", partial ? 1 : 0);
 };
 require("node:module").syncBuiltinESMExports();
 `;
@@ -134,6 +136,27 @@ test("enterprise server is unavailable before any attempt, tenant cloud is suppo
   selection.host = "tenant.ghe.com";
   assert.equal(run().status, 0);
   assert.equal(JSON.parse(read("writes"))[3], "tenant.ghe.com/org/app");
+});
+
+test("base and head owners can hold an underscore only after the first character", posix, t => {
+  const { run, read, selection } = fixture(t);
+  for (const key of ["baseRepo", "headRepo"]) {
+    const valid = selection[key];
+    for (const owner of ["_octo", "-octo", "octo.x"]) {
+      selection[key] = owner + "/app";
+      const result = run();
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /invalid destination/, key + " " + owner);
+    }
+    selection[key] = valid;
+  }
+  assert.equal(read("writes"), "");
+  Object.assign(selection, { baseRepo: "octo_example/app", headRepo: "mona_acme/app" });
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const args = JSON.parse(read("writes"));
+  assert.equal(args[3], "github.com/octo_example/app");
+  assert.equal(args[7], "mona_acme:feat/test");
 });
 
 for (const mode of ["partial", "timeout", "foreign", "duplicate", "edited", "moved",
