@@ -107,12 +107,54 @@ test("merge and local review still load the procedures deferred by preflight", (
   const skill = readFileSync(path.join(skillRoot, "SKILL.md"), "utf8");
   const row = (phase) => skill.split("\n").find((line) => line.startsWith(`| ${phase} |`));
   assert.match(row("Merge"), /Delivery Completion: [^;|]*Merge confirmation/);
-  assert.match(row("Local reviews and focused follow-up"), /Repro Runs: all/);
+  assert.match(row("Local reviews and focused follow-up"),
+    /Repro Runs: Trusted heads, Disposable worktree, Boundary, Git commands, Bounds, Evidence, Parent rerun;/);
   assert.match(readFileSync(path.join(skillRoot, "references/completion.md"), "utf8"), /^## Merge confirmation$/m);
   const repro = readFileSync(path.join(skillRoot, "references/repro-runs.md"), "utf8");
   for (const heading of ["Disposable worktree", "Parent rerun"]) {
     assert.ok(repro.includes(`\n## ${heading}\n`), heading);
   }
+});
+
+test("the local review row states the round's input, result and resume rules on its own", () => {
+  const { status, stdout, stderr } = run(script, "Local reviews and focused follow-up");
+  assert.equal(status, 0, stderr);
+  const review = sections(stdout).get("references/local-review.md");
+  const part = (heading) => {
+    const body = review.match(new RegExp(`^## ${heading}\\n([\\s\\S]*?)(?=^## )`, "m"))?.[1];
+    assert.ok(body, `local-review.md: missing ${heading}`);
+    return body.replace(/\s+/g, " ");
+  };
+  const contract = part("Round contract");
+  for (const input of [
+    /Fix its \*\*input\*\* before any reviewer starts/,
+    /reviewed worktree and branch, recorded delivery base, and pinned head, as full SHAs/,
+    /paths to the task, accepted design and docs, and earlier dispositions, never their pasted text/,
+    /the tier, round kind and number, and required reviewers/,
+    /each reviewer's route, diff base, report path, and trust decision/,
+    /recorded delivery base as the source for the root `REVIEW\.md`, even when its diff base is later/,
+  ]) assert.match(contract, input);
+  assert.match(contract, /The \*\*result\*\* is each required reviewer's checked summary, each rerun outcome with its retained evidence, and any unfinished work/);
+  assert.match(contract, /complete when every required report passes, except a security review the user excepted, every `ran` finding has a rerun outcome, and the cleanup result is known; until then it is unfinished, never a pass/);
+  assert.match(contract, /Dispositions and advancement stay outside it/);
+
+  const resume = part("Resume a round");
+  for (const rule of [
+    /Before launch, append a `\[round R<n>\]` entry to `log\.md` with the kind, base, head, and every reviewer's report path and attempt; update it before a retry/,
+    /On resume, match it to the target, live head, and required reviewers/,
+    /\*\*Passes, with its hash when recorded:\*\* completed\. Record a missing hash line and never rerun that reviewer in this round/,
+    /\*\*Missing, truncated, or invalid:\*\* unfinished\. Use the handoff's single retry, if unspent, once its agent has stopped/,
+    /If the target or base cannot be reconciled, stop and report\. Reports on another head cover only that head: pin the live head and decide what is owed under Repeat and advance/,
+    /A newly required reviewer is unfinished\. Without an entry, check the reports at this head's paths the same way, then record the entry before any launch/,
+    /Copy a stopped agent's evidence and Remove its worktree\. If an agent may still run, launch no replacement, keep its worktree, and report it/,
+  ]) assert.match(resume, rule);
+  assert.match(part("Focused follow-up"), /Reviewers verify the fixes, read enough surrounding context to trace behavior, and check affected paths for regressions across all changes since that head/);
+  // The rules those lines rely on are in the same row.
+  assert.match(stdout.replace(/\s+/g, " "), /with the expected base and head SHAs and round, and `--kind review --reviewer <skill> --show`/);
+  assert.match(stdout.replace(/\s+/g, " "), /Exit status 3, any other non-zero status, or a failed Codex run is not a pass/);
+  assert.match(stdout.replace(/\s+/g, " "), /For `blast-radius`, apply \*\*Remaining proof work\*\* in \[Local Review\]\(local-review\.md\) before creating the rerun's worktree and before each command/);
+  assert.match(stdout.replace(/\s+/g, " "), /For a required handoff, retry once as the next attempt\. A second failure is a missing prerequisite/);
+  assert.match(stdout, /^### Remove$/m);
 });
 
 function fixture(t, notes, rules = "Explicit approval.") {
@@ -192,13 +234,15 @@ test("phase prerequisites match independent sets, including hosted and resumed r
   const dialogue = (...titles) => refs("worker-dialogue", ...titles);
   const optional = (...titles) => refs("optional-workflows", ...titles);
   const tier = refs("risk-tier", "Select the security review", "Tier procedure");
+  // The PR body line matters only once a PR exists or is about to.
+  const line = refs("risk-tier", "PR body security line");
   const rating = [...tier, ...refs("risk-tier", "Set and update the tier", "Rate the dimensions", "Assign the tier", "Sensitive paths")];
   const report = handoff("Report path", "Report file", "Worker summary", "Check a handoff");
   const agent = refs("phase-delegation", "Responsibilities", "Choose the agent", "Brief the agent", "Return to the coordinator", "Report path");
   const overview = optional("Run or report", "Record and report");
   const workflows = [...overview, ...optional("Installed", "Shared bounds", "Keys", "Accounting", "Registry")];
   const verification = [...workflows, ...optional("Implementation and local review entries")];
-  const advance = [...agent, ...report, ...tier, ...refs("risk-tier", "Recommend human review"),
+  const advance = [...agent, ...report, ...tier, ...line, ...refs("risk-tier", "Recommend human review"),
     ...completion("Decision summary", "After publication"), ...refs("local-review", "Repeat and advance")];
   const stopping = [...overview, ...completion("Report and complete", "Follow-up candidates")];
   const resume = "Resume, including after context compaction";
@@ -208,25 +252,29 @@ test("phase prerequisites match independent sets, including hosted and resumed r
       ...workflows, ...optional("Design preflight entries"), ...completion("Progress record"), ...report],
     Implementation: [...dialogue("Preflight and implementation", "Worker defaults"), ...verification, ...report,
       ...refs("risk-tier", "Tier procedure")],
-    "Local reviews and focused follow-up": [...refs("local-review"), ...refs("repro-runs"), ...rating,
-      ...verification, ...dialogue("Project verification", "Worker defaults"), ...report,
-      ...handoff("Review block", "Review summary", "Codex route"), ...refs("review-decisions", "Record each round")],
+    "Local reviews and focused follow-up": [...refs("local-review"),
+      ...refs("repro-runs", "Trusted heads", "Disposable worktree", "Boundary", "Git commands", "Bounds", "Evidence", "Parent rerun"),
+      ...rating, ...verification.filter((label) => !label.endsWith("#Keys")), ...handoff("Report path", "Check a handoff"),
+      ...refs("review-decisions", "Record each round")],
+    "Local reviews through Codex": handoff("Review block", "Codex route"),
     Publication: [...advance, ...completion("Before publication")],
-    "Hosted review": [...refs("phase-delegation", "Bind the hosted Prepare target"), ...rating, ...refs("local-review", "Triage classes", "Assess findings"),
+    "Hosted review": [...refs("phase-delegation", "Bind the hosted Prepare target"), ...rating, ...line, ...refs("local-review", "Triage classes", "Assess findings"),
       ...refs("review-decisions", "Record each round"), ...handoff("Hosted fix verification evidence"),
       ...dialogue("Project verification"), ...verification],
     Merge: [...advance, ...completion("Merge confirmation"), ...refs("review-decisions")],
-    "Report and cleanup": [...agent, ...tier, ...report, ...completion("Merge confirmation"), ...stopping,
+    "Report and cleanup": [...agent, ...tier, ...line, ...report, ...completion("Merge confirmation"), ...stopping,
       ...refs("review-decisions", "Already merged", "Post and verify", "Prepare a shared record")],
     [resume]: [...completion("Progress record", "Resume", "Merge confirmation", "Bounds"),
-      ...refs("phase-delegation", "Responsibilities", "Resume a delegated phase"), ...tier,
+      ...refs("phase-delegation", "Responsibilities", "Resume a delegated phase"), ...tier, ...line,
+      ...refs("risk-tier", "Review requirements"),
       ...overview, ...handoff("Report path", "Check a handoff")],
     "Stopping report": [...stopping, ...completion("Bounds")],
   };
 
   for (const phases of [
     ...Object.keys(expected).map((phase) => [phase]),
-    [resume, "Implementation"], [resume, "Local reviews and focused follow-up"], [resume, "Publication"], ["Publication", "Hosted review"],
+    [resume, "Implementation"], [resume, "Local reviews and focused follow-up"], ["Local reviews and focused follow-up", "Implementation"],
+    ["Local reviews and focused follow-up", "Local reviews through Codex"], [resume, "Publication"], ["Publication", "Hosted review"],
     [resume, "Publication", "Hosted review"], [resume, "Report and cleanup"],
   ]) {
     const { status, stdout, stderr } = run(script, ...phases);
@@ -235,7 +283,12 @@ test("phase prerequisites match independent sets, including hosted and resumed r
     const labels = phases.flatMap((phase) => expected[phase]).map((entry) => `references/${entry}`);
     assert.deepEqual(new Set(blocks.keys()), new Set(labels), phases.join(", "));
     const prose = stdout.replace(/\s+/g, " ");
-    if (phases.some((name) => ["Implementation", "Local reviews and focused follow-up", "Hosted review"].includes(name))) {
+    if (phases.includes("Local reviews and focused follow-up")) {
+      // Conditional rows are named by the text the coordinator already holds.
+      assert.match(prose, /Before dispatching a fix or using its report, load the Implementation row/);
+      assert.match(prose, /Before any Codex launch, including `blast-radius`, read the `Local reviews through Codex` row/);
+    }
+    if (phases.some((name) => ["Implementation", "Hosted review"].includes(name))) {
       assert.match(prose, /Prefer the project's applicable procedure/);
       assert.match(prose, /no project skill applies or it cannot run.*actual changed path/);
       assert.match(prose, /Ordinary checks consume no optional run/);
@@ -334,11 +387,13 @@ test("installed delivery callers share the workflow and resume before and after 
     const record = blocks.get("references/completion.md#Progress record");
     const resume = blocks.get("references/completion.md#Resume").replace(/\s+/g, " ");
     const tier = blocks.get("references/risk-tier.md#Tier procedure").replace(/\s+/g, " ");
-    const [advice, delivery] = tier.split("### Apply the procedure in delivery");
-    assert.match(advice, /### Review requirements .*comparison base ref and SHA.*verified history.*### Resolve the procedure .*resolve-tier-procedure\.mjs/);
+    const advice = blocks.get("references/risk-tier.md#Review requirements").replace(/\s+/g, " ");
+    const [procedure, delivery] = tier.split("### Apply the procedure in delivery");
+    assert.match(advice, /comparison base ref and SHA.*Resolve the procedure.*verified history/);
+    assert.match(procedure, /### Resolve the procedure .*resolve-tier-procedure\.mjs/);
     assert.match(advice, /Never run the sensitive path matcher for advice.*prior matcher result.*base SHA, head SHA and previous reviewed SHA.*verified current v1 state/);
     assert.match(advice, /missing or stale evidence.*affected requirements unknown/);
-    assert.doesNotMatch(advice, /match-sensitive-paths\.mjs|--classifications/);
+    assert.doesNotMatch(advice + procedure, /match-sensitive-paths\.mjs|--classifications/);
     assert.match(delivery, /each committed head.*match-sensitive-paths\.mjs.*--classifications.*replay any missing evidence/);
     assert.match(resume, /### Reusable evidence .*Do not run workflow steps, capture input keys, classify paths or replay evidence.*Only in delivery, capture a fresh/);
     assert.match(resume, /### Reusable evidence .*staged, unstaged and new task files.*Review requirements.*### Choose the next phase .*delegated handoff/);

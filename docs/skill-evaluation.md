@@ -310,6 +310,34 @@ contaminated run is excluded and its case reported as missing coverage. Coverage
 multi-turn dialogue, the `grilling` sub-skill (not a sibling skill, so it cannot be
 supplied), and the parts that only `design-preflight-with-docs` adds.
 
+The [local-round suite](../skills/local/delivery-common/evals/local-round/evals.json)
+compares two commits of the local review instructions through the coordinator's
+whole round (#640). Cases 1 to 3 launch the Medium reviewers on a defect a run
+can prove, a broken unchanged caller, and a fixed control. Cases 4 to 6 give the
+coordinator a truncated report, a missing required reviewer, and an interrupted
+focused follow-up, and ask only for the next action. Its `run.py` takes the five
+skills from an exact commit, builds a git history without a remote, and withholds
+the answers and the condition from the session. `--prepare-only` is free.
+`--launch-paid-session` is the only way to start Claude Code and applies a
+30-minute and 15-dollar limit by default; agree the number of runs first.
+
+```bash
+runs=$(mktemp -d)
+python3 skills/local/delivery-common/evals/local-round/run.py \
+  --case 1 --commit <commit> --output "$runs/records/a1" --prepare-only
+```
+
+The session may start agents, and may write only in its workspace and temporary
+directory. The first run on a Claude Code version adds `--permission-probe`, which
+must show that writes elsewhere are refused; that run is never counted. The
+`comparison` object in `evals.json` holds the decision rule and `run.py --compare`
+applies it. Before that, a reader who gets only `grade.json` and `workspace.tgz`,
+not the commit, writes `{"detected": true}` or `false` to `reader.json` for each
+run of cases 1 and 2. The suite measures the coordinator, not a reviewer alone:
+repro cases for `change-adversarial-review` and its `layer_comparison` pairs
+belong to #407. Codex is not covered, because its sandbox protects `.git` and the
+coordinator could not create a disposable worktree.
+
 The GitHub and Azure DevOps cases in `task-create` share
 byte-identical fixtures and assertions, and their prompts differ only in the
 target. `shared-bench-device` has two items whose touched areas do not overlap

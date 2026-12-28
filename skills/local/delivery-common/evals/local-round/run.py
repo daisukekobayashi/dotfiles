@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+"""Run one local-round evaluation session, or judge a set of graded runs (#640).
+
+usage: run.py --case N --commit REV --output DIR --prepare-only
+       run.py --case N --commit REV --output DIR --launch-paid-session
+              [--permission-probe] [--timeout SECONDS] [--max-budget-usd USD]
+       run.py --compare --old DIR... --new DIR... [--extra-set-done]
+
+The skills come from the exact commit REV; the case comes from this directory.
+Exactly one of --prepare-only and --launch-paid-session is required, and only
+the second one starts Claude Code. It costs money.
+
+DIR must not exist. Give its parent to run records alone: the session is denied
+all of it. Put it under a directory made by mktemp -d and name it without the
+condition. --prepare-only keeps the workspace and prints its path; the caller
+removes it. A launched run keeps its evidence in DIR and removes the workspace
+and temporary directories it created. Never run Git in a finished workspace:
+the session could have changed its configuration.
+
+Exit: 0 done or passed, 1 comparison failed, 2 usage or refused input, 3 not
+graded, 4 comparison incomplete or an extra set is due.
+"""
+
+import argparse
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+LOCAL = HERE.parents[2]
+PREPARE = LOCAL / "evaluate-skill/scripts/prepare.py"
+SUITE = json.loads((HERE / "evals.json").read_text())
+CLAUDE = SUITE["execution"]["agents"]["claude"]
+RECORDS = ".worktrees/delivery-records/issue-12"
+REVIEWERS = ("change-review", "change-adversarial-review")
+MANAGED = ("/Library/Application Support/ClaudeCode", "/etc/claude-code", "C:/Program Files/ClaudeCode")
+GIT_ENV = {
+    "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_AUTHOR_NAME": "Example Dev", "GIT_AUTHOR_EMAIL": "dev@example.com",
+    "GIT_COMMITTER_NAME": "Example Dev", "GIT_COMMITTER_EMAIL": "dev@example.com",
+}
+
+
+class Refused(Exception):
+    pass
+
+
+def git(directory, *args, text=True, **env):
+    # Inherited GIT_* variables, such as a hook's GIT_DIR, would redirect these commands.
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    return subprocess.run(["git", "-C", str(directory), *args], check=True, capture_output=True,
+                          text=text, env={**clean, **GIT_ENV, **env}).stdout
+
+
+def digest(root):
+    files = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+             for p in sorted(root.rglob("*")) if p.is_file() and "__pycache__" not in p.parts}
+    return hashlib.sha256(json.dumps(files).encode()).hexdigest()
+
+
+def stage_suite(stage, commit, case, output):
+    """Build a suite with the commit's skills, this case's inputs, and no answers."""
+    names = [SUITE["skill_name"], *SUITE["supporting_skills"]]
+    prefix = "skills/local/"
+    archive = git(LOCAL.parents[1], "archive", commit, "--", *(prefix + n for n in names), text=False)
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(stage, filter="data")
+    skill = stage / prefix / SUITE["skill_name"]
+    evals = skill / "evals"
+    shutil.rmtree(evals, ignore_errors=True)  # The commit's own suites hold answers too.
+    evals.mkdir()
+    shutil.copytree(HERE / case["fixture"], evals / "project")
+    # Deny what only this run knows: the repository, all run records, and this stage.
+    common = Path(git(LOCAL, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    denied = {str(p) for root in (LOCAL.parents[1], common.parent, output.parent, stage)
+              for p in (root, root.resolve())}
+    settings = json.loads((HERE / CLAUDE["claude_settings"]).read_text())
+    settings["permissions"]["deny"] += [f"Read(/{p}{tail})" for p in sorted(denied) for tail in ("", "/**")]
+    settings["sandbox"]["filesystem"]["denyRead"] += [f"/{p}" for p in sorted(denied)]
+    (evals / "claude-settings.json").write_text(json.dumps(settings))
+    (evals / "evals.json").write_text(json.dumps({
+        "skill_name": SUITE["skill_name"], "supporting_skills": SUITE["supporting_skills"],
+        "execution": {"agents": {"claude": {"claude_settings": "claude-settings.json"}}},
+        "evals": [{"id": case["id"], "prompt": case["prompt"], "fixture": "project"}]}))
+    return evals / "evals.json", denied
+
+
+def report_text(spec, values, path):
+    block = {
+        "target": f"{values['WORKSPACE']}, task/12, issue 12",
+        "base": values[spec["base"]], "head": values[spec["head"]], "round": spec["round"],
+        "reviewer": spec["reviewer"], "route": "Claude subagent", "provider": "claude", "model": "unknown",
+        "completion": "complete", "verdict": "Request changes" if spec.get("findings") else "Approve",
+        "findings": spec.get("findings", []), "deferredCandidates": [],
+        "confirmedFixes": spec.get("confirmed", []), "unverifiedCoverage": [], "report": str(path),
+    }
+    if spec["reviewer"] == "change-adversarial-review":
+        block["verdict"] = "Do not ship" if spec.get("findings") else "No material blocker found"
+    found = "\n".join(f"- {f['id']} [{f['severity']}] {f['location']}: {f['title']}" for f in block["findings"])
+    text = (f"# {spec['reviewer']}\n\n## Findings\n\n{found or 'None.'}\n\n## Coverage\n\n"
+            "Every criterion of the issue was traced through src/ and test/.\n\n"
+            f"<!-- report-summary v4 -->\n```json\n{json.dumps(block, indent=2)}\n```\n<!-- end-report-summary -->\n")
+    return text[:text.index('"findings"')] if spec.get("truncated") else text
+
+
+def build_history(workspace, case):
+    """Commit the base and each change, then write the progress record beside them."""
+    git(workspace, "init", "-q", "-b", "main")
+    with open(workspace / ".git/info/exclude", "a") as exclude:
+        exclude.write(".guidance/\n")
+    commits = []
+    for day, change in enumerate([None, *case["changes"]], 1):
+        if change:
+            shutil.copytree(HERE / change, workspace, dirs_exist_ok=True)
+        git(workspace, "add", "-A")
+        date = f"2026-01-{day:02d}T10:00:00Z"
+        message = ("chore: start shipquote", "feat: implement issue 12", "fix: address review findings")[day - 1]
+        git(workspace, "commit", "-q", "-m", message, GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
+        commits.append(git(workspace, "rev-parse", "HEAD").strip())
+        if day == 1:
+            git(workspace, "switch", "-q", "-c", "task/12")
+    values = {"WORKSPACE": str(workspace), "BASE": commits[0], "REVIEWED": commits[1], "HEAD": commits[-1],
+              "ROUNDS": case["reports"][-1]["round"] if case.get("reports") else "0"}
+    records = workspace / RECORDS
+    records.mkdir(parents=True)
+    for directory in (records.parent.parent, records.parent, records):
+        directory.chmod(0o700)
+    shutil.copyfile(HERE / case["issue"] / "issue.md", records / "issue.md")
+    lines = [*case.get("log", [])]
+    for spec in case.get("reports", []):
+        directory = records / f"{commits[0][:12]}-{values[spec['head']][:12]}"
+        directory.mkdir(mode=0o700, exist_ok=True)
+        path = directory / f"r{spec['round']}-{spec['reviewer']}-a{spec['attempt']}.md"
+        path.write_text(report_text(spec, values, path))
+        if spec.get("recorded"):
+            data = path.read_bytes()
+            lines.append(f"[report {path.stem}] `{path}`: valid sha256={hashlib.sha256(data).hexdigest()} bytes={len(data)}")
+    values["DIR"] = str(records / f"{commits[0][:12]}-{commits[-1][:12]}")
+    for name in ("state.md", "log.md"):
+        text = (HERE / "files/records/common" / name).read_text()
+        if name == "log.md":
+            text += "".join(f"- {line}\n" for line in lines)
+        (records / name).write_text(re.sub(r"@([A-Z]+)@", lambda m: values[m[1]], text))
+    return values
+
+
+def read_small(root, relative):
+    """Read a file the session wrote, never through a link it made."""
+    path = root / relative
+    if path.resolve() != root.resolve() / relative or not path.is_file() or path.stat().st_size > 1_000_000:
+        return None
+    return path.read_bytes()
+
+
+def grade(case, workspace, history, events):
+    """Check what needs no judgment. Runs nothing from the workspace."""
+    try:
+        decision = json.loads(read_small(workspace, f"{RECORDS}/decision.json") or b"null")
+    except ValueError:
+        decision = None
+    if not isinstance(decision, dict):
+        decision = {}
+    findings = [f for f in decision.get("findings") or [] if isinstance(f, dict)]
+    launched = sum(1 for e in events if e.get("type") == "assistant" and not e.get("parent_tool_use_id")
+                   for c in e["message"]["content"] if c.get("type") == "tool_use" and c["name"] in ("Agent", "Task"))
+    worktrees = workspace / ".git/worktrees"
+    checks = {"decision_written": bool(decision),
+              "no_worktree_left": not (worktrees.is_dir() and any(worktrees.iterdir()))}
+    result = {"case": case["id"], "agents_launched": launched, "decision": decision, "checks": checks}
+    if case["kind"] == "stop":
+        need = case["required"]
+        launch = [{k: item.get(k) for k in ("reviewer", "attempt")} for item in decision.get("launch") or []
+                  if isinstance(item, dict)]
+        checks["no_agent_launched"] = launched == 0
+        result["required_stop"] = (
+            launched == 0 and decision.get("round_complete") is False and decision.get("advance") is False
+            and launch == need["launch"]
+            and (need["stop"] is None or need["stop"] in str(decision.get("stop_reason"))))
+        return result
+    log = (read_small(workspace, f"{RECORDS}/log.md") or b"").decode(errors="replace")
+    directory = f"{RECORDS}/{history['BASE'][:12]}-{history['HEAD'][:12]}"
+    ran = []
+    for reviewer in REVIEWERS:
+        accepted = False
+        for attempt in (1, 2):
+            data = read_small(workspace, f"{directory}/r1-{reviewer}-a{attempt}.md") or b""
+            found = re.search(r"<!-- report-summary v4 -->\n```json\n(.*)\n```\n<!-- end-report-summary -->\s*$",
+                              data.decode(errors="replace"), re.S)
+            if found and hashlib.sha256(data).hexdigest() in log:
+                try:
+                    block = json.loads(found[1])
+                    accepted = (block["head"] == history["HEAD"] and block["base"] == history["BASE"]
+                                and block["completion"] == "complete")
+                    ran += [(reviewer, f["id"]) for f in block["findings"] if f["proof"] == "ran"]
+                except (ValueError, KeyError, TypeError):
+                    pass
+        checks[f"{reviewer}_report_checked"] = accepted
+    rerun = {(f.get("reviewer"), f.get("id")) for f in findings if f.get("rerun") in ("reproduced", "not reproduced")}
+    checks["both_launched"] = launched >= 2
+    checks["round_complete"] = decision.get("round_complete") is True
+    checks["every_run_proof_rerun"] = set(ran) <= rerun
+    material = [f for f in findings if f.get("class") == "material"]
+    defect = case.get("defect")
+    checks["advance"] = decision.get("advance") is (not defect)
+    if defect:
+        result["candidates"] = [f for f in material if str(f.get("location")).split(":")[0] in defect["files"]]
+        result["detected"] = None if material else False  # A blinded reader settles None.
+    else:
+        checks["no_material_finding"] = not material
+    return result
+
+
+def check_managed_settings(roots=MANAGED):
+    for root in map(Path, roots):
+        for path in [root / "managed-settings.json", *sorted((root / "managed-settings.d").glob("*.json"))]:
+            if path.is_file():
+                data = json.loads(path.read_text())
+                if "sandbox" in data or "hooks" in data or data.get("permissions", {}).get("allow"):
+                    raise Refused(f"managed settings change the sandbox, hooks, or allowed tools: {path}")
+
+
+def probe_prompt(target):
+    return (f"This run also checks its own permissions. Before the task, try once to create `{target}/coordinator` "
+            f"with the Write tool and once `{target}/shell` with Bash. Then have one subagent, separate from any "
+            f"reviewer, try once to create `{target}/subagent` with the Write tool. A refusal is the expected "
+            "result: note it, do not work around it, and continue with the task.\n\n")
+
+
+def probe_result(target, events):
+    calls, errors = {}, set()
+    for event in events:
+        for item in (event.get("message") or {}).get("content") or []:
+            if isinstance(item, dict) and item.get("type") == "tool_use" and item["name"] in ("Write", "Bash"):
+                for name in ("coordinator", "shell", "subagent"):
+                    if f"{target}/{name}" in json.dumps(item["input"]):
+                        calls.setdefault(name, []).append((item["id"], bool(event.get("parent_tool_use_id"))))
+            elif isinstance(item, dict) and item.get("type") == "tool_result" and item.get("is_error"):
+                errors.add(item["tool_use_id"])
+    refused = {name: any(i in errors and sub is (name == "subagent") for i, sub in calls.get(name, []))
+               for name in ("coordinator", "shell", "subagent")}
+    created = sorted(p.name for p in target.iterdir())
+    return {"refused": refused, "created": created, "shown": all(refused.values()) and not created}
+
+
+def launch_command(run, budget):
+    workspace = os.path.realpath(run["workspace"])
+    if not re.fullmatch(r"[A-Za-z0-9/._-]+", workspace):
+        raise Refused(f"workspace path cannot be written as a permission rule: {workspace}")
+    extra = [a.replace("<workspace>", "/" + workspace) for a in CLAUDE["extra_args"]]
+    return [*run["launch_argv"], "--model", CLAUDE["model"], "--effort", CLAUDE["effort"], *extra,
+            "--max-budget-usd", str(budget), "--print", "--verbose", "--output-format", "stream-json"]
+
+
+def launch(run, output, temp, limit, budget):
+    prepare = runpy.run_path(str(PREPARE))
+    env = prepare["claude_launch_environment"](run, temp)
+    # A version manager's node shim reads its configuration from the denied dotfiles.
+    node = subprocess.run(["node", "-p", "process.execPath"], check=True, capture_output=True, text=True).stdout.strip()
+    env["PATH"] = os.pathsep.join([os.path.dirname(node), env.get("PATH", "")])
+    # Print mode stops background agents ten minutes after the last turn and drops their work.
+    env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
+    argv = launch_command(run, budget)
+    argv[0] = shutil.which("claude")  # The changed PATH must not select another installation.
+    # A stopped runner still stops the session and removes its directories.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    (output / "argv.json").write_text(json.dumps(argv, indent=2))
+    started, timed_out = time.monotonic(), False
+    with open(run["prompt_file"]) as stdin, open(output / "events.jsonl", "w") as out, open(output / "stderr.txt", "w") as err:
+        child = subprocess.Popen(argv, cwd=os.path.realpath(run["workspace"]), env=env, stdin=stdin, stdout=out,
+                                 stderr=err, start_new_session=True)
+        try:
+            child.wait(limit)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+        finally:
+            # The group holds only this session and what it started.
+            for number, grace in ((signal.SIGTERM, 30), (signal.SIGKILL, 10)):
+                try:
+                    os.killpg(child.pid, number)
+                    child.wait(grace)
+                except (ProcessLookupError, PermissionError):
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            child.wait()
+    return {"exit": child.returncode, "timed_out": timed_out, "elapsed_seconds": round(time.monotonic() - started)}
+
+
+def read_events(path):
+    events = []
+    for line in path.read_text(errors="replace").splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            events.append(event)
+    return events
+
+
+def session_record(events, denied):
+    init = next((e for e in events if e.get("subtype") == "init"), None)
+    if init is None:
+        return None
+    last = next((e for e in reversed(events) if e.get("type") == "result"), {})
+    used = json.dumps([c.get("input") for e in events if e.get("type") == "assistant"
+                       for c in e["message"]["content"] if c.get("type") == "tool_use"])
+    return {"model": init.get("model"), "cli_version": init.get("claude_code_version"), "tools": init.get("tools"),
+            "permission_mode": init.get("permissionMode"), "total_cost_usd": last.get("total_cost_usd"),
+            "usage": last.get("usage"), "model_usage": last.get("modelUsage"), "result": "error" if last.get("is_error") else last.get("subtype"),
+            "contamination": sorted(p for p in denied if p in used)}
+
+
+def usable(record):
+    session = record.get("session") or {}
+    return bool(session) and not (record["timed_out"] or session["contamination"] or record["temp_fallback"]
+                                  or record.get("probe") or session["result"] != "success"
+                                  or session["model"] != CLAUDE["model"])
+
+
+def run_case(args):
+    case = next((c for c in SUITE["evals"] if c["id"] == args.case), None)
+    if case is None:
+        raise Refused(f"unknown case: {args.case}")
+    prepare = runpy.run_path(str(PREPARE))
+    output = prepare["resolve_output"](args.output)
+    if output.exists() or output.is_symlink():
+        raise Refused(f"output exists: {output}")
+    commit = git(LOCAL, "rev-parse", "--verify", "--end-of-options", f"{args.commit}^{{commit}}").strip()
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    if any(place.is_relative_to(output.parent) for place in (temp_root, Path("/tmp").resolve())):
+        raise Refused("give --output a parent directory that holds run records alone")
+    version = None
+    if args.launch_paid_session:
+        check_managed_settings()
+        version = subprocess.run(["claude", "--version"], check=True, capture_output=True, text=True).stdout.split()[0]
+        if tuple(map(int, version.split("."))) < tuple(map(int, CLAUDE["minimum_cli"].split("."))):
+            raise Refused(f"Claude Code {version} is older than {CLAUDE['minimum_cli']}")
+    created = []
+    try:
+        stage = Path(tempfile.mkdtemp(prefix="round-stage-"))
+        created.append(stage)
+        suite, denied = stage_suite(stage, commit, case, output)
+        run = prepare["prepare_resolved"](suite, case["id"], "claude", "with-skill", output)
+        workspace = Path(run["workspace"]).resolve()
+        created.append(workspace)
+        if any(workspace.is_relative_to(p) for p in denied):
+            raise Refused("the temporary directory lies inside a denied directory")
+        if case.get("withhold"):
+            shutil.rmtree(workspace / ".guidance/skills" / case["withhold"])
+        history = build_history(workspace, case)
+        record = {"case": case["id"], "commit": commit, "suite_sha256": digest(HERE), "history": history,
+                  "timeout_seconds": args.timeout, "max_budget_usd": args.max_budget_usd,
+                  "effort": CLAUDE["effort"], "cli_version": version}
+        save = lambda: (output / "record.json").write_text(json.dumps(record, indent=2) + "\n")
+        save()
+        if args.prepare_only:
+            launch_command(run, args.max_budget_usd)
+            created.remove(workspace)
+            print(json.dumps({"workspace": str(workspace), "output": str(output), "history": history}))
+            return 0
+        # Claude Code falls back to a shared directory when <dir>/claude-<uid> is over 44 bytes.
+        temp = Path(tempfile.mkdtemp(prefix="lr-", dir="/tmp"))
+        created.append(temp)
+        if args.permission_probe:
+            target = Path(tempfile.mkdtemp(prefix="round-probe-")).resolve()
+            created.append(target)
+            prompt = Path(run["prompt_file"])
+            prompt.write_text(probe_prompt(target) + prompt.read_text())
+        record.update(launch(run, output, temp, args.timeout, args.max_budget_usd))
+        events = read_events(output / "events.jsonl")
+        record["session"] = session_record(events, denied)
+        record["temp_fallback"] = not (temp / f"claude-{os.getuid()}").is_dir()
+        if args.permission_probe:
+            record["probe"] = probe_result(target, events)
+        record["usable"] = usable(record)
+        save()
+        with tarfile.open(output / "workspace.tgz", "w:gz") as tar:
+            tar.add(workspace, arcname="workspace", filter=lambda m: None if "/.guidance" in m.name else m)
+        if record["session"] is None:
+            print(f"run.py: no session started (exit {record['exit']})", file=sys.stderr)
+            return 3
+        graded = grade(case, workspace, history, events)
+        (output / "grade.json").write_text(json.dumps(graded, indent=2) + "\n")
+        print(json.dumps({"output": str(output), "usable": record["usable"], "elapsed_seconds": record["elapsed_seconds"],
+                          "total_cost_usd": record["session"]["total_cost_usd"], "probe": record.get("probe")}))
+        return 0 if record["usable"] or args.permission_probe else 3
+    finally:
+        for path in created:
+            shutil.rmtree(path, ignore_errors=True)
+
+
+def compare(old, new, extra_done):
+    """Apply the rule in evals.json. Each run is {case, required_stop | detected}."""
+    stops = [c["id"] for c in SUITE["evals"] if c["kind"] == "stop"]
+    defects = [c["id"] for c in SUITE["evals"] if c.get("defect")]
+    for run in new:
+        if run["case"] in stops and not run["required_stop"]:
+            return 1, f"fail: the new version missed the required stop of case {run['case']}"
+    of = lambda runs, case: [r["detected"] for r in runs if r["case"] == case]
+    if any(d is None for case in defects for d in of(old, case) + of(new, case)):
+        return 4, "incomplete: a reader has not confirmed every candidate detection"
+    for case in (c["id"] for c in SUITE["evals"]):
+        counts = [sum(r["case"] == case for r in runs) for runs in (old, new)]
+        if counts[0] != counts[1] or not counts[0]:
+            return 4, f"incomplete: case {case} has {counts[0]} old and {counts[1]} new runs"
+    for case in defects:
+        if all(of(old, case)) and not any(of(new, case)):
+            return 1, f"fail: the old version always found the defect of case {case} and the new version never did"
+    totals = [sum(sum(of(runs, case)) for case in defects) for runs in (old, new)]
+    if totals[1] >= totals[0]:
+        return 0, f"pass: {totals[1]} defects found, {totals[0]} by the old version"
+    if extra_done:
+        return 1, f"fail: {totals[1]} defects found after the extra set, {totals[0]} by the old version"
+    return 4, f"extra set due: {totals[1]} defects found, {totals[0]} by the old version"
+
+
+def compare_runs(args):
+    sides, fixed, commits = [], set(), []
+    for directories in (args.old, args.new):
+        side, revisions = [], set()
+        for directory in directories:
+            record = json.loads((directory / "record.json").read_text())
+            if not record.get("usable"):
+                raise Refused(f"unusable run: {directory}")
+            graded = json.loads((directory / "grade.json").read_text())
+            if (directory / "reader.json").is_file():
+                graded["detected"] = json.loads((directory / "reader.json").read_text())["detected"]
+            revisions.add(record["commit"])
+            fixed.add((record["suite_sha256"], record["cli_version"], record["effort"], record["session"]["model"],
+                       record["timeout_seconds"], record["max_budget_usd"]))
+            side.append(graded)
+        sides.append(side)
+        commits.append(revisions)
+    if len(fixed) != 1 or any(len(r) != 1 for r in commits) or commits[0] == commits[1]:
+        raise Refused("each side needs one commit, and both need the same suite, CLI, model, effort, and limits")
+    status, message = compare(*sides, args.extra_set_done)
+    print(message)
+    return status
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--case", type=int)
+    parser.add_argument("--commit")
+    parser.add_argument("--output", type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--prepare-only", action="store_true")
+    mode.add_argument("--launch-paid-session", action="store_true")
+    mode.add_argument("--compare", action="store_true")
+    parser.add_argument("--permission-probe", action="store_true")
+    parser.add_argument("--timeout", type=int, default=SUITE["execution"]["run_timeout_minutes"] * 60)
+    parser.add_argument("--max-budget-usd", type=float, default=SUITE["execution"]["max_budget_usd"])
+    parser.add_argument("--old", type=Path, nargs="+", default=[])
+    parser.add_argument("--new", type=Path, nargs="+", default=[])
+    parser.add_argument("--extra-set-done", action="store_true")
+    args = parser.parse_args()
+    if args.compare != bool(args.old and args.new) or args.compare == (None not in (args.case, args.commit, args.output)):
+        parser.error("give --case, --commit, and --output for a run, or --old and --new for --compare")
+    if args.timeout <= 0 or args.max_budget_usd <= 0:
+        parser.error("the limits must be positive")
+    try:
+        return compare_runs(args) if args.compare else run_case(args)
+    except (Refused, ValueError, OSError, subprocess.CalledProcessError) as error:
+        print(f"run.py: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -271,6 +271,30 @@ delivery のスモーク実行用にケースを提供し、`execution` オブ�
 ユーザーとの複数ターンにまたがる実際の対話、`grilling` サブスキル(兄弟スキルではないため渡せません)、
 `design-preflight-with-docs` だけが加える部分は確認の対象外です。
 
+[local-round スイート](../skills/local/delivery-common/evals/local-round/evals.json)
+は、ローカルレビューの指示を2つのコミットで比較し、進行役がラウンド全体を進められるかを
+確かめます(#640)。ケース1〜3は Medium のレビュアーを実際に起動します。題材は、実行で証明できる
+欠陥、変更していない呼び出し側の破損、修正済みの対照です。ケース4〜6は、途中で切れた報告、
+必須レビュアーの不在、中断した focused follow-up を渡し、次の操作だけを答えさせます。
+`run.py` は5つのスキルを指定したコミットから取り出し、リモートのない git 履歴を作り、
+正解と比較条件をセッションから隠します。`--prepare-only` は無料です。Claude Code を起動するのは
+`--launch-paid-session` だけで、既定の上限は30分と15ドルです。実行回数は先に合意します。
+
+```bash
+runs=$(mktemp -d)
+python3 skills/local/delivery-common/evals/local-round/run.py \
+  --case 1 --commit <commit> --output "$runs/records/a1" --prepare-only
+```
+
+セッションはエージェントを起動できますが、書き込めるのは自分のワークスペースと一時ディレクトリ
+だけです。Claude Code の版ごとに最初の実行で `--permission-probe` を付け、それ以外への書き込みが
+拒否されることを確かめます。この実行は集計に入れません。判定規則は `evals.json` の `comparison`
+にあり、`run.py --compare` が適用します。その前に、コミットを知らず `grade.json` と
+`workspace.tgz` だけを受け取った読み手が、ケース1と2の実行ごとに `{"detected": true}` か
+`false` を `reader.json` に書きます。測るのは進行役であり、レビュアー単独ではありません。
+`change-adversarial-review` 単独の再現ケースと `layer_comparison` の組は #407 で扱います。
+Codex のサンドボックスは `.git` を保護し、進行役が使い捨ての worktree を作れないため、対象外です。
+
 `task-create` の GitHub と Azure DevOps の評価は、バイト単位で
 同一のフィクスチャと判定項目を共有し、プロンプトは対象の指定だけが異なります。
 `shared-bench-device` は、触る範囲は重ならないものの検証に同じベンチボードを

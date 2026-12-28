@@ -45,17 +45,17 @@ test("Local Review records a recurring finding class as a premise before the nex
   const assess = flat(section(localReview, "## Assess findings"));
 
   assert.match(assess, /\*\*Recurrence:\*\* When a new finding shares its finding class with a finding from an earlier round, counting local and hosted rounds as one sequence, apply `principle-attack-the-premise` before the next fix\./);
-  assert.match(assess, /Record a `\[premise P<n>\]` progress-record entry with both findings' round, finding, and disposition ids and quotes, the finding class, the premise their fixes share \(or, when the earlier finding had no fix, the premise of the approach they share, from the available evidence\), the observation that tested it and its result, the options, including removing the responsibility behind them, and the chosen option and who chose it\./);
+  assert.match(assess, /Record a `\[premise P<n>\]` progress-record entry with both findings' round, finding, and disposition ids and quotes; their class; the premise their fixes share \(or, without an earlier fix, that of their shared approach, from the available evidence\); the observation that tested it and its result; the options, including removing the responsibility behind them; and the chosen option and who chose it\./);
   assert.match(assess, /The affected dispositions reference its id, and an update reuses it\./);
   assert.match(assess, /Choose an option yourself only within the agreed decisions, scope, and contracts; otherwise leave it open for the user\./);
-  assert.match(assess, /When the `principles` index is installed, read the leaf in full and name the principle on the line that reports the decision it changed; the global rule on recurring failures gives the short form, and neither is a prerequisite\./);
+  assert.match(assess, /When the `principles` index is installed, read the leaf in full and name it on the line that reports the decision it changed; it is never a prerequisite\./);
   // Both bullets must exist before their order means anything.
   const repeats = assess.indexOf("**Repeats:** A finding already dispositioned in an earlier round is a `duplicate`");
   const recurrence = assess.indexOf("**Recurrence:**");
   assert.ok(repeats !== -1 && recurrence !== -1, "Assess findings keeps both Repeats and Recurrence");
   assert.ok(repeats < recurrence, "Recurrence follows Repeats");
   const limit = flat(localReview.slice(localReview.indexOf("At the round limit")));
-  assert.match(limit, /repeated in one area or approach, under the same condition as Recurrence \(apply it and report its `\[premise P<n>\]` entries, with revisiting the design through design-preflight among the options; still-open duplicates keep their dispositions\)/);
+  assert.match(limit, /repeated in one area or approach, under the same condition as Recurrence \(apply it, report its `\[premise P<n>\]` entries, and offer to revisit the design in design-preflight; open duplicates keep their dispositions\)/);
   const delegation = flat(await readText(path.join(commonDir, "references", "phase-delegation.md")));
   assert.match(delegation, /applying its Recurrence first, and sends the settled dispositions\. A prepared fix for a finding in a recurring class is not settled as `applied`; the worker removes its edit, and the fix is redone only after the `\[premise P<n>\]` decision\./);
   assert.doesNotMatch(localReview, noPrincipleLink);

@@ -135,7 +135,10 @@ recovery again before asking the user to reconfirm.
 Log each outcome with its head, class, routes tried, and reason, and each
 exception with its head, target, and the user's message, under
 [Progress record](completion.md#progress-record), and show both in the
-[Decision summary](completion.md#decision-summary).
+[Decision summary](completion.md#decision-summary). Keep the
+[PR body security line](#pr-body-security-line) in step with them.
+
+## PR body security line
 
 The PR body's Verification section holds this line exactly while the
 published head has the review not performed under an exception, and not
@@ -164,38 +167,6 @@ Hosted round counts apply only where the calling workflow runs a hosted AI
 review, and it decides whether a new request is needed and defines its
 material-delta test. A rise after preflight keeps the completed preflight;
 return a newly exposed design decision to the coordinator as a question.
-
-### Review requirements
-
-Return the requirements for one change without dispatching reviewers.
-Recheck the caller's [workspace evidence](worktree-preparation.md),
-including ownership and upstream, against the current target. Report
-provider, repository and task, worktree and branch, comparison base ref
-and SHA, merge-base, head SHA and scope. Distinguish the committed diff
-from staged, unstaged and new task files. Flag missing evidence. Stop on
-a conflicting identity. Never substitute a newer base or another workspace.
-
-For advice alone, use linked rules as criteria and leave progress and
-round counts unchanged. Never run the sensitive path matcher for advice.
-It creates a temporary Git repository. Use only a checked, successful
-prior matcher result for each committed comparison on this target.
-Match its scope to the recorded base SHA, head SHA and previous reviewed
-SHA for a focused delta (`null` otherwise). Check that the task and any
-delta match the sensitivity fields in the verified current v1 state.
-Use [Resolve the procedure](#resolve-the-procedure) only when the
-evidence and state agree.
-
-Return the applied tier, selected reviewers, any full or focused reviews
-still due and the inputs that remain unknown. Distinguish a required role
-from [evidence of coverage](completion.md#reusable-evidence).
-Use only verified history. A missing record cannot establish zero rounds,
-no findings or a fresh start. For missing or stale evidence, incomplete
-state or local changes, leave the affected requirements unknown and
-report what the [ratings](#rate-the-dimensions) and
-[base policy](#sensitive-paths) support as provisional advice, including
-the likely reviewers and reasons. Identify which requirements need
-a commit, history or classification to resolve.
-Never credit working-tree changes to a committed review.
 
 ### Resolve the procedure
 
@@ -269,6 +240,38 @@ Stop and report any missing or invalid required field.
   sensitive path match, and run it again; never guess them. On exit 2 or any
   other failure, stop and report it; never fall back to reading the mapping
   from this text.
+
+## Review requirements
+
+Return the requirements for one change without dispatching reviewers.
+Recheck the caller's [workspace evidence](worktree-preparation.md),
+including ownership and upstream, against the current target. Report
+provider, repository and task, worktree and branch, comparison base ref
+and SHA, merge-base, head SHA and scope. Distinguish the committed diff
+from staged, unstaged and new task files. Flag missing evidence. Stop on
+a conflicting identity. Never substitute a newer base or another workspace.
+
+For advice alone, use linked rules as criteria and leave progress and
+round counts unchanged. Never run the sensitive path matcher for advice.
+It creates a temporary Git repository. Use only a checked, successful
+prior matcher result for each committed comparison on this target.
+Match its scope to the recorded base SHA, head SHA and previous reviewed
+SHA for a focused delta (`null` otherwise). Check that the task and any
+delta match the sensitivity fields in the verified current v1 state.
+Use [Resolve the procedure](#resolve-the-procedure) only when the
+evidence and state agree.
+
+Return the applied tier, selected reviewers, any full or focused reviews
+still due and the inputs that remain unknown. Distinguish a required role
+from [evidence of coverage](completion.md#reusable-evidence).
+Use only verified history. A missing record cannot establish zero rounds,
+no findings or a fresh start. For missing or stale evidence, incomplete
+state or local changes, leave the affected requirements unknown and
+report what the [ratings](#rate-the-dimensions) and
+[base policy](#sensitive-paths) support as provisional advice, including
+the likely reviewers and reasons. Identify which requirements need
+a commit, history or classification to resolve.
+Never credit working-tree changes to a committed review.
 
 ## Recommend human review
 
