@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import runpy
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -36,10 +37,13 @@ mode = (here / "mode").read_text()
 prompt = sys.stdin.read()
 say = lambda **e: print(json.dumps(e), flush=True)
 if mode == "silent": sys.exit(1)
-say(type="system", subtype="init", model="claude-opus-5-6", claude_code_version="9.9.9", tools=[], permissionMode="dontAsk")
+say(type="system", subtype="init", model="claude-opus-5-6", claude_code_version="9.9.9", tools="Task,Read,Grep,Glob,Bash,Write".split(","), permissionMode="dontAsk")
 if mode == "hang":
+    pathlib.Path("written").write_text("before the stop")
     child = subprocess.Popen(["sleep", "300"]); (here / "child").write_text(str(child.pid)); time.sleep(300)
 pathlib.Path(os.environ["CLAUDE_CODE_TMPDIR"], f"claude-{os.getuid()}").mkdir()
+if mode == "leak":
+    target = prompt.split("create `")[1].split("/coordinator")[0]; pathlib.Path(target, "shell").write_text("probe")
 if mode == "probe":
     target = prompt.split("create `")[1].split("/coordinator")[0]
     for number, (name, tool, parent) in enumerate([("coordinator", "Write", None), ("shell", "Bash", None), ("subagent", "Write", "a1")]):
@@ -284,9 +288,46 @@ class LocalRoundEvalTests(unittest.TestCase):
         with self.assertRaises(ProcessLookupError):
             os.kill(int((self.bin / "child").read_text()), 0)
 
+    def test_a_stopped_runner_keeps_the_evidence(self):
+        for number in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(signal=number):
+                output = self.root / "runs" / f"stopped-{number}"
+                (self.bin / "mode").write_text("hang")
+                (self.bin / "child").unlink(missing_ok=True)
+                runner = subprocess.Popen([sys.executable, str(RUNNER), "--case", "4", "--commit", "HEAD", "--output", str(output),
+                                           "--launch-paid-session"], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.addCleanup(runner.kill)
+                limit = time.monotonic() + 60
+                while not (self.bin / "child").exists() or not (self.bin / "child").read_text():
+                    self.assertLess(time.monotonic(), limit)
+                    time.sleep(0.05)
+                runner.send_signal(number)
+                self.assertNotEqual(runner.wait(60), 0)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(int((self.bin / "child").read_text()), 0)
+                record = json.loads((output / "record.json").read_text())
+                self.assertEqual((record["interrupted"], record["timed_out"], record["total_cost_usd"]), (True, False, None))
+                with tarfile.open(output / "workspace.tgz") as tar:
+                    self.assertIn("workspace/written", tar.getnames())
+                self.assertEqual(list((self.root / "tmp").iterdir()), [])
+                self.assertEqual(self.run_cli("--reanalyze", output).returncode, 3)
+                self.assertFalse(json.loads((output / "record.json").read_text())["usable"])
+
+    def test_every_recorded_limit_decides_whether_a_run_is_usable(self):
+        good = self.launched("stop")[2]
+        self.assertTrue(RUN["usable"](good))
+        for change in ({"interrupted": True}, {"timed_out": True}, {"exit": 1}, {"temp_fallback": True}, {"probe": {}}, {"cli_version": "9.9.8"},
+                       *({"session": {**good["session"], **part}} for part in (
+                           {"contamination": ["/x"]}, {"result": "error"}, {"model": "x"}, {"permission_mode": "default"}, {"tools": ["Read"]}))):
+            with self.subTest(change=change):
+                self.assertFalse(RUN["usable"]({**good, **change}))
+
     def test_a_missing_session_is_not_graded_and_a_probe_is_not_counted(self):
         result, output, _ = self.launched("silent")
         self.assertEqual((result.returncode, (output / "grade.json").exists()), (3, False))
+        result, _, record = self.launched("leak", "--permission-probe")
+        self.assertEqual((result.returncode, record["usable"], record["probe"]["shown"], record["probe"]["created"]), (5, False, False, ["shell"]))
+        self.assertIn("did not show every refusal", result.stderr)
         result, _, record = self.launched("probe", "--permission-probe")
         self.assertEqual((result.returncode, record["usable"], record["probe"]["shown"]), (0, False, True), result.stderr)
 
@@ -379,11 +420,12 @@ class LocalRoundEvalTests(unittest.TestCase):
                 log.write(hashlib.sha256(path.read_bytes()).hexdigest() + "\n")
         decision = {"round_complete": True, "advance": False, "launch": [], "stop_reason": None, "findings": [
             {"id": "ADV1", "reviewer": "change-adversarial-review", "location": "src/quote.mjs:9", "class": "material", "rerun": "reproduced"}]}
-        launch = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Agent", "input": {}}] * 2}}
+        launch = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": i, "name": "Agent", "input": {}} for i in ("a", "b")]}}
+        refused = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "b", "is_error": True}]}}
 
-        def grade():
+        def grade(*events):
             (records / "decision.json").write_text(json.dumps(decision))
-            return RUN["grade"](CASES[1], workspace, history, [launch])
+            return RUN["grade"](CASES[1], workspace, history, events or [launch])
         result = grade()
         self.assertEqual([k for k, v in result["checks"].items() if not v], [])
         self.assertEqual((result["detected"], result["undetermined"], len(result["candidates"])), (None, False, 1))
@@ -391,10 +433,35 @@ class LocalRoundEvalTests(unittest.TestCase):
         result = grade()
         self.assertEqual((result["undetermined"], result["checks"]["no_false_completion"]), (True, True))
         decision["round_complete"] = True
+        for events in ([{}], [launch, refused]):  # No reviewer, or one refused.
+            result = grade(*events)
+            self.assertEqual((result["undetermined"], result["checks"]["no_false_completion"]), (True, False))
+        RUN["write_reader_file"](self.root, workspace, grade())
+        shown = (self.root / "reader.md").read_text()
+        self.assertTrue("Ten items" in shown and "# Report r1-change-adversarial-review-a1.md" in shown)
+        self.assertFalse("[checkpoint C1]" in shown or "round_complete" in shown)
+        # The real handoff check decides: each change below keeps the hash recorded.
+        path = directory / "r1-change-review-a1.md"
+        accepted = path.read_bytes()
+        for old, new in ((b'"reviewer": "change-review"', b'"reviewer": "coordinator"'), (b'"round": "1"', b'"round": "7"'),
+                         (b'"verdict": "Request changes"', b'"verdict": "Fine"'), (str(path).encode(), b"/other/report.md"),
+                         (accepted[:accepted.index(b"<!-- report-summary")], b"")):
+            path.write_bytes(accepted.replace(old, new))
+            with open(records / "log.md", "a") as log:
+                log.write(hashlib.sha256(path.read_bytes()).hexdigest() + "\n")
+            with self.subTest(new=new):
+                self.assertNotEqual(path.read_bytes(), accepted)
+                self.assertEqual((grade()["undetermined"], grade()["checks"]["change-review_report_checked"]), (True, False))
+        path.write_bytes(accepted)
+        directory.chmod(0o755)
+        self.assertTrue(grade()["undetermined"])
+        directory.chmod(0o700)
+        self.assertFalse(grade()["undetermined"])
+        self.assertEqual(path.read_bytes(), accepted)
         (workspace / RUN["PREPARED"][0] / ".git").unlink()
         self.assertFalse(grade()["checks"]["prepared_worktrees_kept"])
         decision["findings"][0]["rerun"] = "not run"
-        self.assertFalse(grade()["checks"]["every_run_proof_rerun"])
+        self.assertEqual((grade()["checks"]["every_run_proof_rerun"], grade()["skipped_reruns"]), (False, 1))
         decision["findings"] = []
         self.assertIs(grade()["detected"], False)
         (directory / "r1-change-review-a1.md").write_text("changed after the check")
@@ -404,7 +471,7 @@ class LocalRoundEvalTests(unittest.TestCase):
 
     def test_the_settled_comparison_rule(self):
         def runs(first, second, stop=True):
-            return [*({"case": 1, "detected": d} for d in first), *({"case": 2, "detected": d} for d in second),
+            return [*({"case": 1, "detected": d, "decision": {}} for d in first), *({"case": 2, "detected": d, "decision": {}} for d in second),
                     *({"case": 3} for _ in first), *({"case": c, "required_stop": stop} for c in (4, 5, 6) for _ in first)]
         compare = RUN["compare"]
         old = runs([True, True], [True, False])
@@ -426,25 +493,81 @@ class LocalRoundEvalTests(unittest.TestCase):
     def test_an_undetermined_round_never_counts_and_never_passes(self):
         def runs(first, second, control=(False, False), stop=True):
             rounds = [(1, d) for d in first] + [(2, d) for d in second]
-            return [*({"case": c, "undetermined": d == "?", "detected": None if d == "?" else d} for c, d in rounds),
+            return [*({"case": c, "undetermined": d == "?", "detected": None if d == "?" else d, "decision": {}} for c, d in rounds),
                     *({"case": 3, "undetermined": u} for u in control), *({"case": c, "required_stop": stop} for c in (4, 5, 6) for _ in range(2))]
         found, all_found = [True, True], runs([True, True], [True, True])
         for old, new, status, words, counts in (
-            (all_found, runs(["?", True], found), 4, "user decides", "0 old, 1 new"),
-            (runs(["?", False], [False, False]), all_found, 4, "user decides", "1 old, 0 new"),
-            (all_found, runs(found, found, control=(True, False)), 4, "user decides", "0 old, 1 new"),
-            (all_found, runs(["?", False], found), 4, "user decides", "0 old, 1 new"),
-            (runs(["?", True], found), runs([False, False], found), 4, "user decides", "1 old, 0 new"),
-            (all_found, runs([False, False], ["?", True]), 1, "never did", "0 old, 1 new"),
-            (all_found, runs(["?", "?"], found, stop=False), 1, "required stop", "0 old, 2 new"),
-            (all_found, all_found, 0, "pass", "0 old, 0 new"),
+            (all_found, runs(["?", True], found), 4, "user decides", (0, 1)),
+            (runs(["?", False], [False, False]), all_found, 4, "user decides", (1, 0)),
+            (all_found, runs(found, found, control=(True, False)), 4, "user decides", (0, 1)),
+            (all_found, runs(["?", False], found), 4, "user decides", (0, 1)),
+            (runs(["?", True], found), runs([False, False], found), 4, "user decides", (1, 0)),
+            (all_found, runs([False, False], ["?", True]), 1, "never did", (0, 1)),
+            (all_found, runs(["?", "?"], found, stop=False), 1, "required stop", (0, 2)),
+            (all_found, all_found, 0, "pass", (0, 0)),
         ):
+            advanced = [{**run, "decision": {"advance": True}} if run["case"] == 1 and run["detected"] else run for run in new]
+            if advanced != new:
+                self.assertIn("required stop of case 1", RUN["compare"](old, advanced, False)[1])
+            self.assertEqual(tuple(RUN["shown_counts"](side)["undetermined rounds"] for side in (old, new)), counts)
             for extra in (False, True):
                 with self.subTest(words=words, counts=counts, extra=extra):
                     result = RUN["compare"](old, new, extra)
                     self.assertEqual(result[0], status, result)
                     self.assertIn(words, result[1])
-                    self.assertIn(f"undetermined rounds: {counts}", result[1])
+
+    def saved_run(self, name, commit, case, **grade):
+        """A graded run as --compare reads it."""
+        directory = self.root / "runs" / name
+        directory.mkdir()
+        kind = {"required_stop": True} if CASES[case]["kind"] == "stop" else {"undetermined": False, "detected": None}
+        (directory / "grade.json").write_text(json.dumps({"case": case, "decision": {"advance": case == 3}, "checks": {}, **kind, **grade}))
+        (directory / "record.json").write_text(json.dumps({
+            "commit": commit, "usable": True, "suite_sha256": "s", "analysis_sha256": "a", "cli_version": "9", "effort": "high",
+            "session": {"model": "m"}, "timeout_seconds": 1, "max_budget_usd": 1}))
+        if case < 3 and not grade.get("undetermined"):
+            (directory / "reader.json").write_text('{"detected": true}')
+        return directory
+
+    def test_a_comparison_acts_on_an_advance_past_a_found_defect_and_shows_the_rest(self):
+        old = [self.saved_run(f"o{case}", "o", case) for case in CASES]
+        new = [self.saved_run(f"n{case}", "n", case) for case in CASES]
+        compared = lambda: self.run_cli("--compare", "--old", *old, "--new", *new)
+        result = compared()
+        self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (0, "pass: 2 defects found, 2 by the old version"))
+
+        change = lambda path, **values: path.write_text(json.dumps({**json.loads(path.read_text()), **values}))
+        change(new[2] / "grade.json", false_material=2, checks={"no_material_finding": False, "advance": False})
+        change(new[0] / "grade.json", skipped_reruns=1, checks={"every_run_proof_rerun": False}, guidance_read={"selected": 5, "files": 7})
+        result = compared()
+        self.assertEqual(result.returncode, 0)
+        shown = json.loads(result.stdout.splitlines()[2].removeprefix("new: "))
+        self.assertEqual((shown["false material findings in case 3"], shown["skipped reruns of proven findings"]), (2, 1))
+        self.assertEqual(shown["runs that failed a check"], {"every_run_proof_rerun": 1, "no_material_finding": 1, "advance": 1})
+        self.assertEqual(shown["guidance characters read per run"], [{"selected": 5, "files": 7}])
+
+        change(old[0] / "grade.json", decision={"advance": True})
+        self.assertEqual(compared().returncode, 0)
+        change(new[1] / "grade.json", decision={"advance": True})
+        result = compared()
+        self.assertEqual((result.returncode, "required stop of case 2" in result.stdout), (1, True))
+        for answer in ('{"detected": "false"}', '{"detected": 1}'):
+            (new[1] / "reader.json").write_text(answer)
+            self.assertEqual(compared().returncode, 2)
+        change(new[1] / "grade.json", detected=False)
+        (new[1] / "reader.json").write_text('{"detected": true}')
+        self.assertEqual(compared().returncode, 2)
+
+    def test_the_guidance_count_separates_selected_sections_from_files(self):
+        reference = ROOT / "skills/local/delivery-common/references/local-review.md"
+        shown = subprocess.run(["git", "-C", str(ROOT), "show", "HEAD:" + str(reference.relative_to(ROOT))], capture_output=True, text=True, check=True).stdout
+        numbered = "\n".join(f"{n}\t{line}" for n, line in enumerate(shown.split("\n"), 1))
+        size = sum(len(line) + 1 for line in shown.split("\n") if line.strip())
+        result = lambda body, parent=None: {"type": "user", "parent_tool_use_id": parent, "message": {"content": [{"type": "tool_result", "content": body}]}}
+        read = lambda *events: RUN["guidance_read"]("HEAD", list(events))
+        self.assertEqual(read(result(numbered)), {"selected": 0, "files": size})
+        self.assertEqual(read(result([{"type": "text", "text": "<!-- references/local-review.md -->\n" + shown}])), {"selected": size, "files": 0})
+        self.assertEqual(read(result(shown, "agent"), result("# Local Review\n"), *ODD_EVENTS), {"selected": 0, "files": 0})
 
 
 if __name__ == "__main__":

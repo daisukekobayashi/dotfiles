@@ -164,7 +164,7 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
 
   assert.ok(repeat, "local-review.md: missing Repeat and advance");
   assert.match(repeat, /After fixes, run\s+relevant checks and use focused follow-up/);
-  assert.match(repeat, /Repeat the full review only when the design or\s+change scope shifts materially, or new evidence makes the earlier full-review\s+coverage insufficient/);
+  assert.match(repeat, /Repeat the full review only when the design or\s+change scope shifts materially, or new evidence makes its\s+coverage insufficient/);
   assert.match(repeat, /no required\s+new full review is still pending, the most recent full review and the\s+follow-ups completed since it cover the current head with the reviewers the\s+Tier procedure selects/);
   assert.match(repeat, /A required new full review counts as the most recent one only\s+after it completes\./);
   const fullReview = localReview.match(/## Run the full review\n[\s\S]*?(?=\n## |$)/)?.[0];
@@ -1126,7 +1126,7 @@ test("a missing prerequisite has one home that delivery links", async () => {
   assert.match(commonRaw, /^description: .*stops at a bound or a missing prerequisite/m);
 
   const localReview = flat(await readText(path.join(localRoot, "delivery-common", "references", "local-review.md")));
-  assert.match(localReview, /is a missing prerequisite under \[Missing Prerequisites\]\(\.\.\/SKILL\.md#missing-prerequisites\)/);
+  assert.match(localReview, /is a \[missing prerequisite\]\(\.\.\/SKILL\.md#missing-prerequisites\)/);
   const missingPrerequisites = "[Missing Prerequisites](../delivery-common/SKILL.md#missing-prerequisites)";
   const review = (await deliveryWorkflow()).match(/2\. \*\*Local reviews\.\*\* .*?(?=3\. \*\*Publication)/)?.[0];
   assert.ok(review, "missing local review step");

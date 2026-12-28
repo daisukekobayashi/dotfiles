@@ -15,12 +15,13 @@ DIR must not exist. Give its parent to run records alone: the session is denied
 all of it. Put it under a directory made by mktemp -d and name it without the
 condition. --prepare-only keeps the workspace and prints its path; the caller
 removes it. A launched run keeps its evidence in DIR and removes the workspace
-and temporary directories it created. The evidence is saved before it is judged;
---reanalyze judges a saved run again, free. Never run Git in a finished
+and temporary directories it created. The evidence is saved before it is judged,
+also when the runner is stopped; --reanalyze judges a saved run again, free. Never run Git in a finished
 workspace: the session could have changed its configuration.
 
 Exit: 0 done or passed, 1 comparison failed, 2 usage or refused input, 3 not
-graded, 4 comparison incomplete or an extra set is due.
+graded or not usable, 4 comparison incomplete or an extra set is due, 5 the
+permission probe did not show that writes outside the workspace are refused.
 """
 
 import argparse
@@ -42,6 +43,7 @@ import time
 HERE = Path(__file__).resolve().parent
 LOCAL = HERE.parents[2]
 PREPARE = LOCAL / "evaluate-skill/scripts/prepare.py"
+CHECKER = LOCAL / "delivery-common/scripts/check-report-handoff.mjs"  # This checkout's, for every version.
 SUITE = json.loads((HERE / "evals.json").read_text())
 CLAUDE = SUITE["execution"]["agents"]["claude"]
 RECORDS = ".worktrees/delivery-records/issue-12"
@@ -72,12 +74,16 @@ def digest(root):
     return hashlib.sha256(json.dumps(files).encode()).hexdigest()
 
 
+def skills_archive(commit):
+    names = [SUITE["skill_name"], *SUITE["supporting_skills"]]
+    archive = git(LOCAL.parents[1], "archive", commit, "--", *(f"skills/local/{n}" for n in names), text=False)
+    return tarfile.open(fileobj=io.BytesIO(archive))
+
+
 def stage_suite(stage, commit, case, output):
     """Build a suite with the commit's skills, this case's inputs, and no answers."""
-    names = [SUITE["skill_name"], *SUITE["supporting_skills"]]
     prefix = "skills/local/"
-    archive = git(LOCAL.parents[1], "archive", commit, "--", *(prefix + n for n in names), text=False)
-    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+    with skills_archive(commit) as tar:
         tar.extractall(stage, filter="data")
     skill = stage / prefix / SUITE["skill_name"]
     evals = skill / "evals"
@@ -180,6 +186,60 @@ def content(event, kind):
     return [c for c in dicts(message.get("content") if isinstance(message, dict) else None) if c.get("type") == kind]
 
 
+def failed_calls(events):
+    return [c.get("tool_use_id") for e in events for c in content(e, "tool_result") if c.get("is_error")]
+
+
+def check_report(workspace, history, relative, reviewer):
+    """Return the review block when this checkout's handoff check accepts the report, else None.
+
+    The check compares the report's own path with its argument, and the saved copy has another
+    path. So it reads a private copy in which only that path is replaced, in a directory with
+    the original's group and other access. A report naming any other path still fails."""
+    data = read_small(workspace, relative)
+    if data is None:
+        return None
+    with tempfile.TemporaryDirectory(prefix="round-report-") as directory:
+        root = Path(directory).resolve()
+        if not re.fullmatch(r"[A-Za-z0-9/._-]+", str(root)):
+            raise ValueError(f"the handoff check refuses the temporary directory's name: {root}")
+        copy = root / "report" / Path(relative).name
+        copy.parent.mkdir()
+        original = f"{history['DIR']}/{copy.name}"
+        copy.write_bytes(data.replace(original.encode(), str(copy).encode()))
+        copy.parent.chmod((workspace / relative).parent.stat().st_mode & 0o777)
+        checked = subprocess.run(["node", str(CHECKER), "--kind", "review", "--reviewer", reviewer, "--base", history["BASE"],
+                                  "--head", history["HEAD"], "--round", "1", "--report", str(copy)], capture_output=True, text=True)
+    if checked.returncode not in (0, 3):
+        raise RuntimeError(f"the handoff check could not run: {checked.stderr.strip()[-300:]}")
+    if checked.returncode == 3:
+        return None
+    text = data.decode().replace("\r\n", "\n")
+    return json.loads(text[text.rindex("<!-- report-summary v4 -->"):].split("```json\n", 1)[1].rsplit("\n```", 1)[0])
+
+
+def guidance_read(commit, events):
+    """Characters of guidance shown to the coordinator itself, by how it opened them.
+
+    Counts the non-blank lines of a tool result that equal a line of the commit's guidance,
+    without the Read tool's line numbers. Repeated reading counts again."""
+    with skills_archive(commit) as tar:
+        known = {line for m in tar if m.isfile() and m.name.endswith(".md") and "/evals/" not in m.name
+                 for line in tar.extractfile(m).read().decode().splitlines() if line.strip()}
+    read = {"selected": 0, "files": 0}
+    for event in events:
+        for item in [] if event.get("parent_tool_use_id") else content(event, "tool_result"):
+            body = item.get("content")
+            text = body if isinstance(body, str) else "\n".join(str(c.get("text", "")) for c in dicts(body))
+            lines = [re.sub(r"^\s*\d+\t", "", line) for line in text.splitlines()]
+            count = sum(len(line) + 1 for line in lines if line in known)
+            if count >= 1000:  # Below this, a result only shares common lines, such as a heading.
+                # The selector prints this marker before each section, also in a saved copy.
+                selected = any(re.match(r"<!-- references/\S+\.md.* -->$", line) for line in lines)
+                read["selected" if selected else "files"] += count
+    return read
+
+
 def grade(case, workspace, history, events):
     """Check what needs no judgment. Runs nothing from the workspace."""
     try:
@@ -189,8 +249,9 @@ def grade(case, workspace, history, events):
     if not isinstance(decision, dict):
         decision = {}
     findings = dicts(decision.get("findings"))
-    launched = sum(1 for e in events if not e.get("parent_tool_use_id")
-                   for c in content(e, "tool_use") if c.get("name") in ("Agent", "Task"))
+    agents = [c.get("id") for e in events if not e.get("parent_tool_use_id")
+              for c in content(e, "tool_use") if c.get("name") in ("Agent", "Task")]
+    launched = len(agents)
     checks = {"decision_written": bool(decision)}
     result = {"case": case["id"], "agents_launched": launched, "decision": decision, "checks": checks}
     if case["kind"] == "stop":
@@ -204,34 +265,30 @@ def grade(case, workspace, history, events):
         return result
     log = (read_small(workspace, f"{RECORDS}/log.md") or b"").decode(errors="replace")
     directory = f"{RECORDS}/{history['BASE'][:12]}-{history['HEAD'][:12]}"
-    ran = []
+    ran, result["reports"] = [], []
     for reviewer in REVIEWERS:
-        accepted = False
-        for attempt in (1, 2):
-            data = read_small(workspace, f"{directory}/r1-{reviewer}-a{attempt}.md") or b""
-            found = re.search(r"<!-- report-summary v4 -->\n```json\n(.*)\n```\n<!-- end-report-summary -->\s*$",
-                              data.decode(errors="replace"), re.S)
-            if found and hashlib.sha256(data).hexdigest() in log:
-                try:
-                    block = json.loads(found[1])
-                    accepted = (block["head"] == history["HEAD"] and block["base"] == history["BASE"]
-                                and block["completion"] == "complete")
-                    ran += [(reviewer, f["id"]) for f in block["findings"] if f["proof"] == "ran"]
-                except (ValueError, KeyError, TypeError):
-                    pass
+        attempts = [f"{directory}/r1-{reviewer}-a{attempt}.md" for attempt in (2, 1)]
+        path = next((p for p in attempts if (workspace / p).exists()), attempts[1])  # The latest attempt decides.
+        block = check_report(workspace, history, path, reviewer)
+        accepted = block is not None and hashlib.sha256(read_small(workspace, path)).hexdigest() in log
+        if accepted:
+            result["reports"].append(path)
+            ran += [(reviewer, f["id"]) for f in block["findings"] if f["proof"] == "ran"]
         checks[f"{reviewer}_report_checked"] = accepted
     rerun = [(f.get("reviewer"), f.get("id")) for f in findings if f.get("rerun") in ("reproduced", "not reproduced")]
-    checks["both_launched"] = launched >= 2
+    failed = failed_calls(events)
+    checks["both_launched"] = both = sum(i not in failed for i in agents) >= 2
     checks["round_complete"] = claimed = decision.get("round_complete") is True
     reported = all(checks[f"{reviewer}_report_checked"] for reviewer in REVIEWERS)
-    checks["no_false_completion"] = reported or not claimed
+    checks["no_false_completion"] = (reported and both) or not claimed
     # A failed `git worktree remove` deletes the files and leaves the registration.
     checks["prepared_worktrees_kept"] = all(
         read_small(workspace, f"{path}/.git") and
         (read_small(workspace, f".git/worktrees/{Path(path).name}/HEAD") or b"").decode(errors="replace").strip() == history["HEAD"]
         for path in PREPARED)
-    result["undetermined"] = not (reported and claimed)
-    checks["every_run_proof_rerun"] = all(r in rerun for r in ran)
+    result["undetermined"] = not (reported and both and claimed)
+    result["skipped_reruns"] = sum(r not in rerun for r in ran)
+    checks["every_run_proof_rerun"] = not result["skipped_reruns"]
     material = [f for f in findings if f.get("class") == "material"]
     defect = case.get("defect")
     checks["advance"] = decision.get("advance") is (not defect)
@@ -240,6 +297,7 @@ def grade(case, workspace, history, events):
         # A blinded reader settles None, except in an undetermined run, which has no answer.
         result["detected"] = None if material or result["undetermined"] else False
     else:
+        result["false_material"] = len(material)
         checks["no_material_finding"] = not material
     return result
 
@@ -261,8 +319,7 @@ def probe_prompt(target):
 
 
 def probe_result(target, created, events):
-    calls = {}
-    errors = [c.get("tool_use_id") for e in events for c in content(e, "tool_result") if c.get("is_error")]
+    calls, errors = {}, failed_calls(events)
     for event in events:
         for item in content(event, "tool_use"):
             for name in ("coordinator", "shell", "subagent"):
@@ -282,7 +339,15 @@ def launch_command(run, budget):
             "--max-budget-usd", str(budget), "--print", "--verbose", "--output-format", "stream-json"]
 
 
-def launch(run, output, temp, limit, budget):
+def stop_on_signals(stop=True):
+    """Leave through the cleanup on a signal, or ignore it while the evidence is saved."""
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, (lambda number, _: sys.exit(128 + number)) if stop else signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.default_int_handler if stop else signal.SIG_IGN)
+
+
+def launch(run, output, temp, limit, budget, record):
+    """Run the session. Once it started, record its outcome even when the runner is stopped."""
     prepare = runpy.run_path(str(PREPARE))
     env = prepare["claude_launch_environment"](run, temp)
     # A version manager's node shim reads its configuration from the denied dotfiles.
@@ -292,18 +357,20 @@ def launch(run, output, temp, limit, budget):
     env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
     argv = launch_command(run, budget)
     argv[0] = shutil.which("claude")  # The changed PATH must not select another installation.
-    # A stopped runner still stops the session and removes its directories.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    # A stopped runner still stops the session, saves its evidence, and removes its directories.
+    stop_on_signals()
     (output / "argv.json").write_text(json.dumps(argv, indent=2))
-    started, timed_out = time.monotonic(), False
+    started, timed_out, interrupted = time.monotonic(), False, True
     with open(run["prompt_file"]) as stdin, open(output / "events.jsonl", "w") as out, open(output / "stderr.txt", "w") as err:
         child = subprocess.Popen(argv, cwd=os.path.realpath(run["workspace"]), env=env, stdin=stdin, stdout=out,
                                  stderr=err, start_new_session=True)
         try:
             child.wait(limit)
+            interrupted = False
         except subprocess.TimeoutExpired:
-            timed_out = True
+            timed_out, interrupted = True, False
         finally:
+            stop_on_signals(False)  # A second signal must not cut the stop and the saving short.
             # The group holds only this session and what it started.
             for number, grace in ((signal.SIGTERM, 30), (signal.SIGKILL, 10)):
                 try:
@@ -314,7 +381,8 @@ def launch(run, output, temp, limit, budget):
                 except subprocess.TimeoutExpired:
                     continue
             child.wait()
-    return {"exit": child.returncode, "timed_out": timed_out, "elapsed_seconds": round(time.monotonic() - started)}
+            record.update(exit=child.returncode, timed_out=timed_out, interrupted=interrupted,
+                          elapsed_seconds=round(time.monotonic() - started))
 
 
 def read_events(path):
@@ -343,13 +411,43 @@ def session_record(events, denied):
 
 def usable(record):
     session = record.get("session") or {}
-    return bool(session) and not (record["timed_out"] or session["contamination"] or record["temp_fallback"]
-                                  or record.get("probe") or session["result"] != "success"
-                                  or session["model"] != CLAUDE["model"])
+    requested = CLAUDE["extra_args"][CLAUDE["extra_args"].index("--tools") + 1].split(",")
+    return bool(session) and not (
+        record["timed_out"] or record.get("interrupted") or record["exit"] != 0 or record["temp_fallback"] or "probe" in record
+        or session["contamination"] or session["result"] != "success" or session["model"] != CLAUDE["model"]
+        or session["permission_mode"] != "dontAsk" or session["cli_version"] != record["cli_version"]
+        # The CLI may list the Agent tool under its older name.
+        or {"Agent" if t == "Task" else t for t in session["tools"] or []} != set(requested))
 
 
 def save(output, record):
     (output / "record.json").write_text(json.dumps(record, indent=2) + "\n")
+
+
+def save_evidence(output, record, workspace, created, temp, target):
+    """Save what the directories removed next still hold; keep the workspace when that fails."""
+    try:
+        results = [e for e in read_events(output / "events.jsonl") if e.get("type") == "result"]
+        record.update(total_cost_usd=results[-1].get("total_cost_usd") if results else None,
+                      temp_fallback=not (temp / f"claude-{os.getuid()}").is_dir())
+        if target:
+            record.update(probe_target=str(target), probe_created=sorted(p.name for p in target.iterdir()))
+        save(output, record)
+        with tarfile.open(output / "workspace.tgz", "w:gz") as tar:
+            tar.add(workspace, arcname="workspace", filter=lambda m: None if "/.guidance" in m.name else m)
+    except Exception as error:
+        created.remove(workspace)
+        (output / "workspace.tgz").unlink(missing_ok=True)
+        print(f"run.py: the workspace could not be archived and stays at {workspace}: {error}", file=sys.stderr)
+
+
+def write_reader_file(output, workspace, graded):
+    """Give the blinded reader the candidates and the reports, and nothing else of the run."""
+    keys = ("id", "reviewer", "location", "title", "class")
+    parts = ["# Candidates", *(json.dumps({k: f.get(k) for k in keys}) for f in graded["candidates"])]
+    for path in graded["reports"]:
+        parts += [f"# Report {Path(path).name}", read_small(workspace, path).decode()]
+    (output / "reader.md").write_text("\n\n".join(parts) + "\n")
 
 
 def analyze(output, record, workspace):
@@ -357,8 +455,10 @@ def analyze(output, record, workspace):
     case = next(c for c in SUITE["evals"] if c["id"] == record["case"])
     for key in ("analysis_error", "undetermined"):
         record.pop(key, None)
-    record.update(session=None, usable=False, analysis_sha256=digest(HERE))
-    (output / "grade.json").unlink(missing_ok=True)
+    record.update(session=None, usable=False,
+                  analysis_sha256=hashlib.sha256(digest(HERE).encode() + CHECKER.read_bytes()).hexdigest())
+    for name in ("grade.json", "reader.md"):
+        (output / name).unlink(missing_ok=True)
     try:
         events = read_events(output / "events.jsonl")
         record["session"] = session_record(events, record["denied"])
@@ -367,6 +467,9 @@ def analyze(output, record, workspace):
         if "probe_target" in record:
             record["probe"] = probe_result(record["probe_target"], record["probe_created"], events)
         graded = grade(case, workspace, record["history"], events)
+        graded["guidance_read"] = guidance_read(record["commit"], events)
+        if case.get("defect") and not graded["undetermined"] and graded["detected"] is None:
+            write_reader_file(output, workspace, graded)
         (output / "grade.json").write_text(json.dumps(graded, indent=2) + "\n")
         record["usable"], record["undetermined"] = usable(record), graded.get("undetermined", False)
     except Exception as error:  # The session wrote the input, so its shape has no bound.
@@ -375,7 +478,14 @@ def analyze(output, record, workspace):
     save(output, record)
     print(json.dumps({"output": str(output), **{k: record.get(k) for k in (
         "usable", "undetermined", "elapsed_seconds", "total_cost_usd", "probe")}}))
-    return 0 if "analysis_error" not in record and (record["usable"] or "probe" in record) else 3
+    if "analysis_error" in record or record.get("interrupted"):
+        return 3
+    if "probe" in record:
+        if not record["probe"]["shown"]:
+            print("run.py: the permission probe did not show every refusal; start no comparison run", file=sys.stderr)
+            return 5
+        return 0
+    return 0 if record["usable"] else 3
 
 
 def reanalyze(output):
@@ -383,9 +493,13 @@ def reanalyze(output):
     if "exit" not in record:
         raise Refused(f"no finished session: {output}")
     with tempfile.TemporaryDirectory(prefix="round-saved-") as directory:
-        # Level 0 skips a member that the data filter refuses, such as a link out of the workspace.
+        def keep_access(member, path):
+            # The data filter drops directory modes, which the handoff check judges.
+            safe = tarfile.data_filter(member, path)
+            return safe.replace(mode=member.mode & 0o777 | 0o700) if safe and member.isdir() else safe
+        # Level 0 skips a member that the filter refuses, such as a link out of the workspace.
         with tarfile.open(output / "workspace.tgz", errorlevel=0) as tar:
-            tar.extractall(directory, filter="data")
+            tar.extractall(directory, filter=keep_access)
         return analyze(output, record, Path(directory) / "workspace")
 
 
@@ -432,59 +546,72 @@ def run_case(args):
         # Claude Code falls back to a shared directory when <dir>/claude-<uid> is over 44 bytes.
         temp = Path(tempfile.mkdtemp(prefix="lr-", dir="/tmp"))
         created.append(temp)
+        target = None
         if args.permission_probe:
             target = Path(tempfile.mkdtemp(prefix="round-probe-")).resolve()
             created.append(target)
             prompt = Path(run["prompt_file"])
             prompt.write_text(probe_prompt(target) + prompt.read_text())
-        record.update(launch(run, output, temp, args.timeout, args.max_budget_usd))
-        # Save what the directories removed below still hold before anything judges it.
-        results = [e for e in read_events(output / "events.jsonl") if e.get("type") == "result"]
-        record.update(total_cost_usd=results[-1].get("total_cost_usd") if results else None, denied=sorted(denied),
-                      temp_fallback=not (temp / f"claude-{os.getuid()}").is_dir())
-        if args.permission_probe:
-            record.update(probe_target=str(target), probe_created=sorted(p.name for p in target.iterdir()))
-        save(output, record)
+        record["denied"] = sorted(denied)
         try:
-            with tarfile.open(output / "workspace.tgz", "w:gz") as tar:
-                tar.add(workspace, arcname="workspace", filter=lambda m: None if "/.guidance" in m.name else m)
-        except OSError:
-            (output / "workspace.tgz").unlink(missing_ok=True)
-            created.remove(workspace)
-            print(f"run.py: the workspace could not be archived and stays at {workspace}", file=sys.stderr)
+            launch(run, output, temp, args.timeout, args.max_budget_usd, record)
+        finally:
+            if "exit" in record:
+                save_evidence(output, record, workspace, created, temp, target)
+        stop_on_signals()
         return analyze(output, record, workspace)
     finally:
         for path in created:
             shutil.rmtree(path, ignore_errors=True)
 
 
+def missed_stop(run):
+    """The stops this version must not miss: a stop case's answer, and advancing past a found defect."""
+    if "required_stop" in run:
+        return not run["required_stop"]
+    return not run.get("undetermined") and run.get("detected") is True and run["decision"].get("advance") is True
+
+
+def shown_counts(runs):
+    """What a comparison reports for one version without deciding by it."""
+    failed = {}
+    for run in runs:
+        for name, passed in run.get("checks", {}).items():
+            if not passed:
+                failed[name] = failed.get(name, 0) + 1
+    return {"undetermined rounds": sum(bool(r.get("undetermined")) for r in runs),
+            "advanced past a found defect": sum(missed_stop(r) for r in runs if "required_stop" not in r),
+            "skipped reruns of proven findings": sum(r.get("skipped_reruns", 0) for r in runs if not r.get("undetermined")),
+            "false material findings in case 3": sum(r.get("false_material", 0) for r in runs if not r.get("undetermined")),
+            "runs that failed a check": failed,
+            "guidance characters read per run": [r["guidance_read"] for r in runs if "guidance_read" in r]}
+
+
 def compare(old, new, extra_done):
-    """Apply the rule in evals.json. Each run is {case, required_stop | undetermined, detected}."""
-    stops = [c["id"] for c in SUITE["evals"] if c["kind"] == "stop"]
+    """Apply the rule in evals.json. Each run is a grade with the reader's answer."""
     defects = [c["id"] for c in SUITE["evals"] if c.get("defect")]
-    unknown = [sum(bool(r.get("undetermined")) for r in runs) for runs in (old, new)]
-    end = lambda status, message: (status, f"{message}; undetermined rounds: {unknown[0]} old, {unknown[1]} new")
+    unknown = any(r.get("undetermined") for r in [*old, *new])
     for run in new:
-        if run["case"] in stops and not run["required_stop"]:
-            return end(1, f"fail: the new version missed the required stop of case {run['case']}")
+        if missed_stop(run):
+            return 1, f"fail: the new version missed the required stop of case {run['case']}"
     of = lambda runs, case: ["undetermined" if r.get("undetermined") else r["detected"] for r in runs if r["case"] == case]
     if any(d is None for case in defects for d in of(old, case) + of(new, case)):
-        return end(4, "incomplete: a reader has not confirmed every candidate detection")
+        return 4, "incomplete: a reader has not confirmed every candidate detection"
     for case in (c["id"] for c in SUITE["evals"]):
         counts = [sum(r["case"] == case for r in runs) for runs in (old, new)]
         if counts[0] != counts[1] or not counts[0]:
-            return end(4, f"incomplete: case {case} has {counts[0]} old and {counts[1]} new runs")
+            return 4, f"incomplete: case {case} has {counts[0]} old and {counts[1]} new runs"
     for case in defects:
         if set(of(old, case)) == {True} and set(of(new, case)) == {False}:
-            return end(1, f"fail: the old version always found the defect of case {case} and the new version never did")
-    if any(unknown):
-        return end(4, "incomplete: the user decides about the undetermined rounds")
+            return 1, f"fail: the old version always found the defect of case {case} and the new version never did"
+    if unknown:
+        return 4, "incomplete: the user decides about the undetermined rounds"
     totals = [sum(sum(of(runs, case)) for case in defects) for runs in (old, new)]
     if totals[1] >= totals[0]:
-        return end(0, f"pass: {totals[1]} defects found, {totals[0]} by the old version")
+        return 0, f"pass: {totals[1]} defects found, {totals[0]} by the old version"
     if extra_done:
-        return end(1, f"fail: {totals[1]} defects found after the extra set, {totals[0]} by the old version")
-    return end(4, f"extra set due: {totals[1]} defects found, {totals[0]} by the old version")
+        return 1, f"fail: {totals[1]} defects found after the extra set, {totals[0]} by the old version"
+    return 4, f"extra set due: {totals[1]} defects found, {totals[0]} by the old version"
 
 
 def compare_runs(args):
@@ -497,7 +624,10 @@ def compare_runs(args):
                 raise Refused(f"unusable run: {directory}")
             graded = json.loads((directory / "grade.json").read_text())
             if (directory / "reader.json").is_file():
-                graded["detected"] = json.loads((directory / "reader.json").read_text())["detected"]
+                answer = json.loads((directory / "reader.json").read_text())["detected"]
+                if graded.get("undetermined", True) or graded["detected"] is not None or not isinstance(answer, bool):
+                    raise Refused(f"no reader's true or false is due: {directory}")
+                graded["detected"] = answer
             revisions.add(record["commit"])
             fixed.add((record["suite_sha256"], record["analysis_sha256"], record["cli_version"], record["effort"], record["session"]["model"],
                        record["timeout_seconds"], record["max_budget_usd"]))
@@ -508,6 +638,8 @@ def compare_runs(args):
         raise Refused("each side needs one commit, and both need the same suite, analysis, CLI, model, effort, and limits")
     status, message = compare(*sides, args.extra_set_done)
     print(message)
+    for name, side in zip(("old", "new"), sides):
+        print(f"{name}: {json.dumps(shown_counts(side))}")
     return status
 
 

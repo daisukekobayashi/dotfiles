@@ -135,19 +135,21 @@ test("the local review row states the round's input, result and resume rules on 
     /recorded delivery base as the source for the root `REVIEW\.md`, even when its diff base is later/,
   ]) assert.match(contract, input);
   assert.match(contract, /The \*\*result\*\* is each required reviewer's checked summary, each rerun outcome with its retained evidence, and any unfinished work/);
-  assert.match(contract, /complete when every required report passes, except a security review the user excepted, every `ran` finding has a rerun outcome, and the cleanup result is known; until then it is unfinished, never a pass/);
+  assert.match(contract, /complete when every required report passes, except a security review the user excepted, every `ran` finding has a rerun outcome or a recorded reason for none under Parent rerun or Remaining proof work, and the cleanup result is known; until then it is unfinished, never a pass/);
   assert.match(contract, /Dispositions and advancement stay outside it/);
 
   const resume = part("Resume a round");
   for (const rule of [
-    /Before launch, append a `\[round R<n>\]` entry to `log\.md` with the kind, base, head, and every reviewer's report path and attempt; update it before a retry/,
-    /On resume, match it to the target, live head, and required reviewers/,
+    /Before launch, append a one-line `\[round R<n>\]` entry to `log\.md` with the kind, head, and every reviewer's diff base, report path, and attempt; update it before a retry/,
+    /On resume, match it to the target, live head, and required reviewers, then check each latest report against its own base/,
     /\*\*Passes, with its hash when recorded:\*\* completed\. Record a missing hash line and never rerun that reviewer in this round/,
     /\*\*Missing, truncated, or invalid:\*\* unfinished\. Use the handoff's single retry, if unspent, once its agent has stopped/,
     /If the target or base cannot be reconciled, stop and report\. Reports on another head cover only that head: pin the live head and decide what is owed under Repeat and advance/,
     /A newly required reviewer is unfinished\. Without an entry, check the reports at this head's paths the same way, then record the entry before any launch/,
     /Copy a stopped agent's evidence and Remove its worktree\. If an agent may still run, launch no replacement, keep its worktree, and report it/,
   ]) assert.match(resume, rule);
+  assert.match(part("Assess findings"), /task, code, and evidence\. Apply Record each round even with zero findings:/);
+  assert.match(part("Skill instruction smoke"), /select one existing case per surviving changed skill from its `evals\/evals\.json`/);
   assert.match(part("Focused follow-up"), /Reviewers verify the fixes, read enough surrounding context to trace behavior, and check affected paths for regressions across all changes since that head/);
   // The rules those lines rely on are in the same row.
   assert.match(stdout.replace(/\s+/g, " "), /with the expected base and head SHAs and round, and `--kind review --reviewer <skill> --show`/);

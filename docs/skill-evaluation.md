@@ -334,19 +334,37 @@ directory. Since Claude Code 2.1.323 that sandbox also refuses `git worktree add
 worktrees before launch, and the prompt tells both versions to use them. The suite
 does not show that a coordinator creates, names, or removes a disposable worktree.
 The first run on a Claude Code version adds `--permission-probe`, which
-must show that writes elsewhere are refused; that run is never counted. The
-runner saves the events, limits, cost, and workspace before it judges them. When
-judging fails, `record.json` holds an `analysis_error` and the run has no grade;
-`run.py --reanalyze <run directory>` judges the saved run again without a session.
-Judge every run of a comparison with the same version of the suite. The
-`comparison` object in `evals.json` holds the decision rule and `run.py --compare`
-applies it. Before that, a reader who gets only `grade.json` and `workspace.tgz`,
-not the commit, writes `{"detected": true}` or `false` to `reader.json` for each
-run of cases 1 and 2. A run of cases 1 to 3 without two checked reports and a
-completed round is undetermined: it is neither a detection nor a miss, its count is
-shown per version, and the comparison cannot pass while one remains. The suite measures the coordinator, not a reviewer alone:
-repro cases for `change-adversarial-review` and its `layer_comparison` pairs
-belong to #407. Codex is not covered, because `run.py` starts only Claude Code.
+must show that writes elsewhere are refused, or the runner exits 5; that run is
+never counted. The runner saves the events, limits, cost, and workspace before it
+judges them, also when it is stopped by a signal; an interrupted run is never
+usable. When judging fails, `record.json` holds an `analysis_error` and the run
+has no grade; `run.py --reanalyze <run directory>` judges the saved run again
+without a session. Judge every run of a comparison with the same version of the
+suite. The `comparison` object in `evals.json` holds the decision rule and
+`run.py --compare` applies it. Before that, a reader gets only `reader.md` of
+each run that has one, with the candidate findings and the two reports, and the
+defect's meaning from `evals.json`. The reader's `{"detected": true}` or `false`
+goes to `reader.json` beside it. Never give the reader the run directory,
+`workspace.tgz`, or its `log.md`, whose entry form differs between versions. The
+reports can still hint at the version, for example when a reviewer quotes its
+brief or the coordinator's record, or when their length or style differs.
+
+A run of cases 1 to 3 without two launched reviewers, two reports that this
+checkout's `check-report-handoff.mjs` accepts, and a completed round is
+undetermined: it is neither a detection nor a miss, and the comparison cannot pass
+while one remains. A counted run of the new version that found the defect of case 1
+or 2 and still advances fails the comparison at once. The comparison also shows per
+version the undetermined rounds, skipped reruns of proven findings, false material
+findings of case 3, other failed checks, and the guidance characters the
+coordinator itself read, split into `selected` (`read-phase-sections.mjs` output)
+and `files`. That last number counts non-blank guidance lines in its tool results,
+repeats included. It leaves out scripts, subagents, and results with under 1,000
+such characters, and puts a part of saved selector output without a section marker
+under `files`.
+
+The suite measures the coordinator, not a reviewer alone: repro cases for
+`change-adversarial-review` and its `layer_comparison` pairs belong to #407.
+Codex is not covered, because `run.py` starts only Claude Code.
 
 The GitHub and Azure DevOps cases in `task-create` share
 byte-identical fixtures and assertions, and their prompts differ only in the

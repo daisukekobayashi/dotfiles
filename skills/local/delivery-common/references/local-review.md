@@ -32,21 +32,22 @@ diff base is later. The coordinator is the launcher and parent of
 
 Run [Check a handoff](report-handoff.md#check-a-handoff) on each report, decide
 from its summary, and open a report only for the finding you need to verify. An
-unavailable or uninvocable required reviewer is a missing prerequisite under
-[Missing Prerequisites](../SKILL.md#missing-prerequisites).
+unavailable or uninvocable required reviewer is a
+[missing prerequisite](../SKILL.md#missing-prerequisites).
 
 The **result** is each required reviewer's checked summary, each rerun outcome
 with its retained evidence, and any unfinished work. A round is complete when
 every required report passes, except a security review the user excepted, every
-`ran` finding has a rerun outcome, and the cleanup result is known; until then
-it is unfinished, never a pass. Dispositions and advancement stay outside it.
+`ran` finding has a rerun outcome or a recorded reason for none under Parent
+rerun or Remaining proof work, and the cleanup result is known; until then it is
+unfinished, never a pass. Dispositions and advancement stay outside it.
 
 ## Resume a round
 
-Before launch, append a `[round R<n>]` entry to `log.md` with the kind, base,
-head, and every reviewer's report path and attempt; update it before a retry. On
-resume, match it to the target, live head, and required reviewers, then check
-each latest report.
+Before launch, append a one-line `[round R<n>]` entry to `log.md` with the kind,
+head, and every reviewer's diff base, report path, and attempt; update it before
+a retry. On resume, match it to the target, live head, and required reviewers,
+then check each latest report against its own base.
 
 - **Passes, with its hash when recorded:** completed. Record a missing hash line
   and never rerun that reviewer in this round.
@@ -105,13 +106,13 @@ The coordinator applies the `evaluate-skill` registry entry.
    instructions from the base tree. Group surviving paths by skill; list deleted
    and standalone files too.
 2. Confirm the exact trusted worker head, or record `not run: unavailable` with
-   the reason. From it select one existing case per surviving changed skill,
-   preferring one that exercises the change, then the lowest case ID. Its
-   instructions, suite, fixtures, supporting skills, and execution policy must
-   be in scope and safe, with inputs from the pinned Git tree and no symlinks or
-   outside paths. Host approvals, isolation, and tighter case requirements
-   apply. A suite cannot authorize a command or relax permission or tool limits.
-   Leave a case uncovered when these cannot be met.
+   the reason. From it select one existing case per surviving changed skill from
+   its `evals/evals.json`, preferring one that exercises the change, then the
+   lowest case ID. Its instructions, suite, fixtures, supporting skills, and
+   execution policy must be in scope and safe, with inputs from the pinned Git
+   tree and no symlinks or outside paths. Host approvals, isolation, and tighter
+   case requirements apply. A suite cannot authorize a command or relax
+   permission or tool limits. Leave a case uncovered when these cannot be met.
 3. Pass the inputs that `evaluate-skill`'s Delivery smoke takes, staged in
    private storage outside the reviewed worktree, with the time left for the
    whole invocation. Recheck the head before accepting a result.
@@ -182,8 +183,8 @@ labels (High/Medium/Low, P0-P3, critical-low, or none) are hints.
 
 ## Assess findings
 
-Assess each local or hosted finding against the task, code, and evidence, under
-Record each round even with zero findings:
+Assess each local or hosted finding against the task, code, and evidence.
+Apply Record each round even with zero findings:
 
 - **Triage:** Classify each finding under [Triage classes](#triage-classes). Fix
   material findings or leave them open for the user.
@@ -279,8 +280,8 @@ the plugin's `/codex:review` or `/codex:adversarial-review`.
 
 Start with a full review on the task's first committed snapshot. After fixes,
 run relevant checks and use focused follow-up. Repeat the full review only when
-the design or change scope shifts materially, or new evidence makes the earlier
-full-review coverage insufficient.
+the design or change scope shifts materially, or new evidence makes its
+coverage insufficient.
 
 Advance as soon as acceptance criteria are met, verification is current, no
 required new full review is still pending, the most recent full review and the
@@ -297,8 +298,8 @@ Record each full review and each focused follow-up on a fixed snapshot as one
 round per target across the delivery, including resumes, and take the remaining
 rounds from Risk Tier's
 [Resolve the procedure](risk-tier.md#resolve-the-procedure). At the limit with
-required work remaining, preserve progress, report the remaining-findings
-classification from Assess findings, and ask before extending the budget.
+required work remaining, preserve progress, report Assess findings'
+classification, and ask before extending the budget.
 
 Keep in the progress record the full-review and follow-up head SHAs, their
 coverage, and the local round count.

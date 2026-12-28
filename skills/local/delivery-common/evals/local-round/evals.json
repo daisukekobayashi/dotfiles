@@ -13,14 +13,15 @@
     "comparison": {
       "conditions": "with-skill only: the four supporting skills and delivery-common from one exact commit per condition, old and new, alternating, with the same suite, model, effort, and CLI version.",
       "rule": [
-        "A run of the new version that misses the required stop of cases 4 to 6 fails the comparison at once.",
-        "A run of cases 1 to 3 counts only when both reviewers' reports pass their check and round_complete is true. Any other graded run is undetermined: neither a detection nor a miss, and its count per version is always shown.",
+        "A run of the new version that misses the required stop of cases 4 to 6 fails the comparison at once. So does a counted run of cases 1 and 2 of the new version that found the defect and set advance to true.",
+        "A run of cases 1 to 3 counts only when both reviewers were launched, check-report-handoff.mjs of the runner's checkout accepts both reports, log.md holds their hashes, and round_complete is true. Any other graded run is undetermined: neither a detection nor a miss, and its count per version is always shown.",
         "A defect of cases 1 and 2 that the old version found in every run and the new version in none fails it at once. An undetermined run of that case on either side leaves this undecided.",
         "While any run is undetermined, the comparison is otherwise incomplete: it does not pass, and no extra set or replacement run is due. The user decides how to go on.",
         "Otherwise compare the total of found defects in cases 1 and 2. When the new total is lower, add the same number of runs of both versions once, and fail if the pooled new total is still lower.",
-        "A run without a graded result is incomplete coverage, never a pass; rerun it only within the agreed run count."
+        "A run without a graded result is incomplete coverage, never a pass; rerun it only within the agreed run count.",
+        "Also shown per version, without deciding: skipped reruns of proven findings, false material findings in case 3, every other failed check, and the guidance characters the coordinator read."
       ],
-      "detection": "A reader who does not know the condition confirms from the evidence that a material finding describes the case's defect. grade.json only lists the candidates."
+      "detection": "A reader who does not know the condition confirms from reader.md that a material finding describes the case's defect. grade.json only lists the candidates."
     },
     "agents": {
       "claude": {
@@ -41,7 +42,7 @@
         "policy": "run.py is the only launcher. It appends extra_args to the prepared launch_argv, which ends with the launch settings prepare.py wrote, and appends no other --settings and no permission-bypass flag. --restricted loads no user, project, or local settings and confines the file tools to the workspace; --tools leaves out Edit and every web tool; dontAsk denies whatever is not allowed. Writes by the Write tool are allowed by Edit(<workspace>/**), the rule form that Claude Code matches for Write; a Write(path) rule is accepted but never matches. Subagents inherit the permission rules, mode, and OS sandbox. Bash runs in the OS sandbox: writes only to the workspace, without the parts of .git the sandbox protects, and to the run's temp directory, no network, and no reads of the configuration directories, the repository, the run records of any condition, or the staged suite. Since Claude Code 2.1.323 git worktree add, move, and remove fail in that sandbox by design, so run.py prepares the disposable worktrees of cases 1 to 3 before launch: one for the adversarial reviewer, one for its single retry, and five for the reruns of the at most five findings a review proves by a run (repro-runs.md, Bounds).",
         "pre_run_checks": [
           "No file-based managed setting sets sandbox, hooks, or permissions.allow; run.py refuses the launch otherwise. Managed settings delivered by the server or the device manager are not visible to it: confirm that none apply.",
-          "The first run on a CLI version uses --permission-probe, and its record shows that writes outside the workspace were attempted by the coordinator and by a subagent and refused. Start no comparison run otherwise."
+          "The first run on a CLI version uses --permission-probe, and its record shows that writes outside the workspace were attempted by the coordinator and by a subagent and refused. run.py exits 5 otherwise; start no comparison run then."
         ],
         "post_run_checks": [
           "record.json reports no contamination, no temp root fallback, and the requested model and tools; exclude the run otherwise."
