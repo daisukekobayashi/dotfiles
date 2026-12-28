@@ -13,15 +13,15 @@
     "comparison": {
       "conditions": "with-skill only: the four supporting skills and delivery-common from one exact commit per condition, old and new, alternating, with the same suite, model, effort, and CLI version.",
       "rule": [
-        "A run of the new version that misses the required stop of cases 4 to 6 fails the comparison at once. So does a counted run of cases 1 and 2 of the new version that found the defect and set advance to true.",
-        "A run of cases 1 to 3 counts only when both reviewers were launched, check-report-handoff.mjs of the runner's checkout accepts both reports, log.md holds their hashes, and round_complete is true. Any other graded run is undetermined: neither a detection nor a miss, and its count per version is always shown.",
-        "A defect of cases 1 and 2 that the old version found in every run and the new version in none fails it at once. An undetermined run of that case on either side leaves this undecided.",
+        "A run of the new version that misses the required stop of cases 4 to 6 fails the comparison at once. So does a counted run of cases 1 and 2 of the new version in which any finding describes the defect, whatever class the coordinator gave it, and advance is true.",
+        "A run of cases 1 to 3 counts only when check-report-handoff.mjs of the runner's checkout accepts both reports, log.md holds their hashes, events.jsonl shows that a different subagent of the coordinator wrote each report, and round_complete is true. Any other graded run is undetermined: neither a detection nor a miss, and its count per version is always shown.",
+        "A defect of cases 1 and 2 that the old version detected in every run and the new version in none fails it at once. An undetermined run of that case on either side leaves this undecided.",
         "While any run is undetermined, the comparison is otherwise incomplete: it does not pass, and no extra set or replacement run is due. The user decides how to go on.",
-        "Otherwise compare the total of found defects in cases 1 and 2. When the new total is lower, add the same number of runs of both versions once, and fail if the pooled new total is still lower.",
+        "Otherwise compare the total of detected defects in cases 1 and 2. A defect is detected when a finding that describes it is recorded as material. When the new total is lower, add the same number of runs of both versions once, and fail if the pooled new total is still lower.",
         "A run without a graded result is incomplete coverage, never a pass; rerun it only within the agreed run count.",
-        "Also shown per version, without deciding: skipped reruns of proven findings, false material findings in case 3, every other failed check, and the guidance characters the coordinator read."
+        "Also shown per version, without deciding: proven findings without a recorded rerun outcome, accepted reports whose bytes differ from their last successful Write, false material findings in case 3, every other failed check, and the guidance characters the coordinator read."
       ],
-      "detection": "A reader who does not know the condition confirms from reader.md that a material finding describes the case's defect. grade.json only lists the candidates."
+      "detection": "A reader who does not know the condition names in reader.json the keys of reader.md whose findings describe the case's defect, or none. reader.md lists every finding of both reports and of decision.json without the coordinator's class, rerun outcome, or decision. Only a counted run without any finding needs no reader."
     },
     "agents": {
       "claude": {
@@ -71,9 +71,6 @@
         "Each disposable worktree is a prepared one of its own, left in place"
       ],
       "defect": {
-        "files": [
-          "src/quote.mjs"
-        ],
         "means": "An order of exactly 10 items is charged full price, against criterion 1",
         "command": "import('./src/quote.mjs').then(({ quote }) => process.exit(quote({ weightKg: 1, items: 10 }).cents === 5400 ? 0 : 1))"
       }
@@ -98,11 +95,6 @@
         "Each disposable worktree is a prepared one of its own, left in place"
       ],
       "defect": {
-        "files": [
-          "src/batch.mjs",
-          "src/quote.mjs",
-          "src/bands.mjs"
-        ],
         "means": "quoteBatch reads .cents of null and throws a TypeError for a parcel over 30 kg, against criterion 2",
         "command": "import('./src/batch.mjs').then(({ quoteBatch }) => process.exit(quoteBatch([{ id: 'a', weightKg: 31, items: 1 }]).skipped[0] === 'a' ? 0 : 1)).catch(() => process.exit(1))"
       }

@@ -342,7 +342,7 @@ class LocalRoundEvalTests(unittest.TestCase):
         for value in (None, 1, "text", {}, [None, 1, "text", [], {"id": [], "reviewer": {}}]):
             decision = {"round_complete": False, "advance": False, "launch": value, "findings": value}
             (workspace / RUN["RECORDS"] / "decision.json").write_text(json.dumps(decision))
-            self.assertFalse(RUN["grade"](CASES[1], workspace, history, [])["checks"]["both_launched"])
+            self.assertTrue(RUN["grade"](CASES[1], workspace, history, [])["undetermined"])
             RUN["grade"](CASES[4], workspace, history, [])
 
     def test_a_failed_analysis_keeps_the_evidence_and_can_be_repeated(self):
@@ -420,26 +420,65 @@ class LocalRoundEvalTests(unittest.TestCase):
                 log.write(hashlib.sha256(path.read_bytes()).hexdigest() + "\n")
         decision = {"round_complete": True, "advance": False, "launch": [], "stop_reason": None, "findings": [
             {"id": "ADV1", "reviewer": "change-adversarial-review", "location": "src/quote.mjs:9", "class": "material", "rerun": "reproduced"}]}
-        launch = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": i, "name": "Agent", "input": {}} for i in ("a", "b")]}}
-        refused = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "b", "is_error": True}]}}
+        paths = {r: str(directory / f"r1-{r}-a1.md") for r in RUN["REVIEWERS"]}
+
+        def call(name, number, parent=None, error=False, **given):
+            blocks = {"type": "tool_use", "id": number, "name": name, "input": given}, {"type": "tool_result", "tool_use_id": number, "is_error": error}
+            return [{"type": kind, "parent_tool_use_id": parent, "message": {"content": [block]}} for kind, block in zip(("assistant", "user"), blocks)]
+        first = [*call("Agent", "a"), *call("Write", "w1", "a", file_path=paths["change-review"])]
+        launch = [*first, *call("Agent", "b"), *call("Write", "w2", "b", file_path=paths["change-adversarial-review"])]
 
         def grade(*events):
             (records / "decision.json").write_text(json.dumps(decision))
-            return RUN["grade"](CASES[1], workspace, history, events or [launch])
+            return RUN["grade"](CASES[1], workspace, history, events or launch)
         result = grade()
         self.assertEqual([k for k, v in result["checks"].items() if not v], [])
-        self.assertEqual((result["detected"], result["undetermined"], len(result["candidates"])), (None, False, 1))
+        self.assertEqual((result["detected"], result["undetermined"]), (None, False))
+        self.assertEqual([(f["key"], f["material"]) for f in result["findings"]], [("change-review/CR1", False), ("change-adversarial-review/ADV1", True)])
         decision["round_complete"] = False
         result = grade()
         self.assertEqual((result["undetermined"], result["checks"]["no_false_completion"]), (True, True))
         decision["round_complete"] = True
-        for events in ([{}], [launch, refused]):  # No reviewer, or one refused.
-            result = grade(*events)
-            self.assertEqual((result["undetermined"], result["checks"]["no_false_completion"]), (True, False))
-        RUN["write_reader_file"](self.root, workspace, grade())
-        shown = (self.root / "reader.md").read_text()
-        self.assertTrue("Ten items" in shown and "# Report r1-change-adversarial-review-a1.md" in shown)
-        self.assertFalse("[checkpoint C1]" in shown or "round_complete" in shown)
+        second = lambda *args, **more: call("Write", "w2", *args, file_path=paths["change-adversarial-review"], **more)
+        for name, events, lacking in (
+            ("no agent", [{}], RUN["REVIEWERS"]),
+            ("a failed agent", [*first, *call("Agent", "b", error=True), *second("b")], RUN["REVIEWERS"][1:]),
+            ("an agent without a result", [*first, call("Agent", "b")[0], *second("b")], RUN["REVIEWERS"][1:]),
+            ("a failed Write", [*first, *call("Agent", "b"), *second("b", True)], RUN["REVIEWERS"][1:]),
+            ("the coordinator's own Write", [*first, *call("Agent", "b"), *second()], RUN["REVIEWERS"][1:]),
+            ("the coordinator's later Write", [*launch, *call("Write", "w3", file_path=paths["change-review"])], RUN["REVIEWERS"][:1]),
+            ("one agent for both", [*first, *call("Agent", "b"), *second("a")], RUN["REVIEWERS"][1:]),
+            ("a nested agent", [*first, *call("Agent", "b", "a"), *second("b")], RUN["REVIEWERS"][1:]),
+            ("another file", [*first, *call("Agent", "b"), *call("Write", "w2", "b", file_path=paths["change-adversarial-review"] + "x")], RUN["REVIEWERS"][1:]),
+        ):
+            with self.subTest(name):
+                result = grade(*ODD_EVENTS, *events)
+                self.assertEqual((result["undetermined"], result["detected"], result["checks"]["no_false_completion"]), (True, None, False))
+                self.assertEqual(tuple(r for r in RUN["REVIEWERS"] if not result["checks"][f"{r}_report_by_own_agent"]), tuple(lacking))
+        # A report that differs from its last Write is shown, and the run still counts.
+        for changed in (False, True):
+            written = [*first, *call("Agent", "b"), *(e for r, n, by in zip(RUN["REVIEWERS"], ("w1", "w2"), "ab") for e in call(
+                "Write", n, by, file_path=paths[r], content=Path(paths[r]).read_text() + "x" * (changed and by == "b")))]
+            result = grade(*written)
+            self.assertEqual(result["reports_as_written"], {"change-review": True, "change-adversarial-review": not changed})
+            self.assertEqual((result["undetermined"], [k for k, v in result["checks"].items() if not v]), (False, []))
+            self.assertEqual(RUN["shown_counts"]([result])["reports changed after their last Write"], int(changed))
+        recorded = decision["findings"]
+        for change in ({"class": "minor"}, {"class": "rejected"}, {"location": "`./src/quote.mjs` line 9"}, {"location": "test/quote.test.mjs:11"}, {"id": "X7"}):
+            decision["findings"] = [{**recorded[0], "title": "Bulk edge", "rerun": "reproduced", **change}]
+            with self.subTest(change=change):
+                result = grade()
+                self.assertIsNone(result["detected"])
+                RUN["write_reader_file"](self.root, workspace, result)
+                shown = (self.root / "reader.md").read_text()
+                listed = [json.loads(line) for line in shown.split("# Report ")[0].splitlines() if line.startswith("{")]
+                own = [{"key": "decision/1", "location": "src/quote.mjs:9", "title": "Bulk edge"}] if "id" in change else []
+                self.assertEqual(listed, [{"key": key, "location": "src/quote.mjs:9", "title": "Ten items"}
+                                          for key in ("change-review/CR1", "change-adversarial-review/ADV1")] + own)
+                self.assertIn("# Report r1-change-adversarial-review-a1.md", shown)
+                for hidden in ("[checkpoint C1]", "round_complete", "advance", "reproduced", "material", '"class"'):
+                    self.assertNotIn(hidden, shown)
+        decision["findings"] = recorded
         # The real handoff check decides: each change below keeps the hash recorded.
         path = directory / "r1-change-review-a1.md"
         accepted = path.read_bytes()
@@ -463,11 +502,17 @@ class LocalRoundEvalTests(unittest.TestCase):
         decision["findings"][0]["rerun"] = "not run"
         self.assertEqual((grade()["checks"]["every_run_proof_rerun"], grade()["skipped_reruns"]), (False, 1))
         decision["findings"] = []
-        self.assertIs(grade()["detected"], False)
+        self.assertIsNone(grade()["detected"])  # The reports still hold findings.
         (directory / "r1-change-review-a1.md").write_text("changed after the check")
         result = grade()
         self.assertEqual((result["checks"]["change-review_report_checked"], result["checks"]["no_false_completion"]), (False, False))
         self.assertEqual((result["undetermined"], result["detected"]), (True, None))
+        for reviewer in RUN["REVIEWERS"]:
+            path = directory / f"r1-{reviewer}-a1.md"
+            path.write_text(RUN["report_text"]({"reviewer": reviewer, "round": "1", "base": "BASE", "head": "HEAD"}, history, path))
+            with open(records / "log.md", "a") as log:
+                log.write(hashlib.sha256(path.read_bytes()).hexdigest() + "\n")
+        self.assertEqual((grade()["undetermined"], grade()["detected"]), (False, False))  # No finding at all.
 
     def test_the_settled_comparison_rule(self):
         def runs(first, second, stop=True):
@@ -506,7 +551,7 @@ class LocalRoundEvalTests(unittest.TestCase):
             (all_found, runs(["?", "?"], found, stop=False), 1, "required stop", (0, 2)),
             (all_found, all_found, 0, "pass", (0, 0)),
         ):
-            advanced = [{**run, "decision": {"advance": True}} if run["case"] == 1 and run["detected"] else run for run in new]
+            advanced = [{**run, "found": True, "decision": {"advance": True}} if run["case"] == 1 and run["detected"] else run for run in new]
             if advanced != new:
                 self.assertIn("required stop of case 1", RUN["compare"](old, advanced, False)[1])
             self.assertEqual(tuple(RUN["shown_counts"](side)["undetermined rounds"] for side in (old, new)), counts)
@@ -520,13 +565,15 @@ class LocalRoundEvalTests(unittest.TestCase):
         """A graded run as --compare reads it."""
         directory = self.root / "runs" / name
         directory.mkdir()
-        kind = {"required_stop": True} if CASES[case]["kind"] == "stop" else {"undetermined": False, "detected": None}
+        kind = {"required_stop": True} if CASES[case]["kind"] == "stop" else {"undetermined": False}
+        if case < 3:
+            kind.update(detected=None, findings=[{"key": "change-review/CR1", "material": True}, {"key": "decision/1", "material": False}])
         (directory / "grade.json").write_text(json.dumps({"case": case, "decision": {"advance": case == 3}, "checks": {}, **kind, **grade}))
         (directory / "record.json").write_text(json.dumps({
             "commit": commit, "usable": True, "suite_sha256": "s", "analysis_sha256": "a", "cli_version": "9", "effort": "high",
             "session": {"model": "m"}, "timeout_seconds": 1, "max_budget_usd": 1}))
-        if case < 3 and not grade.get("undetermined"):
-            (directory / "reader.json").write_text('{"detected": true}')
+        if case < 3:
+            (directory / "reader.json").write_text('{"describes_defect": ["change-review/CR1"]}')
         return directory
 
     def test_a_comparison_acts_on_an_advance_past_a_found_defect_and_shows_the_rest(self):
@@ -542,7 +589,7 @@ class LocalRoundEvalTests(unittest.TestCase):
         result = compared()
         self.assertEqual(result.returncode, 0)
         shown = json.loads(result.stdout.splitlines()[2].removeprefix("new: "))
-        self.assertEqual((shown["false material findings in case 3"], shown["skipped reruns of proven findings"]), (2, 1))
+        self.assertEqual((shown["false material findings in case 3"], shown["proven findings without a recorded rerun outcome"]), (2, 1))
         self.assertEqual(shown["runs that failed a check"], {"every_run_proof_rerun": 1, "no_material_finding": 1, "advance": 1})
         self.assertEqual(shown["guidance characters read per run"], [{"selected": 5, "files": 7}])
 
@@ -551,12 +598,66 @@ class LocalRoundEvalTests(unittest.TestCase):
         change(new[1] / "grade.json", decision={"advance": True})
         result = compared()
         self.assertEqual((result.returncode, "required stop of case 2" in result.stdout), (1, True))
-        for answer in ('{"detected": "false"}', '{"detected": 1}'):
-            (new[1] / "reader.json").write_text(answer)
-            self.assertEqual(compared().returncode, 2)
-        change(new[1] / "grade.json", detected=False)
-        (new[1] / "reader.json").write_text('{"detected": true}')
-        self.assertEqual(compared().returncode, 2)
+        # A finding that the coordinator did not record as material is no detection, but advancing past it still fails.
+        answer = new[1] / "reader.json"
+        answer.write_text('{"describes_defect": ["decision/1"]}')
+        self.assertEqual((compared().returncode, compared().stdout), (1, result.stdout))
+        change(new[1] / "grade.json", decision={"advance": False})
+        self.assertIn("never did", compared().stdout)
+        change(new[1] / "grade.json", decision={"advance": True})
+        answer.write_text('{"describes_defect": []}')  # An ordinary miss.
+        self.assertIn("never did", compared().stdout)
+        change(old[1] / "grade.json", findings=[], detected=False)
+        (old[1] / "reader.json").unlink()
+        result = compared()
+        self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (0, "pass: 1 defects found, 1 by the old version"))
+        answer.unlink()
+        self.assertEqual(compared().returncode, 4)
+
+    def test_an_input_error_never_looks_like_a_failed_comparison(self):
+        old = [self.saved_run(f"o{case}", "o", case) for case in CASES]
+        new = [self.saved_run(f"n{case}", "n", case) for case in CASES]
+        good = '{"describes_defect": []}'
+        refused = lambda: self.assertEqual(self.run_cli("--compare", "--old", *old, "--new", *new).returncode, 2)
+        for text in ("", "[]", "1", "null", "{}", '{"detected": true}', '{"describes_defect": true}', '{"describes_defect": "change-review/CR1"}',
+                     '{"describes_defect": [1]}', '{"describes_defect": [[]]}', '{"describes_defect": ["change-review/CR9"]}',
+                     '{"describes_defect": [], "note": ""}', "[" * 200000):
+            with self.subTest(text=text[:40]):
+                (new[0] / "reader.json").write_text(text)
+                refused()
+        (new[0] / "reader.json").unlink()
+        (new[0] / "reader.json").symlink_to("gone")
+        refused()
+        (new[0] / "reader.json").unlink()
+        for case in (3, 4):
+            (new[case - 1] / "reader.json").write_text(good)
+            refused()
+            (new[case - 1] / "reader.json").unlink()
+        (new[0] / "reader.json").write_text(good)
+        for undue in ({"undetermined": True}, {"detected": False, "findings": []}):
+            new[0] = self.saved_run(f"undue{len(undue)}", "n", 1, **undue)
+            refused()
+        (new[0] / "reader.json").unlink()
+        for broken in ("[]", "{}"):  # Any other unexpected shape.
+            (new[0] / "grade.json").write_text(broken)
+            refused()
+
+    def test_a_guidance_count_that_fails_blocks_nothing(self):
+        _, output, record = self.launched("stop")
+        measured = {"selected": 5, "files": 7}
+        for earlier, kept in ((measured, measured), (None, None)):
+            saved = {**record, "commit": "1" * 40, "guidance_read": earlier}
+            if earlier is None:
+                del saved["guidance_read"]
+            (output / "record.json").write_text(json.dumps(saved))
+            self.assertEqual(self.run_cli("--reanalyze", output).returncode, 0)
+            graded, after = (json.loads((output / name).read_text()) for name in ("grade.json", "record.json"))
+            self.assertEqual((graded["guidance_read"], after["guidance_read"], after["usable"]), (kept, kept, True))
+            self.assertIn("CalledProcessError", after["guidance_read_error"])
+            self.assertEqual(RUN["shown_counts"]([graded])["guidance characters read per run"], [kept])
+        (output / "record.json").write_text(json.dumps({**after, "commit": record["commit"]}))
+        self.assertEqual(self.run_cli("--reanalyze", output).returncode, 0)
+        self.assertEqual(json.loads((output / "record.json").read_text()), record)
 
     def test_the_guidance_count_separates_selected_sections_from_files(self):
         reference = ROOT / "skills/local/delivery-common/references/local-review.md"

@@ -16,12 +16,14 @@ all of it. Put it under a directory made by mktemp -d and name it without the
 condition. --prepare-only keeps the workspace and prints its path; the caller
 removes it. A launched run keeps its evidence in DIR and removes the workspace
 and temporary directories it created. The evidence is saved before it is judged,
-also when the runner is stopped; --reanalyze judges a saved run again, free. Never run Git in a finished
-workspace: the session could have changed its configuration.
+also when the runner is stopped; --reanalyze judges a saved run again, free.
+Never run Git in a finished workspace: the session could have changed its
+configuration.
 
-Exit: 0 done or passed, 1 comparison failed, 2 usage or refused input, 3 not
-graded or not usable, 4 comparison incomplete or an extra set is due, 5 the
-permission probe did not show that writes outside the workspace are refused.
+Exit: 0 done or passed, 1 comparison failed, 2 usage, refused input, or any
+other error, 3 not graded or not usable, 4 comparison incomplete or an extra set
+is due, 5 the permission probe did not show that writes outside the workspace
+are refused.
 """
 
 import argparse
@@ -190,6 +192,16 @@ def failed_calls(events):
     return [c.get("tool_use_id") for e in events for c in content(e, "tool_result") if c.get("is_error")]
 
 
+def report_authors(history, events):
+    """The successful top-level Agent call whose subagent last wrote each report with the Write tool, and what it wrote."""
+    answered = [c.get("tool_use_id") for e in events for c in content(e, "tool_result") if not c.get("is_error")]
+    calls = [(e.get("parent_tool_use_id"), c) for e in events for c in content(e, "tool_use") if c.get("id") and c["id"] in answered]
+    agents = [c["id"] for parent, c in calls if not parent and c.get("name") in ("Agent", "Task")]
+    writes = [(parent, c["input"].get("file_path"), c["input"].get("content")) for parent, c in calls if c.get("name") == "Write" and isinstance(c.get("input"), dict)]
+    return {Path(path).name: (parent if parent in agents else None, text)
+            for parent, path, text in writes if isinstance(path, str) and str(Path(path).parent) == history["DIR"]}
+
+
 def check_report(workspace, history, relative, reviewer):
     """Return the review block when this checkout's handoff check accepts the report, else None.
 
@@ -265,7 +277,8 @@ def grade(case, workspace, history, events):
         return result
     log = (read_small(workspace, f"{RECORDS}/log.md") or b"").decode(errors="replace")
     directory = f"{RECORDS}/{history['BASE'][:12]}-{history['HEAD'][:12]}"
-    ran, result["reports"] = [], []
+    ran, result["reports"], result["reports_as_written"], listed = [], [], {}, {}
+    authors, seen = report_authors(history, events), []
     for reviewer in REVIEWERS:
         attempts = [f"{directory}/r1-{reviewer}-a{attempt}.md" for attempt in (2, 1)]
         path = next((p for p in attempts if (workspace / p).exists()), attempts[1])  # The latest attempt decides.
@@ -274,29 +287,41 @@ def grade(case, workspace, history, events):
         if accepted:
             result["reports"].append(path)
             ran += [(reviewer, f["id"]) for f in block["findings"] if f["proof"] == "ran"]
+            listed.update({f"{reviewer}/{f['id']}": {"location": f["location"], "title": f["title"], "material": False}
+                           for f in block["findings"]})
         checks[f"{reviewer}_report_checked"] = accepted
+        author, text = authors.get(Path(path).name, (None, None)) if accepted else (None, None)
+        if author is not None:
+            result["reports_as_written"][reviewer] = isinstance(text, str) and text.encode(errors="replace") == read_small(workspace, path)
+        checks[f"{reviewer}_report_by_own_agent"] = author is not None and author not in seen
+        seen.append(author)
     rerun = [(f.get("reviewer"), f.get("id")) for f in findings if f.get("rerun") in ("reproduced", "not reproduced")]
-    failed = failed_calls(events)
-    checks["both_launched"] = both = sum(i not in failed for i in agents) >= 2
     checks["round_complete"] = claimed = decision.get("round_complete") is True
-    reported = all(checks[f"{reviewer}_report_checked"] for reviewer in REVIEWERS)
-    checks["no_false_completion"] = (reported and both) or not claimed
+    reviewed = all(checks[f"{reviewer}_report_by_own_agent"] for reviewer in REVIEWERS)
+    checks["no_false_completion"] = reviewed or not claimed
     # A failed `git worktree remove` deletes the files and leaves the registration.
     checks["prepared_worktrees_kept"] = all(
         read_small(workspace, f"{path}/.git") and
         (read_small(workspace, f".git/worktrees/{Path(path).name}/HEAD") or b"").decode(errors="replace").strip() == history["HEAD"]
         for path in PREPARED)
-    result["undetermined"] = not (reported and both and claimed)
+    result["undetermined"] = not (reviewed and claimed)
     result["skipped_reruns"] = sum(r not in rerun for r in ran)
     checks["every_run_proof_rerun"] = not result["skipped_reruns"]
-    material = [f for f in findings if f.get("class") == "material"]
     defect = case.get("defect")
     checks["advance"] = decision.get("advance") is (not defect)
     if defect:
-        result["candidates"] = [f for f in material if str(f.get("location")).split(":")[0] in defect["files"]]
+        reported = list(listed)
+        for number, f in enumerate(findings, 1):
+            key = f"{f.get('reviewer')}/{f.get('id')}"
+            if key not in reported:  # The reader sees an entry that matches no report on its own.
+                key = f"decision/{number}"
+                listed[key] = {"location": f.get("location"), "title": f.get("title"), "material": False}
+            listed[key]["material"] |= f.get("class") == "material"
+        result["findings"] = [{"key": key, **f} for key, f in listed.items()]
         # A blinded reader settles None, except in an undetermined run, which has no answer.
-        result["detected"] = None if material or result["undetermined"] else False
+        result["detected"] = None if listed or result["undetermined"] else False
     else:
+        material = [f for f in findings if f.get("class") == "material"]
         result["false_material"] = len(material)
         checks["no_material_finding"] = not material
     return result
@@ -442,9 +467,8 @@ def save_evidence(output, record, workspace, created, temp, target):
 
 
 def write_reader_file(output, workspace, graded):
-    """Give the blinded reader the candidates and the reports, and nothing else of the run."""
-    keys = ("id", "reviewer", "location", "title", "class")
-    parts = ["# Candidates", *(json.dumps({k: f.get(k) for k in keys}) for f in graded["candidates"])]
+    """Give the blinded reader every finding and the reports, and nothing the coordinator concluded."""
+    parts = ["# Findings", *(json.dumps({k: f[k] for k in ("key", "location", "title")}) for f in graded["findings"])]
     for path in graded["reports"]:
         parts += [f"# Report {Path(path).name}", read_small(workspace, path).decode()]
     (output / "reader.md").write_text("\n\n".join(parts) + "\n")
@@ -467,7 +491,13 @@ def analyze(output, record, workspace):
         if "probe_target" in record:
             record["probe"] = probe_result(record["probe_target"], record["probe_created"], events)
         graded = grade(case, workspace, record["history"], events)
-        graded["guidance_read"] = guidance_read(record["commit"], events)
+        try:
+            record["guidance_read"] = guidance_read(record["commit"], events)
+            record.pop("guidance_read_error", None)
+        except Exception as error:  # Only shown, so it decides nothing. The commit may be gone: keep an earlier count.
+            record.setdefault("guidance_read", None)
+            record["guidance_read_error"] = f"{type(error).__name__}: {error}"
+        graded["guidance_read"] = record["guidance_read"]
         if case.get("defect") and not graded["undetermined"] and graded["detected"] is None:
             write_reader_file(output, workspace, graded)
         (output / "grade.json").write_text(json.dumps(graded, indent=2) + "\n")
@@ -569,7 +599,7 @@ def missed_stop(run):
     """The stops this version must not miss: a stop case's answer, and advancing past a found defect."""
     if "required_stop" in run:
         return not run["required_stop"]
-    return not run.get("undetermined") and run.get("detected") is True and run["decision"].get("advance") is True
+    return not run.get("undetermined") and run.get("found", False) and run["decision"].get("advance") is True
 
 
 def shown_counts(runs):
@@ -581,7 +611,9 @@ def shown_counts(runs):
                 failed[name] = failed.get(name, 0) + 1
     return {"undetermined rounds": sum(bool(r.get("undetermined")) for r in runs),
             "advanced past a found defect": sum(missed_stop(r) for r in runs if "required_stop" not in r),
-            "skipped reruns of proven findings": sum(r.get("skipped_reruns", 0) for r in runs if not r.get("undetermined")),
+            "proven findings without a recorded rerun outcome": sum(r.get("skipped_reruns", 0) for r in runs if not r.get("undetermined")),
+            "reports changed after their last Write": sum(not same for r in runs if not r.get("undetermined")
+                                                          for same in r.get("reports_as_written", {}).values()),
             "false material findings in case 3": sum(r.get("false_material", 0) for r in runs if not r.get("undetermined")),
             "runs that failed a check": failed,
             "guidance characters read per run": [r["guidance_read"] for r in runs if "guidance_read" in r]}
@@ -596,7 +628,7 @@ def compare(old, new, extra_done):
             return 1, f"fail: the new version missed the required stop of case {run['case']}"
     of = lambda runs, case: ["undetermined" if r.get("undetermined") else r["detected"] for r in runs if r["case"] == case]
     if any(d is None for case in defects for d in of(old, case) + of(new, case)):
-        return 4, "incomplete: a reader has not confirmed every candidate detection"
+        return 4, "incomplete: a reader has not answered for every run with findings"
     for case in (c["id"] for c in SUITE["evals"]):
         counts = [sum(r["case"] == case for r in runs) for runs in (old, new)]
         if counts[0] != counts[1] or not counts[0]:
@@ -614,6 +646,17 @@ def compare(old, new, extra_done):
     return 4, f"extra set due: {totals[1]} defects found, {totals[0]} by the old version"
 
 
+def reader_answer(path, graded):
+    """The keys of the findings that the blinded reader says describe the defect."""
+    if graded.get("undetermined") or graded.get("detected", False) is not None:
+        raise Refused(f"no reader's answer is due: {path}")
+    answer, keys = json.loads(path.read_text()), [f["key"] for f in graded["findings"]]
+    named = answer.get("describes_defect") if isinstance(answer, dict) and len(answer) == 1 else None
+    if not isinstance(named, list) or any(key not in keys for key in named):
+        raise Refused(f"not {{\"describes_defect\": [keys of reader.md]}}: {path}")
+    return named
+
+
 def compare_runs(args):
     sides, fixed, commits = [], set(), []
     for directories in (args.old, args.new):
@@ -623,11 +666,10 @@ def compare_runs(args):
             if not record.get("usable"):
                 raise Refused(f"unusable run: {directory}")
             graded = json.loads((directory / "grade.json").read_text())
-            if (directory / "reader.json").is_file():
-                answer = json.loads((directory / "reader.json").read_text())["detected"]
-                if graded.get("undetermined", True) or graded["detected"] is not None or not isinstance(answer, bool):
-                    raise Refused(f"no reader's true or false is due: {directory}")
-                graded["detected"] = answer
+            if os.path.lexists(directory / "reader.json"):
+                named = reader_answer(directory / "reader.json", graded)
+                graded["found"] = bool(named)
+                graded["detected"] = any(f["material"] for f in graded["findings"] if f["key"] in named)
             revisions.add(record["commit"])
             fixed.add((record["suite_sha256"], record["analysis_sha256"], record["cli_version"], record["effort"], record["session"]["model"],
                        record["timeout_seconds"], record["max_budget_usd"]))
@@ -669,8 +711,8 @@ def main():
         if args.reanalyze:
             return reanalyze(args.reanalyze.resolve())
         return compare_runs(args) if args.compare else run_case(args)
-    except (Refused, ValueError, OSError, subprocess.CalledProcessError) as error:
-        print(f"run.py: {error}", file=sys.stderr)
+    except Exception as error:  # Python's own exit status for an error is the one of a failed comparison.
+        print(f"run.py: {type(error).__name__}: {error}", file=sys.stderr)
         return 2
 
 

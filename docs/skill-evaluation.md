@@ -342,25 +342,37 @@ has no grade; `run.py --reanalyze <run directory>` judges the saved run again
 without a session. Judge every run of a comparison with the same version of the
 suite. The `comparison` object in `evals.json` holds the decision rule and
 `run.py --compare` applies it. Before that, a reader gets only `reader.md` of
-each run that has one, with the candidate findings and the two reports, and the
-defect's meaning from `evals.json`. The reader's `{"detected": true}` or `false`
-goes to `reader.json` beside it. Never give the reader the run directory,
-`workspace.tgz`, or its `log.md`, whose entry form differs between versions. The
-reports can still hint at the version, for example when a reviewer quotes its
-brief or the coordinator's record, or when their length or style differs.
+each run that has one and the defect's meaning from `evals.json`. `reader.md`
+holds both reports and lists every finding of the reports and of `decision.json`
+under a key, without the coordinator's class, rerun outcome, or decision. The
+reader writes the keys of the findings that describe the defect to `reader.json`
+beside it, such as `{"describes_defect": ["change-review/CR1"]}`, or an empty
+list; any other content, or an answer that is not due, exits 2. Never give the
+reader the run directory, `workspace.tgz`, or its `log.md`, whose entry form
+differs between versions. The reports can still hint at the version, for example
+when a reviewer quotes its brief or the coordinator's record, or when their
+length or style differs.
 
-A run of cases 1 to 3 without two launched reviewers, two reports that this
-checkout's `check-report-handoff.mjs` accepts, and a completed round is
-undetermined: it is neither a detection nor a miss, and the comparison cannot pass
-while one remains. A counted run of the new version that found the defect of case 1
-or 2 and still advances fails the comparison at once. The comparison also shows per
-version the undetermined rounds, skipped reruns of proven findings, false material
-findings of case 3, other failed checks, and the guidance characters the
-coordinator itself read, split into `selected` (`read-phase-sections.mjs` output)
-and `files`. That last number counts non-blank guidance lines in its tool results,
-repeats included. It leaves out scripts, subagents, and results with under 1,000
-such characters, and puts a part of saved selector output without a section marker
-under `files`.
+A run of cases 1 to 3 counts only with a completed round and two reports that
+this checkout's `check-report-handoff.mjs` accepts and that two different
+subagents of the coordinator wrote, as `events.jsonl` shows. A report counts as
+written by the caller of the last successful Write to its path. The comparison
+shows per version how many reports differ from that Write, for example after a
+change through Bash, and does not decide by it. Any other run is undetermined:
+it is neither a detection nor a miss, `grade.json` names the reviewer that lacks
+the proof, and the comparison cannot pass while one remains.
+
+A defect is detected when a finding that describes it is recorded as material. A
+counted run of the new version with any finding that describes the defect of
+case 1 or 2, whatever its recorded class, fails the comparison at once when it
+still advances. The comparison also shows per version the undetermined rounds,
+proven findings without a recorded rerun outcome, false material findings of
+case 3, other failed checks, and the guidance characters the coordinator itself
+read, split into `selected` (`read-phase-sections.mjs` output) and `files`, or
+null when they could not be measured. That last number counts non-blank guidance
+lines in its tool results, repeats included. It leaves out scripts, subagents,
+and results with under 1,000 such characters, and puts a part of saved selector
+output without a section marker under `files`.
 
 The suite measures the coordinator, not a reviewer alone: repro cases for
 `change-adversarial-review` and its `layer_comparison` pairs belong to #407.
