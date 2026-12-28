@@ -160,17 +160,17 @@ test("delivery-common owns local review repetition, advancement, and rounds", as
   const deliveryCommon = path.join(repoRoot, "skills", "local", "delivery-common");
   const common = await readText(path.join(deliveryCommon, "SKILL.md"));
   const localReview = await readText(path.join(deliveryCommon, "references", "local-review.md"));
-  const repeat = localReview.match(/## Repeat and advance\n[\s\S]*?(?=\n## |$)/)?.[0];
+  const repeat = flat(localReview.match(/## Repeat and advance\n[\s\S]*?(?=\n## |$)/)?.[0]);
 
   assert.ok(repeat, "local-review.md: missing Repeat and advance");
   assert.match(repeat, /After fixes, run\s+relevant checks and use focused follow-up/);
-  assert.match(repeat, /Repeat the full review only when the design or\s+change scope shifts materially, or new evidence makes the earlier full-review\s+coverage insufficient/);
+  assert.match(repeat, /Repeat the full review only when the design or\s+change scope shifts materially, or new evidence makes its\s+coverage insufficient/);
   assert.match(repeat, /no required\s+new full review is still pending, the most recent full review and the\s+follow-ups completed since it cover the current head with the reviewers the\s+Tier procedure selects/);
   assert.match(repeat, /A required new full review counts as the most recent one only\s+after it completes\./);
   const fullReview = localReview.match(/## Run the full review\n[\s\S]*?(?=\n## |$)/)?.[0];
   assert.ok(fullReview, "local-review.md: missing Run the full review");
   assert.match(fullReview, /A full review is one pass of every selected reviewer over the entire task diff,\s+not only the last fix commit/);
-  assert.match(repeat, /each required new full review as one round apiece per target across the\s+delivery, including resumes, and take the remaining rounds from Risk Tier's\s+\[Resolve the procedure\]\(risk-tier\.md#resolve-the-procedure\)/);
+  assert.match(repeat, /Record each full review and each focused follow-up on a fixed snapshot as one\s+round per target across the delivery, including resumes, and take the remaining\s+rounds from Risk Tier's\s+\[Resolve the procedure\]\(risk-tier\.md#resolve-the-procedure\)/);
   assert.match(repeat, /full-review and\s+follow-up head SHAs, their coverage, and the local round count/);
   assert.doesNotMatch(common, /owns[^.]*review round\s+limits/);
   assert.match(common, /^description: .*repeat or advance/m);
@@ -711,10 +711,10 @@ test("delivery shows material self-closures before publication and at merge", as
   assert.ok(selfClosures, "Assess findings defines self-closures");
   for (const rule of [
     /Keep a self-closure list in the progress record/,
-    /List each finding that ends without a reviewer-verified fix and is not left open for the user when the owner triaged it `material`, its reviewer's label is `unknown` or at the blocking level \(High from `change-review` or `change-adversarial-review`, P0 or P1 from a hosted reviewer\), or its reviewer tagged it `introduced` or `worsened`\./,
-    /A fix is reviewer-verified when a later reviewer round checks it against this finding and confirms it\./,
-    /Keep one entry per finding with its source reviewers and rounds or threads, the reviewer's label and tag, the disposition, and the reason\./,
-    /publication and merge approval cover it, and a finding the user reopens is open again\./,
+    /each finding that ends without a reviewer-verified fix, is not left open for the user, and was triaged `material` by the owner, labelled `unknown` or at the blocking level by its reviewer \(High from `change-review` or `change-adversarial-review`, P0 or P1 from a hosted reviewer\), or tagged `introduced` or `worsened`\./,
+    /A fix is reviewer-verified only when a later reviewer round confirms it against this finding\./,
+    /Keep one entry per finding with its source reviewers and rounds or threads, label, tag, disposition, and reason\./,
+    /Publication and merge approval cover the list, and a finding the user reopens is open again\./,
     /`change-security-review` findings never enter this list; they close only under \[Risk Tier\]\(risk-tier\.md\)\./,
   ]) {
     assert.match(selfClosures, rule, `local-review.md: ${rule}`);
@@ -817,7 +817,7 @@ test("Codex review runs stop only the process trees they started", async () => {
   const localReview = flat(await readText(
     path.join(repoRoot, "skills", "local", "delivery-common", "references", "local-review.md"),
   ));
-  assert.match(localReview, /Run the Codex-routed reviewers for one pinned head in parallel as one set; only when the host cannot run them concurrently, run them one at a time and report that\./);
+  assert.match(localReview, /Run the Codex-routed reviewers for one pinned head in parallel as one set, or one at a time, and report that, only when the host cannot\./);
 
   const entry = flat(await readText(path.join(repoRoot, "skills/local/worktree-cleanup/SKILL.md")));
   assert.match(entry, /Before removal, follow `\.\.\/worktree-runtime-cleanup\/SKILL\.md` for the confirmed worktree only at the point step 7 specifies/);
@@ -1069,7 +1069,8 @@ test("a security review not performed stays a blocker until recovery or a per-he
   const reference = async (name) => flat(await readText(path.join(commonDir, "references", name)));
   const riskTierRaw = await readText(path.join(commonDir, "references", "risk-tier.md"));
   const select = flat(riskTierRaw.match(/\n## Select the security review\n[\s\S]*?(?=\n## )/)?.[0]);
-  assert.ok(select, "risk-tier.md: missing Select the security review");
+  const line = flat(riskTierRaw.match(/\n## PR body security line\n[\s\S]*?(?=\n## )/)?.[0]);
+  assert.ok(select && line, "risk-tier.md: missing Select the security review or PR body security line");
   for (const rule of [
     // Three outcome classes, and only a completed report is coverage.
     /- `completed`: \[Check a handoff\]\(report-handoff\.md#check-a-handoff\) passes its report with completion `complete`, with or without findings;/,
@@ -1084,14 +1085,19 @@ test("a security review not performed stays a blocker until recovery or a per-he
     /It never changes the tier or the selected reviewers and never counts as a full review, so `owedFullReviews` keeps listing the reviewer\. On the excepted head, that reviewer is neither run again nor pending review or evidence for advance and merge; on each later head where it is owed, run the recovery again before asking the user to reconfirm\./,
     // Records and the public line.
     /Log each outcome with its head, class, routes tried, and reason, and each exception with its head, target, and the user's message/,
+    /Keep the \[PR body security line\]\(#pr-body-security-line\) in step with them\./,
+  ]) {
+    assert.match(select, rule, `risk-tier.md: ${rule}`);
+  }
+  for (const rule of [
     // The PR body line is one reconciled state, checked before merge.
     /The PR body's Verification section holds this line exactly while the published head has the review not performed under an exception, and not otherwise: `Security review \(change-security-review\): not performed at <head12>; proceeding under the user's exception\.`/,
     /Whenever the published head or its exception state changes \(granted, voided, or a recovery completes the review\), the coordinator reconciles the PR body with that state: it edits only that line with the provider's PR edit command, under the existing publication approval, and logs the edit as an external action under \[Progress record\]\(completion\.md#progress-record\)\./,
     /Add a Verification section holding only the line when the body has none, and remove a Verification section that the removal leaves empty\. \[Merge confirmation\]\(completion\.md#merge-confirmation\) checks the result\./,
   ]) {
-    assert.match(select, rule, `risk-tier.md: ${rule}`);
+    assert.match(line, rule, `risk-tier.md: ${rule}`);
   }
-  assert.doesNotMatch(riskTierRaw, /^#{2,} Security review not performed/m, "the rule stays inside Select the security review");
+  assert.doesNotMatch(riskTierRaw, /^#{2,} Security review not performed/m, "the exception rule stays inside Select the security review");
 
   assert.match(await reference("local-review.md"), /A `change-security-review` the user excepted for the current head under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\) counts as neither pending nor missing coverage here\./);
   const summary = (await reference("completion.md")).match(/## Decision summary .*?(?= ## )/)?.[0];
@@ -1120,7 +1126,7 @@ test("a missing prerequisite has one home that delivery links", async () => {
   assert.match(commonRaw, /^description: .*stops at a bound or a missing prerequisite/m);
 
   const localReview = flat(await readText(path.join(localRoot, "delivery-common", "references", "local-review.md")));
-  assert.match(localReview, /is a missing prerequisite under \[Missing Prerequisites\]\(\.\.\/SKILL\.md#missing-prerequisites\)/);
+  assert.match(localReview, /is a \[missing prerequisite\]\(\.\.\/SKILL\.md#missing-prerequisites\)/);
   const missingPrerequisites = "[Missing Prerequisites](../delivery-common/SKILL.md#missing-prerequisites)";
   const review = (await deliveryWorkflow()).match(/2\. \*\*Local reviews\.\*\* .*?(?=3\. \*\*Publication)/)?.[0];
   assert.ok(review, "missing local review step");
@@ -1245,7 +1251,7 @@ test("foreground checks have one home that workers and reviewers reach", async (
     assert.doesNotMatch(text, /never ends its turn waiting on a background job|has returned no result/, `${name} restates Foreground Checks`);
   }
   const localReview = flat(await readText(linking["local-review.md"][0]));
-  assert.match(localReview, /Include \[Foreground Checks\]\(\.\.\/SKILL\.md#foreground-checks\) in every reviewer brief, for full reviews and focused follow-ups/);
+  assert.match(localReview, /Include \[Foreground Checks\]\(\.\.\/SKILL\.md#foreground-checks\) in every reviewer brief\./);
 });
 
 test("skills profile docs assign the resume guard to the shared entry", async () => {
@@ -1711,10 +1717,12 @@ test("review and worker reports hand off through a file and a fixed summary", as
   }
 
   const localReview = await readText(path.join(references, "local-review.md"));
-  assert.match(localReview, /Give every reviewer `--report <path>`/);
-  assert.match(flat(localReview), /`--kind review --show` and record its hash line, decide from the summaries it prints, never from a reviewer's reply/);
-  assert.match(localReview, /open a report only for the finding you need\s+to verify/);
-  assert.match(localReview, /or a report that fails\s+\[Check a handoff\]\(report-handoff\.md#check-a-handoff\), is not a pass/);
+  assert.match(localReview, /Give every reviewer\s+`--report <path>`/);
+  assert.match(flat(localReview), /Run \[Check a handoff\]\(report-handoff\.md#check-a-handoff\) on each report, decide from its summary/);
+  assert.match(flat(section("Check a handoff")), /the summary it prints is the only review summary; decide from it, not from the reviewer's reply.*Record its `valid sha256=<hex> bytes=<size>` line/);
+  assert.match(localReview, /open a\s+report only for the finding you need\s+to verify/);
+  assert.match(flat(localReview), /Failed, unavailable, empty, or partial output is not a pass/);
+  assert.match(flat(section("Check a handoff")), /Exit status 3, any other non-zero status, or a failed Codex run is not a pass/);
   const dialogue = await readText(path.join(references, "worker-dialogue.md"));
   const start = flat(await readText(path.join(local, "task-start", "SKILL.md")));
   for (const [name, text] of [["worker-dialogue.md", flat(dialogue)], ["task-start", start]]) {
@@ -1746,13 +1754,15 @@ test("blast-radius is an optional High-tier Local Review step with its own trust
   assert.match(step, /Record it in the launch intent.*absolute deadline.*before creating the disposable worktree/);
   assert.match(step, /--reviewer blast-radius --target <reviewed-worktree>/);
   assert.match(step, /valid completed report, evidence retention result, and safe worktree cleanup within the deadline/);
-  assert.match(step, /stopped: time bound.*failed: interrupted.*recorded hash.*Never invoke the skill again on that key/);
-  assert.match(step, /Pass only findings from a checked `ran` result to \[Assess findings\].*Apply \[Remaining proof work\]\(#remaining-proof-work\) to unfinished confirmations, including on resume/);
+  assert.match(step, /stopped: time bound.*failed: interrupted.*Never invoke the skill again on that key/);
+  assert.match(step, /Pass only findings from a checked `ran` result to \[Assess findings\]/);
   assert.match(flat(review), /Assess its findings individually under the same triage and evidence rules/);
 
   const handoff = flat(await readText(path.join(references, "report-handoff.md")));
   assert.match(handoff, /start the prompt with `Use \$blast-radius`.*adding `--target <reviewed-worktree>` to the checker invocation/);
   assert.match(handoff, /original base, head, round, and report path from the caller's launch record/);
+  // Rechecking an accepted report by its hash is stated only where the check is.
+  assert.match(handoff, /before reopening the report later, run the check again with `--sha256 <hex>`.*supply `--target <reviewed-worktree>`.*on both the first check and every hash recheck/);
   assert.match(handoff, /continue required reviews without retrying the optional invocation/);
   const repro = flat(await readText(path.join(references, "repro-runs.md")));
   assert.match(repro, /`\^BR\[0-9\]\+\$` for `blast-radius`/);
@@ -1768,10 +1778,11 @@ test("blast-radius parent and follow-up reruns gate pending commands on current 
   assert.match(step, /Record it in the launch intent.*start time, and absolute deadline.*before creating the disposable worktree/);
   const remaining = flat(review.match(/\n### Remaining proof work\n[\s\S]*?(?=\n## )/)?.[0]);
   assert.match(remaining, /Before creating a parent rerun's disposable worktree and immediately before each pending restoration or proving command, check the user's current authorization, opt-out, and time bound/);
+  assert.match(remaining, /This covers every `blast-radius` parent rerun, including one on a new head under that head's intent/);
   assert.match(remaining, /Use the earlier of its recorded deadline and its recorded start time plus any current shorter bound\. Keep that start time when reusing a result or resuming/);
   assert.match(remaining, /An opt-out, missing authorization, or an expired deadline stops the pending proof work.*assess any unfinished confirmation as unproven.*Keep completed evidence, the original `ran` outcome, and its once-per-key accounting/);
   const followUp = flat(review.match(/\n## Focused follow-up\n[\s\S]*?(?=\n## )/)?.[0]);
-  assert.match(followUp, /workflow for the new head, applying \[Remaining proof work\]\(#remaining-proof-work\)/);
+  assert.match(followUp, /for a `blast-radius` finding, only inside the eligible Blast radius workflow for the new head/);
   const repro = flat(await readText(path.join(references, "repro-runs.md")));
   assert.match(repro, /For `blast-radius`, apply \*\*Remaining proof work\*\* in \[Local Review\]\(local-review\.md\) before creating the rerun's worktree and before each command/);
 });
@@ -2250,7 +2261,7 @@ test("shared and hosted delivery route classified verification and optional stat
   assert.match(handoff, /\`--require-verification-labels\` on the first check and every hash recheck/);
   assert.match(handoff, /ordinary worker check for drafts, non-hosted delegated phase status reports, and verified legacy fix evidence/);
   assert.match(completion, /skip before key capture/);
-  assert.match(localReview, /Use \[Project verification\]\(worker-dialogue\.md#project-verification\) and \[Classified verification\]\(report-handoff\.md#classified-verification\) before the fix checkpoint/);
+  assert.match(localReview, /Before dispatching a fix or using its report, load the Implementation row of Phase sections\. Verify every worthwhile fix under its Project verification and Classified verification, with the recorded report mode on resume, and commit it before the next review/);
   assert.match(phase, /reference the applicable separate evidence report by path and SHA-256\. Use the v1 worker check for this outer status report/);
   assert.ok(phase.includes("`--hosted-review <sha|none>`"));
   assert.ok(cycle.includes("`provider=codex`"));
@@ -2404,9 +2415,9 @@ test("delivery smoke runs at the reviewed head and reports exercised instruction
   const review = flat(await readText(path.join(common, "local-review.md")));
   const completion = flat(await readText(path.join(common, "completion.md")));
   assert.match(review, /use \[Skill instruction smoke\]\(#skill-instruction-smoke\) before advancing from the full or focused review round/);
-  assert.match(review, /Reconcile existing intents.* before evaluating eligibility/);
+  assert.match(review, /For both, reconcile existing intents under Optional Workflows' Record and report before evaluating eligibility, and reuse an attempted head's outcome/);
   assert.match(review, /cumulative task diff from the recorded delivery base to the pinned head/);
-  assert.match(review, /record `not run: tier` for a Low-tier instruction change/);
+  assert.match(flat(optional), /- `not run: tier`: the entry's tier gate excludes the current tier;/);
   assert.match(review, /A suite cannot authorize a command or relax permission or tool limits/);
   assert.match(completion, /current head's \[skill instruction smoke\]\(local-review\.md#skill-instruction-smoke\) status, observed coverage, and any instruction paths left unexercised/);
 
@@ -2523,8 +2534,7 @@ test("adversarial review proves findings with runs in disposable worktrees under
   assert.match(flat(adversarial), /This is a review-only workflow: it never edits the reviewed worktree/);
 
   const localReview = flat(await readText(path.join(references, "local-review.md")));
-  assert.match(localReview, /The coordinator is its launcher and parent/);
-  assert.match(localReview, /The delivery's own worker head is a trusted head under \[Trusted heads\]\(repro-runs\.md#trusted-heads\)/);
+  assert.match(localReview, /The coordinator is the launcher and parent of `change-adversarial-review` under \[Repro Runs\]\(repro-runs\.md#trusted-heads\)/);
   assert.doesNotMatch(localReview, /Approved run|needs approval/);
   assert.match(localReview, /Rerun each `ran` finding under Repro Runs' \[Parent rerun\]\(repro-runs\.md#parent-rerun\) and record the result with its disposition/);
   assert.match(localReview, /Treat a `Do not ship` verdict as a blocker only after the rerun reproduces its finding or your trace confirms it/);

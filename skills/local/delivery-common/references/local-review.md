@@ -1,198 +1,169 @@
 # Local Review
 
-Use the caller's GitHub issue or Azure DevOps Work Item as the task context.
+## Round contract
 
-On every host, the [Risk Tier](risk-tier.md)'s
-[Tier procedure](risk-tier.md#tier-procedure) selects the reviewers: the
-`change-review` skill for the first pass, the `change-adversarial-review` skill
-for the second, and the `change-security-review` skill as a third. Each runs
-in a fresh subagent of the current host unless the user's delivery request
-explicitly names another review tool, such as Codex; forward that instruction to
-every selected skill and read their instructions for how each route runs. Do not
-infer the host from a directory name. Run the Codex-routed reviewers for one
-pinned head in parallel as one set; only when the host cannot run them
-concurrently, run them one at a time and report that.
+A round reviews one committed head of the caller's GitHub issue or Azure DevOps
+Work Item. Fix its **input** before any reviewer starts:
 
-`change-adversarial-review` backs its findings with runs against the real code
-under [Repro Runs](repro-runs.md). The coordinator is its launcher and parent:
-it creates and removes the reviewer's disposable worktree and reruns each
-proving command before acting on the finding. The delivery's own worker head
-is a trusted head under [Trusted heads](repro-runs.md#trusted-heads).
+- the reviewed worktree and branch, recorded delivery base, and pinned head, as
+  full SHAs;
+- paths to the task, accepted design and docs, and earlier dispositions, never
+  their pasted text;
+- the tier, round kind and number, and required reviewers. The
+  [Tier procedure](risk-tier.md#tier-procedure) selects the reviewers: the
+  `change-review` skill first, the `change-adversarial-review` skill second, and
+  the `change-security-review` skill third;
+- each reviewer's route, diff base, report path, and trust decision.
+
+Run each reviewer in its own fresh subagent of the current host, independent of
+the implementer; never infer the host from a directory name. Use another review
+tool, such as Codex, only when the user's delivery request explicitly names it,
+and forward that instruction to every selected skill. Follow each skill's route
+instructions and report the route and any reduced independence. Before any Codex
+launch, including `blast-radius`, read the `Local reviews through Codex` row.
+Run the Codex-routed reviewers for one pinned head in parallel as one set, or
+one at a time, and report that, only when the host cannot.
 
 Include [Foreground Checks](../SKILL.md#foreground-checks) in every reviewer
-brief, for full reviews and focused follow-ups, and handle each reviewer's
-turn-end result under it. Give each reviewer the recorded delivery base SHA in
-the assignment as the source for the root `REVIEW.md` in every round. Keep it
-fixed when focused follow-up advances the diff base to the preceding reviewed
-head.
+brief. Give every reviewer `--report <path>`, the user's delivery request, and
+the recorded delivery base as the source for the root `REVIEW.md`, even when its
+diff base is later. The coordinator is the launcher and parent of
+`change-adversarial-review` under [Repro Runs](repro-runs.md#trusted-heads).
 
-Give every reviewer `--report <path>` under
-[Report Handoff](report-handoff.md#report-path) for full reviews and focused
-follow-ups. Pass the task, accepted design and docs, and earlier dispositions
-as paths to existing material, such as the task URL, the docs, and the progress
-record, instead of pasting them. Run
-[Check a handoff](report-handoff.md#check-a-handoff) on each report with
-`--kind review --show` and record its hash line, decide from the summaries it
-prints, never from a reviewer's reply, and open a report only for the finding you need
-to verify.
+Run [Check a handoff](report-handoff.md#check-a-handoff) on each report, decide
+from its summary, and open a report only for the finding you need to verify. An
+unavailable or uninvocable required reviewer is a
+[missing prerequisite](../SKILL.md#missing-prerequisites).
 
-Report the selected route. A required reviewer that is unavailable or cannot be
-invoked under its policy is a missing prerequisite under
-[Missing Prerequisites](../SKILL.md#missing-prerequisites); the implementation
-owner's informal inspection never substitutes for a completed review.
+The **result** is each required reviewer's checked summary, each rerun outcome
+with its retained evidence, and any unfinished work. A round is complete when
+every required report passes, except a security review the user excepted, every
+`ran` finding has a rerun outcome or a recorded reason for none under Parent
+rerun or Remaining proof work, and the cleanup result is known; until then it is
+unfinished, never a pass. Dispositions and advancement stay outside it.
+
+## Resume a round
+
+Before launch, append a one-line `[round R<n>]` entry to `log.md` with the kind,
+head, and every reviewer's diff base, report path, and attempt; update it before
+a retry. On resume, match it to the target, live head, and required reviewers,
+then check each latest report against its own base.
+
+- **Passes, with its hash when recorded:** completed. Record a missing hash line
+  and never rerun that reviewer in this round.
+- **Missing, truncated, or invalid:** unfinished. Use the handoff's single
+  retry, if unspent, once its agent has stopped.
+
+If the target or base cannot be reconciled, stop and report. Reports on another
+head cover only that head: pin the live head and decide what is owed under
+Repeat and advance. A newly required reviewer is unfinished. Without an entry,
+check the reports at this head's paths the same way, then record the entry
+before any launch.
+
+Copy a stopped agent's evidence and Remove its worktree. If an agent may still
+run, launch no replacement, keep its worktree, and report it.
 
 ## Pin the implementation
 
-Record the task URL/acceptance criteria, applicable standards and target from
-[Review requirements](risk-tier.md#review-requirements), including dirty/untracked
-state. Use the task workspace's recorded base. Do not ask for a fixed
-point already established by workspace preparation. Run a full review
-unless Repeat and advance selects focused follow-up.
+Record the task URL, acceptance criteria, standards, and uncommitted files. Use
+the workspace's recorded base without asking; never substitute a newer base or
+another workspace, and stop on a conflicting identity.
 
-Before running reviewers on a pinned head, set its final tier under
+Review only a verified, normal scoped checkpoint commit that includes new files.
+Create it with `git-commit` under the required commit approval, staging only the
+task's intended files, never unrelated changes or progress records. Do not amend
+or create an empty commit. While approval is pending, so are the reviews; an
+empty `HEAD` diff proves nothing about uncommitted work.
+
+Identify unrelated dirty files that must remain. If intended changes stay
+uncommitted, report incomplete coverage and do not advance. Keep the snapshot
+stable until the required results arrive; invalidate affected coverage if
+another writer changes it.
+
+Before dispatching a fix or using its report, load the Implementation row of
+Phase sections. Verify every worthwhile fix under its Project verification and
+Classified verification, with the recorded report mode on resume, and commit it
+before the next review.
+
+On each pinned head, set its final tier under
 [Risk Tier](risk-tier.md#set-and-update-the-tier) and record it with the
-selected reviewers.
-
-For delivery, use `--base <base-sha> --scope branch` with every selected skill to
-review the committed implementation. Include new code and files in a normal
-scoped checkpoint commit after verification and before these reviews.
-Obtain any required commit approval first, reuse
-existing authorization when it covers the commit, and use `git-commit` for the
-operation. Stage only the task's intended files; leave unrelated changes and
-temporary progress records untouched. Do not amend or create an empty commit.
-If approval is pending, the checkpoint and reviews remain pending; an empty
-`HEAD` diff cannot establish that uncommitted work passed local review.
-
-After every worthwhile fix, verify and make the next authorized scoped commit
-before the next review or follow-up. A commit permits local review;
-publication still belongs to the caller's publication phase and its approval rules.
-Use [Project verification](worker-dialogue.md#project-verification) and
-[Classified verification](report-handoff.md#classified-verification) before the
-fix checkpoint, including the recorded report mode on resume.
-
-If unrelated dirty files must remain, identify them explicitly and use branch
-scope for every pass. If any intended task changes remain outside the committed
-snapshot, report incomplete coverage and do not advance. Keep the snapshot stable
-until the required results arrive; invalidate affected coverage if another writer
-changes it.
-
-For each pinned head, use [Skill instruction smoke](#skill-instruction-smoke)
-before advancing from the full or focused review round. Apply
-[Blast radius](#blast-radius) before assessing the round's findings.
+selected reviewers before running them. Apply [Blast radius](#blast-radius)
+before assessing the round's findings, and use
+[Skill instruction smoke](#skill-instruction-smoke) before advancing from the
+full or focused review round. For both, reconcile existing intents under
+Optional Workflows' Record and report before evaluating eligibility, and reuse
+an attempted head's outcome.
 
 ## Skill instruction smoke
 
-The coordinator applies the `evaluate-skill` entry of the [Optional Workflows
-registry](optional-workflows.md#registry) after setting the final tier.
-[Reconcile existing intents](optional-workflows.md#record-and-report) before
-evaluating eligibility. Reuse the result on an already attempted head and
-record `not run: tier` for a Low-tier instruction change without an intent.
+The coordinator applies the `evaluate-skill` registry entry.
 
 1. Account for every added, edited, or removed instruction file in the
-   cumulative task diff from the recorded delivery base to the pinned head,
-   even on a focused follow-up. Read exact paths with
-   `git diff --name-status --no-renames -z <base> <head> --`, so a move has
-   a removed path and an added path. Include skill entrypoints and their
-   instruction references, and project agent instruction files such as
-   `AGENTS.md`. Use the base tree to identify removed instructions. Consider
-   changes to instruction text within the verified task scope. Group
-   surviving paths by skill and keep deleted paths and standalone
-   instruction files in the coverage list.
-2. If the scope, tier and availability allow the run, confirm the exact
-   [trusted worker head](repro-runs.md#trusted-heads). Select one applicable
-   existing case per surviving changed skill from that head. Prefer a case
-   that exercises the changed instructions, breaking ties by case ID.
-   Verify that the target
-   instructions, suite, fixtures, supporting skills, and the effective
-   execution policy are in scope and safe to use. Resolve inputs from the
-   pinned Git tree, rejecting symlinks or inputs outside the selected trees.
-   Apply the host's existing approvals, isolation, and any tighter case
-   requirements. A suite cannot authorize a command or relax permission or
-   tool limits. Leave a case uncovered when those controls cannot be met.
-   If the exact target's trust cannot be established, record
-   `not run: unavailable` with that reason.
-3. When eligible, record the launch intent and apply the effective deadline
-   to the whole invocation. Stage the approved content in private storage
-   outside the reviewed worktree. Forward the user's explicit delivery request, exact
-   target and head, scoped paths, approved case inputs and launch settings,
-   evidence location, and remaining budget to the registered smoke step.
-   Recheck the current head before accepting a result.
-4. For every outcome, account for each path in the verification record.
-   Keep private run evidence there without rewriting earlier worker reports.
-   Label any path without observed coverage
-   `changed instructions not exercised by an agent`, including instruction-only
-   changes and paths whose cases were skipped or could not exercise the changed
-   text. Carry the status and coverage into the
-   [decision summary](completion.md#decision-summary).
+   cumulative task diff from the recorded delivery base to the pinned head, even
+   on a focused follow-up: skill entrypoints, instruction references, and files
+   such as `AGENTS.md`. Take exact paths from
+   `git diff --name-status --no-renames -z <base> <head> --` and removed
+   instructions from the base tree. Group surviving paths by skill; list deleted
+   and standalone files too.
+2. Confirm the exact trusted worker head, or record `not run: unavailable` with
+   the reason. From it select one existing case per surviving changed skill from
+   its `evals/evals.json`, preferring one that exercises the change, then the
+   lowest case ID. Its instructions, suite, fixtures, supporting skills, and
+   execution policy must be in scope and safe, with inputs from the pinned Git
+   tree and no symlinks or outside paths. Host approvals, isolation, and tighter
+   case requirements apply. A suite cannot authorize a command or relax
+   permission or tool limits. Leave a case uncovered when these cannot be met.
+3. Pass the inputs that `evaluate-skill`'s Delivery smoke takes, staged in
+   private storage outside the reviewed worktree, with the time left for the
+   whole invocation. Recheck the head before accepting a result.
+4. Whatever the outcome, account for each path in the verification record, never
+   by rewriting worker reports. Label each unexercised path
+   `changed instructions not exercised by an agent`.
 
 ## Blast radius
 
-The coordinator applies the `blast-radius` entry of the
-[Optional Workflows registry](optional-workflows.md#registry) after pinning
-the head and setting its final tier. The required reviewers are selected
-independently under [Risk Tier](risk-tier.md#tier-procedure).
+The coordinator applies the `blast-radius` registry entry. The required
+reviewers are selected independently under
+[Risk Tier](risk-tier.md#tier-procedure).
 
-1. [Reconcile existing intents](optional-workflows.md#record-and-report) before
-   evaluating eligibility. On an attempted key, reuse the recorded outcome under
-   step 4. Otherwise apply the registry's tier, installation, and opt-out
-   gates. Require the delivery's own [trusted worker head](repro-runs.md#trusted-heads)
-   and the route, permission, and isolated location needed by
-   [Disposable worktree](repro-runs.md#disposable-worktree). If the installed
-   skill cannot be invoked or these prerequisites cannot be met, report
-   `not run: unavailable` with the reason before launch.
-2. Assign a [private report path](report-handoff.md#report-path). Record it in
-   the launch intent with the reviewed worktree's absolute real path, recorded
-   task base, full head SHA, original round, route, start time, and absolute
-   deadline from the registry's bound or the user's shorter bound. Start that
-   clock before creating the disposable worktree. Apply the command and
-   finding limits in [Bounds](repro-runs.md#bounds) within the remaining time.
-3. As launcher, create the disposable worktree at the pinned head and invoke
-   the skill on the review route. Give the reviewer the user's explicit
-   delivery request, task, exact assignment and deadline, trust decision,
-   and disposable worktree path. Use a fresh subagent by default, or the
-   user's explicitly selected route under
-   [Trusted heads](repro-runs.md#trusted-heads) and
-   [Report Handoff](report-handoff.md#codex-route) with
-   [Foreground Checks](../SKILL.md#foreground-checks). Stop the run at the
-   deadline. After it exits, copy the evidence and perform safe owned cleanup
-   under [Remove](repro-runs.md#remove). If exit cannot be confirmed, leave
-   the worktree in place and report it with any other leftovers.
-4. Check the report with [Check a handoff](report-handoff.md#check-a-handoff),
-   using `--kind review --reviewer blast-radius --target <reviewed-worktree>`.
-   Recheck that the live head is still pinned. Record `ran` only with a valid
-   completed report, evidence retention result, and safe worktree cleanup
-   within the deadline. Record the completion time and report digest before
-   acting on the result. An initial run that exceeded the deadline is
-   `stopped: time bound`; setup, cleanup, or report errors fail the optional
-   run. When resuming an intent without an outcome, require recorded evidence
-   of timely completion and cleanup as well as a valid report to recover
-   `ran`; otherwise record `failed: interrupted` and perform any remaining
-   safe owned cleanup. Use the original assignment and recorded hash to recheck
-   an accepted report before reopening it. Never invoke the skill again on
-   that key, including after a malformed report, or use its result on another
-   head.
-5. Pass only findings from a checked `ran` result to [Assess findings](#assess-findings).
-   Record each parent rerun outcome with its disposition. Reuse recorded
-   confirmations on the same head. Apply [Remaining proof work](#remaining-proof-work)
-   to unfinished confirmations, including on resume. Keep the checked primary
-   report's `ran` status and the coverage limits in the
-   [Decision summary](completion.md#decision-summary).
+1. Require the delivery's own [trusted worker head](repro-runs.md#trusted-heads)
+   and what Disposable worktree needs. If one is missing or the skill cannot be
+   invoked, report `not run: unavailable` with the reason before launch.
+2. Assign a private report path. Record it in the launch intent with the
+   reviewed worktree's absolute real path, task base, full head SHA, round,
+   route, start time, and absolute deadline from the registry's or the user's
+   shorter bound. That clock starts before creating the disposable worktree.
+3. Create the disposable worktree and invoke the skill on the review route with
+   the task, assignment, deadline, trust decision, and worktree path, following
+   the Round contract. Stop it at the deadline. Once it exits, follow Remove; if
+   exit cannot be confirmed, keep and report the worktree.
+4. Check the report with
+   `--kind review --reviewer blast-radius --target <reviewed-worktree>` and
+   recheck that the live head is still pinned. Record `ran`, with the completion
+   time and report digest, only with a valid completed report, evidence
+   retention result, and safe worktree cleanup within the deadline. A late
+   initial run is `stopped: time bound`; setup, cleanup, or report errors fail
+   it. On resume, an intent without an outcome is `ran` only on recorded
+   evidence of all these, otherwise `failed: interrupted`; finish safe owned
+   cleanup. Never invoke the skill again on that key or use its result on
+   another head.
+5. Pass only findings from a checked `ran` result to
+   [Assess findings](#assess-findings). Reuse recorded confirmations on the same
+   head. Show the `ran` status and coverage limits in the decision summary.
 
 ### Remaining proof work
 
-Before creating a parent rerun's disposable worktree and immediately before
-each pending restoration or proving command, check the user's current
-authorization, opt-out, and time bound. This applies to every `blast-radius`
-parent rerun, including a focused follow-up on a new head. Use the workflow
-intent for that head. Use the earlier of its recorded deadline and its
-recorded start time plus any current shorter bound. Keep that start time when
-reusing a result or resuming. Run only within the remaining time and the
-existing per-command and parent limits.
+Before creating a parent rerun's disposable worktree and immediately before each
+pending restoration or proving command, check the user's current authorization,
+opt-out, and time bound. This covers every `blast-radius` parent rerun,
+including one on a new head under that head's intent. Use the earlier of its
+recorded deadline and its recorded start time plus any current shorter bound.
+Keep that start time when reusing a result or resuming.
 
 An opt-out, missing authorization, or an expired deadline stops the pending
-proof work. Record the reason, assess any unfinished confirmation as
-unproven from its trace, and perform any safe owned cleanup. Keep completed
-evidence, the original `ran` outcome, and its once-per-key accounting.
+proof work. Record the reason, assess any unfinished confirmation as unproven
+from its trace, and finish safe owned cleanup. Keep completed evidence, the
+original `ran` outcome, and its once-per-key accounting.
 
 ## Triage classes
 
@@ -212,163 +183,123 @@ labels (High/Medium/Low, P0-P3, critical-low, or none) are hints.
 
 ## Assess findings
 
-The caller assesses each local or hosted finding against the task, code, and
-evidence. For each round, including zero findings, capture the reviewed scope
-and decision evidence under [Record each round](review-decisions.md#record-each-round)
-in the progress record. Apply these defaults:
+Assess each local or hosted finding against the task, code, and evidence.
+Apply Record each round even with zero findings:
 
-- **Triage:** Classify each finding under [Triage classes](#triage-classes).
-  Fix material findings or leave them open for the user.
-- **Run evidence:** Read each `change-adversarial-review` finding's proof from
-  the summary. Rerun each `ran` finding under Repro Runs'
+- **Triage:** Classify each finding under [Triage classes](#triage-classes). Fix
+  material findings or leave them open for the user.
+- **Run evidence:** Rerun each `ran` finding under Repro Runs'
   [Parent rerun](repro-runs.md#parent-rerun) and record the result with its
-  disposition. Assess a finding that is not reproduced, or whose proof is not
-  `ran`, as unproven from its traced failure path; its severity and tag stay
-  hints as for any finding. Treat a `Do not ship` verdict as a blocker only
-  after the rerun reproduces its finding or your trace confirms it.
-- **Blast radius:** Assess its findings individually under the same triage
-  and evidence rules. Apply [Remaining proof work](#remaining-proof-work)
-  before each parent rerun.
-  The optional status and the report's verdict do not establish required
-  coverage or close findings.
-- **Minor:** Record and defer by default. Every fix creates a new snapshot and
-  another review round; fix a minor finding only when it is a trivial, local
-  correction bundled with a material fix in the same round.
+  disposition. Assess any other proof, or a run not reproduced, as unproven from
+  its traced failure path. Treat a `Do not ship` verdict as a blocker only after
+  the rerun reproduces its finding or your trace confirms it.
+- **Blast radius:** Assess its findings individually under the same triage and
+  evidence rules, after Remaining proof work. Its status and verdict neither
+  give required coverage nor close findings.
+- **Minor:** Record and defer by default, since every fix adds a review round.
+  Fix only a trivial, local one bundled with a material fix in the same round.
 - **Pre-existing:** Do not fix pre-existing findings in this delivery; record
-  them as follow-up candidates and report them to the user rather than creating
-  an issue or Work Item silently.
-- **Follow-up candidates:** Record deferred minor findings, pre-existing
-  findings, and out-of-scope problems found during the delivery in the progress
-  record. Include the source target, phase, and review round or thread, the
-  evidence, and a recommendation to create or drop it.
+  them as follow-up candidates and report them to the user, never silently
+  creating an issue or Work Item.
+- **Follow-up candidates:** Record deferred minor, pre-existing, and
+  out-of-scope problems with the source target, phase, round or thread,
+  evidence, and a recommendation to create or drop.
 - **Bug class:** When fixing a finding, fix all instances of its class in the
-  task diff in the same round, not only the reported location.
+  task diff in the same round.
 - **Repeats:** A finding already dispositioned in an earlier round is a
-  `duplicate` unless new evidence changes the assessment. Pass the earlier local
-  and hosted dispositions from the progress record to hosted follow-up so it
-  applies the same rule.
+  `duplicate` unless new evidence changes the assessment. Pass earlier local and
+  hosted dispositions to hosted follow-up.
 - **Recurrence:** When a new finding shares its finding class with a finding
-  from an earlier round, counting local and hosted rounds as one sequence,
-  apply `principle-attack-the-premise` before the next fix. Record a
-  `[premise P<n>]` progress-record entry with both findings' round,
-  finding, and disposition ids and quotes, the finding class, the premise
-  their fixes share (or, when the earlier finding had no fix, the premise of
-  the approach they share, from the available evidence), the observation that
-  tested it and its result, the options, including removing the
-  responsibility behind them, and the chosen option and who chose it. The
+  from an earlier round, counting local and hosted rounds as one sequence, apply
+  `principle-attack-the-premise` before the next fix. Record a `[premise P<n>]`
+  progress-record entry with both findings' round, finding, and disposition ids
+  and quotes; their class; the premise their fixes share (or, without an earlier
+  fix, that of their shared approach, from the available evidence); the
+  observation that tested it and its result; the options, including removing the
+  responsibility behind them; and the chosen option and who chose it. The
   affected dispositions reference its id, and an update reuses it. Choose an
   option yourself only within the agreed decisions, scope, and contracts;
   otherwise leave it open for the user. When the `principles` index is
-  installed, read the leaf in full and name the principle on the line that
-  reports the decision it changed; the global rule on recurring failures
-  gives the short form, and neither is a prerequisite.
-- **Self-closures:** Keep a self-closure list in the progress record so the user
-  can check what the implementation owner closed alone. List each finding that
-  ends without a reviewer-verified fix and is not left open for the user when
-  the owner triaged it `material`, its reviewer's label is `unknown` or at the
-  blocking level (High from `change-review` or `change-adversarial-review`, P0
-  or P1 from a hosted reviewer), or its reviewer tagged it `introduced` or
-  `worsened`. A fix is reviewer-verified when a later reviewer round checks it
-  against this finding and confirms it. Keep one entry per finding with its
-  source reviewers and rounds or threads, the reviewer's label and tag, the
-  disposition, and the reason. The list informs the user; publication and merge
-  approval cover it, and a finding the user reopens is open again.
-  `change-security-review` findings never enter this list; they close only
-  under [Risk Tier](risk-tier.md).
+  installed, read the leaf in full and name it on the line that reports the
+  decision it changed; it is never a prerequisite.
+- **Self-closures:** Keep a self-closure list in the progress record for the
+  user to check: each finding that ends without a reviewer-verified fix, is not
+  left open for the user, and was triaged `material` by the owner, labelled
+  `unknown` or at the blocking level by its reviewer (High from `change-review`
+  or `change-adversarial-review`, P0 or P1 from a hosted reviewer), or tagged
+  `introduced` or `worsened`. A fix is reviewer-verified only when a later
+  reviewer round confirms it against this finding. Keep one entry per finding
+  with its source reviewers and rounds or threads, label, tag, disposition, and
+  reason. Publication and merge approval cover the list, and a finding the user
+  reopens is open again. `change-security-review` findings never enter this
+  list; they close only under [Risk Tier](risk-tier.md).
 
-Apply worthwhile fixes and record a concise reason for each explained, duplicate,
-stale, pre-existing, or skipped finding. Leave disputed material findings and
-design decisions open for the user. Keep fixes within the task's scope and
-backed by a finding, and shape them under
+Apply worthwhile fixes and record a concise reason for each explained,
+duplicate, stale, pre-existing, or skipped finding. Leave disputed material
+findings and design decisions open for the user. Keep fixes backed by a finding
+and under
 [Restraint in Implementation and Fixes](../SKILL.md#restraint-in-implementation-and-fixes).
 
 At the round limit, classify the remaining findings before reporting: mostly
-pre-existing (recommend proceeding with follow-up candidates), repeated in one
-area or approach, under the same condition as Recurrence (apply it and report
-its `[premise P<n>]` entries, with revisiting the design through
-design-preflight among the options; still-open duplicates keep their
-dispositions), or genuinely new material defects (recommend extending the
-budget).
+pre-existing (recommend proceeding with follow-up candidates); repeated in one
+area or approach, under the same condition as Recurrence (apply it, report its
+`[premise P<n>]` entries, and offer to revisit the design in design-preflight;
+open duplicates keep their dispositions); or genuinely new material defects
+(recommend extending the budget).
 
 ## Focused follow-up
 
-When Repeat and advance selects focused follow-up after a completed full review, retain the
-full-review base/head and completed follow-up coverage. Pin the new committed
-head, and give the relevant independent reviewers the accepted findings,
-dispositions, and all changes since the preceding reviewed snapshot. Have them
-verify the fixes and check regressions in affected paths, with enough surrounding
-context to trace behavior. Use each selected normal and adversarial reviewer
-whose area of coverage the changes affect, and the security reviewer when Risk
-Tier selects it, run as Risk Tier directs. Wait for the required results before
-the implementation owner edits.
-
-Return the reviewed head, scope, confirmed fixes, remaining findings, and coverage
-limits. Earlier review evidence remains valid for unaffected areas; decide
-whether broader changes require another full review under Repeat and advance. Keep
-newly discovered material risks visible for that assessment.
-
-For a fixed finding that a run proved, the follow-up reruns its retained
-proving command on the new head under Repro Runs.
-For a `blast-radius` finding, do that only inside the eligible
-[Blast radius](#blast-radius) workflow for the new head, applying
-[Remaining proof work](#remaining-proof-work). When that rerun cannot run or
-finish, report that evidence gap and verify the fix with the required review
-and verification paths.
-
-Run the selected `change-review` and `change-adversarial-review` with
+Pin the new head. Run each selected normal and adversarial reviewer whose area
+of coverage the changes affect with
 `--base <preceding reviewed head> --scope branch`, and `change-security-review`
-with the base Risk Tier sets; pass the accepted findings and dispositions as
-focus text. Preserve the route's independence and read-only requirements.
+with the base Risk Tier sets when Risk Tier selects it. Pass the accepted
+findings and dispositions as focus text. Reviewers verify the fixes, read enough
+surrounding context to trace behavior, and check affected paths for regressions
+across all changes since that head.
+
+Earlier evidence stays valid for unaffected areas unless Repeat and advance
+requires another full review.
+
+Rerun a fixed `ran` finding's retained command on the new head under Repro Runs;
+for a `blast-radius` finding, only inside the eligible Blast radius workflow for
+the new head. If it cannot run or finish, report the gap and verify the fix
+through the required review and checks.
 
 ## Run the full review
 
 A full review is one pass of every selected reviewer over the entire task diff,
-not only the last fix commit. Run them as separate reviewers
-independent of the implementation owner: a separate fresh subagent of the
-current host for each, or a separate fresh run of the explicitly named tool for
-each, as the skills define. Report the reduced independence of same-host
-subagents. Give each the same exact
-worktree, branch, committed head, `--base <base-sha> --scope branch`, paths to the task
-criteria and accepted design/docs, and the user's delivery request. Require the
-normal review's findings, test gaps, verdict, and coverage, and the adversarial
-review's verdict, concrete failure paths, coverage, and residual risk, and the
-security review's verdict, findings, deferred candidates, threat model, and
-coverage. Report
-unavailable delegation instead of claiming independence.
+not only the last fix commit, each with the same target and
+`--base <base-sha> --scope branch`.
 
 Keep every review skill execution read-only on the reviewed worktree;
-`change-adversarial-review` runs its repros only in disposable worktrees under
-[Repro Runs](repro-runs.md#boundary). Only the parent implementation phase
-applies accepted fixes. Wait for required results before editing. Do not
-substitute or add the plugin's `/codex:review` or `/codex:adversarial-review` commands.
+adversarial repros stay within Repro Runs' Boundary. Only the implementation
+phase applies fixes, after the required results arrive. Never substitute or add
+the plugin's `/codex:review` or `/codex:adversarial-review`.
 
 ## Repeat and advance
 
-Start with a full review on the task's first committed snapshot. After fixes, run
-relevant checks and use focused follow-up to confirm accepted fixes and check
-regressions in affected paths. Repeat the full review only when the design or
-change scope shifts materially, or new evidence makes the earlier full-review
+Start with a full review on the task's first committed snapshot. After fixes,
+run relevant checks and use focused follow-up. Repeat the full review only when
+the design or change scope shifts materially, or new evidence makes its
 coverage insufficient.
 
-Advance when acceptance criteria are met, verification is current, no required
-new full review is still pending, the most recent full review and the
-follow-ups completed since it cover the current head with the reviewers the
-Tier procedure selects, and no material actionable finding or human decision
-remains open. A `change-security-review` the user excepted for the current
-head under [Risk Tier](risk-tier.md#select-the-security-review) counts as
-neither pending nor missing coverage here. A required new full review counts as the most recent one only
-after it completes. Recorded deferrals of minor or pre-existing findings do not
-require another round or a result with zero findings. Failed, unavailable,
-empty, or partial review output, or a report that fails
-[Check a handoff](report-handoff.md#check-a-handoff), is not a pass.
+Advance as soon as acceptance criteria are met, verification is current, no
+required new full review is still pending, the most recent full review and the
+follow-ups completed since it cover the current head with the reviewers the Tier
+procedure selects, and no material actionable finding or human decision remains
+open. A `change-security-review` the user excepted for the current head under
+[Risk Tier](risk-tier.md#select-the-security-review) counts as neither pending
+nor missing coverage here. A required new full review counts as the most recent
+one only after it completes. Recorded deferrals of minor or pre-existing
+findings need no other round. Failed, unavailable, empty, or partial output is
+not a pass.
 
-Record the initial full review, each focused follow-up on a fixed snapshot,
-and each required new full review as one round apiece per target across the
-delivery, including resumes, and take the remaining rounds from Risk Tier's
-[Resolve the procedure](risk-tier.md#resolve-the-procedure).
-Advance as soon as the criteria above are met. At the limit with required work
-remaining, preserve progress, report the remaining-findings classification from
-Assess findings, and ask before extending the budget.
+Record each full review and each focused follow-up on a fixed snapshot as one
+round per target across the delivery, including resumes, and take the remaining
+rounds from Risk Tier's
+[Resolve the procedure](risk-tier.md#resolve-the-procedure). At the limit with
+required work remaining, preserve progress, report Assess findings'
+classification, and ask before extending the budget.
 
-Keep a local review record in the caller's progress record: the full-review and
-follow-up head SHAs, their coverage, and the local round count.
+Keep in the progress record the full-review and follow-up head SHAs, their
+coverage, and the local round count.

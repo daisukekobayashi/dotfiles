@@ -11,3 +11,8 @@ load 'helpers/test_helper.bash'
   run python3 -m unittest discover -s "$(repo_root)/tests" -p evaluate_skill_config_check_test.py
   [ "$status" -eq 0 ]
 }
+
+@test "the local-round suite prepares, launches, grades and compares without a paid session" {
+  run python3 -m unittest discover -s "$(repo_root)/tests" -p local_round_eval_test.py
+  [ "$status" -eq 0 ]
+}

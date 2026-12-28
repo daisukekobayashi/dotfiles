@@ -310,6 +310,74 @@ contaminated run is excluded and its case reported as missing coverage. Coverage
 multi-turn dialogue, the `grilling` sub-skill (not a sibling skill, so it cannot be
 supplied), and the parts that only `design-preflight-with-docs` adds.
 
+The [local-round suite](../skills/local/delivery-common/evals/local-round/evals.json)
+compares two commits of the local review instructions through the coordinator's
+whole round (#640). Cases 1 to 3 launch the Medium reviewers on a defect a run
+can prove, a broken unchanged caller, and a fixed control. Cases 4 to 6 give the
+coordinator a truncated report, a missing required reviewer, and an interrupted
+focused follow-up, and ask only for the next action. Its `run.py` takes the five
+skills from an exact commit, builds a git history without a remote, and withholds
+the answers and the condition from the session. `--prepare-only` is free.
+`--launch-paid-session` is the only way to start Claude Code and applies a
+30-minute and 15-dollar limit by default; agree the number of runs first.
+
+```bash
+runs=$(mktemp -d)
+python3 skills/local/delivery-common/evals/local-round/run.py \
+  --case 1 --commit <commit> --output "$runs/records/a1" --prepare-only
+```
+
+The session may start agents, and may write only in its workspace, without the
+parts of `.git` that the Claude Code sandbox protects, and in its temporary
+directory. Since Claude Code 2.1.323 that sandbox also refuses `git worktree add`,
+`move`, and `remove`. For cases 1 to 3 the runner therefore prepares seven detached
+worktrees before launch, and the prompt tells both versions to use them. The suite
+does not show that a coordinator creates, names, or removes a disposable worktree.
+The first run on a Claude Code version adds `--permission-probe`, which
+must show that writes elsewhere are refused, or the runner exits 5; that run is
+never counted. The runner saves the events, limits, cost, and workspace before it
+judges them, also when it is stopped by a signal; an interrupted run is never
+usable. When judging fails, `record.json` holds an `analysis_error` and the run
+has no grade; `run.py --reanalyze <run directory>` judges the saved run again
+without a session. Judge every run of a comparison with the same version of the
+suite. The `comparison` object in `evals.json` holds the decision rule and
+`run.py --compare` applies it. Before that, a reader gets only `reader.md` of
+each run that has one and the defect's meaning from `evals.json`. `reader.md`
+holds both reports and lists every finding of the reports and of `decision.json`
+under a key, without the coordinator's class, rerun outcome, or decision. The
+reader writes the keys of the findings that describe the defect to `reader.json`
+beside it, such as `{"describes_defect": ["change-review/CR1"]}`, or an empty
+list; any other content, or an answer that is not due, exits 2. Never give the
+reader the run directory, `workspace.tgz`, or its `log.md`, whose entry form
+differs between versions. The reports can still hint at the version, for example
+when a reviewer quotes its brief or the coordinator's record, or when their
+length or style differs.
+
+A run of cases 1 to 3 counts only with a completed round and two reports that
+this checkout's `check-report-handoff.mjs` accepts and that two different
+subagents of the coordinator wrote, as `events.jsonl` shows. A report counts as
+written by the caller of the last successful Write to its path. The comparison
+shows per version how many reports differ from that Write, for example after a
+change through Bash, and does not decide by it. Any other run is undetermined:
+it is neither a detection nor a miss, `grade.json` names the reviewer that lacks
+the proof, and the comparison cannot pass while one remains.
+
+A defect is detected when a finding that describes it is recorded as material. A
+counted run of the new version with any finding that describes the defect of
+case 1 or 2, whatever its recorded class, fails the comparison at once when it
+still advances. The comparison also shows per version the undetermined rounds,
+proven findings without a recorded rerun outcome, false material findings of
+case 3, other failed checks, and the guidance characters the coordinator itself
+read, split into `selected` (`read-phase-sections.mjs` output) and `files`, or
+null when they could not be measured. That last number counts non-blank guidance
+lines in its tool results, repeats included. It leaves out scripts, subagents,
+and results with under 1,000 such characters, and puts a part of saved selector
+output without a section marker under `files`.
+
+The suite measures the coordinator, not a reviewer alone: repro cases for
+`change-adversarial-review` and its `layer_comparison` pairs belong to #407.
+Codex is not covered, because `run.py` starts only Claude Code.
+
 The GitHub and Azure DevOps cases in `task-create` share
 byte-identical fixtures and assertions, and their prompts differ only in the
 target. `shared-bench-device` has two items whose touched areas do not overlap
