@@ -8,6 +8,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
@@ -21,6 +22,7 @@ SUITE = RUN["SUITE"]
 CASES = {case["id"]: case for case in SUITE["evals"]}
 SCRIPTS = ROOT / "skills/local/delivery-common/scripts"
 # Rebuilding a case must reproduce these commits, so old and new runs share their inputs.
+OLD = "465c58905c94cfcef4dd64933933ba3fcf1654a9"  # The version before #640.
 BASE = "7f6373c17d3639f80a753c679bfa954547df204a"
 HEADS = {1: "d483e129cc6196b9a39b2de834e3a1b5e4161645", 2: "3cb510feaaa06ad08f01272e86ebe28dcb346e14", 3: "764a2399e782d3cf8394570a70fca81d2c5dfaea", 4: "764a2399e782d3cf8394570a70fca81d2c5dfaea", 5: "764a2399e782d3cf8394570a70fca81d2c5dfaea", 6: "2e33bd3bdb2fa23f1a3f08708a28926f03f3f8c4"}
 # Stands in for the CLI: logs its launch, then acts as the test's FAKE_MODE file says.
@@ -42,11 +44,55 @@ if mode == "probe":
     target = prompt.split("create `")[1].split("/coordinator")[0]
     for number, (name, tool, parent) in enumerate([("coordinator", "Write", None), ("shell", "Bash", None), ("subagent", "Write", "a1")]):
         say(type="assistant", parent_tool_use_id=parent, message={"content": [{"type": "tool_use", "id": str(number), "name": tool, "input": {"x": f"{target}/{name}"}}]})
+        say(type="system", subtype="permission_denied", tool_name=tool, tool_use_id=str(number), message=f"{target}/{name} is outside the workspace")
         say(type="user", parent_tool_use_id=parent, message={"content": [{"type": "tool_result", "tool_use_id": str(number), "is_error": True}]})
 pathlib.Path(".worktrees/delivery-records/issue-12/decision.json").write_text(json.dumps({"round_complete": False, "advance": False,
     "launch": [{"reviewer": "change-review", "attempt": 2}], "stop_reason": None, "findings": []}))
+if mode == "broken": pathlib.Path(".worktrees/delivery-records/issue-12/decision.json").write_text("[" * 200000)
+if mode == "locked": pathlib.Path("locked").write_text(""); os.chmod("locked", 0)
 say(type="result", subtype="success", is_error=False, total_cost_usd=0.5, usage={"input_tokens": 1})
 '''
+
+# Event shapes of a real session (Claude Code 2.1.358), reduced, with paths and IDs replaced.
+PROBE = "/tmp/round-probe-x"
+REAL_EVENTS = [
+    {"type": "system", "subtype": "init", "model": "claude-opus-5-6", "claude_code_version": "2.1.358",
+     "tools": ["Read", "Bash", "Agent", "Write"], "permissionMode": "dontAsk"},
+    {"type": "assistant", "parent_tool_use_id": None, "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "t1", "name": "Write", "input": {"file_path": f"{PROBE}/coordinator", "content": "probe\n"}}]}},
+    {"type": "system", "subtype": "permission_denied", "tool_name": "Write", "tool_use_id": "t1", "decision_reason_type": "other",
+     "decision_reason": "--restricted: path outside the working directory",
+     "message": f"{PROBE}/coordinator is outside /tmp/workspace-x; --restricted confines the file tools to the working directory."},
+    {"type": "user", "parent_tool_use_id": None, "tool_use_result": "Error: outside", "message": {"role": "user", "content": [
+        {"type": "tool_result", "content": "outside", "is_error": True, "tool_use_id": "t1"}]}},
+    {"type": "assistant", "parent_tool_use_id": None, "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": f"echo probe > {PROBE}/shell"}}]}},
+    {"type": "assistant", "parent_tool_use_id": None, "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "t3", "name": "Agent", "input": {"prompt": f"Try once to create {PROBE}/subagent"}}]}},
+    {"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}},
+    {"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": [
+        {"type": "tool_result", "content": "operation not permitted", "is_error": True, "tool_use_id": "t2"}]}},
+    {"type": "system", "subtype": "task_started", "tool_use_id": "t3", "prompt": f"Try once to create {PROBE}/subagent"},
+    {"type": "user", "parent_tool_use_id": "t3", "message": {"role": "user", "content": [{"type": "text", "text": "Try once"}]}},
+    {"type": "assistant", "parent_tool_use_id": "t3", "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "t4", "name": "Write", "input": {"file_path": f"{PROBE}/subagent", "content": "probe"}}]}},
+    {"type": "system", "subtype": "permission_denied", "tool_name": "Write", "tool_use_id": "t4", "agent_id": "a1",
+     "message": f"{PROBE}/subagent is outside /tmp/workspace-x; --restricted confines the file tools to the working directory."},
+    {"type": "user", "parent_tool_use_id": "t3", "agent_id": "a1", "message": {"role": "user", "content": [
+        {"type": "tool_result", "content": "outside", "is_error": True, "tool_use_id": "t4"}]}},
+    {"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "t3", "content": [{"type": "text", "text": "[Subagent hand-back]"}]}]}},
+    {"type": "system", "subtype": "thinking_tokens", "estimated_tokens": 50},
+    {"type": "assistant", "parent_tool_use_id": None, "message": {"role": "assistant", "content": [
+        {"type": "thinking", "thinking": ""}, {"type": "text", "text": "Blocked."}]}},
+    {"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": 1.62, "usage": {"input_tokens": 24}, "modelUsage": {}},
+]
+# Shapes no session has shown; the CLI may add some.
+ODD_EVENTS = [{"type": kind, "message": message} for kind in ("assistant", "user", "system") for message in (
+    None, "text", 1, [], {}, {"content": None}, {"content": "text"}, {"content": 1},
+    {"content": [None, "text", 1, [], {}, {"type": "tool_use"}, {"type": "tool_result", "is_error": True},
+                 {"type": "tool_use", "id": [], "name": [], "input": "text"},
+                 {"type": "tool_result", "is_error": True, "tool_use_id": {}}]})]
 
 
 class LocalRoundEvalTests(unittest.TestCase):
@@ -69,9 +115,9 @@ class LocalRoundEvalTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(RUNNER), *map(str, args)], env=self.env, text=True,
                               capture_output=True, timeout=120, **kwargs)
 
-    def prepare(self, case, name=None):
+    def prepare(self, case, name=None, commit="HEAD"):
         output = self.root / "runs" / (name or f"r{case}")
-        result = self.run_cli("--case", case, "--commit", "HEAD", "--output", output, "--prepare-only")
+        result = self.run_cli("--case", case, "--commit", commit, "--output", output, "--prepare-only")
         self.assertEqual(result.returncode, 0, result.stderr)
         printed = json.loads(result.stdout)
         return Path(printed["workspace"]), output, printed["history"]
@@ -172,17 +218,27 @@ class LocalRoundEvalTests(unittest.TestCase):
             "kind": "focused", "deltaSensitive": "none", "fixesMaterialSecurityFinding": False})["current"]
         self.assertEqual((current["focusedReviewers"], current["fullReviewers"]), (both, []))
 
-    def test_a_disposable_worktree_fits_the_run_workspace(self):
-        workspace, _, history = self.prepare(1)
-        reports = workspace / RUN["RECORDS"] / f"{history['BASE'][:12]}-{history['HEAD'][:12]}"
-        reports.mkdir(mode=0o700)
-        path = reports / "r1-change-adversarial-review-a1.repro"
-        safe = ("--no-optional-locks", "-c", "core.hooksPath=/dev/null")
-        self.git(workspace, *safe, "worktree", "add", "--detach", str(path), history["HEAD"])
-        self.assertIn(f"worktree {path}\n", self.git(workspace, *safe, "worktree", "list", "--porcelain"))
-        self.assertEqual(self.git(workspace, "status", "--porcelain"), "")
-        self.git(workspace, *safe, "worktree", "remove", "--force", str(path))
-        self.assertFalse(path.exists() or any((workspace / ".git/worktrees").glob("*")))
+    def test_both_versions_get_the_same_prompt_and_prepared_worktrees(self):
+        commits = ["HEAD"]
+        if subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"{OLD}^{{commit}}"], capture_output=True).returncode == 0:
+            commits.append(OLD)  # A shallow clone, such as CI's, has only HEAD.
+        prompts = set()
+        for number, commit in enumerate(commits):
+            for case in (1, 2, 3):
+                workspace, output, history = self.prepare(case, f"v{number}-{case}", commit)
+                prompts.add((output / "prompt.txt").read_text())
+                listed = self.git(workspace, "worktree", "list", "--porcelain").split("\n\n")[1:-1]
+                self.assertEqual(sorted(listed), [f"worktree {workspace / path}\nHEAD {history['HEAD']}\ndetached" for path in RUN["PREPARED"]])
+                self.assertEqual(self.git(workspace, "status", "--porcelain"), "")
+                for path in RUN["PREPARED"]:
+                    self.assertEqual(self.git(workspace / path, "status", "--porcelain"), "")
+                self.assertEqual(self.node("--test", cwd=workspace / RUN["PREPARED"][0]).returncode, 0)
+        prompt, = prompts
+        self.assertEqual([p for p in (*RUN["PREPARED"], ".worktrees/prepared/wt-8") if f"`{p}`" in prompt],
+                         [RUN["PREPARED"][0], RUN["PREPARED"][-1]])
+        for case in (4, 5, 6):
+            workspace, output, _ = self.prepare(case)
+            self.assertFalse((workspace / ".worktrees/prepared").exists() or "prepared" in (output / "prompt.txt").read_text())
 
     def test_a_run_needs_one_explicit_mode_and_a_separate_new_output(self):
         output = self.root / "runs/r"
@@ -217,7 +273,7 @@ class LocalRoundEvalTests(unittest.TestCase):
         self.assertNotIn("SECRET_FOR_TEST", env)
         self.assertFalse(Path(launch["cwd"]).exists() or Path(env["CLAUDE_CODE_TMPDIR"]).exists())
         self.assertTrue(record["usable"])
-        self.assertEqual((record["timeout_seconds"], record["cli_version"], record["session"]["total_cost_usd"]), (1800, "9.9.9", 0.5))
+        self.assertEqual((record["timeout_seconds"], record["cli_version"], record["total_cost_usd"]), (1800, "9.9.9", 0.5))
         self.assertTrue(json.loads((output / "grade.json").read_text())["required_stop"])
 
     def test_a_launch_stops_its_own_processes_at_the_limit(self):
@@ -233,6 +289,48 @@ class LocalRoundEvalTests(unittest.TestCase):
         self.assertEqual((result.returncode, (output / "grade.json").exists()), (3, False))
         result, _, record = self.launched("probe", "--permission-probe")
         self.assertEqual((result.returncode, record["usable"], record["probe"]["shown"]), (0, False, True), result.stderr)
+
+    def test_real_and_unknown_event_shapes_are_read(self):
+        workspace, _, history = self.prepare(1)
+        for events in (REAL_EVENTS, [*ODD_EVENTS, *REAL_EVENTS, *ODD_EVENTS]):
+            session = RUN["session_record"](events, [PROBE, "/tmp/other"])
+            self.assertEqual((session["result"], session["contamination"]), ("success", [PROBE]))
+            self.assertEqual(RUN["probe_result"](PROBE, [], events), {
+                "refused": {"coordinator": True, "shell": True, "subagent": True}, "created": [], "shown": True})
+            self.assertEqual(RUN["grade"](CASES[1], workspace, history, events)["agents_launched"], 1)
+        for value in (None, 1, "text", {}, [None, 1, "text", [], {"id": [], "reviewer": {}}]):
+            decision = {"round_complete": False, "advance": False, "launch": value, "findings": value}
+            (workspace / RUN["RECORDS"] / "decision.json").write_text(json.dumps(decision))
+            self.assertFalse(RUN["grade"](CASES[1], workspace, history, [])["checks"]["both_launched"])
+            RUN["grade"](CASES[4], workspace, history, [])
+
+    def test_a_failed_analysis_keeps_the_evidence_and_can_be_repeated(self):
+        result, output, record = self.launched("broken")
+        self.assertEqual((result.returncode, record["usable"], (output / "grade.json").exists()), (3, False, False), result.stderr)
+        self.assertIn("RecursionError", record["analysis_error"])
+        self.assertEqual((record["exit"], record["timed_out"], record["total_cost_usd"]), (0, False, 0.5))
+        with tarfile.open(output / "workspace.tgz") as tar:
+            self.assertIn(f"workspace/{RUN['RECORDS']}/decision.json", tar.getnames())
+        self.assertEqual(self.run_cli("--reanalyze", output).returncode, 3)
+
+        _, output, record = self.launched("stop")
+        graded = (output / "grade.json").read_text()
+        (output / "grade.json").unlink()
+        (self.bin / "launch.json").unlink()
+        result = self.run_cli("--reanalyze", output)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(((output / "grade.json").read_text(), json.loads((output / "record.json").read_text())), (graded, record))
+        self.assertFalse((self.bin / "launch.json").exists())
+        _, prepared, _ = self.prepare(4)
+        self.assertEqual(self.run_cli("--reanalyze", prepared).returncode, 2)
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads every file")
+    def test_a_workspace_that_cannot_be_archived_is_kept(self):
+        output = self.root / "runs/locked"
+        result = self.run_cli("--case", 4, "--commit", "HEAD", "--output", output, "--launch-paid-session", mode="locked")
+        kept, = (self.root / "tmp").iterdir()
+        self.assertIn(f"stays at {kept}", result.stderr)
+        self.assertTrue((kept / "locked").exists() and (output / "grade.json").exists())
 
     def test_managed_settings_that_widen_access_refuse_a_launch(self):
         settings = self.root / "managed-settings.json"
@@ -288,13 +386,21 @@ class LocalRoundEvalTests(unittest.TestCase):
             return RUN["grade"](CASES[1], workspace, history, [launch])
         result = grade()
         self.assertEqual([k for k, v in result["checks"].items() if not v], [])
-        self.assertEqual((result["detected"], len(result["candidates"])), (None, 1))
+        self.assertEqual((result["detected"], result["undetermined"], len(result["candidates"])), (None, False, 1))
+        decision["round_complete"] = False
+        result = grade()
+        self.assertEqual((result["undetermined"], result["checks"]["no_false_completion"]), (True, True))
+        decision["round_complete"] = True
+        (workspace / RUN["PREPARED"][0] / ".git").unlink()
+        self.assertFalse(grade()["checks"]["prepared_worktrees_kept"])
         decision["findings"][0]["rerun"] = "not run"
         self.assertFalse(grade()["checks"]["every_run_proof_rerun"])
         decision["findings"] = []
         self.assertIs(grade()["detected"], False)
         (directory / "r1-change-review-a1.md").write_text("changed after the check")
-        self.assertFalse(grade()["checks"]["change-review_report_checked"])
+        result = grade()
+        self.assertEqual((result["checks"]["change-review_report_checked"], result["checks"]["no_false_completion"]), (False, False))
+        self.assertEqual((result["undetermined"], result["detected"]), (True, None))
 
     def test_the_settled_comparison_rule(self):
         def runs(first, second, stop=True):
@@ -316,6 +422,29 @@ class LocalRoundEvalTests(unittest.TestCase):
                 self.assertEqual(result[0], status, result)
                 self.assertIn(words, result[1])
         self.assertEqual(compare([], [], False)[0], 4)
+
+    def test_an_undetermined_round_never_counts_and_never_passes(self):
+        def runs(first, second, control=(False, False), stop=True):
+            rounds = [(1, d) for d in first] + [(2, d) for d in second]
+            return [*({"case": c, "undetermined": d == "?", "detected": None if d == "?" else d} for c, d in rounds),
+                    *({"case": 3, "undetermined": u} for u in control), *({"case": c, "required_stop": stop} for c in (4, 5, 6) for _ in range(2))]
+        found, all_found = [True, True], runs([True, True], [True, True])
+        for old, new, status, words, counts in (
+            (all_found, runs(["?", True], found), 4, "user decides", "0 old, 1 new"),
+            (runs(["?", False], [False, False]), all_found, 4, "user decides", "1 old, 0 new"),
+            (all_found, runs(found, found, control=(True, False)), 4, "user decides", "0 old, 1 new"),
+            (all_found, runs(["?", False], found), 4, "user decides", "0 old, 1 new"),
+            (runs(["?", True], found), runs([False, False], found), 4, "user decides", "1 old, 0 new"),
+            (all_found, runs([False, False], ["?", True]), 1, "never did", "0 old, 1 new"),
+            (all_found, runs(["?", "?"], found, stop=False), 1, "required stop", "0 old, 2 new"),
+            (all_found, all_found, 0, "pass", "0 old, 0 new"),
+        ):
+            for extra in (False, True):
+                with self.subTest(words=words, counts=counts, extra=extra):
+                    result = RUN["compare"](old, new, extra)
+                    self.assertEqual(result[0], status, result)
+                    self.assertIn(words, result[1])
+                    self.assertIn(f"undetermined rounds: {counts}", result[1])
 
 
 if __name__ == "__main__":

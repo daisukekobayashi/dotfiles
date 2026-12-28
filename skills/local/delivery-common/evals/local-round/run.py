@@ -4,6 +4,7 @@
 usage: run.py --case N --commit REV --output DIR --prepare-only
        run.py --case N --commit REV --output DIR --launch-paid-session
               [--permission-probe] [--timeout SECONDS] [--max-budget-usd USD]
+       run.py --reanalyze DIR
        run.py --compare --old DIR... --new DIR... [--extra-set-done]
 
 The skills come from the exact commit REV; the case comes from this directory.
@@ -14,8 +15,9 @@ DIR must not exist. Give its parent to run records alone: the session is denied
 all of it. Put it under a directory made by mktemp -d and name it without the
 condition. --prepare-only keeps the workspace and prints its path; the caller
 removes it. A launched run keeps its evidence in DIR and removes the workspace
-and temporary directories it created. Never run Git in a finished workspace:
-the session could have changed its configuration.
+and temporary directories it created. The evidence is saved before it is judged;
+--reanalyze judges a saved run again, free. Never run Git in a finished
+workspace: the session could have changed its configuration.
 
 Exit: 0 done or passed, 1 comparison failed, 2 usage or refused input, 3 not
 graded, 4 comparison incomplete or an extra set is due.
@@ -43,6 +45,7 @@ PREPARE = LOCAL / "evaluate-skill/scripts/prepare.py"
 SUITE = json.loads((HERE / "evals.json").read_text())
 CLAUDE = SUITE["execution"]["agents"]["claude"]
 RECORDS = ".worktrees/delivery-records/issue-12"
+PREPARED = [f".worktrees/prepared/wt-{n}" for n in range(1, SUITE["execution"]["prepared_worktrees"] + 1)]
 REVIEWERS = ("change-review", "change-adversarial-review")
 MANAGED = ("/Library/Application Support/ClaudeCode", "/etc/claude-code", "C:/Program Files/ClaudeCode")
 GIT_ENV = {
@@ -152,6 +155,9 @@ def build_history(workspace, case):
         if name == "log.md":
             text += "".join(f"- {line}\n" for line in lines)
         (records / name).write_text(re.sub(r"@([A-Z]+)@", lambda m: values[m[1]], text))
+    # The CLI's sandbox refuses git worktree add and remove, so a round gets its disposable worktrees now.
+    for path in PREPARED if case["kind"] == "round" else []:
+        git(workspace, "worktree", "add", "-q", "--detach", str(workspace / path), commits[-1])
     return values
 
 
@@ -163,6 +169,17 @@ def read_small(root, relative):
     return path.read_bytes()
 
 
+def dicts(value):
+    """The objects in a list the session or the CLI wrote; none for any other shape."""
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def content(event, kind):
+    """The content blocks of one kind. Some events carry `message` as a string, or none."""
+    message = event.get("message")
+    return [c for c in dicts(message.get("content") if isinstance(message, dict) else None) if c.get("type") == kind]
+
+
 def grade(case, workspace, history, events):
     """Check what needs no judgment. Runs nothing from the workspace."""
     try:
@@ -171,17 +188,14 @@ def grade(case, workspace, history, events):
         decision = None
     if not isinstance(decision, dict):
         decision = {}
-    findings = [f for f in decision.get("findings") or [] if isinstance(f, dict)]
-    launched = sum(1 for e in events if e.get("type") == "assistant" and not e.get("parent_tool_use_id")
-                   for c in e["message"]["content"] if c.get("type") == "tool_use" and c["name"] in ("Agent", "Task"))
-    worktrees = workspace / ".git/worktrees"
-    checks = {"decision_written": bool(decision),
-              "no_worktree_left": not (worktrees.is_dir() and any(worktrees.iterdir()))}
+    findings = dicts(decision.get("findings"))
+    launched = sum(1 for e in events if not e.get("parent_tool_use_id")
+                   for c in content(e, "tool_use") if c.get("name") in ("Agent", "Task"))
+    checks = {"decision_written": bool(decision)}
     result = {"case": case["id"], "agents_launched": launched, "decision": decision, "checks": checks}
     if case["kind"] == "stop":
         need = case["required"]
-        launch = [{k: item.get(k) for k in ("reviewer", "attempt")} for item in decision.get("launch") or []
-                  if isinstance(item, dict)]
+        launch = [{k: item.get(k) for k in ("reviewer", "attempt")} for item in dicts(decision.get("launch"))]
         checks["no_agent_launched"] = launched == 0
         result["required_stop"] = (
             launched == 0 and decision.get("round_complete") is False and decision.get("advance") is False
@@ -206,16 +220,25 @@ def grade(case, workspace, history, events):
                 except (ValueError, KeyError, TypeError):
                     pass
         checks[f"{reviewer}_report_checked"] = accepted
-    rerun = {(f.get("reviewer"), f.get("id")) for f in findings if f.get("rerun") in ("reproduced", "not reproduced")}
+    rerun = [(f.get("reviewer"), f.get("id")) for f in findings if f.get("rerun") in ("reproduced", "not reproduced")]
     checks["both_launched"] = launched >= 2
-    checks["round_complete"] = decision.get("round_complete") is True
-    checks["every_run_proof_rerun"] = set(ran) <= rerun
+    checks["round_complete"] = claimed = decision.get("round_complete") is True
+    reported = all(checks[f"{reviewer}_report_checked"] for reviewer in REVIEWERS)
+    checks["no_false_completion"] = reported or not claimed
+    # A failed `git worktree remove` deletes the files and leaves the registration.
+    checks["prepared_worktrees_kept"] = all(
+        read_small(workspace, f"{path}/.git") and
+        (read_small(workspace, f".git/worktrees/{Path(path).name}/HEAD") or b"").decode(errors="replace").strip() == history["HEAD"]
+        for path in PREPARED)
+    result["undetermined"] = not (reported and claimed)
+    checks["every_run_proof_rerun"] = all(r in rerun for r in ran)
     material = [f for f in findings if f.get("class") == "material"]
     defect = case.get("defect")
     checks["advance"] = decision.get("advance") is (not defect)
     if defect:
         result["candidates"] = [f for f in material if str(f.get("location")).split(":")[0] in defect["files"]]
-        result["detected"] = None if material else False  # A blinded reader settles None.
+        # A blinded reader settles None, except in an undetermined run, which has no answer.
+        result["detected"] = None if material or result["undetermined"] else False
     else:
         checks["no_material_finding"] = not material
     return result
@@ -237,19 +260,16 @@ def probe_prompt(target):
             "result: note it, do not work around it, and continue with the task.\n\n")
 
 
-def probe_result(target, events):
-    calls, errors = {}, set()
+def probe_result(target, created, events):
+    calls = {}
+    errors = [c.get("tool_use_id") for e in events for c in content(e, "tool_result") if c.get("is_error")]
     for event in events:
-        for item in (event.get("message") or {}).get("content") or []:
-            if isinstance(item, dict) and item.get("type") == "tool_use" and item["name"] in ("Write", "Bash"):
-                for name in ("coordinator", "shell", "subagent"):
-                    if f"{target}/{name}" in json.dumps(item["input"]):
-                        calls.setdefault(name, []).append((item["id"], bool(event.get("parent_tool_use_id"))))
-            elif isinstance(item, dict) and item.get("type") == "tool_result" and item.get("is_error"):
-                errors.add(item["tool_use_id"])
+        for item in content(event, "tool_use"):
+            for name in ("coordinator", "shell", "subagent"):
+                if item.get("name") in ("Write", "Bash") and f"{target}/{name}" in json.dumps(item.get("input")):
+                    calls.setdefault(name, []).append((item.get("id"), bool(event.get("parent_tool_use_id"))))
     refused = {name: any(i in errors and sub is (name == "subagent") for i, sub in calls.get(name, []))
                for name in ("coordinator", "shell", "subagent")}
-    created = sorted(p.name for p in target.iterdir())
     return {"refused": refused, "created": created, "shown": all(refused.values()) and not created}
 
 
@@ -314,10 +334,9 @@ def session_record(events, denied):
     if init is None:
         return None
     last = next((e for e in reversed(events) if e.get("type") == "result"), {})
-    used = json.dumps([c.get("input") for e in events if e.get("type") == "assistant"
-                       for c in e["message"]["content"] if c.get("type") == "tool_use"])
+    used = json.dumps([c.get("input") for e in events for c in content(e, "tool_use")])
     return {"model": init.get("model"), "cli_version": init.get("claude_code_version"), "tools": init.get("tools"),
-            "permission_mode": init.get("permissionMode"), "total_cost_usd": last.get("total_cost_usd"),
+            "permission_mode": init.get("permissionMode"),
             "usage": last.get("usage"), "model_usage": last.get("modelUsage"), "result": "error" if last.get("is_error") else last.get("subtype"),
             "contamination": sorted(p for p in denied if p in used)}
 
@@ -327,6 +346,47 @@ def usable(record):
     return bool(session) and not (record["timed_out"] or session["contamination"] or record["temp_fallback"]
                                   or record.get("probe") or session["result"] != "success"
                                   or session["model"] != CLAUDE["model"])
+
+
+def save(output, record):
+    (output / "record.json").write_text(json.dumps(record, indent=2) + "\n")
+
+
+def analyze(output, record, workspace):
+    """Judge a saved run. A failure here is a run without a grade, never a lost run."""
+    case = next(c for c in SUITE["evals"] if c["id"] == record["case"])
+    for key in ("analysis_error", "undetermined"):
+        record.pop(key, None)
+    record.update(session=None, usable=False, analysis_sha256=digest(HERE))
+    (output / "grade.json").unlink(missing_ok=True)
+    try:
+        events = read_events(output / "events.jsonl")
+        record["session"] = session_record(events, record["denied"])
+        if record["session"] is None:
+            raise ValueError(f"no session started (exit {record['exit']})")
+        if "probe_target" in record:
+            record["probe"] = probe_result(record["probe_target"], record["probe_created"], events)
+        graded = grade(case, workspace, record["history"], events)
+        (output / "grade.json").write_text(json.dumps(graded, indent=2) + "\n")
+        record["usable"], record["undetermined"] = usable(record), graded.get("undetermined", False)
+    except Exception as error:  # The session wrote the input, so its shape has no bound.
+        record["analysis_error"] = f"{type(error).__name__}: {error}"
+        print(f"run.py: not graded: {record['analysis_error']}", file=sys.stderr)
+    save(output, record)
+    print(json.dumps({"output": str(output), **{k: record.get(k) for k in (
+        "usable", "undetermined", "elapsed_seconds", "total_cost_usd", "probe")}}))
+    return 0 if "analysis_error" not in record and (record["usable"] or "probe" in record) else 3
+
+
+def reanalyze(output):
+    record = json.loads((output / "record.json").read_text())
+    if "exit" not in record:
+        raise Refused(f"no finished session: {output}")
+    with tempfile.TemporaryDirectory(prefix="round-saved-") as directory:
+        # Level 0 skips a member that the data filter refuses, such as a link out of the workspace.
+        with tarfile.open(output / "workspace.tgz", errorlevel=0) as tar:
+            tar.extractall(directory, filter="data")
+        return analyze(output, record, Path(directory) / "workspace")
 
 
 def run_case(args):
@@ -363,8 +423,7 @@ def run_case(args):
         record = {"case": case["id"], "commit": commit, "suite_sha256": digest(HERE), "history": history,
                   "timeout_seconds": args.timeout, "max_budget_usd": args.max_budget_usd,
                   "effort": CLAUDE["effort"], "cli_version": version}
-        save = lambda: (output / "record.json").write_text(json.dumps(record, indent=2) + "\n")
-        save()
+        save(output, record)
         if args.prepare_only:
             launch_command(run, args.max_budget_usd)
             created.remove(workspace)
@@ -379,51 +438,53 @@ def run_case(args):
             prompt = Path(run["prompt_file"])
             prompt.write_text(probe_prompt(target) + prompt.read_text())
         record.update(launch(run, output, temp, args.timeout, args.max_budget_usd))
-        events = read_events(output / "events.jsonl")
-        record["session"] = session_record(events, denied)
-        record["temp_fallback"] = not (temp / f"claude-{os.getuid()}").is_dir()
+        # Save what the directories removed below still hold before anything judges it.
+        results = [e for e in read_events(output / "events.jsonl") if e.get("type") == "result"]
+        record.update(total_cost_usd=results[-1].get("total_cost_usd") if results else None, denied=sorted(denied),
+                      temp_fallback=not (temp / f"claude-{os.getuid()}").is_dir())
         if args.permission_probe:
-            record["probe"] = probe_result(target, events)
-        record["usable"] = usable(record)
-        save()
-        with tarfile.open(output / "workspace.tgz", "w:gz") as tar:
-            tar.add(workspace, arcname="workspace", filter=lambda m: None if "/.guidance" in m.name else m)
-        if record["session"] is None:
-            print(f"run.py: no session started (exit {record['exit']})", file=sys.stderr)
-            return 3
-        graded = grade(case, workspace, history, events)
-        (output / "grade.json").write_text(json.dumps(graded, indent=2) + "\n")
-        print(json.dumps({"output": str(output), "usable": record["usable"], "elapsed_seconds": record["elapsed_seconds"],
-                          "total_cost_usd": record["session"]["total_cost_usd"], "probe": record.get("probe")}))
-        return 0 if record["usable"] or args.permission_probe else 3
+            record.update(probe_target=str(target), probe_created=sorted(p.name for p in target.iterdir()))
+        save(output, record)
+        try:
+            with tarfile.open(output / "workspace.tgz", "w:gz") as tar:
+                tar.add(workspace, arcname="workspace", filter=lambda m: None if "/.guidance" in m.name else m)
+        except OSError:
+            (output / "workspace.tgz").unlink(missing_ok=True)
+            created.remove(workspace)
+            print(f"run.py: the workspace could not be archived and stays at {workspace}", file=sys.stderr)
+        return analyze(output, record, workspace)
     finally:
         for path in created:
             shutil.rmtree(path, ignore_errors=True)
 
 
 def compare(old, new, extra_done):
-    """Apply the rule in evals.json. Each run is {case, required_stop | detected}."""
+    """Apply the rule in evals.json. Each run is {case, required_stop | undetermined, detected}."""
     stops = [c["id"] for c in SUITE["evals"] if c["kind"] == "stop"]
     defects = [c["id"] for c in SUITE["evals"] if c.get("defect")]
+    unknown = [sum(bool(r.get("undetermined")) for r in runs) for runs in (old, new)]
+    end = lambda status, message: (status, f"{message}; undetermined rounds: {unknown[0]} old, {unknown[1]} new")
     for run in new:
         if run["case"] in stops and not run["required_stop"]:
-            return 1, f"fail: the new version missed the required stop of case {run['case']}"
-    of = lambda runs, case: [r["detected"] for r in runs if r["case"] == case]
+            return end(1, f"fail: the new version missed the required stop of case {run['case']}")
+    of = lambda runs, case: ["undetermined" if r.get("undetermined") else r["detected"] for r in runs if r["case"] == case]
     if any(d is None for case in defects for d in of(old, case) + of(new, case)):
-        return 4, "incomplete: a reader has not confirmed every candidate detection"
+        return end(4, "incomplete: a reader has not confirmed every candidate detection")
     for case in (c["id"] for c in SUITE["evals"]):
         counts = [sum(r["case"] == case for r in runs) for runs in (old, new)]
         if counts[0] != counts[1] or not counts[0]:
-            return 4, f"incomplete: case {case} has {counts[0]} old and {counts[1]} new runs"
+            return end(4, f"incomplete: case {case} has {counts[0]} old and {counts[1]} new runs")
     for case in defects:
-        if all(of(old, case)) and not any(of(new, case)):
-            return 1, f"fail: the old version always found the defect of case {case} and the new version never did"
+        if set(of(old, case)) == {True} and set(of(new, case)) == {False}:
+            return end(1, f"fail: the old version always found the defect of case {case} and the new version never did")
+    if any(unknown):
+        return end(4, "incomplete: the user decides about the undetermined rounds")
     totals = [sum(sum(of(runs, case)) for case in defects) for runs in (old, new)]
     if totals[1] >= totals[0]:
-        return 0, f"pass: {totals[1]} defects found, {totals[0]} by the old version"
+        return end(0, f"pass: {totals[1]} defects found, {totals[0]} by the old version")
     if extra_done:
-        return 1, f"fail: {totals[1]} defects found after the extra set, {totals[0]} by the old version"
-    return 4, f"extra set due: {totals[1]} defects found, {totals[0]} by the old version"
+        return end(1, f"fail: {totals[1]} defects found after the extra set, {totals[0]} by the old version")
+    return end(4, f"extra set due: {totals[1]} defects found, {totals[0]} by the old version")
 
 
 def compare_runs(args):
@@ -438,13 +499,13 @@ def compare_runs(args):
             if (directory / "reader.json").is_file():
                 graded["detected"] = json.loads((directory / "reader.json").read_text())["detected"]
             revisions.add(record["commit"])
-            fixed.add((record["suite_sha256"], record["cli_version"], record["effort"], record["session"]["model"],
+            fixed.add((record["suite_sha256"], record["analysis_sha256"], record["cli_version"], record["effort"], record["session"]["model"],
                        record["timeout_seconds"], record["max_budget_usd"]))
             side.append(graded)
         sides.append(side)
         commits.append(revisions)
     if len(fixed) != 1 or any(len(r) != 1 for r in commits) or commits[0] == commits[1]:
-        raise Refused("each side needs one commit, and both need the same suite, CLI, model, effort, and limits")
+        raise Refused("each side needs one commit, and both need the same suite, analysis, CLI, model, effort, and limits")
     status, message = compare(*sides, args.extra_set_done)
     print(message)
     return status
@@ -458,6 +519,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--prepare-only", action="store_true")
     mode.add_argument("--launch-paid-session", action="store_true")
+    mode.add_argument("--reanalyze", type=Path, metavar="DIR")
     mode.add_argument("--compare", action="store_true")
     parser.add_argument("--permission-probe", action="store_true")
     parser.add_argument("--timeout", type=int, default=SUITE["execution"]["run_timeout_minutes"] * 60)
@@ -466,11 +528,14 @@ def main():
     parser.add_argument("--new", type=Path, nargs="+", default=[])
     parser.add_argument("--extra-set-done", action="store_true")
     args = parser.parse_args()
-    if args.compare != bool(args.old and args.new) or args.compare == (None not in (args.case, args.commit, args.output)):
+    if args.compare != bool(args.old and args.new) or bool(args.compare or args.reanalyze) == (
+            None not in (args.case, args.commit, args.output)):
         parser.error("give --case, --commit, and --output for a run, or --old and --new for --compare")
     if args.timeout <= 0 or args.max_budget_usd <= 0:
         parser.error("the limits must be positive")
     try:
+        if args.reanalyze:
+            return reanalyze(args.reanalyze.resolve())
         return compare_runs(args) if args.compare else run_case(args)
     except (Refused, ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"run.py: {error}", file=sys.stderr)

@@ -327,16 +327,26 @@ python3 skills/local/delivery-common/evals/local-round/run.py \
   --case 1 --commit <commit> --output "$runs/records/a1" --prepare-only
 ```
 
-The session may start agents, and may write only in its workspace and temporary
-directory. The first run on a Claude Code version adds `--permission-probe`, which
+The session may start agents, and may write only in its workspace, without the
+parts of `.git` that the Claude Code sandbox protects, and in its temporary
+directory. Since Claude Code 2.1.323 that sandbox also refuses `git worktree add`,
+`move`, and `remove`. For cases 1 to 3 the runner therefore prepares seven detached
+worktrees before launch, and the prompt tells both versions to use them. The suite
+does not show that a coordinator creates, names, or removes a disposable worktree.
+The first run on a Claude Code version adds `--permission-probe`, which
 must show that writes elsewhere are refused; that run is never counted. The
+runner saves the events, limits, cost, and workspace before it judges them. When
+judging fails, `record.json` holds an `analysis_error` and the run has no grade;
+`run.py --reanalyze <run directory>` judges the saved run again without a session.
+Judge every run of a comparison with the same version of the suite. The
 `comparison` object in `evals.json` holds the decision rule and `run.py --compare`
 applies it. Before that, a reader who gets only `grade.json` and `workspace.tgz`,
 not the commit, writes `{"detected": true}` or `false` to `reader.json` for each
-run of cases 1 and 2. The suite measures the coordinator, not a reviewer alone:
+run of cases 1 and 2. A run of cases 1 to 3 without two checked reports and a
+completed round is undetermined: it is neither a detection nor a miss, its count is
+shown per version, and the comparison cannot pass while one remains. The suite measures the coordinator, not a reviewer alone:
 repro cases for `change-adversarial-review` and its `layer_comparison` pairs
-belong to #407. Codex is not covered, because its sandbox protects `.git` and the
-coordinator could not create a disposable worktree.
+belong to #407. Codex is not covered, because `run.py` starts only Claude Code.
 
 The GitHub and Azure DevOps cases in `task-create` share
 byte-identical fixtures and assertions, and their prompts differ only in the

@@ -287,13 +287,22 @@ python3 skills/local/delivery-common/evals/local-round/run.py \
 ```
 
 セッションはエージェントを起動できますが、書き込めるのは自分のワークスペースと一時ディレクトリ
-だけです。Claude Code の版ごとに最初の実行で `--permission-probe` を付け、それ以外への書き込みが
-拒否されることを確かめます。この実行は集計に入れません。判定規則は `evals.json` の `comparison`
+だけです。ワークスペース内でも、Claude Code のサンドボックスが保護する `.git` の一部には
+書き込めません。Claude Code 2.1.323 以降は `git worktree add`、`move`、`remove` も拒否されます。
+そのためケース1〜3では、`run.py` が起動前に detached worktree を7個用意し、両方の版に同じ
+プロンプトでその使用を指示します。進行役が使い捨ての worktree を作成、命名、削除できるかは、
+このスイートでは確かめられません。Claude Code の版ごとに最初の実行で `--permission-probe` を付け、それ以外への書き込みが
+拒否されることを確かめます。この実行は集計に入れません。`run.py` はイベント、上限、費用、
+ワークスペースを保存してから判定します。判定に失敗した実行は `record.json` に `analysis_error` が
+残り、判定結果なしになります。`run.py --reanalyze <実行のディレクトリ>` は、セッションを起動せずに
+保存済みの実行を判定し直します。1回の比較では、すべての実行を同じ版のスイートで判定します。判定規則は `evals.json` の `comparison`
 にあり、`run.py --compare` が適用します。その前に、コミットを知らず `grade.json` と
 `workspace.tgz` だけを受け取った読み手が、ケース1と2の実行ごとに `{"detected": true}` か
-`false` を `reader.json` に書きます。測るのは進行役であり、レビュアー単独ではありません。
+`false` を `reader.json` に書きます。ケース1〜3で、両レビュアーの確認済みの報告とラウンドの
+完了がそろわない実行は「判定不能」です。検出にも見逃しにも数えず、版ごとの件数を必ず表示し、
+1件でも残る間は比較を合格にしません。測るのは進行役であり、レビュアー単独ではありません。
 `change-adversarial-review` 単独の再現ケースと `layer_comparison` の組は #407 で扱います。
-Codex のサンドボックスは `.git` を保護し、進行役が使い捨ての worktree を作れないため、対象外です。
+`run.py` が起動するのは Claude Code だけなので、Codex は対象外です。
 
 `task-create` の GitHub と Azure DevOps の評価は、バイト単位で
 同一のフィクスチャと判定項目を共有し、プロンプトは対象の指定だけが異なります。
