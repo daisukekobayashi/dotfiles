@@ -1156,7 +1156,7 @@ test("optional workflows have one provider-neutral home that Missing Prerequisit
   const section = (name) => flat(rawSection(name));
 
   assert.match(commonRaw, /^description: .*runs or reports an optional workflow/m);
-  assert.ok(flat(commonRaw).includes("Use [Optional Workflows](references/optional-workflows.md) whenever a phase reaches an optional workflow"));
+  assert.ok(flat(commonRaw).includes("[Optional Workflows](references/optional-workflows.md): when one runs, how it is reported and its bounds."));
   assert.match(frame, /This frame is one of the two exceptions to \[Missing Prerequisites\]\(\.\.\/SKILL\.md#missing-prerequisites\); the other is the user's exception for a required security review under \[Risk Tier\]\(risk-tier\.md#select-the-security-review\)\. Any other missing required skill, reviewer, check, or tool still stops the phase that needs it\./);
 
   // The closed status set: every status continues the phase, and only `ran` is evidence.
@@ -1289,6 +1289,7 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
   assert.ok(rows.length >= 8, `Phase sections rows: ${rows.length}`);
   const row = (name) => rows.find(([, phase]) => phase.startsWith(name))?.[2] ?? "";
   // Resume re-reads the rules that make a resume require fresh confirmations.
+  assert.match(row("Resume, including after context compaction"), /^no reuse; /);
   assert.match(row("Resume, including after context compaction"), /Delivery Completion: [^;]*Merge confirmation/);
   assert.match(row("Resume, including after context compaction"), /Risk Tier: [^;]*Select the security review/);
   assert.match(row("Resume, including after context compaction"), /Risk Tier: [^;]*Tier procedure/);
@@ -1299,7 +1300,7 @@ test("delivery coordinator reads phase sections and keeps a state file beside an
   assert.match(flat(map), /Omit it for Azure DevOps and a verified skip with no hosted history/);
   assert.match(row("Merge"), /Risk Tier: [^;]*Recommend human review/);
   for (const [, phase, cell] of rows) {
-    for (const group of cell.split("; ")) {
+    for (const group of cell.replace(/^no reuse; /, "").split("; ")) {
       const [name, list] = group.split(": ");
       assert.ok(Object.hasOwn(references, name), `${phase}: unknown reference ${name}`);
       if (list === "all") continue;
@@ -1618,7 +1619,7 @@ test("delivery delegates component-skill phases under one Phase Delegation home"
 
   const commonRaw = await read("delivery-common", "SKILL.md");
   const common = flat(commonRaw);
-  assert.ok(common.includes("Use [Phase Delegation](references/phase-delegation.md) for every component-skill call after implementation"), "delivery-common links Phase Delegation");
+  assert.ok(common.includes("[Phase Delegation](references/phase-delegation.md): every component-skill call after implementation."), "delivery-common links Phase Delegation");
   assert.match(commonRaw, /^description: .*delegates publication, hosted review, and cleanup calls to agents/m);
   const completion = flat(await read("delivery-common", "references", "completion.md"));
   assert.match(completion, /a delegated phase with its agent, report path, and attempt under \[Phase Delegation\]\(phase-delegation\.md#resume-a-delegated-phase\)/);

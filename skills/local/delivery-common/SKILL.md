@@ -21,42 +21,35 @@ it. Outside delivery, use a `change-*` review skill only if the user
 explicitly invokes it. Report any remaining requirements and stop
 before publication. Only a full delivery request selects the sequence below.
 
-Use [Worker Dialogue](references/worker-dialogue.md) for worker dispatch through
-the start skill and for each target's shared understanding, design preflight,
-and implementation: workers draft, and the coordinator asks the user. Use
-[Report Handoff](references/report-handoff.md) for draft reports, and
-[Project verification](references/worker-dialogue.md#project-verification) and
-[Classified verification](references/report-handoff.md#classified-verification)
-to verify implementation and fixes, retain private runtime evidence and
-hand off the results. Use
-[Phase Delegation](references/phase-delegation.md) for every component-skill
-call after implementation: publication, the hosted review cycle, the cleanup
-preview, and cleanup. Use
-[Local Review](references/local-review.md) when a delivery workflow
-reaches its local reviews or selects focused follow-up, and apply its Assess
-findings to local and hosted findings. Use
-[Repro Runs](references/repro-runs.md) when a review backs its findings with
-runs: the disposable worktree, its boundary and bounds, the evidence, and the
-parent's rerun. Use [Risk Tier](references/risk-tier.md)
-to set the tier before preflight and on each reviewed head, and to select the
-tier's review procedure, including the security reviewer and the recommended
-human review. Local Review also sets local review
-escalation, advancement, and round limits. Use
-[Review decisions](references/review-decisions.md) for the review record. Use
-[Delivery Completion](references/completion.md) for the progress record,
-resume, the decision summary shown before publication and at merge, the
-published-head check, safe PR verification summary and advance after publication,
-the merge confirmation,
-bounds, the final report and `Complete` rule, and follow-up candidates. Use
-[Optional Workflows](references/optional-workflows.md) whenever a phase reaches
-an optional workflow: when it runs, how it is reported as not run, and its
-shared bounds. Apply
-[Missing Prerequisites](#missing-prerequisites) whenever a phase lacks what it
-needs, and [Foreground Checks](#foreground-checks) to every delegated worker
-and reviewer and to each result they return. Apply
-[Performance Claims](#performance-claims) to every performance number a
-delivery claims. The coordinator reads these references by
-[Phase sections](#phase-sections).
+Read the references with the [section reader](scripts/read-sections.mjs), by
+[phase row](#phase-sections) or by heading. Do not open them whole: the links
+below only name them. Open a whole file only when a section is missing or
+unclear, and report the stale heading.
+
+- [Worker Dialogue](references/worker-dialogue.md): worker dispatch, shared
+  understanding, design preflight and implementation. Workers draft, and the
+  coordinator asks the user.
+- [Report Handoff](references/report-handoff.md): report files. With
+  [Project verification](references/worker-dialogue.md#project-verification), its
+  [Classified verification](references/report-handoff.md#classified-verification)
+  covers checks of implementation and fixes and their private evidence.
+- [Phase Delegation](references/phase-delegation.md): every component-skill call after implementation.
+- [Local Review](references/local-review.md): local reviews, focused follow-up
+  and round limits. Its Assess findings also covers hosted findings.
+- [Repro Runs](references/repro-runs.md): reviews that back findings with runs.
+- [Risk Tier](references/risk-tier.md): the tier before preflight and on each
+  reviewed head, and the review procedure it selects.
+- [Review decisions](references/review-decisions.md): the review record.
+- [Delivery Completion](references/completion.md): progress record, resume,
+  bounds, decision summary, merge confirmation, final report and follow-ups.
+- [Optional Workflows](references/optional-workflows.md): when one runs, how it
+  is reported and its bounds.
+
+Apply [Missing Prerequisites](#missing-prerequisites) whenever a phase lacks what
+it needs, [Foreground Checks](#foreground-checks) to every delegated worker and
+reviewer and each result they return, and
+[Performance Claims](#performance-claims) to every performance number a delivery
+claims.
 
 The calling workflow owns implementation, assessment decisions, how its hosted
 review runs, publication, and approvals;
@@ -121,16 +114,23 @@ heading through the line before the next heading of the same or higher level
 are navigation and are still checked. Follow the calling workflow's own reads,
 triggers and stops. Keep approvals and decisions with their existing owners.
 
-Use [read-phase-sections.mjs](scripts/read-phase-sections.mjs) from this skill
-as `<script>`. Pass the exact row names together as in these examples.
+Run the section reader above as `<reader>`, with the directory of the skill to
+read as `<skill>`. Pass exact row names together:
 
 ```text
-node "<script>" -- "Prepare and dispatch"
-node "<script>" -- "Shared understanding and preflight"
-node "<script>" -- "Implementation" --after "Shared understanding and preflight"
-node "<script>" -- "Resume, including after context compaction" "Publication" "Hosted review"
+node "<reader>" --skill "<skill>" --part 1 -- "Implementation" --after "Shared understanding and preflight"
+node "<reader>" --skill "<skill>" --part 1 -- "Resume, including after context compaction" "Publication" "Hosted review"
 ```
 
+- Each part fits in one tool result. Run each part as its own command, with
+  nothing else, until the last line says `complete`. Do not save it to a file.
+  Start again at part 1 if the id changes between parts.
+- In a phase, always use its row. For a heading no row lists, pass
+  `<file>#<heading>`, such as `"references/report-handoff.md#Review block"`.
+- Before launching a `change-*` reviewer or judging whether it is available,
+  read only `"SKILL.md#Run the Reviewer"` with that skill as `<skill>`, even
+  where the calling workflow says to read a component skill. Do not load it with
+  the host's skill tool. The reviewer reads its own skill in full.
 - On resume, including after compaction, read `state.md` first, then the
   Resume row **and** the recorded phase (including applicable extra rows).
   Reconcile the actual state and load any corrected phase before acting.
@@ -149,14 +149,13 @@ node "<script>" -- "Resume, including after context compaction" "Publication" "H
   Whenever a phase stops or stalls, read Stopping report before reporting.
 - Only when all earlier reads are complete, still in context and from
   demonstrably unchanged sources may you skip covered ranges with `--after`
-  and those earlier row names. For preflight, `--after-prepare` means
-  `--after "Prepare and dispatch"`. The caller verifies these conditions,
-  including the table, helper and reference contents.
+  and those earlier row names. The caller verifies these conditions,
+  including the table, reader and reference contents.
   On resume, changed sources, incomplete output or any doubt, discard prior
-  coverage and read the applicable rows in full without either flag.
-- Check for success and complete output without truncation. If unavailable,
-  failed or incomplete, read every required range directly from the table
-  before continuing. Stop and report any unresolved prerequisite.
+  coverage and read the applicable rows in full without it.
+- If the reader fails or a part is cut, fix the command and run it again. If it
+  cannot run, read only the listed ranges of each file. Stop and report any
+  unresolved prerequisite.
 
 | Phase | Sections |
 | --- | --- |
@@ -169,7 +168,7 @@ node "<script>" -- "Resume, including after context compaction" "Publication" "H
 | Hosted review | Phase Delegation: Bind the hosted Prepare target; Risk Tier: Set and update the tier, Rate the dimensions, Assign the tier, Sensitive paths, Select the security review, PR body security line, Tier procedure; Local Review: Triage classes, Assess findings; Review decisions: Record each round; Report Handoff: Hosted fix verification evidence; Worker Dialogue: Project verification; Optional Workflows: Run or report, Installed, Shared bounds, Keys, Accounting, Record and report, Registry, Implementation and local review entries |
 | Merge | Phase Delegation: Responsibilities, Choose the agent, Brief the agent, Return to the coordinator, Report path; Delivery Completion: Decision summary, After publication, Merge confirmation; Risk Tier: Select the security review, PR body security line, Tier procedure, Recommend human review; Report Handoff: Report path, Report file, Worker summary, Check a handoff; Local Review: Repeat and advance; Review decisions: all |
 | Report and cleanup | Phase Delegation: Responsibilities, Choose the agent, Brief the agent, Return to the coordinator, Report path; Delivery Completion: Merge confirmation, Report and complete, Follow-up candidates; Risk Tier: Select the security review, PR body security line, Tier procedure; Report Handoff: Report path, Report file, Worker summary, Check a handoff; Review decisions: Already merged, Post and verify, Prepare a shared record; Optional Workflows: Run or report, Record and report |
-| Resume, including after context compaction | Delivery Completion: Progress record, Resume, Merge confirmation, Bounds; Phase Delegation: Responsibilities, Resume a delegated phase; Risk Tier: Select the security review, PR body security line, Tier procedure, Review requirements; Optional Workflows: Run or report, Record and report; Report Handoff: Report path, Check a handoff |
+| Resume, including after context compaction | no reuse; Delivery Completion: Progress record, Resume, Merge confirmation, Bounds; Phase Delegation: Responsibilities, Resume a delegated phase; Risk Tier: Select the security review, PR body security line, Tier procedure, Review requirements; Optional Workflows: Run or report, Record and report; Report Handoff: Report path, Check a handoff |
 | Stopping report | Delivery Completion: Bounds, Report and complete, Follow-up candidates; Optional Workflows: Run or report, Record and report |
 
 ## Delegated Authorization

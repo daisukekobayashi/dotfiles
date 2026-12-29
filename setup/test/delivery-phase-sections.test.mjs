@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,20 +8,21 @@ import test from "node:test";
 import { createFixture, runSkills } from "./skills-helpers.mjs";
 
 const skillRoot = fileURLToPath(new URL("../../skills/local/delivery-common/", import.meta.url));
-const script = path.join(skillRoot, "scripts/read-phase-sections.mjs");
-const run = (command, phase, ...args) => spawnSync(process.execPath, [command, "--", phase, ...args], {
+const script = path.join(skillRoot, "scripts/read-sections.mjs");
+const execute = (command, args) => spawnSync(process.execPath, [command, ...args], {
   cwd: tmpdir(),
   encoding: "utf8",
   timeout: 5000,
 });
+const run = (skill, ...args) => execute(script, ["--skill", skill, "--", ...args]);
+const runPart = (skill, part, ...args) => execute(script, ["--skill", skill, "--part", String(part), "--", ...args]);
 
 function sections(output) {
   return new Map([...output.matchAll(/^<!-- (references\/[^\n]+) -->\n([\s\S]*?)(?=^<!-- references\/|$(?![\s\S]))/gm)]
     .map(([, label, body]) => [label, body.trimEnd()]));
 }
 
-test("the documented commands limit the two previously observed whole-file reads", () => {
-  const skill = readFileSync(path.join(skillRoot, "SKILL.md"), "utf8");
+test("the phase rows limit the two previously observed whole-file reads", () => {
   const targets = [
     ["Prepare and dispatch", "worker-dialogue.md", ["Assign the worker"]],
     ["Shared understanding and preflight", "risk-tier.md", [
@@ -31,8 +32,7 @@ test("the documented commands limit the two previously observed whole-file reads
   ];
 
   for (const [phase, reference, expected] of targets) {
-    assert.ok(skill.includes(`node "<script>" -- "${phase}"`));
-    const { status, stdout, stderr } = run(script, phase);
+    const { status, stdout, stderr } = run(skillRoot, phase);
     assert.equal(status, 0, stderr);
     const blocks = sections(stdout);
     assert.equal(blocks.has("references/local-review.md#Blast radius"), false, phase);
@@ -73,9 +73,9 @@ test("the documented commands limit the two previously observed whole-file reads
 test("preflight can reuse the preparation output in the same context", () => {
   const prepare = "Prepare and dispatch";
   const preflight = "Shared understanding and preflight";
-  const prepared = run(script, prepare);
-  const full = run(script, preflight);
-  const additional = run(script, preflight, "--after-prepare");
+  const prepared = run(skillRoot, prepare);
+  const full = run(skillRoot, preflight);
+  const additional = run(skillRoot, preflight, "--after", prepare);
   for (const result of [prepared, full, additional]) assert.equal(result.status, 0, result.stderr);
 
   const earlier = sections(prepared.stdout);
@@ -98,9 +98,10 @@ test("preflight can reuse the preparation output in the same context", () => {
     assert.doesNotMatch(output, /^\| `(?:blast-radius|verify-<app>|benchmark-checklist)` \|/m);
   }
 
-  const invalid = run(script, prepare, "--after-prepare");
-  assert.equal(invalid.status, 2, invalid.stderr);
-  assert.equal(invalid.stdout, "");
+  // The delivery-only alias is gone, so an old command stops instead of reading less.
+  const alias = run(skillRoot, preflight, "--after-prepare");
+  assert.equal(alias.status, 2, alias.stderr);
+  assert.equal(alias.stdout, "");
 });
 
 test("merge and local review still load the procedures deferred by preflight", () => {
@@ -117,7 +118,7 @@ test("merge and local review still load the procedures deferred by preflight", (
 });
 
 test("the local review row states the round's input, result and resume rules on its own", () => {
-  const { status, stdout, stderr } = run(script, "Local reviews and focused follow-up");
+  const { status, stdout, stderr } = run(skillRoot, "Local reviews and focused follow-up");
   assert.equal(status, 0, stderr);
   const review = sections(stdout).get("references/local-review.md");
   const part = (heading) => {
@@ -162,29 +163,29 @@ test("the local review row states the round's input, result and resume rules on 
 function fixture(t, notes, rules = "Explicit approval.") {
   const root = mkdtempSync(path.join(tmpdir(), "delivery-phase-sections-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(path.join(root, "scripts"));
   mkdirSync(path.join(root, "references"));
-  const command = path.join(root, "scripts/read-phase-sections.mjs");
-  copyFileSync(script, command);
   writeFileSync(path.join(root, "SKILL.md"), [
     "Use [Notes](references/notes.md) and [Rules](references/rules.md).",
     "## Phase sections",
+    "| Phase | Sections |",
+    "| --- | --- |",
     "| Prepare and dispatch | Notes: Start; Rules: all |",
     "| Shared understanding and preflight | Notes: Start; Rules: Approval |",
+    "",
   ].join("\n"));
   writeFileSync(path.join(root, "references/notes.md"), notes);
   writeFileSync(path.join(root, "references/rules.md"), `# Rules\n\n## Approval\n\n${rules}\n`);
-  return command;
+  return root;
 }
 
 test("includes nested headings and checks navigation cycles without emitting them", (t) => {
-  const command = fixture(t, [
+  const skill = fixture(t, [
     "# Notes", "## Start", "[approval](rules.md#approval) and [more](#details)",
     "### Child", "````markdown", "```", "## Start", "[example](#not-a-link)", "````", "## Details",
     "See [start](#start) and [finish](#finish).", "## Handoff", "Required by the whole reference.",
     "## Finish", "Required by the linked section.", "## Later", "Beyond this phase.",
   ].join("\r\n"), "See [handoff](notes.md#handoff).");
-  const { status, stdout, stderr } = run(command, "Prepare and dispatch");
+  const { status, stdout, stderr } = run(skill, "Prepare and dispatch");
   assert.equal(status, 0, stderr);
   const blocks = sections(stdout);
   assert.deepEqual([...blocks.keys()], [
@@ -219,9 +220,9 @@ test("preflight fails before output for a missing or ambiguous required heading"
     ["## Start\n[rule](#next)\n## Next\n[missing](#gone)", /Missing heading "gone"/],
     ["## Start\n[rule](#next)\n## Next\n## Next!", /Ambiguous heading "next"/],
   ]) {
-    const command = fixture(t, source);
-    for (const args of [[], ["--after-prepare"]]) {
-      const result = run(command, "Shared understanding and preflight", ...args);
+    const skill = fixture(t, source);
+    for (const args of [[], ["--after", "Prepare and dispatch"]]) {
+      const result = run(skill, "Shared understanding and preflight", ...args);
       assert.equal(result.status, 3);
       assert.equal(result.stdout, "");
       assert.match(result.stderr, error);
@@ -279,7 +280,7 @@ test("phase prerequisites match independent sets, including hosted and resumed r
     ["Local reviews and focused follow-up", "Local reviews through Codex"], [resume, "Publication"], ["Publication", "Hosted review"],
     [resume, "Publication", "Hosted review"], [resume, "Report and cleanup"],
   ]) {
-    const { status, stdout, stderr } = run(script, ...phases);
+    const { status, stdout, stderr } = run(skillRoot, ...phases);
     assert.equal(status, 0, stderr);
     const blocks = sections(stdout);
     const labels = phases.flatMap((phase) => expected[phase]).map((entry) => `references/${entry}`);
@@ -359,7 +360,7 @@ test("installed delivery callers share the workflow and resume before and after 
     for (const [guide, anchor] of [["risk-tier", "review-requirements"], ["completion", "reusable-evidence"]]) {
       assert.ok(common.includes(`(references/${guide}.md#${anchor})`));
     }
-    const [, reader] = common.match(/\[read-phase-sections\.mjs\]\(([^)]+)\)/);
+    const [, reader] = common.match(/\[section reader\]\(([^)]+)\)/);
     const [, workflow] = skill.match(/\[Delivery workflow\]\(([^)]+)#delivery-workflow\)/);
     assert.equal(path.resolve(root, workflow), file);
     const sequence = common.match(/^## Delivery workflow\n([\s\S]*?)(?=^## )/m)[1];
@@ -373,7 +374,8 @@ test("installed delivery callers share the workflow and resume before and after 
     const policy = path.resolve(path.dirname(file), shared);
     assert.equal(path.resolve(root, "..", publisher, reference), policy);
     assert.match(readFileSync(policy, "utf8"), /Do not\s+repeat a successful or uncertain write/);
-    const before = run(path.resolve(path.dirname(file), reader), "Resume, including after context compaction", "Publication");
+    const before = execute(path.resolve(path.dirname(file), reader),
+      ["--skill", path.dirname(file), "--", "Resume, including after context compaction", "Publication"]);
     assert.equal(before.status, 0, before.stderr);
     for (const name of ["Resume", "Before publication", "After publication"]) {
       assert.ok(sections(before.stdout).has("references/completion.md#" + name), name);
@@ -382,8 +384,8 @@ test("installed delivery callers share the workflow and resume before and after 
     assert.ok(skill.includes("`node <target-script> --guide task-delivery`"));
     assert.equal(guide.includes("`github-pr-codex-review-cycle`"), provider === "github-common");
     const extra = provider === "github-common" ? ["Hosted review"] : [];
-    const { status, stdout, stderr } = run(path.resolve(path.dirname(file), reader),
-      "Resume, including after context compaction", "Merge", ...extra);
+    const { status, stdout, stderr } = execute(path.resolve(path.dirname(file), reader),
+      ["--skill", path.dirname(file), "--", "Resume, including after context compaction", "Merge", ...extra]);
     assert.equal(status, 0, stderr);
     const blocks = sections(stdout);
     const record = blocks.get("references/completion.md#Progress record");
@@ -413,52 +415,299 @@ test("installed delivery callers share the workflow and resume before and after 
 });
 
 test("children, parents, whole files and prior coverage emit each line once in either order", (t) => {
-  const command = fixture(t, "## Start\nfirst\n### Child\nchild content\n## Next\nlast");
-  const table = path.resolve(command, "../../SKILL.md");
-  writeFileSync(table, readFileSync(table, "utf8") + "\n| Child | Notes: Child |\n| Parent | Notes: Start |\n| Whole | Notes: all |\n");
+  const skill = fixture(t, "## Start\nfirst\n### Child\nchild content\n## Next\nlast");
+  const table = path.join(skill, "SKILL.md");
+  writeFileSync(table, readFileSync(table, "utf8") + "| Child | Notes: Child |\n| Parent | Notes: Start |\n| Whole | Notes: all |\n");
   for (const phases of [["Child", "Parent"], ["Parent", "Child"], ["Child", "Parent", "Parent", "Whole"], ["Whole", "Child"]]) {
-    const { status, stdout, stderr } = run(command, ...phases);
+    const { status, stdout, stderr } = run(skill, ...phases);
     assert.equal(status, 0, stderr);
     assert.equal((stdout.match(/^child content$/gm) ?? []).length, 1);
     assert.equal((stdout.match(/^first$/gm) ?? []).length, 1);
     assert.equal(stdout.includes("last"), phases.includes("Whole"));
     assert.equal(sections(stdout).size, 1);
   }
-  const more = run(command, "Whole", "--after", "Child");
+  const more = run(skill, "Whole", "--after", "Child");
   assert.equal(more.status, 0, more.stderr);
   assert.match(more.stdout, /first\n## Next\nlast/);
   assert.doesNotMatch(more.stdout, /Child|child content/);
 });
 
 test("invalid combinations and late errors never return a partial selection", (t) => {
-  const command = fixture(t, "## Start");
-  const table = path.resolve(command, "../../SKILL.md");
-  writeFileSync(table, readFileSync(table, "utf8") + "\n| Late | Notes: Missing |\n");
+  const skill = fixture(t, "## Start");
+  const table = path.join(skill, "SKILL.md");
+  writeFileSync(table, readFileSync(table, "utf8") + "| Late | Notes: Missing |\n");
   for (const phases of [["Late"], ["Unknown"], ["--after"], ["--after", "Late"], ["--after", "--after"]]) {
-    const result = run(command, "Prepare and dispatch", ...phases);
+    const result = run(skill, "Prepare and dispatch", ...phases);
     assert.notEqual(result.status, 0);
     assert.equal(result.stdout, "");
   }
-  const invalid = run(script, "Resume, including after context compaction", "Implementation", "--after", "Prepare and dispatch");
-  assert.equal(invalid.status, 2);
-  assert.equal(invalid.stdout, "");
+  const resume = "Resume, including after context compaction";
+  for (const rows of [[resume], [resume, "Implementation"], ["Implementation", resume]]) {
+    const invalid = run(skillRoot, ...rows, "--after", "Prepare and dispatch");
+    assert.equal(invalid.status, 2);
+    assert.equal(invalid.stdout, "");
+    assert.match(invalid.stderr, /cannot be combined with --after/);
+  }
   const map = readFileSync(path.join(skillRoot, "SKILL.md"), "utf8").replace(/\s+/g, " ");
   assert.match(map, /read `state.md` first, then the Resume row .*recorded phase/);
   assert.match(map, /On resume, changed sources, incomplete output or any doubt, discard prior coverage/);
-  assert.match(map, /If unavailable, failed or incomplete, read every required range directly from the table/);
+  assert.match(map, /If it cannot run, read only the listed ranges of each file\. Stop and report any unresolved prerequisite/);
 });
 
 test("a full read after context loss or source changes does not use earlier coverage", (t) => {
-  const command = fixture(t, "## Start\nfirst version");
-  const first = run(command, "Prepare and dispatch");
+  const skill = fixture(t, "## Start\nfirst version");
+  const first = run(skill, "Prepare and dispatch");
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /first version/);
-  const additional = run(command, "Shared understanding and preflight", "--after-prepare");
+  const additional = run(skill, "Shared understanding and preflight", "--after", "Prepare and dispatch");
   assert.equal(additional.status, 0, additional.stderr);
   assert.doesNotMatch(additional.stdout, /first version/);
-  writeFileSync(path.resolve(command, "../../references/notes.md"), "## Start\nsecond version");
-  const full = run(command, "Shared understanding and preflight");
+  writeFileSync(path.join(skill, "references/notes.md"), "## Start\nsecond version");
+  const full = run(skill, "Shared understanding and preflight");
   assert.equal(full.status, 0, full.stderr);
   assert.match(full.stdout, /second version/);
   assert.match(full.stdout, /Explicit approval/);
+});
+
+function table(t, header, ...rows) {
+  const skill = fixture(t, "# Notes\n\n## Start\n\nfirst\n\n## Next\n\nsecond\n");
+  writeFileSync(path.join(skill, "SKILL.md"), ["# Demo", "[Notes](references/notes.md)", "", "## Steps", "", ...header, ...rows, "", "Later text."].join("\n"));
+  return skill;
+}
+
+test("any skill can name its rows and mark one as not reusable", (t) => {
+  const header = ["| Step | Sections |", "| --- | --- |"];
+  const skill = table(t, header, "| First | Notes: Start |", "| Fresh | no reuse; Notes: Next |");
+  assert.equal(run(skill, "First", "Fresh").stdout,
+    "<!-- references/notes.md#Start -->\n## Start\n\nfirst\n\n<!-- references/notes.md#Next -->\n## Next\n\nsecond\n");
+  assert.equal(run(skill, "First", "--after", "Fresh").status, 0);
+  const refused = run(skill, "First", "Fresh", "--after", "First");
+  assert.equal(refused.status, 2);
+  assert.equal(refused.stdout, "");
+
+  for (const broken of [table(t, []), table(t, header, "| First | Notes: Start |", "", ...header)]) {
+    const result = run(broken, "First");
+    assert.equal(result.status, 3);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /Expected one table with a Sections column/);
+    // A direct selection needs no table.
+    assert.equal(run(broken, "references/notes.md#Next").stdout, "<!-- references/notes.md#Next -->\n## Next\n\nsecond\n");
+  }
+  assert.doesNotMatch(readFileSync(script, "utf8"), /deliver|phase|resume|prepare/i);
+});
+
+test("a direct selection stays inside the skill and never prints a whole file", (t) => {
+  const skill = fixture(t, "# Notes\n## Start\nfirst\n## Twice\n## Twice");
+  writeFileSync(path.join(skill, "secret.md"), "## Start\n");
+  const outside = fixture(t, "## Start\noutside");
+  symlinkSync(path.join(outside, "references/notes.md"), path.join(skill, "references/linked.md"));
+  for (const [item, error] of [
+    ["references/notes.md", /Expected one row/],
+    ["references/notes.md#Notes", /selects all of references\/notes\.md/],
+    ["references/notes.md#Gone", /Missing heading "Gone"/],
+    ["references/notes.md#Twice", /Ambiguous heading "Twice"/],
+    ["references/linked.md#Start", /Unexpected path/],
+    ["secret.md#Start", /Unexpected file/],
+    ["references/../secret.md#Start", /Unexpected file/],
+    ["../SKILL.md#Start", /Unexpected file/],
+    [`${outside}/references/notes.md#Start`, /Unexpected file/],
+  ]) {
+    const result = run(skill, "references/notes.md#Start", item);
+    assert.equal(result.status, 3, item);
+    assert.equal(result.stdout, "", item);
+    assert.match(result.stderr, error);
+  }
+  // Installed skills are links to their source directory.
+  const link = path.join(outside, "installed");
+  symlinkSync(skill, link);
+  assert.match(run(link, "references/notes.md#Start").stdout, /^first$/m);
+});
+
+test("missing or misplaced options are usage errors without output", (t) => {
+  const skill = fixture(t, "## Start");
+  const row = "Prepare and dispatch";
+  for (const args of [
+    [], ["--", row], ["--skill", skill, row], ["--skill", "--", row], ["--skill", skill, "--"],
+    ["--skill", skill, "--part", "--", row], ["--skill", skill, "--part", "0", "--", row],
+    ["--skill", skill, "--part", "x", "--", row], ["--part", "1", "--skill", skill, "--", row],
+    ["--skill", skill, "--", row, "--part", "1"],
+  ]) {
+    const result = execute(script, args);
+    assert.equal(result.status, 2, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /^usage: read-sections\.mjs --skill/);
+  }
+});
+
+const continued = /^<!-- [^\n]+ \(continued\) -->\n/;
+const status = /\n\n<!-- part (\d+) of (\d+), id ([0-9a-f]{12}); (?:complete|not finished, run again with --part (\d+)) -->\n$/;
+
+function readParts(skill, ...args) {
+  const parts = [];
+  const ids = new Set();
+  for (let next = 1; next;) {
+    const { status: code, stdout, stderr } = runPart(skill, next, ...args);
+    assert.equal(code, 0, stderr);
+    const [, part, total, id, following] = stdout.match(status) ?? assert.fail("missing last line");
+    parts.push(stdout);
+    ids.add(id);
+    assert.equal(Number(part), next);
+    next = following && Number(following);
+    assert.equal(Boolean(next), Number(part) < Number(total));
+    if (next) assert.equal(next, Number(part) + 1);
+  }
+  assert.equal(ids.size, 1, "one id for all parts of unchanged sources");
+  return parts;
+}
+
+test("parts fit in one tool result, start with their section and join to the unsplit output", () => {
+  const skill = readFileSync(path.join(skillRoot, "SKILL.md"), "utf8");
+  const rows = [...skill.matchAll(/^\| (?!Phase \||---)([^|]+) \| .+ \|$/gm)].map(([, row]) => [row]);
+  assert.ok(rows.length >= 8);
+  const resume = "Resume, including after context compaction";
+  for (const args of [...rows, [resume, "Local reviews and focused follow-up"],
+    ["Implementation", "--after", "Shared understanding and preflight"], ["Publication", "--after", "Publication"]]) {
+    const whole = run(skillRoot, ...args).stdout;
+    const parts = readParts(skillRoot, ...args);
+    for (const part of parts) {
+      assert.ok(part.length < 25500, `${args.join(" ")}: ${part.length}`);
+      if (whole !== "\n") assert.match(part, /^<!-- references\/[^\n]+ -->\n/);
+    }
+    assert.equal(parts.map((part) => part.replace(status, "").replace(continued, "")).join("\n") + "\n", whole, args.join(" "));
+    const beyond = runPart(skillRoot, parts.length + 1, ...args);
+    assert.equal(beyond.status, 3);
+    assert.equal(beyond.stdout, "");
+  }
+});
+
+test("a split keeps example labels as text and refuses a line that cannot fit", (t) => {
+  const filler = Array.from({ length: 700 }, (_, i) => `line ${i} ${"x".repeat(50)}`).join("\n");
+  const skill = fixture(t, `## Start\n\`\`\`\n<!-- references/example.md#Demo -->\n\`\`\`\n${filler}`);
+  const parts = readParts(skill, "references/notes.md#Start");
+  assert.equal(parts.length, 2);
+  assert.match(parts[1], /^<!-- references\/notes\.md#Start \(continued\) -->\nline \d+ x/);
+  writeFileSync(path.join(skill, "references/notes.md"), `## Start\n${"x".repeat(25000)}`);
+  const result = runPart(skill, 1, "references/notes.md#Start");
+  assert.equal(result.status, 3);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /too long for one part/);
+});
+
+test("the last line of each part shows when a source changed between parts", (t) => {
+  const lines = (name, count) => Array.from({ length: count }, (_, i) => `${name} ${i} ${"x".repeat(50)}`).join("\n");
+  const skill = fixture(t, `## Start\n${lines("early", 300)}\n## Next\n${lines("late", 400)}`);
+  const args = ["references/notes.md#Start", "references/notes.md#Next"];
+  const id = (part) => runPart(skill, part, ...args).stdout.match(status)?.[3] ?? assert.fail("missing id");
+  const first = id(1);
+  assert.equal(id(2), first);
+  // Shortening the first section moves the split, so part 2 would skip lines and still end as complete.
+  const notes = path.join(skill, "references/notes.md");
+  const original = readFileSync(notes, "utf8");
+  writeFileSync(notes, original.replace(lines("early", 300), lines("early", 250)));
+  assert.match(runPart(skill, 2, ...args).stdout, /; complete -->\n$/);
+  assert.notEqual(id(2), first);
+  // An edit of equal length moves no line, and still shows.
+  writeFileSync(notes, original.replace("early 0", "early 9"));
+  assert.notEqual(id(2), first);
+  // A change outside the selection does not start the read again.
+  writeFileSync(notes, `${original}\n## Unread\nother`);
+  assert.equal(id(2), first);
+  assert.doesNotMatch(run(skill, ...args).stdout, /, id /);
+  assert.match(readFileSync(path.join(skillRoot, "SKILL.md"), "utf8").replace(/\s+/g, " "), /Start again at part 1 if the id changes between parts\./);
+});
+
+test("checks links from SKILL.md to a reference heading", (t) => {
+  const skill = fixture(t, "## Start\n[next](#gone)");
+  const file = path.join(skill, "SKILL.md");
+  writeFileSync(file, "# Demo\n## Run\nSee [notes](references/notes.md#start).\n");
+  assert.match(run(skill, "SKILL.md#Run").stderr, /Missing heading "gone" in references\/notes\.md/);
+  writeFileSync(path.join(skill, "references/notes.md"), "## Start\n");
+  assert.equal(run(skill, "SKILL.md#Run").status, 0);
+  writeFileSync(file, "# Demo\n## Run\nSee [notes](references/notes.md#other).\n");
+  const result = run(skill, "SKILL.md#Run");
+  assert.equal(result.status, 3);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /Missing heading "other" in references\/notes\.md/);
+});
+
+test("every selection the instructions write resolves, and so do the links in those skills", () => {
+  const local = path.resolve(skillRoot, "..");
+  const reviewers = ["change-review", "change-adversarial-review", "change-security-review"];
+  const markdown = readdirSync(local, { recursive: true }).map(String)
+    .filter((file) => file.endsWith(".md") && !file.split(path.sep).includes("evals"));
+  const found = [];
+  const users = new Set();
+  for (const file of markdown) {
+    const text = readFileSync(path.join(local, file), "utf8");
+    const owner = file.split(path.sep)[0];
+    if (text.includes("read-sections.mjs")) users.add(owner);
+    for (const [, item] of text.matchAll(/"((?:SKILL|references\/[a-z0-9-]+)\.md#[^"\n]+)"/g)) {
+      // The launch section belongs to each reviewer; other selections name the skill they are in.
+      const skills = item === "SKILL.md#Run the Reviewer" ? reviewers : [owner];
+      for (const skill of skills) {
+        found.push(`${skill}:${item}`);
+        const { status: code, stdout, stderr } = run(path.join(local, skill), item);
+        assert.equal(code, 0, `${file}: ${stderr}`);
+        assert.ok(stdout.startsWith(`<!-- ${item} -->\n`), item);
+      }
+    }
+    for (const [command, args] of text.matchAll(/^node "<reader>" --skill "<skill>" --part 1 -- (.+)$/gm)) {
+      const items = args.match(/"[^"]+"|--after/g).map((item) => item.replaceAll('"', ""));
+      const { status: code, stderr } = runPart(path.join(local, owner), 1, ...items);
+      assert.equal(code, 0, `${command}: ${stderr}`);
+    }
+  }
+  assert.deepEqual([...users].sort(), ["delivery-common", "evaluate-skill"]);
+  for (const expected of [...reviewers.map((skill) => `${skill}:SKILL.md#Run the Reviewer`),
+    "delivery-common:references/report-handoff.md#Review block", "evaluate-skill:references/execution.md#Prepare and run"]) {
+    assert.ok(found.includes(expected), expected);
+  }
+  for (const skill of users) {
+    const text = readFileSync(path.join(local, skill, "SKILL.md"), "utf8");
+    for (const [, title] of text.matchAll(/^## (.+)$/gm)) {
+      const { status: code, stderr } = run(path.join(local, skill), `SKILL.md#${title}`);
+      assert.equal(code, 0, `${skill}: ${stderr}`);
+    }
+    // The introduction has no section of its own.
+    for (const [, file, anchor] of text.split(/^## /m)[0].matchAll(/\]\((references\/[a-z0-9-]+\.md)#([a-z0-9_-]+)\)/g)) {
+      const titles = [...readFileSync(path.join(local, skill, file), "utf8").matchAll(/^#{1,6} (.+)$/gm)]
+        .map(([, title]) => title.toLowerCase().replace(/[^a-z0-9_ -]/g, "").replaceAll(" ", "-"));
+      assert.equal(titles.filter((title) => title === anchor).length, 1, `${skill}: ${file}#${anchor}`);
+    }
+  }
+});
+
+test("evaluate-skill reads less per step without growing over the whole comparison", () => {
+  const root = path.resolve(skillRoot, "../evaluate-skill");
+  const size = (file) => [...readFileSync(path.join(root, file), "utf8")].length;
+  // SKILL.md was 7,992 characters when each step also read all 20,996 of the reference.
+  const before = 7992 + 20996;
+  const skill = size("SKILL.md");
+  assert.ok(skill - 7992 <= 1917, `added ${skill - 7992}`);
+  const steps = ["Define the comparison", "Prepare and run", "Grade and retain evidence"].map((title) => {
+    const { status: code, stdout, stderr } = run(root, `references/execution.md#${title}`);
+    assert.equal(code, 0, stderr);
+    return [...stdout].length;
+  });
+  // Every section fits in one part, so evaluate-skill needs no rule for a source that changes between parts.
+  const text = readFileSync(path.join(root, "SKILL.md"), "utf8");
+  const titles = [...readFileSync(path.join(root, "references/execution.md"), "utf8").matchAll(/^## (.+)$/gm)].map(([, title]) => title);
+  assert.ok(titles.length > 3);
+  for (const title of titles.filter((name) => name !== "Sources")) {
+    assert.ok(text.includes(`"references/execution.md#${title}"`), `SKILL.md names no selection for ${title}`);
+    assert.equal(readParts(root, `references/execution.md#${title}`).length, 1, title);
+  }
+  // The introduction of the reference cannot be selected, so its one rule is here.
+  assert.match(text.replace(/\s+/g, " "), /Use the same task fixtures and assertions on both agents\./);
+  for (const step of steps) assert.ok(skill + step < before, `one step: ${skill + step}`);
+  const total = steps.reduce((sum, step) => sum + step, skill);
+  assert.ok(total <= before, `all steps: ${total}`);
+});
+
+test("delivery-common names its references without whole reads", () => {
+  const skill = readFileSync(path.join(skillRoot, "SKILL.md"), "utf8");
+  const prose = skill.replace(/\s+/g, " ");
+  assert.match(prose, /Do not open them whole: the links below only name them/);
+  assert.match(prose, /read only `"SKILL\.md#Run the Reviewer"`/);
+  assert.doesNotMatch(prose, /after-prepare/);
 });
