@@ -13,13 +13,30 @@ A caller must forward that request and exact target. For the delivery step,
 follow Delivery smoke below. Direct invocation uses the comparison
 workflow below.
 
+## Step sections
+
+Read the [execution reference](references/execution.md) one section at a time, as
+each step starts, with the
+[section reader](../delivery-common/scripts/read-sections.mjs) as `<reader>` and
+this skill's directory as `<skill>`:
+
+```text
+node "<reader>" --skill "<skill>" --part 1 -- "references/execution.md#Define the comparison"
+node "<reader>" --skill "<skill>" --part 1 -- "references/execution.md#Prepare and run"
+node "<reader>" --skill "<skill>" --part 1 -- "references/execution.md#Grade and retain evidence"
+```
+
+They cover framing and case format, isolated launches, and evidence formats.
+Read any next part it names. If the reader cannot run, read only that section of
+the file. Open the whole file only when a section is missing or unclear.
+
 ## Delivery smoke
 
 1. Take the coordinator's pinned head, changed instruction paths, approved
    case inputs and launch settings, private evidence location, and effective
    deadline. Give preparation a fresh private scratch directory for this
    invocation as `TMPDIR`. Store evidence outside that directory. Follow
-   Prepare and run in the [execution reference](references/execution.md)
+   `Prepare and run`, read as [Step sections](#step-sections) says,
    for fresh isolated sessions on the current agent. Prepare only `with-skill`
    using the changed instructions,
    run one selected existing case once for each applicable changed skill,
@@ -59,10 +76,10 @@ Include a meaningful failure or unavailable-prerequisite case when relevant.
 State the cases, run count, and execution limits before starting. Keep expensive
 extensions within the user's authorized budget; do not repeat runs indefinitely.
 
-Read [the execution reference](references/execution.md) for case format, isolated
-launches, and evidence formats. Reusable cases remain with the target skill;
-session plans, label mappings, transcripts, and scores belong in `/tmp` or an
-ignored work directory. Do not create durable cases without authorization.
+Read each step's section under [Step sections](#step-sections). Reusable cases
+remain with the target skill; session plans, label mappings, transcripts, and
+scores belong in `/tmp` or an ignored work directory. Do not create durable cases
+without authorization.
 
 ## Prepare and run candidates
 

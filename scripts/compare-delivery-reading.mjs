@@ -9,7 +9,12 @@ const phases = [
   "Local reviews and focused follow-up", "Publication", "Merge", "Report and cleanup",
 ];
 const resume = ["Resume, including after context compaction", "Publication", "Hosted review"];
-const selector = "scripts/read-phase-sections.mjs";
+// Commits before the shared section reader have the second one, which read only
+// its own skill.
+const readers = {
+  "scripts/read-sections.mjs": ["--skill", ".", "--"],
+  "scripts/read-phase-sections.mjs": ["--"],
+};
 const options = { encoding: "utf8", timeout: 10000, stdio: ["ignore", "pipe", "pipe"] };
 const git = (...args) => execFileSync("git", ["--no-replace-objects", ...args], {
   ...options, env: { ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" },
@@ -21,24 +26,25 @@ function snapshot(root, revision) {
   let commit;
   try {
     commit = git("rev-parse", "--verify", "--end-of-options", `${revision}^{commit}`).trim();
-    const tree = git("ls-tree", "--full-tree", "-r", `${commit}:skills/local/delivery-common`, "--", "SKILL.md", selector, "references");
+    const tree = git("ls-tree", "--full-tree", "-r", `${commit}:skills/local/delivery-common`, "--", "SKILL.md", ...Object.keys(readers), "references");
     mkdirSync(join(root, "scripts"), { recursive: true });
     mkdirSync(join(root, "references"));
     let skill;
-    let found = false;
+    const found = new Set();
     const references = new Map();
     for (const line of tree.split("\n")) {
-      const entry = line.match(/^100(?:644|755) blob ([a-f0-9]+)\t(SKILL\.md|scripts\/read-phase-sections\.mjs|references\/[a-z0-9-]+\.md)$/);
+      const entry = line.match(/^100(?:644|755) blob ([a-f0-9]+)\t(SKILL\.md|scripts\/read-(?:phase-)?sections\.mjs|references\/[a-z0-9-]+\.md)$/);
       if (!entry) continue;
       const [, id, file] = entry;
       const text = git("cat-file", "blob", id);
       writeFileSync(join(root, file), text);
       if (file === "SKILL.md") skill = text;
-      if (file === selector) found = true;
+      if (file in readers) found.add(file);
       if (file.startsWith("references/")) references.set(file, text.replaceAll("\r\n", "\n"));
     }
-    if (!skill || !found) return { commit, error: "missing SKILL.md or selector" };
-    return { root, commit, skill, references };
+    const selector = Object.keys(readers).find((file) => found.has(file));
+    if (!skill || !selector) return { commit, error: "missing SKILL.md or selector" };
+    return { root, commit, skill, references, selector };
   } catch {
     return { commit, error: commit ? "cannot read delivery-common snapshot" : "cannot resolve local commit" };
   }
@@ -47,14 +53,14 @@ function snapshot(root, revision) {
 function read(snapshot, args) {
   if (snapshot.error) return snapshot.error;
   if (!args) return new Map([["delivery-common/SKILL.md", snapshot.skill]]);
-  const { status, stdout, stderr, error } = spawnSync(process.execPath, [selector, "--", ...args],
+  const { status, stdout, stderr, error } = spawnSync(process.execPath, [snapshot.selector, ...readers[snapshot.selector], ...args],
     { ...options, cwd: snapshot.root });
   if (error || status !== 0) return error?.code ?? (stderr?.split("\n")[0] || "selector failed");
 
   // A reference can itself contain an example of the selector's output.
   // Keep such lines in the body, including when --after removed a child.
   const sections = new Map();
-  if (stdout === "\n" && (args.includes("--after") || args.includes("--after-prepare"))) return sections;
+  if (stdout === "\n" && args.includes("--after")) return sections;
   let previous;
   for (const block of stdout.split(/\n\n(?=<!-- references\/[^\n]+ -->\n)/)) {
     const match = block.match(/^<!-- (references\/[^\n]+) -->\n([\s\S]*)$/);
@@ -138,7 +144,7 @@ try {
     const earlier = phases.slice(0, i);
     console.log(`\n${phase}`);
     compare("Fresh references", snapshots, [phase]);
-    if (i) compare("After reuse", snapshots, [phase, ...(i === 1 ? ["--after-prepare"] : ["--after", ...earlier])]);
+    if (i) compare("After reuse", snapshots, [phase, "--after", ...earlier]);
     compare("Cumulative unique including SKILL.md", snapshots, [...earlier, phase], true);
   }
   console.log(`\n${resume.join(" + ")}`);

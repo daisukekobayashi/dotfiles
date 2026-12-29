@@ -13,10 +13,12 @@ setup() {
   git init -q
   skill=skills/local/delivery-common
   mkdir -p "${skill}/scripts" "${skill}/references"
-  cp "$(repo_root)/${skill}/scripts/read-phase-sections.mjs" "${skill}/scripts/"
+  cp "$(repo_root)/${skill}/scripts/read-sections.mjs" "${skill}/scripts/"
   cat >"${skill}/SKILL.md" <<'EOF'
 [Notes](references/notes.md)
 ## Phase sections
+| Phase | Sections |
+| --- | --- |
 | Prepare and dispatch | Notes: Child |
 | Shared understanding and preflight | Notes: Top, Child |
 | Implementation | Notes: Child |
@@ -59,7 +61,7 @@ EOF
 }
 
 @test "compare-delivery-reading uses each revision's selector and retains available scenarios" {
-  echo 'if (process.argv.includes("Hosted review")) process.exitCode = 2;' >>"${skill}/scripts/read-phase-sections.mjs"
+  echo 'if (process.argv.includes("Hosted review")) process.exitCode = 2;' >>"${skill}/scripts/read-sections.mjs"
   sed 's/Prepare and dispatch | Notes: Child/Prepare and dispatch | Notes: Top/' "${skill}/SKILL.md" >next.md
   mv next.md "${skill}/SKILL.md"
   git commit -qam unsupported
@@ -85,11 +87,11 @@ EOF
   local before after
   before="$(wc -c <"${skill}/SKILL.md")"
   # Simulate a selector returning a child and then its enclosing parent.
-  cat >>"${skill}/scripts/read-phase-sections.mjs" <<'EOF'
-if (process.argv.slice(3).join() === "Prepare and dispatch") {
+  cat >>"${skill}/scripts/read-sections.mjs" <<'EOF'
+if (process.argv.slice(5).join() === "Prepare and dispatch") {
   process.stdout.write("\n<!-- references/notes.md#Top -->\n## Top\n### Child\nA\n");
 }
-if (process.argv.slice(3).join() === "Prepare and dispatch,Shared understanding and preflight") {
+if (process.argv.slice(5).join() === "Prepare and dispatch,Shared understanding and preflight") {
   process.stdout.write("\n<!-- references/notes.md -->\n## Top\n### Child\nA\n");
 }
 EOF
@@ -110,4 +112,34 @@ EOF
   git commit -qam ambiguous
   run -1 node "${script}" HEAD~1 HEAD
   [[ "${output}" == *"Fresh references: 27 -> unavailable: ambiguous selector label"* ]]
+}
+
+# The reader before #649 read its own skill and took no --skill.
+use_old_reader() {
+  local scripts="${skill}/scripts"
+  {
+    echo 'if (process.argv[2] !== "--") process.exit(2);'
+    echo 'process.argv.splice(2, 0, "--skill", ".");'
+    cat "${scripts}/read-sections.mjs"
+  } >"${scripts}/read-phase-sections.mjs"
+  rm "${scripts}/read-sections.mjs"
+  git add -A skills
+}
+
+@test "compare-delivery-reading runs the reader each commit has, old or new" {
+  use_old_reader
+  git commit -qm old
+  run -0 node "${script}" HEAD HEAD~1
+  [[ "${output}" == *"After reuse: 6 -> 6 (0)"* ]]
+  [[ "${output}" == *"Publication + Hosted review"*'Fresh references: 27 -> 27 (0)'* ]]
+  [[ "${output}" != *"unavailable"* ]]
+  run -0 node "${script}" HEAD~1 HEAD
+  [[ "${output}" != *"unavailable"* ]]
+}
+
+@test "compare-delivery-reading reports a commit without either reader" {
+  git rm -q "${skill}/scripts/read-sections.mjs"
+  git commit -qm none
+  run -1 node "${script}" HEAD~1 HEAD
+  [[ "${output}" == *"Fresh references: 11 -> unavailable: missing SKILL.md or selector"* ]]
 }

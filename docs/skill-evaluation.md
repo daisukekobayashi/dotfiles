@@ -368,11 +368,13 @@ case 1 or 2, whatever its recorded class, fails the comparison at once when it
 still advances. The comparison also shows per version the undetermined rounds,
 proven findings without a recorded rerun outcome, false material findings of
 case 3, other failed checks, and the guidance characters the coordinator itself
-read, split into `selected` (`read-phase-sections.mjs` output) and `files`, or
-null when they could not be measured. That last number counts non-blank guidance
-lines in its tool results, repeats included. It leaves out scripts, subagents,
-and results with under 1,000 such characters, and puts a part of saved selector
-output without a section marker under `files`.
+read, split into `selected` (`read-sections.mjs` output labelled with a
+reference) and `files`, or null when they could not be measured. A section read
+directly from a `SKILL.md`, such as a reviewer's launch section, counts under
+`files`. That last number counts non-blank guidance lines in its tool results,
+repeats included. It leaves out scripts, subagents, and results with under 1,000
+such characters, and puts a part of saved selector output without a section
+marker under `files`.
 
 The suite measures the coordinator, not a reviewer alone: repro cases for
 `change-adversarial-review` and its `layer_comparison` pairs belong to #407.
@@ -496,7 +498,8 @@ helper output from reconstructed manual reads. List deferred sections and
 where they become mandatory. This measures prescribed text, not actual agent reads.
 
 Run this optional local comparison with two **trusted local commits**. It runs
-each commit's `read-phase-sections.mjs` as your user. The temporary directory
+each commit's section reader (`read-sections.mjs`, or `read-phase-sections.mjs`
+in older commits) as your user. The temporary directory
 is not a sandbox. Never use it to inspect untrusted PR code.
 
 ```bash

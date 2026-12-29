@@ -155,7 +155,7 @@ test("benchmark-checklist still exports for standalone use without delivery-comm
   try {
     runExportCommand(
       ["--profile", "base", "--agent", "codex",
-        "--exclude", "delivery-common,change-adversarial-review,change-review,change-security-review,blast-radius,interrogate",
+        "--exclude", "delivery-common,change-adversarial-review,change-review,change-security-review,blast-radius,interrogate,evaluate-skill",
         "--out", out],
       { dotfilesRoot: repoRoot, home: fixture.home, dryRun: true, env: { XDG_CONFIG_HOME: path.join(fixture.root, "config") }, gitCommand: () => fakeGit },
     );

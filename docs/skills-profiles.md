@@ -455,7 +455,18 @@ whose skills call a script needs `base`. Use `base,github` or `base,azure-devops
   (`../delivery-common/scripts/<name>.mjs`), which resolves in linked and
   copied installs because skills are installed side by side.
 - A missing script, a missing `node`, or any unexpected exit stops the calling
-  step; it never falls back to an unchecked path.
+  step; it never falls back to an unchecked path. The section reader below is
+  the one exception.
+
+`read-sections.mjs` is a reading aid, not a check: it prints named sections of
+the skill passed as `--skill`, so an agent does not open whole instruction
+files. A caller names a row of that skill's table with a `Sections` column, or
+`<file>#<heading>`; `--part <n>` keeps each result within a host's output
+limit. Its header describes the table, options, and exit codes. If it cannot
+run, the caller reads the same sections directly from the files, which skips
+nothing. The step still stops when a section it needs cannot be read. Use the
+reader in a skill only where it makes the required reading of a real step
+smaller.
 
 `resolve-task-target.mjs` is the exception to that location. It is in
 `skills/local/triage-common/scripts/`, which both provider profiles install, so
