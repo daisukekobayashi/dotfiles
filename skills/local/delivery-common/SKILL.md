@@ -124,6 +124,7 @@ node "<reader>" --skill "<skill>" --part 1 -- "Resume, including after context c
 
 - Each part fits in one tool result. Run each part as its own command, with
   nothing else, until the last line says `complete`. Do not save it to a file.
+  Start again at part 1 if the id changes between parts.
 - In a phase, always use its row. For a heading no row lists, pass
   `<file>#<heading>`, such as `"references/report-handoff.md#Review block"`.
 - Before launching a `change-*` reviewer or judging whether it is available,

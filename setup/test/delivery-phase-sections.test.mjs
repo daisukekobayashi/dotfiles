@@ -540,20 +540,23 @@ test("missing or misplaced options are usage errors without output", (t) => {
 });
 
 const continued = /^<!-- [^\n]+ \(continued\) -->\n/;
-const status = /\n\n<!-- part (\d+) of (\d+); (complete|not finished, run again with --part (\d+)) -->\n$/;
+const status = /\n\n<!-- part (\d+) of (\d+), id ([0-9a-f]{12}); (?:complete|not finished, run again with --part (\d+)) -->\n$/;
 
 function readParts(skill, ...args) {
   const parts = [];
+  const ids = new Set();
   for (let next = 1; next;) {
     const { status: code, stdout, stderr } = runPart(skill, next, ...args);
     assert.equal(code, 0, stderr);
-    const [, part, total, , following] = stdout.match(status) ?? assert.fail("missing last line");
+    const [, part, total, id, following] = stdout.match(status) ?? assert.fail("missing last line");
     parts.push(stdout);
+    ids.add(id);
     assert.equal(Number(part), next);
     next = following && Number(following);
     assert.equal(Boolean(next), Number(part) < Number(total));
     if (next) assert.equal(next, Number(part) + 1);
   }
+  assert.equal(ids.size, 1, "one id for all parts of unchanged sources");
   return parts;
 }
 
@@ -588,6 +591,29 @@ test("a split keeps example labels as text and refuses a line that cannot fit", 
   assert.equal(result.status, 3);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /too long for one part/);
+});
+
+test("the last line of each part shows when a source changed between parts", (t) => {
+  const lines = (name, count) => Array.from({ length: count }, (_, i) => `${name} ${i} ${"x".repeat(50)}`).join("\n");
+  const skill = fixture(t, `## Start\n${lines("early", 300)}\n## Next\n${lines("late", 400)}`);
+  const args = ["references/notes.md#Start", "references/notes.md#Next"];
+  const id = (part) => runPart(skill, part, ...args).stdout.match(status)?.[3] ?? assert.fail("missing id");
+  const first = id(1);
+  assert.equal(id(2), first);
+  // Shortening the first section moves the split, so part 2 would skip lines and still end as complete.
+  const notes = path.join(skill, "references/notes.md");
+  const original = readFileSync(notes, "utf8");
+  writeFileSync(notes, original.replace(lines("early", 300), lines("early", 250)));
+  assert.match(runPart(skill, 2, ...args).stdout, /; complete -->\n$/);
+  assert.notEqual(id(2), first);
+  // An edit of equal length moves no line, and still shows.
+  writeFileSync(notes, original.replace("early 0", "early 9"));
+  assert.notEqual(id(2), first);
+  // A change outside the selection does not start the read again.
+  writeFileSync(notes, `${original}\n## Unread\nother`);
+  assert.equal(id(2), first);
+  assert.doesNotMatch(run(skill, ...args).stdout, /, id /);
+  assert.match(readFileSync(path.join(skillRoot, "SKILL.md"), "utf8").replace(/\s+/g, " "), /Start again at part 1 if the id changes between parts\./);
 });
 
 test("checks links from SKILL.md to a reference heading", (t) => {
@@ -663,6 +689,16 @@ test("evaluate-skill reads less per step without growing over the whole comparis
     assert.equal(code, 0, stderr);
     return [...stdout].length;
   });
+  // Every section fits in one part, so evaluate-skill needs no rule for a source that changes between parts.
+  const text = readFileSync(path.join(root, "SKILL.md"), "utf8");
+  const titles = [...readFileSync(path.join(root, "references/execution.md"), "utf8").matchAll(/^## (.+)$/gm)].map(([, title]) => title);
+  assert.ok(titles.length > 3);
+  for (const title of titles.filter((name) => name !== "Sources")) {
+    assert.ok(text.includes(`"references/execution.md#${title}"`), `SKILL.md names no selection for ${title}`);
+    assert.equal(readParts(root, `references/execution.md#${title}`).length, 1, title);
+  }
+  // The introduction of the reference cannot be selected, so its one rule is here.
+  assert.match(text.replace(/\s+/g, " "), /Use the same task fixtures and assertions on both agents\./);
   for (const step of steps) assert.ok(skill + step < before, `one step: ${skill + step}`);
   const total = steps.reduce((sum, step) => sum + step, skill);
   assert.ok(total <= before, `all steps: ${total}`);

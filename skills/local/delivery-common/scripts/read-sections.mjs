@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
@@ -15,7 +16,9 @@ import path from "node:path";
 // earlier selections already printed.
 //
 // Hosts cut or divert long tool output, so --part prints one piece that fits. The
-// last line says whether another part follows. Without --part nothing is split.
+// last line says whether another part follows and gives an id of the whole unsplit
+// output. Each run reads the files again, so parts with different ids do not belong
+// together: start again at part 1. Without --part nothing is split.
 //
 // Exit 0 on success, 2 for usage or refused reuse, 3 for any other error. Errors
 // print nothing on stdout.
@@ -196,14 +199,15 @@ try {
   const required = selectSections(items, reference, earlier.length > 0);
   const covered = selectSections(earlier, reference);
   const blocks = renderSections(required, covered);
-  let output = blocks.map(({ text }) => text).join("\n\n");
+  let output = `${blocks.map(({ text }) => text).join("\n\n")}\n`;
   if (part) {
     const parts = splitParts(blocks);
     if (part > parts.length) throw new Error(`Part ${part} does not exist; the last part is ${parts.length}`);
     const next = part < parts.length ? `not finished, run again with --part ${part + 1}` : "complete";
-    output = `${parts[part - 1]}\n\n<!-- part ${part} of ${parts.length}; ${next} -->`;
+    const id = createHash("sha256").update(output).digest("hex").slice(0, 12);
+    output = `${parts[part - 1]}\n\n<!-- part ${part} of ${parts.length}, id ${id}; ${next} -->\n`;
   }
-  process.stdout.write(`${output}\n`);
+  process.stdout.write(output);
 } catch (error) {
   process.stderr.write(`${error.message === usage ? "" : "read-sections: "}${error.message}\n`);
   process.exitCode = error instanceof UsageError ? 2 : 3;

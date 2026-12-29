@@ -65,7 +65,8 @@ while measuring. Evaluation does not authorize changing or promoting the skill.
 
 Use the current agent unless the user selects another or requests both. Compare
 conditions within each agent with the same model, reasoning settings, permissions,
-tools, and initial files. Report Codex and Claude results separately; changing
+tools, and initial files. Use the same task fixtures and assertions on both
+agents. Report Codex and Claude results separately; changing
 models is a separate experiment. Pin the available candidate model/settings
 before the first run and retain them for its counterpart.
 
@@ -137,7 +138,9 @@ Distinguish prepared, executed, and graded runs. A completed comparison may show
 no benefit or a regression; a small sample is diagnostic, not a general ranking.
 Recommend another bounded run for close results rather than claiming an advantage.
 Installation checks and native skill triggering are separate from this supplied-
-instruction comparison. Do not edit the target or install a winner implicitly.
+instruction comparison. Only when they are in scope, also read
+`"references/execution.md#Check invocation separately"` with the section reader.
+Do not edit the target or install a winner implicitly.
 
 ## Source
 

@@ -462,7 +462,8 @@ whose skills call a script needs `base`. Use `base,github` or `base,azure-devops
 the skill passed as `--skill`, so an agent does not open whole instruction
 files. A caller names a row of that skill's table with a `Sections` column, or
 `<file>#<heading>`; `--part <n>` keeps each result within a host's output
-limit. Its header describes the table, options, and exit codes. If it cannot
+limit, and its last line shows whether the sources changed between parts. Its
+header describes the table, options, and exit codes. If it cannot
 run, the caller reads the same sections directly from the files, which skips
 nothing. The step still stops when a section it needs cannot be read. Use the
 reader in a skill only where it makes the required reading of a real step

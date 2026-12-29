@@ -781,7 +781,7 @@ local packages. A pair can occur in both lists.
 | Sources | Link destination across roles |
 | --- | --- |
 | `azure-devops-common`, `task-create`, `task-spec-review`, `task-start`, `task-triage` | `triage-common` |
-| `azure-devops-common`, `task-start`, `task-delivery`, `worktree-cleanup`, `pr-create`, `pr-publish`, all four GitHub review entries, all three `change-*` reviews, `blast-radius` | `delivery-common` |
+| `azure-devops-common`, `task-start`, `task-delivery`, `worktree-cleanup`, `pr-create`, `pr-publish`, all four GitHub review entries, all three `change-*` reviews, `blast-radius`, `evaluate-skill` | `delivery-common` |
 | `delivery-common`, `worktree-cleanup` | `worktree-runtime-cleanup` |
 | `github-pr-codex-review-cycle` | `github-pr-review-request` |
 | `architect` | `arena` |
