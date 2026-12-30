@@ -173,6 +173,11 @@ as described above, without rebuilding the manifest.
 9. Delete the confirmed remote branch last, conditioned on the SHA in compare's
    `lease <remote> <sha>` line; without that line, delete none:
    `git push --force-with-lease=refs/heads/<branch>:<sha> <remote> :refs/heads/<branch>`.
+   Write the checked branch name, remote name and SHA out in this command, in
+   the lease as well as the refspec, and use no shell variable, with or without
+   braces. zsh treats letters such as `:r`, `:a`, `:c` or `:e` after an unbraced
+   variable as modifiers, so the lease can name another ref and no longer
+   protect the branch.
    Immediately before the push refresh step 5's provider lookups for the
    exact PR and repeat `node <cleanup-script> remote <facts>`. In this
    uninterrupted sequence retain the local merge proof from before branch

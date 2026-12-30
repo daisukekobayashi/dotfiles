@@ -79,7 +79,7 @@ in order. Stop if the shared procedure is unavailable.
 
 - `<remote>` is the push remote resolved under **Resolve the target**. Use only the base selected during PR lookup.
 - Before the push, run `node <push-script> pre --branch '<branch>' --remote '<remote>' --base '<base>'` with the PR base branch and the script from **Resolve the target**; stop and report an existing PR's base that does not use solely ASCII letters, digits, `/`, `.`, `_`, and `-`. Continue only on exit 0, and report the note it prints when the push replaces a PR base upstream. On exit 3, stop and report the upstream it names; it may back an existing PR.
-- Push with `git push -u <remote> <branch>:refs/heads/<branch>`.
+- Push with `git push -u <remote> <branch>:refs/heads/<branch>`. Write the checked branch and remote names out in this command, and use no shell variable, with or without braces: zsh treats letters such as `:r`, `:a`, `:c` or `:e` after an unbraced variable as modifiers and changes the refspec.
 - After the push, run `node <push-script> post --branch '<branch>' --remote '<remote>'`; stop and report unless it exits 0.
 - Do not force push, delete remote branches, or rewrite history.
 

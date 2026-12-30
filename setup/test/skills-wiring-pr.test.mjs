@@ -72,7 +72,7 @@ test("Codex review cycle pushes review fixes to the publication remote", async (
   assert.match(publish, /Stop on partial or uncertain publication.*PR number, PR URL, repositories, refs, push remote, full published head/);
   assert.ok(push, "missing review-fix push step");
   assert.match(push, /`git push <remote> <branch>:refs\/heads\/<branch>`/);
-  assert.match(push, /`branch\.<branch>\.pushRemote` or `remote\.pushDefault`/);
+  assert.ok(push.includes("`branch.<branch>.pushRemote` or `remote.pushDefault` from redirecting fixes. Write the checked branch and remote names out in this command, and use no shell variable, with or without braces: zsh treats letters such as `:r`, `:a`, `:c` or `:e` after an unbraced variable as modifiers and changes the refspec."), "literal fix push");
   assert.match(
     push,
     new RegExp(escapeRegExp(`Stop and report \`<branch>\` unless it is a **safe branch name**: run \`node <script> -- '<branch>'\`, ${scriptClause}, and continue only on exit 0. ${quoteRule}`)),

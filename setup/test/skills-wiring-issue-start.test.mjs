@@ -159,6 +159,7 @@ test("publish skills check the upstream with the push target script around a vis
     const run = push.indexOf("`git push -u <remote> <branch>:refs/heads/<branch>`");
     const post = push.indexOf("`node <push-script> post --branch '<branch>' --remote '<remote>'`");
     assert.ok(pre >= 0 && run > pre && post > run, `${publish}: pre check, visible push, post check in order`);
+    assert.ok(push.includes("`git push -u <remote> <branch>:refs/heads/<branch>`. Write the checked branch and remote names out in this command, and use no shell variable, with or without braces: zsh treats letters such as `:r`, `:a`, `:c` or `:e` after an unbraced variable as modifiers and changes the refspec."), `${publish}: literal push`);
     assert.match(push, /Continue only on exit 0, and report the note it prints when the push replaces a PR base upstream\. On exit 3, stop and report the upstream it names; it may back an existing PR\./, `${publish}: pre outcome`);
     assert.match(push, /stop and report unless it exits 0\./, `${publish}: post outcome`);
     assert.match(push, /stop and report an existing PR's (base|target) that does not use solely ASCII letters, digits, `\/`, `\.`, `_`, and `-`/, `${publish}: existing base written only when safe`);

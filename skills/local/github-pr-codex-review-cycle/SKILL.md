@@ -221,6 +221,10 @@ Still stop and ask before:
    - Use a normal commit, then `git push <remote> <branch>:refs/heads/<branch>`
      with line 1 of that successful check. The explicit remote and refspec keep
      `branch.<branch>.pushRemote` or `remote.pushDefault` from redirecting fixes.
+     Write the checked branch and remote names out in this command, and use no
+     shell variable, with or without braces: zsh treats letters such as `:r`,
+     `:a`, `:c` or `:e` after an unbraced variable as modifiers and changes the
+     refspec.
    - Stop before commit or push if required verification is unsuccessful or
      unavailable. If commit or push fails, stop the cycle and report the
      failure before Writeback. Optional verification status is reported
