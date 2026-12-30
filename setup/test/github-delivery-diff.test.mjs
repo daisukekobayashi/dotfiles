@@ -78,7 +78,7 @@ function fixture(t) {
     assert.doesNotMatch(result.stderr, /private diagnostic/);
     return result.calls;
   }
-  return { run, reject, pr, args, base, head, diff, revision, git, tree, commit, blob };
+  return { root, run, reject, pr, args, base, head, diff, revision, git, tree, commit, blob };
 }
 
 test("CLI reads only the numbered PR and pinned comparison, including from a subdirectory after a base advance", (t) => {
@@ -147,6 +147,79 @@ test("PR and compare can abbreviate verified header IDs differently, never hunk 
     change(/^index [a-f0-9]+/m, "index ");
     change(/^index [a-f0-9]/m, (prefix) => prefix === "index 0" ? "index 1" : "index 0");
     change(/ 100644\n---/, " 100755\n---");
+  }
+});
+
+// Real Git writes the text after the second @@ as GitHub does (diff=python)
+// and as this repository does. The repository's own attributes outrank the
+// developer's.
+function hunkHeaders(t) {
+  const { root, run, reject, git, pr, args, tree, commit, blob } = fixture(t);
+  const steps = Array.from({ length: 12 }, (_, i) => "        step_" + i + "()");
+  const files = (version) => tree([
+    ["cr.txt", 100644, ["head\rline", ...steps, version, ""].join("\n")],
+    ["like.txt", 100644, `@@ -1 +1 @@ ${version}\nx\r@@ -1 +1 @@ ${version}\n`],
+    ["noeol.txt", version === "old" ? 100644 : 100755, version],
+    ["suite.py", 100644, ["class Suite:", "    def stage(self):", ...steps, "        " + version + "()", ""].join("\n")],
+  ].map(([name, mode, text]) => `${mode} blob ${blob(text)}\t${name}\0`).join(""));
+  const base = commit(files("old"));
+  const head = commit(files("new"), base);
+  const info = path.join(root, ".git/info");
+  mkdirSync(info, { recursive: true });
+  const diff = (attribute) => {
+    writeFileSync(path.join(info, "attributes"), `*.py ${attribute}\n`);
+    return git(["diff", base, head]).toString();
+  };
+  const github = diff("diff=python");
+  const local = diff("!diff");
+  const target = { before: { ...pr, changed_files: 4, additions: 5, deletions: 5, head: { ...pr.head, sha: head } },
+    input: [...args.slice(0, -2), base, head] };
+  const edit = (text, from, to) => {
+    assert.equal(text.split(from).length, 2, from);
+    return text.replace(from, () => to);
+  };
+  return { run, reject, github, local, target, edit };
+}
+
+test("the text after a hunk header's second @@ can differ or be missing in either response", (t) => {
+  const { run, github, local, target, edit } = hunkHeaders(t);
+  assert.equal(edit(github, "@@ def stage(self):\n", "@@ class Suite:\n"), local);
+  for (const other of [
+    github,
+    edit(local, "@@ class Suite:\n", "@@\n"),
+    edit(local, "@@ head\rline\n", "@@ head\rother\n"),
+    edit(local, "@@ -1 +1 @@\n", "@@ -1 +1 @@ text\n"),
+  ]) {
+    for (const [pull, reviewed] of [[other, local], [local, other]].map((pair) => pair.map((text) => Buffer.from(text)))) {
+      const { status, stderr, stdout } = run({ ...target, pull, reviewed });
+      assert.equal(status, 0, stderr);
+      const { sha256, compareSha256 } = JSON.parse(stdout);
+      assert.deepEqual([sha256, compareSha256],
+        [pull, reviewed].map((bytes) => createHash("sha256").update(bytes).digest("hex")));
+    }
+  }
+});
+
+test("everything but the text after a hunk header's second @@ must match", async (t) => {
+  const { reject, local, target, edit } = hunkHeaders(t);
+  for (const [name, from, to] of [
+    ["both line starts", "@@ -12,4 +12,4 @@ class", "@@ -13,4 +13,4 @@ class"],
+    ["new line start", "@@ -12,4 +12,4 @@ class", "@@ -12,4 +13,4 @@ class"],
+    ["written count of 1", "\n@@ -1 +1 @@\n", "\n@@ -1,1 +1,1 @@\n"],
+    ["no space after @@", "@@ class Suite:", "@@class Suite:"],
+    ["changed line", "\n+        new()", "\n+        bad()"],
+    ["context line", "step_11()\n-        old()", "step_1x()\n-        old()"],
+    ["file header", "\n+++ b/suite.py", "\n+++ b/other.py"],
+    ["mode", "\nnew mode 100755", "\nnew mode 100644"],
+    ["no-newline marker", "\n-old\n\\ No newline at end of file", "\n-old"],
+    ["content like a hunk header", "\n+@@ -1 +1 @@ new", "\n+@@ -1 +1 @@ bad"],
+    ["content after a lone CR", "\n+x\r@@ -1 +1 @@ new", "\n+x\r@@ -1 +1 @@ bad"],
+  ]) {
+    await t.test(name, () => {
+      const [good, bad] = [local, edit(local, from, to)].map((text) => Buffer.from(text));
+      reject({ ...target, pull: bad, reviewed: good }, /local patch/);
+      reject({ ...target, pull: good, reviewed: bad }, /local patch/);
+    });
   }
 });
 
@@ -244,6 +317,7 @@ test("failed reads, invalid arguments and non-ancestors provide no evidence", (t
 test("delivery uses the same read-only comparison across the decision and rechecks", () => {
   const text = readFileSync(path.join(skill, "references/task-delivery.md"), "utf8").replace(/\s+/g, " ");
   assert.match(text, /For every scope comparison .*after fixes, on resume and before merge, run .*scripts\/compare-pr-diff\.mjs/);
+  assert.match(text, /except for the lengths of .* `index` lines and the text after the second `@@` of hunk headers\. .*Hunk line ranges, hunk lines, modes and end-of-file markers must match exactly\./);
   assert.match(text, /Missing evidence or a failed run leaves the comparison unconfirmed/);
   assert.match(text, /The coordinator decides whether to request review/);
 });
