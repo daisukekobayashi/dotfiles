@@ -69,8 +69,9 @@ IDs. Use the same decision on first publication, reuse, resume and before merge.
    an ancestor of the second. Require both reads to succeed. Compare each
    response independently with the complete local patch. Require byte-for-byte
    equality except for the lengths of verified object ID prefixes on file
-   header `index` lines. Each old and new ID must match the corresponding
-   full local ID. Hunk text, modes and end-of-file markers must match exactly.
+   header `index` lines and the text after the second `@@` of hunk headers.
+   Each old and new ID must match the corresponding full local ID. Hunk line
+   ranges, hunk lines, modes and end-of-file markers must match exactly.
    The file/addition/deletion totals from each raw diff
    (`git apply --numstat -z`) must match the unrestricted local diff of those
    two commits and the PR's `changed_files`, `additions` and `deletions`.

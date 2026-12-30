@@ -105,7 +105,10 @@ function collect(expected) {
 // numstat cannot prove that mode changes or no-newline markers survived.
 // In the local unified diff, only headers start with unprefixed "index "
 // immediately after LF. Hunk lines carry a space, + or - even for such text.
-// Expanding the IDs must recover the entire local patch, including each mode.
+// Expanding the IDs must recover the entire local patch, including each mode,
+// except the text after the second @@ of a hunk header. Git picks that text by
+// language settings that GitHub and this repository may not share. Only LF ends
+// a line here: content can hold a CR before text like a hunk header.
 function matchesLocalPatch(patch, localPatch) {
   const index = /\nindex ([a-f0-9]{4,40})\.\.([a-f0-9]{4,40})(?= |\n)/g;
   const ids = localPatch.matchAll(/\nindex ([a-f0-9]{40})\.\.([a-f0-9]{40})(?= |\n)/g);
@@ -114,7 +117,8 @@ function matchesLocalPatch(patch, localPatch) {
     check(full && full[1].startsWith(oldId) && full[2].startsWith(newId), "index differs from local patch");
     return full[0];
   });
-  return expanded === localPatch;
+  const comparable = (text) => text.replace(/\n(@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@) [^\n]*/g, "\n$1");
+  return comparable(expanded) === comparable(localPatch);
 }
 
 function verifyPatch(bytes, localPatch) {
