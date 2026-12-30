@@ -2119,6 +2119,38 @@ test("check-report-handoff accepts a complete report and rejects incomplete ones
     assert.match(runWorker(await write("worker-su-blank", worker({ Overview: "" })), ["--draft", "su"]).stderr, /empty Overview/);
     assert.match(runWorker(await write("worker-pf-blank", worker({ Tier: "" })), ["--draft", "preflight"]).stderr, /empty Tier/);
 
+    // #651: one spelling per round. Each report is valid and holds the round it is checked with.
+    const checkRound = async (kind, round, extra = []) => {
+      const lines = kind === "review" ? report((f) => reviewBlock(f, { round }))
+        : worker({ Round: round, Overview: "\n  Change X (issue)", Tier: "Medium" });
+      const file = await write("round", lines);
+      const hash = createHash("sha256").update(await readFile(file)).digest("hex");
+      return (expected) => spawnSync(process.execPath, [script, "--kind", kind,
+        ...(kind === "review" ? ["--reviewer", "change-security-review"] : []), "--base", base, "--head", head,
+        "--round", expected, "--report", file, "--sha256", hash, ...extra], { encoding: "utf8" });
+    };
+    for (const kind of ["review", "worker"]) {
+      for (const round of ["r1", "R1", "rh1", "0", "01", "h0", "H1", "Publish", "round-1", "1 "]) {
+        const refused = (await checkRound(kind, round))(round);
+        assert.equal(refused.status, 2, `${kind} ${round}`);
+        assert.equal(refused.stdout, "");
+        assert.ok(refused.stderr.startsWith(`usage: --round ${JSON.stringify(round)} is not a round value`), refused.stderr);
+        assert.match(refused.stderr, /\(1, not r1\)/);
+      }
+      const mismatch = (await checkRound(kind, "r1"))("1");
+      assert.equal(mismatch.status, 3);
+      assert.match(mismatch.stderr, /^invalid: round is not 1$/im);
+    }
+    for (const [kind, round, extra] of [["review", "1"], ["review", "2"],
+      ...["1", "12", "h1", "publish", "preview", "cleanup", "create"].map((value) => ["worker", value]),
+      ["worker", "2", ["--draft", "su"]], ["worker", "2", ["--draft", "preflight"]]]) {
+      const accepted = (await checkRound(kind, round, extra))(round);
+      assert.equal(accepted.status, 0, `${kind} ${round}: ${accepted.stderr}`);
+    }
+    const hostedRound = await checkRound("worker", "h1", ["--hosted-review", "none"]);
+    assert.match(hostedRound("rh1").stderr, /^usage: --round "rh1" is not a round value/);
+    assert.equal(hostedRound("1").status, 2);
+
     const strict = "--require-verification-labels";
     const labelled = await write("worker-labelled", worker({ Verification: "\n"
       + "  - [changed path run] npm test -> failed assertion\n"

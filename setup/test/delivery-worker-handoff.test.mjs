@@ -26,6 +26,12 @@ test("both providers leave worker summaries in the report and use one checked co
   assert.match(handoff, /retry once as the next attempt/);
 });
 
+test("the round has one documented value, and the r of a file name is only a prefix", () => {
+  assert.match(handoff, /The round value is the number alone for a local review .*?\(`1`\), `h<n>` for a hosted round \(`h1`\), the phase name for a phase report \(`publish`\), and the revision number for a draft \(`1`\)/);
+  assert.match(handoff, /The `r` that starts a file name is a prefix, not part of the value/);
+  assert.match(handoff, /`round` is the number alone, as a string: `"1"` for `r1-change-review-a1\.md`, never `"r1"`/);
+});
+
 function draft(t, dependency) {
   const dir = mkdtempSync(path.join(realpathSync(tmpdir()), "worker-handoff-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

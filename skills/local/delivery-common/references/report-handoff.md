@@ -25,6 +25,14 @@ commit. A worker's shared understanding and preflight drafts replace
 1, as their round. Every other report gets a new path; when the path or its
 `.log` already exists, take the next attempt number.
 
+The round value is the number alone for a local review and for the worker
+reports on the work it reviews (`1`), `h<n>` for a hosted round (`h1`), the
+phase name for a phase report (`publish`), and the revision number for a draft
+(`1`). The `r` that starts a file name is a prefix, not part of the value:
+`r1-change-review-a1.md` holds round `1`, and `rh1-hosted-a1.md` holds `h1`.
+Write the value in the report and pass the same value as `--round`; the check
+refuses a value such as `r1`.
+
 A valid path is absolute and in normal form and uses only ASCII letters,
 digits, `/`, `.`, `_`, and `-`; on Windows it is drive-qualified with `\` in
 place of `/`, such as `C:\records\r1-change-review-a1.md`, but the check
@@ -96,8 +104,9 @@ Every key is required, no other key is allowed, and no key repeats in any
 object. Every value is a string or an array; write `[]` for an empty list, and
 each string as one non-empty line. Use the report's language for free text,
 the Output's English values for verdict, severity, tag, and completion, and
-the provider and model identifiers specified below. `round` is the round as the caller passes it,
-as a string. List every finding of the Output in Output order, numbered from 1
+the provider and model identifiers specified below. `round` is the number alone,
+as a string: `"1"` for `r1-change-review-a1.md`, never `"r1"`.
+List every finding of the Output in Output order, numbered from 1
 as `CR<n>`, `ADV<n>`, `SEC<n>`, or `BR<n>` by reviewer, with the original severity the
 reviewer's Output allows; keep pre-existing, Low, and minor findings. Give
 each its full-report location and title, and give no two findings the same
@@ -164,7 +173,7 @@ The check derives the review summary from the block and prints it with
 - Target: <worktree, branch, task>
 - Base: <full base SHA>
 - Head: <full head SHA the report describes>
-- Round: <round, or the draft's revision>
+- Round: <round value, such as 1, h1, or publish, or the draft's revision>
 - Completion: complete | question | blocked
 - Tier: <tier, dimension ratings, and preflight mode for a preflight draft, or None>
 - Overview: <for a shared understanding draft, the one-sentence change, the before/after case, and the in and out of scope, each with its source; otherwise None>

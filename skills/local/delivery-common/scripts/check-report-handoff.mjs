@@ -16,6 +16,9 @@
 //   the full report's headings or bullets. Older review blocks fail even on
 //   a hash recheck;
 // - a worker report uses `<!-- report-summary v1 -->` and the worker summary.
+// --round is one of these forms, and the report holds the same value: a number
+// from 1 for a local review or a draft's revision (1, never r1), h<n> for a hosted
+// round, or a phase name as one lowercase word. Any other form is a usage error.
 // This script checks that:
 // - the report is an absolute path of [A-Za-z0-9/._-], or on Windows a
 //   drive-qualified one such as C:\\dir\\file.md of [A-Za-z0-9\\._-], in normal
@@ -70,6 +73,7 @@ const REVIEW_DELIMITER = "<!-- report-summary v4 -->";
 const END = "<!-- end-report-summary -->";
 const POSIX_PATH = /^\/[A-Za-z0-9/._-]+$/;
 const WIN32_PATH = /^[A-Za-z]:\\[A-Za-z0-9\\._-]+$/;
+const ROUND = /^(?:h?[1-9][0-9]*|[a-z]+)$/;
 
 // Returns why a report path is unacceptable on the platform, or null.
 function reportPathError(report, platform = process.platform) {
@@ -337,6 +341,10 @@ function main() {
     args[name.slice(2)] = argv[++i];
   }
   if (!["review", "worker"].includes(args.kind) || !args.base || !args.head || !args.round || !args.report) usage();
+  if (!ROUND.test(args.round)) {
+    process.stderr.write(`usage: --round ${escapeText(JSON.stringify(args.round))} is not a round value: pass the number alone for a local review or a draft (1, not r1), h<n> for a hosted round (h1), or the phase name (publish)\n`);
+    process.exit(2);
+  }
   if (args.kind === "review" ? !Object.hasOwn(REVIEWERS, args.reviewer) || args.draft : args.reviewer) usage();
   const isBlastRadius = args.reviewer === "blast-radius";
   if (isBlastRadius ? !args.target : args.target !== undefined) usage();
