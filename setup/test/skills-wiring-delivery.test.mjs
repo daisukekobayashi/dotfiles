@@ -969,6 +969,7 @@ test("both providers separate inspection, recovery and approved cleanup", async 
   assert.match(step7to10, /On a fresh cleanup, including standalone recovery before the first stop, before any removal, run `node <cleanup-script> compare <facts> <targets> --confirmed '<file>' --confirmed-sha256 '<original digest>'`/);
   assert.match(step7to10, /Exit 0 continues; exit 3 means the targets changed, so remove nothing and confirm the new targets at step 6; any other status stops the cleanup\./);
   assert.match(step7to10, /conditioned on the SHA in compare's `lease <remote> <sha>` line; without that line, delete none: `git push --force-with-lease=refs\/heads\/<branch>:<sha> <remote> :refs\/heads\/<branch>`\./);
+  assert.ok(step7to10.includes("<remote> :refs/heads/<branch>`. Write the checked branch name, remote name and SHA out in this command, in the lease as well as the refspec, and use no shell variable, with or without braces. zsh treats letters such as `:r`, `:a`, `:c` or `:e` after an unbraced variable as modifiers, so the lease can name another ref and no longer protect the branch. Immediately before the push"), "literal remote deletion");
 
   const deliveryCommon = flat(await readText(path.join(repoRoot, "skills", "local", "delivery-common", "SKILL.md")));
   assert.match(deliveryCommon, /\[`scripts\/check-cleanup-targets\.mjs`\]\(scripts\/check-cleanup-targets\.mjs\) is the shared \*\*remote branch deletion check\*\* and \*\*cleanup target manifest\*\*/);
