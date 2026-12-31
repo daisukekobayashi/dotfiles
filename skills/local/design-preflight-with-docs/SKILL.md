@@ -5,7 +5,7 @@ description: Use when the user wants design-preflight with durable documentation
 
 # Design Preflight With Docs
 
-Use `design-preflight` and `domain-modeling` together. Read both skills before starting; `design-preflight` supplies the `grilling` workflow. Do not run a second interview through `grill-with-docs`.
+Use `design-preflight` and `domain-modeling` together. Read both skills before starting; `design-preflight` supplies the `grilling` workflow. Do not run a second interview.
 
 ## Composition
 

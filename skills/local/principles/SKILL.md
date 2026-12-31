@@ -116,11 +116,12 @@ explicit invocation.
 - **Fix Root Causes.** Debugging. Leaf:
   [principle-fix-root-causes](../principle-fix-root-causes/SKILL.md).
 - **Sequence Work into Verifiable Units.** Multi-step work and how commits
-  and PRs stack. Covered: `karpathy-guidelines`' Goal-Driven Execution, which
-  plans each step with its check, and `tdd`'s vertical slices. Upstream:
-  "Order work as small units that each end in a state you can check, and do
-  not advance until the current one is green." Delta: ordering commits so
-  the sequence proves itself is not covered.
+  and PRs stack. Covered: `tdd`'s vertical slices, one test and one
+  implementation per cycle. Upstream: "Order work as small units that each
+  end in a state you can check, and do not advance until the current one is
+  green." Delta: naming a check for each step of work that is not
+  test-first, and ordering commits so the sequence proves itself, are not
+  covered.
 - **Test Behavior, Not Implementation.** Writing, changing, or keeping a
   test. Covered: `tdd`, whose tests verify behavior through public
   interfaces and name implementation-coupled tests an anti-pattern.

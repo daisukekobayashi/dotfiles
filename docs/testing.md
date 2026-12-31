@@ -226,7 +226,9 @@ node --test --test-name-pattern='provider baseline' setup/test/skills-runtime.te
 
 In #430, the `beads` profile and its four exclusive skills were removed.
 The [nine consolidations](../setup/test/skills-current.mjs) through #602
-leave 11 profiles, 60 local skills and the same 64 external pairs. The
+leave 11 profiles, 60 local skills and the same 64 external pairs. In #655,
+the `research` profile and 11 external skills were removed, leaving 10
+profiles and 53 external pairs. The
 [policy fixture](../setup/test/delivery-sensitive-paths.test.mjs) selects
 50 of 60 entry files. The other ten still need classification. The previous
 63 and 53 counts predate shared publication, cleanup and delivery. The checks
@@ -727,7 +729,7 @@ for (const candidate of ["task-review", "pr-review-request"]) {
 JS
 ```
 
-Expect 60 local and 64 external rows across 11 profiles. The earlier count
+Expect 60 local and 53 external rows across 10 profiles. The earlier count
 of 62 predates shared cleanup and delivery. For example,
 `pr-create` belongs to both `github` and `azure-devops`. Its recorded caller is
 `pr-publish`. Both flags are false, yet the procedure still
@@ -748,7 +750,7 @@ had no exact name conflicts in the control inventory. Count one shared
 name per provider pair, the two shorter Start proposals and the
 [two rejected names](skill-composition.md#two-rejected-alternatives).
 
-Plain `triage` already belongs to an external selection. Test a duplicate `pr-create`
+Plain `code-review` already belongs to an external selection. Test a duplicate `pr-create`
 across providers and a same-named host tool. Fail any ambiguous selection
 or silent shadowing.
 

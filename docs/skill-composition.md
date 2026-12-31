@@ -135,10 +135,10 @@ Keep external names. Treat changes to existing calls as
 A common prefix on every local name or an alias for an external skill would
 make callers learn a second naming scheme.
 
-For example, [`base`](../skills/profiles/base.json) already supplies `triage`
-from `mattpocock/skills`. That workflow can update issues. The local
-[`task-triage`](../skills/local/task-triage/SKILL.md)
-recommends work without changing issues or starting implementation.
+For example, [`base`](../skills/profiles/base.json) already supplies `code-review`
+from `mattpocock/skills`, a light review against standards and the spec. The local
+[`change-review`](../skills/local/change-review/SKILL.md)
+looks for material defects and runs only when named or during full delivery.
 
 Suppose the user names `task-triage` to recommend work in the current project.
 
@@ -242,8 +242,8 @@ delegate more authority or substitute an installed namesake.
   Require an explicit call. Compare open items, retain exclusions and recommend
   safe groups without editing, preparing a worktree or starting work.
   GitHub blockers and children carry repository identity. Azure predecessors
-  and children need project-specific completion evidence. The outside
-  `triage` skill cannot substitute.
+  and children need project-specific completion evidence. Another
+  skill cannot substitute.
 - **Worktree cleanup** uses `worktree-cleanup` on both services (#598).
   Recheck both repositories, refs, published revision and worktree against
   provider merge evidence before removal. Inspection and preview remove nothing.
@@ -447,7 +447,7 @@ The suffix indicates sharing. The caller still owns the action.
 ### Two rejected alternatives
 
 The [name check](testing.md#look-up-a-call) found no collision for either
-candidate among the current 60 local entries and 64 external pairs.
+candidate among the current 60 local entries and 53 external pairs.
 Extra installations and downstream callers remain unverified.
 
 - `task-review` saves a word but obscures the object. Keep `task-spec-review`.
@@ -518,7 +518,7 @@ stop on conflict. Tell the user in one line, for example “Checking GitHub
 github.com/example/demo.” For Azure DevOps give the organization, project
 and repository. Only then connect to verify access and identity. This
 needs no extra confirmation. On interruption or denial, stop and report
-completed reads and gaps. Never substitute external `triage`, install, sign in, fetch for comparisons, edit,
+completed reads and gaps. Never substitute another skill, install, sign in, fetch for comparisons, edit,
 write remotely or start work. On resume refresh the overview,
 links (including external blockers), states, PRs and committed and local
 worktree changes even at the same revision. If #7 now depends on #9,
@@ -714,10 +714,10 @@ The [comparison](testing.md#skill-compatibility-before-migration) starts at
 entries and 64 external source/name pairs. Sharing one recommendation entry
 leaves 67 local entries. Replacing two reviews with one call and a GitHub
 helper keeps that total. Sharing Start leaves 66 and sharing Create leaves 65.
-Sharing PR review leaves 64 and sharing PR creation leaves 63. Shared publication leaves 62, shared cleanup leaves 61 and shared delivery leaves 60. GitHub and Azure DevOps still
+Sharing PR review leaves 64 and sharing PR creation leaves 63. Shared publication leaves 62, shared cleanup leaves 61 and shared delivery leaves 60. Removing the `research` profile and 11 external skills (#655) leaves 10 profiles and 53 external pairs. GitHub and Azure DevOps still
 share `triage-common`. [Current expectations](../setup/test/skills-current.mjs)
 apply the retirement to the [fixed inventory](../setup/test/skills-baseline.mjs).
-`workbench` includes `base`, `docs`, `browser` and `research`.
+`workbench` includes `base`, `docs` and `browser`.
 
 At the #609 baseline `6de89a5` and the inspected revision `2ed1413`,
 `base` selects 43 local entries, `docs` one, `github` 15 and `azure-devops`
@@ -773,7 +773,7 @@ Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../s
 | `design-preflight` | Workflow · Named, delegated | Use `grilling` to settle costly design choices even without a documentation request. The preceding workflow or full delivery can delegate. |
 | `architect` | Capability · Task, delivery | Derive interfaces from caller needs using `how`, `why` and available `codebase-design`. Implementation depends on the request. |
 | `arena` | Workflow · Named, delivery | Compare independent solutions to one problem before synthesis and verification. Read the proof principle. Delivery limits this to High-tier design sketches. |
-| `principles` | Principle · Task | Select guidance for a decision, including `codebase-design`, `domain-modeling`, `karpathy-guidelines` and `tdd`. Reading a rule starts no workflow. |
+| `principles` | Principle · Task | Select guidance for a decision, including `codebase-design`, `domain-modeling` and `tdd`. Reading a rule starts no workflow. |
 | `principle-attack-the-premise`, `principle-fix-root-causes`, `principle-encode-lessons-in-structure`, `principle-prove-it-works`, `principle-explain-the-number` | Principle · Named, reference | Distinct checks for repeated failures, the first fault, structural prevention, observable proof and measured claims. Encoding lessons refers to proof. Links to verification and benchmarking preserve their invocation limits. |
 | `principle-build-the-lever`, `principle-experience-first`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-redesign-from-first-principles`, `principle-subtract-before-you-add` | Principle · Named, reference | Choose a repeatable tool, a caller experience, a smaller change, simpler reading, a design from requirements or what to remove first. Each can guide a different plan. |
 | `principle-boundary-discipline`, `principle-model-the-domain`, `principle-type-system-discipline`, `principle-make-operations-idempotent` | Principle · Named, reference | Guide where to validate, how to represent state, which types prevent mistakes and how retries converge. Each applies independently of a workflow. |
@@ -828,21 +828,14 @@ and Azure DevOps work items have different targets.
 
 | Source | Selected names | Intended use and overlaps |
 | --- | --- | --- |
-| `anthropics/skills` | `frontend-design`, `webapp-testing` | Design a UI or exercise it. Both profiles (`base`, `frontend`) select the same pair of tools. Count each once. |
+| `anthropics/skills` | `frontend-design` | Design a UI. Both `base` and `frontend` select it. Count it once. |
 | `anthropics/skills` | `docx`, `pdf`, `pptx`, `xlsx` | Transform Office files or PDFs by format. Check which implementation a host with another same-named tool exposes. |
 | `github/awesome-copilot` | `git-commit` | Commit when required by publication or delivery, under existing approvals. |
 | `github/awesome-copilot` | `azure-devops-cli` | Guide CLI use. It does not replace the Azure extension or local project and target checks. |
 | `mattpocock/skills` | `grilling` | Interview about a proposal. Local preflight limits the design questions. |
 | `mattpocock/skills` | `domain-modeling` | Clarify terms and record glossary entries or decisions in preflight with docs. |
 | `mattpocock/skills` | `codebase-design` | Use existing code to advise on module boundaries for `architect` when available. |
-| `mattpocock/skills` | `triage` | Sort issues. May involve writes, unlike local read-only recommendations. |
-| `mattpocock/skills` | `implement` | Carry a scoped task through implementation. Do not assume full delivery. |
 | `mattpocock/skills` | `handoff` | Summarize work and remaining steps for a successor. Preserve delivery's resume record. |
-| `mattpocock/skills` | `to-spec` | Turn an idea into a specification for review. |
-| `mattpocock/skills` | `to-tickets` | Break a specification into proposed tasks. Posting needs authorization. |
-| `mattpocock/skills` | `grill-me` | Challenge a plan through questions. Avoid a second preflight interview. |
-| `mattpocock/skills` | `grill-with-docs` | Capture decisions from an interview. Local preflight with docs runs its own interview. |
-| `mattpocock/skills` | `ask-matt` | Seek advice on a question. Check the source of the answer before relying on it. |
 | `mattpocock/skills` | `code-review` | Review a change and report findings. Delivery still requires its selected reviewers. |
 | `mattpocock/skills` | `diagnosing-bugs` | Trace symptoms to a diagnosis. Diagnosis alone ends before repair. |
 | `mattpocock/skills` | `improve-codebase-architecture` | Identify design changes for a codebase. A proposal alone permits no refactor. |
@@ -850,10 +843,8 @@ and Azure DevOps work items have different targets.
 | `mattpocock/skills` | `research` | Investigate a question and summarize sources. Check scope before saving results. |
 | `mattpocock/skills` | `tdd` | Write a failing test before implementing the requested behavior. Preserve required project checks. |
 | `mattpocock/skills` | `teach` | Set up a learning workspace for a topic. Local coaching can stay conversational. |
-| `mattpocock/skills` | `wayfinder` | Find where to investigate a question next. Confirm the route in the installed version. |
 | `mattpocock/skills` | `writing-for-agents` | Revise agent-facing prose. Use local writing support for coaching. |
 | `mattpocock/skills` | `setup-matt-pocock-skills` | Plan setup for this skill collection. Confirm the installation target and changes. |
-| `forrestchang/andrej-karpathy-skills` | `karpathy-guidelines` | General guidance alongside local principles. Local authority limits apply. |
 | `upstash/context7` | `context7-cli` | Look up library docs. Project commands still need repository evidence. |
 | `microsoft/playwright-cli` | `playwright-cli` | Browser automation for web tests. Check which runner the project uses before choosing among these tools. |
 | `vercel-labs/agent-browser` | `agent-browser` | Browser automation. |
@@ -875,10 +866,10 @@ and Azure DevOps work items have different targets.
 | `microsoft/azure-skills` | `azure-validate` | Check deployment readiness and report blockers without deploying. |
 | `redis/agent-skills` | `redis-core` | Redis guidance. |
 | `supabase/agent-skills` | `supabase-postgres-best-practices` | PostgreSQL guidance. |
-| `ibelick/ui-skills` | `baseline-ui` | Review a UI against baseline criteria. Review alone stops before edits. |
-| `ibelick/ui-skills` | `fixing-accessibility` | Correct requested accessibility defects in a UI. |
-| `ibelick/ui-skills` | `fixing-metadata` | Correct requested page metadata defects. |
-| `ibelick/ui-skills` | `fixing-motion-performance` | Correct animation performance issues in the requested interaction. |
+| `ibelick/skills` | `baseline-ui` | Review a UI against baseline criteria. Review alone stops before edits. |
+| `ibelick/skills` | `fixing-accessibility` | Correct requested accessibility defects in a UI. |
+| `ibelick/skills` | `fixing-metadata` | Correct requested page metadata defects. |
+| `ibelick/skills` | `fixing-motion-performance` | Correct animation performance issues in the requested interaction. |
 | `remotion-dev/skills` | `remotion-best-practices` | Video guidance. |
 | `coreyhaines31/marketingskills` | `seo-audit` | Search visibility audit. |
 | `sleekdotdesign/agent-skills` | `sleek-design-mobile-apps` | Mobile design. |
@@ -887,7 +878,6 @@ and Azure DevOps work items have different targets.
 | `vercel-labs/agent-skills` | `vercel-react-best-practices` | Advise on React implementation choices. |
 | `vercel-labs/agent-skills` | `vercel-react-native-skills` | Advise on mobile implementation in React Native. |
 | `vercel-labs/agent-skills` | `web-design-guidelines` | Review web UI against design guidance. A review alone ends with findings. |
-| `karpathy/nanochat` | `read-arxiv-paper` | Read a paper for research. A library lookup does not establish a paper's claims. |
 
 ### Updating start workflows
 

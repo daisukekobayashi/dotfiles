@@ -4,8 +4,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { external } from "./skills-baseline.mjs";
-import { deliveryGuides, local, providers, triageGuides } from "./skills-current.mjs";
+import { deliveryGuides, external, local, providers, triageGuides } from "./skills-current.mjs";
 import {
   repoRoot,
   skillsRuntime,

@@ -6,8 +6,8 @@ import { parse } from "yaml";
 import { resolveProfiles } from "../skill-profiles.js";
 import { repoRoot } from "./skills-helpers.mjs";
 import { replay } from "./skills-replay.mjs";
-import { external, optional } from "./skills-baseline.mjs";
-import { calls, disabled, explicit, indirectOnly, local, noImplicit, providers, removedProfile } from "./skills-current.mjs";
+import { optional } from "./skills-baseline.mjs";
+import { calls, disabled, explicit, external, indirectOnly, local, noImplicit, providers, removedProfile } from "./skills-current.mjs";
 
 const profiles = [...new Set([...Object.keys(local), ...Object.keys(external), "workbench"])].sort();
 const directory = path.join(repoRoot, "skills/local");
@@ -23,14 +23,15 @@ test("#430 removes only the Beads profile and its four exclusive skills", () => 
 });
 
 test("current inventory reconciles profile expansion, overlaps and source/name pairs", () => {
-  assert.equal(profiles.length, 11);
+  assert.throws(() => resolve(["research"]), /unknown profile research/);
+  assert.equal(profiles.length, 10);
   const files = readdirSync(path.join(repoRoot, "skills/profiles")).filter((file) => file.endsWith(".json"));
   assert.deepEqual(files.sort(), profiles.map((p) => p + ".json").sort());
   assert.equal(names.length, 60);
   assert.deepEqual(readdirSync(directory).filter((name) => existsSync(path.join(directory, name, "SKILL.md"))).sort(), names);
   const expectedPairs = new Set();
   for (const profile of profiles) {
-    const expanded = profile === "workbench" ? ["base", "docs", "browser", "research", profile] : [profile];
+    const expanded = profile === "workbench" ? ["base", "docs", "browser", profile] : [profile];
     const plan = resolve([profile]);
     assert.deepEqual(plan.expandedProfiles, expanded);
     assert.deepEqual(plan.local.map(({ name }) => name), expanded.flatMap((p) => local[p] ?? []).sort(), profile);
@@ -39,7 +40,7 @@ test("current inventory reconciles profile expansion, overlaps and source/name p
     for (const pair of pairs(expected)) expectedPairs.add(pair);
   }
   const all = resolve(profiles);
-  assert.equal(expectedPairs.size, 64);
+  assert.equal(expectedPairs.size, 53);
   assert.deepEqual(pairs(all.external), [...expectedPairs].sort());
   assert.deepEqual(all.local.map(({ name }) => name), names);
 });

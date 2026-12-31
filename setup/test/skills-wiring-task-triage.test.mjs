@@ -12,7 +12,8 @@ import { base as trialBase, calls, clean, example, targets } from "./fixtures/ta
 import { controller } from "./fixtures/task-triage/controller.mjs";
 import { compareOldCall, pauseOldCall } from "./fixtures/task-triage/migration.mjs";
 import { loadTrial, preparePair, prepareTrial } from "./fixtures/task-triage/package.mjs";
-import { external, local } from "./skills-baseline.mjs";
+import { local } from "./skills-baseline.mjs";
+import { external } from "./skills-current.mjs";
 import { createFixture, repoRoot } from "./skills-helpers.mjs";
 import { replay } from "./skills-replay.mjs";
 
@@ -53,7 +54,6 @@ test("only the selected recommendation calls change across the three catalogs", 
       if (combined) joint.push([current, improved, renamed]);
       assert.deepEqual(names(current).sort(), [...new Set(expected)].sort());
       assert.deepEqual(names(improved), names(current));
-      assert.match(current.find((e) => e.name === "triage").description, /mattpocock\/skills/);
       const others = (entries) => entries.filter((e) => ![gh, az, name].includes(e.name));
       assert.deepEqual(others(improved), others(current));
       assert.deepEqual(others(renamed), others(current));
