@@ -106,26 +106,18 @@ test("repository profiles keep provider workflow skills separated", async () => 
   assert.deepEqual(skillsForSource(base, "obra/superpowers"), []);
   assert.deepEqual(skillsForSource(base, "github/awesome-copilot"), ["git-commit"]);
   assert.deepEqual(skillsForSource(base, "mattpocock/skills"), [
-    "ask-matt",
     "code-review",
     "codebase-design",
     "diagnosing-bugs",
     "domain-modeling",
-    "grill-me",
-    "grill-with-docs",
     "grilling",
     "handoff",
-    "implement",
     "improve-codebase-architecture",
     "prototype",
     "research",
     "setup-matt-pocock-skills",
     "tdd",
     "teach",
-    "to-spec",
-    "to-tickets",
-    "triage",
-    "wayfinder",
     "writing-for-agents",
   ]);
   assert.deepEqual(base.local, baseLocalSkills);

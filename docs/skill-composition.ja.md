@@ -115,10 +115,10 @@ HEAD が同じでも一度限りのセキュリティレビュー免除は失効
 外部名は維持します。既存の呼び出しの変更は試行と承認を経るまで[比較案](#どの成果に公開の呼び出しが必要か)として扱います。
 ローカル名に一律の接頭辞を付けたり、外部スキルに別名を付けたりすると、利用者が別の命名体系も覚えることになります。
 
-たとえば [`base`](../skills/profiles/base.json) はすでに `mattpocock/skills` の `triage` を提供しています。
-このワークフローは issue を更新することがあります。ローカルの
-[`task-triage`](../skills/local/task-triage/SKILL.md) は次の作業を推薦し、
-issue の変更も実装の開始もしません。
+たとえば [`base`](../skills/profiles/base.json) はすでに `mattpocock/skills` の `code-review` を提供しています。
+これは規約と仕様に照らす軽いレビューです。ローカルの
+[`change-review`](../skills/local/change-review/SKILL.md) は重大な欠陥を探し、
+名前を指定した場合とデリバリー全体の依頼でだけ動きます。
 
 `task-triage` を明示して現在のプロジェクトの次の作業を尋ねた場合を考えます。
 
@@ -199,7 +199,7 @@ GitHub はホストと所有者、Azure は組織・プロジェクト・リポ�
   明示指定を受けて未完了の項目を比較し、除外理由を残し、並行できる組を推薦します。
   編集、作業ツリーの準備、着手はしません。GitHub のブロッカーと子 issue は
   リポジトリまで区別し、Azure の先行項目と子項目はプロジェクト固有の完了条件で判定します。
-  外部の `triage` には置き換えられません。
+  別のスキルでは代替できません。
 - **後片付け**は #598 で `worktree-cleanup` に統一しました。公開した PR の両リポジトリ、両 ref、
   版と作業ツリーを照合し、サービス別にマージを確認します。一覧と事前確認では削除しません。
   委任中に中断したら停止し、残りは単独で調査し直し、新たに確認を得ます。
@@ -362,7 +362,7 @@ head の完全な SHA を後者に渡し、書き込み前に再照合します�
 
 ### 見送った二つの名前
 
-[名前の照合](testing.md#look-up-a-call)では現行のローカル60件と外部64組に以下の候補との
+[名前の照合](testing.md#look-up-a-call)では現行のローカル60件と外部53組に以下の候補との
 衝突はありませんでした。個別に追加したスキルや外部の呼び出し元は未確認です。
 
 - `task-review` は短くても何をレビューするか曖昧です。`task-spec-review` を維持します。
@@ -419,7 +419,7 @@ Review と Start も[着手可否](../skills/local/triage-common/references/read
 Azure DevOps では組織、プロジェクト、リポジトリを示します。追加の確認を求めず、
 この通知の後に初めて接続し、アクセスと対象を確認します。
 中断や拒否があれば照会を止め、取得済みの情報と不足を伝えます。
-外部の `triage` での代替、導入、ログイン、比較用の fetch、編集、外部への書き込み、着手はしません。
+別のスキルでの代替、導入、ログイン、比較用の fetch、編集、外部への書き込み、着手はしません。
 再開時は同じ版でも一覧、外部の依存先を含むリンクと状態、PR、作業ツリーのコミット済み・未コミットの変更を再確認します。
 たとえば #7 に #9 への依存が増えれば、#7 の版が変わらなくても #9 の完了まで #7 を候補から外します。
 範囲が変われば対象と呼び出し条件を再確認し、引き続き有効な証拠だけを再利用します。承認は転用しません。
@@ -581,9 +581,9 @@ Codex と Claude Code がスキルの説明を提示し、明示的に選んだ�
 [比較基準](testing.md#skill-compatibility-before-migration)は `d90b79d` です。
 `beads`、`beads-issue-create`、`beads-issue-triage`、`beads-issue-worktree`、
 `beads-merge-cleanup` の廃止後は11プロファイル、ローカル68件、外部の取得元と名前の組が64件です。
-推薦の入口を統合してローカル67件になりました。仕様レビュー2件を共通の入口と GitHub の内部資料に置き換えても総数は同じです。Start の統合で66件、起票の統合で65件、PR レビューの統合で64件、PR 作成の統合で63件、PR 公開の統合で62件、後片付けの統合で61件、Delivery の統合で60件になります。GitHub と Azure DevOps は `triage-common` を共有します。
+推薦の入口を統合してローカル67件になりました。仕様レビュー2件を共通の入口と GitHub の内部資料に置き換えても総数は同じです。Start の統合で66件、起票の統合で65件、PR レビューの統合で64件、PR 作成の統合で63件、PR 公開の統合で62件、後片付けの統合で61件、Delivery の統合で60件になります。#655 で `research` プロファイルと外部スキル11件を外し、10プロファイル、外部の組は53件になりました。GitHub と Azure DevOps は `triage-common` を共有します。
 [現在の期待値](../setup/test/skills-current.mjs)は[固定した一覧](../setup/test/skills-baseline.mjs)に廃止を反映します。
-`workbench` は `base`、`docs`、`browser`、`research` を含みます。
+`workbench` は `base`、`docs`、`browser` を含みます。
 
 #609 の基準 `6de89a5` と調査時点 `2ed1413` では、`base` 43件、`docs` 1件、
 `github` 15件、`azure-devops` 11件です。両サービスが共通の入口9件と
@@ -627,7 +627,7 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 | `design-preflight` | Workflow · Named, delegated | 文書化を頼まれなくても `grilling` で変更の難しい設計判断に絞って確認できる。直前の手順かデリバリー全体から委任可能。 |
 | `architect` | Capability · Task, delivery | 利用側の要件と `how`、`why`、利用可能な `codebase-design` からインターフェースを設計。実装の可否は依頼次第。 |
 | `arena` | Workflow · Named, delivery | 同じ問題の独立案を比較してから統合・検証する。検証の原則を参照。デリバリーでは High の設計案のみ。 |
-| `principles` | Principle · Task | 判断に合う指針を選ぶ。`codebase-design`、`domain-modeling`、`karpathy-guidelines`、`tdd` も案内。参照だけで手順は始まらない。 |
+| `principles` | Principle · Task | 判断に合う指針を選ぶ。`codebase-design`、`domain-modeling`、`tdd` も案内。参照だけで手順は始まらない。 |
 | `principle-attack-the-premise`, `principle-fix-root-causes`, `principle-encode-lessons-in-structure`, `principle-prove-it-works`, `principle-explain-the-number` | Principle · Named, reference | 順に、失敗を繰り返す前提、最初の誤り、構造による再発防止、観測による立証、測定値を扱う。構造化では検証の原則を参照。検証や計測へのリンクでも呼び出し制限を守る。 |
 | `principle-build-the-lever`, `principle-experience-first`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-redesign-from-first-principles`, `principle-subtract-before-you-add` | Principle · Named, reference | 順に、再利用する道具、利用者の体験、変更量、読みやすさ、要件からの再設計、先に削るものを判断する。計画ごとに必要な観点を選べる。 |
 | `principle-boundary-discipline`, `principle-model-the-domain`, `principle-type-system-discipline`, `principle-make-operations-idempotent` | Principle · Named, reference | 順に、検証する境界、状態の表現、誤りを防ぐ型、再試行時の収束を判断する。いずれも手順と独立に参照できる。 |
@@ -676,21 +676,14 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 
 | 取得元 | 選択した名前 | 想定する用途と重なり |
 | --- | --- | --- |
-| `anthropics/skills` | `frontend-design`, `webapp-testing` | UI の設計と動作試験。`base` と `frontend` の両方が選ぶので各1件と数える。 |
+| `anthropics/skills` | `frontend-design` | UI の設計。`base` と `frontend` の両方が選ぶので1件と数える。 |
 | `anthropics/skills` | `docx`, `pdf`, `pptx`, `xlsx` | 形式別に文書や表のファイルを処理。ホストに同名ツールがあれば選択された実体を確認。 |
 | `github/awesome-copilot` | `git-commit` | 公開・デリバリーで必要なコミットを承認範囲内で実施。 |
 | `github/awesome-copilot` | `azure-devops-cli` | CLI の利用指針。Azure 拡張やローカルのプロジェクト・対象照合は別途必要。 |
 | `mattpocock/skills` | `grilling` | 提案への聞き取り。ローカルの設計確認では質問を限定。 |
 | `mattpocock/skills` | `domain-modeling` | 文書化を伴う設計確認で用語を整理し、用語集や決定を記録。 |
 | `mattpocock/skills` | `codebase-design` | 利用できる場合は `architect` で既存コードを基にモジュール境界を検討。 |
-| `mattpocock/skills` | `triage` | 課題を分類。読み取り専用のローカル推薦と異なり、更新を伴い得る。 |
-| `mattpocock/skills` | `implement` | 指定範囲を実装。デリバリー全体は前提にしない。 |
 | `mattpocock/skills` | `handoff` | 作業内容と残件を後任向けに整理。デリバリーの再開記録は保持。 |
-| `mattpocock/skills` | `to-spec` | 構想から検討用の仕様を作る。 |
-| `mattpocock/skills` | `to-tickets` | 仕様を作業項目案に分ける。登録には承認が必要。 |
-| `mattpocock/skills` | `grill-me` | 質問で計画を検討。設計確認の聞き取りを重複させない。 |
-| `mattpocock/skills` | `grill-with-docs` | 対話から判断を文書化。ローカルの文書化付き設計確認は独自に聞き取る。 |
-| `mattpocock/skills` | `ask-matt` | 疑問への助言を得る。採用前に回答の根拠を確認。 |
 | `mattpocock/skills` | `code-review` | 変更をレビューして指摘を報告。デリバリーが選ぶ必須レビューは別途必要。 |
 | `mattpocock/skills` | `diagnosing-bugs` | 症状から原因を調べる。診断のみの依頼は修正前で終了。 |
 | `mattpocock/skills` | `improve-codebase-architecture` | コードの設計改善案を示す。提案のみの依頼では改修しない。 |
@@ -698,10 +691,8 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 | `mattpocock/skills` | `research` | 疑問を調査して情報源を整理。結果の保存前に範囲を確認。 |
 | `mattpocock/skills` | `tdd` | テストを先に書いて依頼された動作を実装。プロジェクトの必須検査を保つ。 |
 | `mattpocock/skills` | `teach` | 題材の学習環境を準備。ローカルの学習支援は対話だけでも可能。 |
-| `mattpocock/skills` | `wayfinder` | 疑問の次の調査先を探す。具体的な経路は導入版で確認。 |
 | `mattpocock/skills` | `writing-for-agents` | エージェント向けの文章を改善。書き手への助言にはローカルの執筆支援もある。 |
 | `mattpocock/skills` | `setup-matt-pocock-skills` | このスキル群の導入を計画。導入先と変更内容を確認。 |
-| `forrestchang/andrej-karpathy-skills` | `karpathy-guidelines` | ローカルの原則と併用する一般指針。ローカルの権限を守る。 |
 | `upstash/context7` | `context7-cli` | ライブラリの文書検索。プロジェクトの実行方法はリポジトリでも確認。 |
 | `microsoft/playwright-cli` | `playwright-cli` | Web 試験用のブラウザー自動化。類似ツールの選択前にプロジェクトの実行方法を確認。 |
 | `vercel-labs/agent-browser` | `agent-browser` | ブラウザー自動化。 |
@@ -723,10 +714,10 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 | `microsoft/azure-skills` | `azure-validate` | デプロイ可否と阻害要因を報告。展開はしない。 |
 | `redis/agent-skills` | `redis-core` | Redis の指針。 |
 | `supabase/agent-skills` | `supabase-postgres-best-practices` | PostgreSQL の指針。 |
-| `ibelick/ui-skills` | `baseline-ui` | UI を基準に照らして評価。評価だけなら編集しない。 |
-| `ibelick/ui-skills` | `fixing-accessibility` | 依頼された UI のアクセシビリティ上の欠陥を修正。 |
-| `ibelick/ui-skills` | `fixing-metadata` | 指定されたページのメタデータ不備を修正。 |
-| `ibelick/ui-skills` | `fixing-motion-performance` | 指定された操作でのアニメーションの性能問題を修正。 |
+| `ibelick/skills` | `baseline-ui` | UI を基準に照らして評価。評価だけなら編集しない。 |
+| `ibelick/skills` | `fixing-accessibility` | 依頼された UI のアクセシビリティ上の欠陥を修正。 |
+| `ibelick/skills` | `fixing-metadata` | 指定されたページのメタデータ不備を修正。 |
+| `ibelick/skills` | `fixing-motion-performance` | 指定された操作でのアニメーションの性能問題を修正。 |
 | `remotion-dev/skills` | `remotion-best-practices` | 動画の指針。 |
 | `coreyhaines31/marketingskills` | `seo-audit` | 検索最適化の監査。 |
 | `sleekdotdesign/agent-skills` | `sleek-design-mobile-apps` | モバイル設計。 |
@@ -735,7 +726,6 @@ main の `a489177830c5` と `19fb499b4878` を比べると、ローカルスキ�
 | `vercel-labs/agent-skills` | `vercel-react-best-practices` | React の実装方法を助言。 |
 | `vercel-labs/agent-skills` | `vercel-react-native-skills` | React Native でのモバイル実装を助言。 |
 | `vercel-labs/agent-skills` | `web-design-guidelines` | Web UI を設計指針で評価。評価だけなら指摘の報告まで。 |
-| `karpathy/nanochat` | `read-arxiv-paper` | 調査のため論文を読む。ライブラリの文書検索だけでは論文の主張を確認できない。 |
 
 ### 開始手順を更新するとき
 

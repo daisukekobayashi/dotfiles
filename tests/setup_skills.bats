@@ -134,7 +134,7 @@ teardown() {
   [ ! -e "${TEST_LOG}" ]
 }
 
-@test "workbench profile composes base docs browser and research" {
+@test "workbench profile composes base docs and browser" {
   run env \
     HOME="${TEST_HOME}" \
     SETUP_HOME="${TEST_HOME}" \
@@ -153,7 +153,7 @@ teardown() {
   [ -d "${TEST_DOTFILES}/.agents/user/skills/context7-cli" ]
   [ -d "${TEST_DOTFILES}/.agents/user/skills/playwright-cli" ]
   [ -d "${TEST_DOTFILES}/.agents/user/skills/agent-browser" ]
-  [ -d "${TEST_DOTFILES}/.agents/user/skills/read-arxiv-paper" ]
+  [ ! -e "${TEST_DOTFILES}/.agents/user/skills/read-arxiv-paper" ]
 }
 
 @test "task-start documents type-prefixed branch naming" {

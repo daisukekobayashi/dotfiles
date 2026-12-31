@@ -129,7 +129,6 @@ skills/
     frontend.json
     browser.json
     data.json
-    research.json
     docs.json
     workbench.json
 ```
@@ -636,8 +635,7 @@ the item body and marked inferred.
 `triage-common` is listed in the `github` and `azure-devops`
 profiles rather than `base`, so each provider profile alone installs a working
 triage skill (see [Standalone Read-Only Skills](#standalone-read-only-skills));
-profiles deduplicate it when combined. It is not named `triage`,
-which `base` installs from `mattpocock/skills`. To add a lens, add one section
+profiles deduplicate it when combined. To add a lens, add one section
 to `lenses.md` with the same fields as the existing lenses and add its name to
 the valid lens list there. `setup/test/skills-wiring-profiles.test.mjs` checks
 that no triage skill restates the shared ranking rules.
@@ -725,7 +723,7 @@ Provider-neutral workflow skills used broadly across repositories.
 
 Include:
 
-- `frontend-design` and `webapp-testing` for UI creation and testing
+- `frontend-design` for UI creation
 - `playwright-cli` for browser automation and `context7-cli` for library documentation lookup
 - selected published Matt Pocock Engineering and Productivity skills
 - `repo-execution-context`, `change-review`, `change-adversarial-review`, `change-security-review`, and runtime isolation local skills
@@ -1040,7 +1038,6 @@ listed above. A later comparison updates this pin and the rows together.
 
 GitHub workflow skills:
 
-- `gh-cli`
 - custom GitHub issue, pull request, AI review, and merge cleanup skills from `skills/local/`
 - `task-delivery`, `worktree-cleanup`, `pr-publish`, `pr-create`, `pr-review`, `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
 - `triage-common` for the [triage lenses](#triage-lenses)
@@ -1056,7 +1053,6 @@ Include:
 - `base`
 - `docs`
 - `browser`
-- `research`
 
 ### `office`
 
@@ -1144,7 +1140,7 @@ GitHub to Azure DevOps workflow mapping:
 
 Frontend, UI, React, Tailwind, SEO, Remotion, and web design skills.
 
-`frontend-design` and `webapp-testing` are also included in `base`. They remain here so `frontend` can be used independently; combining `base,frontend` deduplicates them.
+`frontend-design` is also included in `base`. It remains here so `frontend` can be used independently; combining `base,frontend` deduplicates it.
 
 Browser automation is intentionally not included here by default because it is useful outside frontend development.
 
@@ -1164,12 +1160,6 @@ Data and database skills:
 
 - `redis-core`
 - `supabase-postgres-best-practices`
-
-### `research`
-
-Research-specific skills:
-
-- `read-arxiv-paper`
 
 ### `docs`
 
@@ -1224,7 +1214,7 @@ Threat model: the person running export and the dotfiles checkout are trusted. E
 
 ```sh
 ./setup.sh skills export --profile base,github --out ~/share/ai-skills
-./setup.sh skills export --profile base --agent codex --exclude ask-matt --out ~/share/ai-skills --force
+./setup.sh skills export --profile base --agent codex --exclude teach --out ~/share/ai-skills --force
 ```
 
 ```powershell
@@ -1430,7 +1420,7 @@ If a target path already exists and is not a dotfiles-managed symlink, fail inst
 Skill names must be unique across the selected profiles. A local skill must not share a name with an external skill, and two external sources must not provide the same name; `profile validate` and installation fail on a collision before any external install. Avoid generic names that hosts or popular skill sets already use, such as `review` or `code-review`.
 
 [Choosing a name and a target](skill-composition.md#choosing-a-name-and-a-target)
-uses the external `triage` and local recommendation skills to explain who can
+uses the external `code-review` and the local review and recommendation skills to explain who can
 invoke them and what to check before moving a skill.
 
 ## Agents

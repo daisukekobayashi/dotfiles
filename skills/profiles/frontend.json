@@ -3,10 +3,10 @@
   "external": [
     {
       "source": "anthropics/skills",
-      "skills": ["frontend-design", "webapp-testing"]
+      "skills": ["frontend-design"]
     },
     {
-      "source": "ibelick/ui-skills",
+      "source": "ibelick/skills",
       "skills": [
         "baseline-ui",
         "fixing-accessibility",

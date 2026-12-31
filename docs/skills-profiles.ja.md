@@ -127,7 +127,6 @@ skills/
     frontend.json
     browser.json
     data.json
-    research.json
     docs.json
     workbench.json
 ```
@@ -595,8 +594,7 @@ Priority フィールド)を定めます。重大度のシグナルがないと�
 `triage-common` は `base` ではなく `github` と `azure-devops` の各 profile
 に入れます。これでプロバイダー profile 単体でも triage スキルが動き
 ([単体で動く読み取り系スキル](#単体で動く読み取り系スキル)を参照)、profile を
-組み合わせたときは重複が除かれます。`base` が `mattpocock/skills` から `triage`
-を入れるため、名前は `triage` にしません。レンズを追加するときは、既存のレンズと
+組み合わせたときは重複が除かれます。レンズを追加するときは、既存のレンズと
 同じ項目を持つ節を `lenses.md` に足し、そこにある有効なレンズの一覧に名前を
 加えます。`setup/test/skills-wiring-profiles.test.mjs` は、どの triage スキルも
 共有の順位付けルールを書き直していないことを確認します。
@@ -681,7 +679,7 @@ Profile は JSON にします。Bash で無理に parse せず、Node で処理�
 
 含めるもの:
 
-- UI 作成・テスト用の `frontend-design`、`webapp-testing`
+- UI 作成用の `frontend-design`
 - ブラウザ自動操作用の `playwright-cli` と、ライブラリドキュメント参照用の `context7-cli`
 - 公開済みの Matt Pocock Engineering / Productivity skill から選択したもの
 - `repo-execution-context`、`change-review`、`change-adversarial-review`、`change-security-review`、runtime isolation の local skill
@@ -980,7 +978,6 @@ not adopted、deferred（昇格させる根拠を併記）です。採用済み�
 
 GitHub workflow skill:
 
-- `gh-cli`
 - `skills/local/` 配下の自作 GitHub issue, pull request, AI review, merge cleanup skill
 - `task-delivery`、`worktree-cleanup`、`pr-publish`、`pr-create`、`pr-review`、`task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
 - [Triage レンズ](#triage-レンズ) 用の `triage-common`
@@ -996,7 +993,6 @@ Azure DevOps provider profile では, GitHub の `issue` skill に相当する�
 - `base`
 - `docs`
 - `browser`
-- `research`
 
 ### `office`
 
@@ -1082,7 +1078,7 @@ GitHub と Azure DevOps の workflow 対応:
 
 Frontend、UI、React、Tailwind、SEO、Remotion、web design 系。
 
-`frontend-design`、`webapp-testing` は `base` にも含めます。`frontend` 単独でも使えるようにここにも残し、`base,frontend` を組み合わせた場合は重複を除きます。
+`frontend-design` は `base` にも含めます。`frontend` 単独でも使えるようにここにも残し、`base,frontend` を組み合わせた場合は重複を除きます。
 
 Browser automation は frontend 開発以外でも使うため、ここにはデフォルトでは含めません。
 
@@ -1102,12 +1098,6 @@ Data/database 系:
 
 - `redis-core`
 - `supabase-postgres-best-practices`
-
-### `research`
-
-Research 固有の skill:
-
-- `read-arxiv-paper`
 
 ### `docs`
 
@@ -1162,7 +1152,7 @@ Profile add/remove の補助コマンドは初期実装の対象外にします�
 
 ```sh
 ./setup.sh skills export --profile base,github --out ~/share/ai-skills
-./setup.sh skills export --profile base --agent codex --exclude ask-matt --out ~/share/ai-skills --force
+./setup.sh skills export --profile base --agent codex --exclude teach --out ~/share/ai-skills --force
 ```
 
 ```powershell
@@ -1360,7 +1350,7 @@ Target path がすでに存在し、それが dotfiles 管理の symlink では�
 
 Skill 名は選択した profile 全体で一意にします。local skill は external skill と同じ名前にできず、2つの external source が同じ名前を提供することもできません。`profile validate` とインストールは、external のインストールを始める前に衝突を検出して失敗します。`review` や `code-review` のように、ホストや広く使われている skill 集がすでに使っている汎用名は避けます。
 
-[名前と対象の選び方](skill-composition.ja.md#名前と対象をどう選ぶか)では、外部の `triage` とローカルの推薦スキルを例に、呼び出しの条件と移動前の互換性確認を説明します。
+[名前と対象の選び方](skill-composition.ja.md#名前と対象をどう選ぶか)では、外部の `code-review` とローカルのレビュー、推薦スキルを例に、呼び出しの条件と移動前の互換性確認を説明します。
 
 ## Agents
 
