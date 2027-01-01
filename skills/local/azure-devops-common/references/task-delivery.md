@@ -1,6 +1,7 @@
 # Azure DevOps Task Delivery
 
-Use only within `task-delivery` for Azure Boards with Azure Repos Git on
+Use only within `task-delivery`, or the `delivery` workflow of
+`agent-workflow`, for Azure Boards with Azure Repos Git on
 Azure DevOps Services. Follow [Work Item Links And State Transitions](context.md#work-item-links-and-state-transitions)
 and include proposed transitions in the merge confirmation. This workflow
 ends its publication phase at the PR. It has no hosted AI review request

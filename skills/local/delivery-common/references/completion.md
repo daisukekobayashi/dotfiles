@@ -9,7 +9,8 @@ provider-specific items next to its link to this reference.
 
 Classify progress records as temporary and keep them under the records root:
 the main checkout's `.worktrees/delivery-records/`, unless the user's explicit
-preference or a repository instruction names another root. Before the first
+preference or a repository instruction names another root. A calling workflow
+may set its own default root instead. Before the first
 write, check with `git check-ignore` that the root is ignored, and check that
 it lies outside every task worktree; otherwise stop and report. The root and
 every directory above it must not be writable by another account unless

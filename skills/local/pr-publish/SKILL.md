@@ -1,6 +1,6 @@
 ---
 name: pr-publish
-description: Use only when the user explicitly requests pr-publish, or its publication phase through task-delivery for GitHub or Azure DevOps, or through github-pr-codex-review-cycle or github-pr-publish-and-ai-review-request on GitHub only. For unnamed skill requests show the exact invocation and wait. Stop if the selected provider is missing. Verify, commit if needed, push and delegate to pr-create with the prior PR lookup result. Never request review or merge.
+description: Use only when the user explicitly requests pr-publish, or its publication phase through task-delivery for GitHub or Azure DevOps, or through github-pr-codex-review-cycle or github-pr-publish-and-ai-review-request on GitHub only. Also as a step of an `agent-workflow` workflow that the user explicitly requested. For unnamed skill requests show the exact invocation and wait. Stop if the selected provider is missing. Verify, commit if needed, push and delegate to pr-create with the prior PR lookup result. Never request review or merge.
 ---
 
 # PR Publish
@@ -33,6 +33,13 @@ the explicit publication request as approval for ordinary non-destructive commit
 and normal pushes for the requested target branches. Ask for any missing approval
 after preparing the verified publication target.
 
+An `agent-workflow` workflow that the user explicitly requested may also call
+this skill when that workflow lists it as a step. A one-off plan that the user
+agreed to counts when it names this skill. The caller names the workflow and
+its source, and forwards the user's request and exact target. In its
+`delivery` workflow, the limits for `task-delivery` apply. Accept no other
+new caller.
+
 Still stop and ask before any action outside that narrow scope, including:
 
 - force push, branch deletion, reset, rebase, amend, or merge
@@ -46,7 +53,8 @@ Still stop and ask before any action outside that narrow scope, including:
 ## Workflow
 
 Require an explicit request for this skill or the authorized publication
-phase of a listed workflow for the same service. Never redirect retired
+phase of a listed workflow for the same service. An `agent-workflow` call is
+one under Approval Model. Never redirect retired
 names. For a request to use skills without naming one, show `$pr-publish`
 on Codex or `/pr-publish` on Claude Code with the intended target and wait.
 Outcome-only planning and separately authorized direct action stay unchanged.

@@ -1,6 +1,6 @@
 ---
 name: change-adversarial-review
-description: Use only when explicitly invoked with `$change-adversarial-review` to pressure-test a repository change, branch, worktree, commit, pull request, or issue before shipping, or as the adversarial phase of an explicitly user-requested `task-delivery` workflow for named issues or Work Items. It executes the reviewed head's code in a disposable worktree to prove findings, only on the delivery's own head or when the user's request asks it to run them.
+description: Use only when explicitly invoked with `$change-adversarial-review` to pressure-test a repository change, branch, worktree, commit, pull request, or issue before shipping, or as the adversarial phase of an explicitly user-requested `task-delivery` workflow for named issues or Work Items. Also as a step of an `agent-workflow` workflow that the user explicitly requested. It executes the reviewed head's code in a disposable worktree to prove findings, only on the delivery's own head or when the user's request asks it to run them.
 ---
 
 # Change Adversarial Review
@@ -289,6 +289,12 @@ supported, not that safety was proven.
 - Run only when explicitly invoked, directly or through the user's explicit
   request for the full `task-delivery` workflow for named issues or Work Items. A
   caller must forward that request and exact target; a skill reference alone is insufficient.
+- An `agent-workflow` workflow that the user explicitly requested may also call
+  this skill when that workflow lists it as a step. A one-off plan that the user
+  agreed to counts when it names this skill. The caller names the workflow and
+  its source, and forwards the user's request and exact target. In its
+  `delivery` workflow, the limits for `task-delivery` apply. Accept no other
+  new caller.
 - Do not edit the reviewed worktree, stage, commit, push, switch branches,
   run `git worktree` as the reviewer, comment, submit reviews, resolve threads,
   or mutate remote state. The exceptions are writing the `--report` file at a

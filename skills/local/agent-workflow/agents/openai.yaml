@@ -1,0 +1,6 @@
+interface:
+  display_name: "Agent Workflow"
+  short_description: "Run a named workflow, such as delivery of an issue or Work Item"
+
+policy:
+  allow_implicit_invocation: false

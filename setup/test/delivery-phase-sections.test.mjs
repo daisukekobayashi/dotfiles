@@ -643,7 +643,8 @@ test("every selection the instructions write resolves, and so do the links in th
     if (text.includes("read-sections.mjs")) users.add(owner);
     for (const [, item] of text.matchAll(/"((?:SKILL|references\/[a-z0-9-]+)\.md#[^"\n]+)"/g)) {
       // The launch section belongs to each reviewer; other selections name the skill they are in.
-      const skills = item === "SKILL.md#Run the Reviewer" ? reviewers : [owner];
+      // agent-workflow reads only delivery-common this way.
+      const skills = item === "SKILL.md#Run the Reviewer" ? reviewers : [owner === "agent-workflow" ? "delivery-common" : owner];
       for (const skill of skills) {
         found.push(`${skill}:${item}`);
         const { status: code, stdout, stderr } = run(path.join(local, skill), item);
@@ -657,7 +658,7 @@ test("every selection the instructions write resolves, and so do the links in th
       assert.equal(code, 0, `${command}: ${stderr}`);
     }
   }
-  assert.deepEqual([...users].sort(), ["delivery-common", "evaluate-skill"]);
+  assert.deepEqual([...users].sort(), ["agent-workflow", "delivery-common", "evaluate-skill"]);
   for (const expected of [...reviewers.map((skill) => `${skill}:SKILL.md#Run the Reviewer`),
     "delivery-common:references/report-handoff.md#Review block", "evaluate-skill:references/execution.md#Prepare and run"]) {
     assert.ok(found.includes(expected), expected);

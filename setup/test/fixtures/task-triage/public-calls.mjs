@@ -69,7 +69,8 @@ export function catalog(provider, both, arm) {
     if (name === "task-delivery") return selected.map(n => n.replace("-triage", "-delivery"));
     if (name === "task-start") return selected.map(n => n.replace("-triage", "-start"));
     if (name === "task-spec-review") return selected.map(n => n.replace("-triage", "-review"));
-    return name === "github-common" ? [] : name;
+    // These recorded catalogs predate agent-workflow (#658).
+    return ["github-common", "agent-workflow"].includes(name) ? [] : name;
   }).sort();
   for (const name of names) {
     if (Object.hasOwn(previous, name) && (arm === "current" || !name.endsWith("-triage"))) {

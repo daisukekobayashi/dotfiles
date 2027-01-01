@@ -249,6 +249,8 @@ Codex のモデル ID が不明でも、確認済みの provider で系列を判
 ユーザーやリポジトリが hosted review を毎回要求する場合は、その指示を優先します。Claude Code では
 `/task-delivery GitHub issues 12 36`、Codex では `$task-delivery GitHub issues 12 36` のように
 呼び出します。前提スキルを揃えるには `base,github` を使います。
+同じデリバリーを `/agent-workflow delivery 12` のように
+[名前を指定したワークフロー](skill-composition.ja.md#ユーザーがワークフローを指定する場合)としても実行できます。前提は同じです。
 どちらのホストも `change-review` と `change-adversarial-review` スキルを使い、
 それぞれ現在のホストの新しい subagent で実行して独立性の低下を報告します。
 Claude Code での導入済み Codex plugin の `task` ランタイムなど、
@@ -295,7 +297,7 @@ sensitive path を対象外にしたり、material やセキュリティの基�
 delivery フローでは、変更のリスク tier が High のとき、
 または diff が sensitive path に触れるときに3番目のローカルレビューとして実行します。
 リポジトリはルートの `AGENTS.md` の `## Delivery sensitive paths` セクションで、
-既定の sensitive path を追加または除外できます。このリポジトリは、エージェントの権限を与える、制限する、またはゲートするファイル（commit、push、merge、cleanup、リモートへの書き込みの承認、読み取り専用の制限、コードの実行、permission、allowlist、hook のルール、tier とセキュリティレビューの選択）と、エージェントの設定をインストールするか、リモートのコンテンツを取得または実行する setup コードだけを sensitive に残します。ルートの `SECURITY.md` は公開リポジトリの読者を攻撃者に、個人情報を資産に挙げ、ルートの `REVIEW.md` はその情報の公開や、`exclude` エントリに一致し `add` エントリに一致しないファイルへの新しい権限ルールの追加を material な欠陥とします。
+既定の sensitive path を追加または除外できます。`.agents/workflows/` のプロジェクト用ワークフローは agent instruction files として既定で sensitive になり、同じセクションで除外できます。このリポジトリは、エージェントの権限を与える、制限する、またはゲートするファイル（commit、push、merge、cleanup、リモートへの書き込みの承認、読み取り専用の制限、コードの実行、permission、allowlist、hook のルール、tier とセキュリティレビューの選択）と、エージェントの設定をインストールするか、リモートのコンテンツを取得または実行する setup コードだけを sensitive に残します。ルートの `SECURITY.md` は公開リポジトリの読者を攻撃者に、個人情報を資産に挙げ、ルートの `REVIEW.md` はその情報の公開や、`exclude` エントリに一致し `add` エントリに一致しないファイルへの新しい権限ルールの追加を material な欠陥とします。
 `delivery-common` のリスク tier（Low、Medium、High）は作者ではなく変更から決まり、
 tier ごとの1つの表でレビューの量を決めます。preflight の深さ、ローカルレビューの reviewer と
 ラウンド上限、hosted レビューのラウンド数、マージと cleanup の確認をまとめるかどうか、
@@ -440,7 +442,8 @@ delivery 以外のスキルも使うため、スクリプトを呼ぶスキル�
 `skills/local/triage-common/scripts/` にあります。両方のプロバイダー profile に
 含まれるため、[単体で動く3つのスキル](#単体で動く読み取り系スキル)が `base` なしで
 実行できます。`task-create`、`task-delivery`、`task-spec-review`、`task-start`、
-`task-triage`、`pr-create`、`pr-publish`、`pr-review`、`worktree-cleanup` が、
+`task-triage`、`pr-create`、`pr-publish`、`pr-review`、`worktree-cleanup` と
+`agent-workflow` の `delivery` が、
 最初にサービスへ接続する前、再開時、対象の変更後に実行します。作業場所の remote、
 導入済みのガイド、profile または bundle の記録を読み、結果を1つの JSON で出力します。
 `resolved` ならサービス、リポジトリ、ガイドを示し（終了コード 0）、それ以外は `ask`、
@@ -839,7 +842,7 @@ ADR 0001 の残りは子 issue で管理しています。
 指定された delivery のステップ以外では、ユーザーによる明示起動に限定します。
 Codex は `policy.allow_implicit_invocation: false` を維持します。
 Claude Code では、`arena`・`blast-radius`・`evaluate-skill`・`benchmark-checklist` から
-`disable-model-invocation` を外し、ユーザーが明示依頼した `task-delivery` の対象ステップで起動できるようにします。
+`disable-model-invocation` を外し、ユーザーが明示依頼した `task-delivery` の対象ステップ、またはそれらを手順に挙げた `agent-workflow` のワークフローで起動できるようにします。
 description と本文冒頭の条件で対象を限定します。他の skill には
 `disable-model-invocation: true` を設定します。
 Codex では `$skill-name`、Claude Code では `/skill-name` で呼び出します。
@@ -979,7 +982,7 @@ not adopted、deferred（昇格させる根拠を併記）です。採用済み�
 GitHub workflow skill:
 
 - `skills/local/` 配下の自作 GitHub issue, pull request, AI review, merge cleanup skill
-- `task-delivery`、`worktree-cleanup`、`pr-publish`、`pr-create`、`pr-review`、`task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
+- `task-delivery`、`agent-workflow`、`worktree-cleanup`、`pr-publish`、`pr-create`、`pr-review`、`task-create`、`task-spec-review`、`task-triage`、`task-start` と各入口で使う GitHub の資料 `github-common`
 - [Triage レンズ](#triage-レンズ) 用の `triage-common`
 
 Azure DevOps provider profile では, GitHub の `issue` skill に相当するものを `work-item` skill として扱います.
@@ -1026,6 +1029,7 @@ Azure DevOps workflow skill:
 - `triage-common`
 - `task-start`
 - `task-delivery`
+- `agent-workflow`
 - `pr-create`
 - `pr-publish`
 - `pr-review`
@@ -1069,6 +1073,7 @@ GitHub と Azure DevOps の workflow 対応:
 | `task-triage` | `task-triage` |
 | `task-start` | `task-start` |
 | `task-delivery` | `task-delivery` |
+| `agent-workflow` | `agent-workflow` |
 | `pr-create` | `pr-create` |
 | `pr-publish` | `pr-publish` |
 | `pr-review` | `pr-review` |

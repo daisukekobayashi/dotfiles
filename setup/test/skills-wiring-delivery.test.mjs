@@ -2428,7 +2428,7 @@ test("delivery preflight runs architect, then arena at High tier, as registered 
   const arenaFrontmatter = arenaSkill.match(/^---\n([\s\S]*?)\n---/)[1];
   assert.match(await readText(path.join(arenaRoot, "agents", "openai.yaml")), /^policy:\n  allow_implicit_invocation: false$/m);
   assert.doesNotMatch(arenaFrontmatter, /disable-model-invocation/);
-  assert.match(arenaFrontmatter, /^description: Use only when explicitly invoked with `\$arena` .*, or as the High-tier design preflight step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items\.$/m);
+  assert.match(arenaFrontmatter, /^description: Use only when explicitly invoked with `\$arena` .*, or as the High-tier design preflight step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items\. Also as a step of an `agent-workflow` workflow that the user explicitly requested\.$/m);
   assert.match(flat(arenaSkill), /Run only when the user explicitly invokes `arena`, such as `\$arena` in Codex or `\/arena` in Claude Code, or through the user's explicit request for the full `task-delivery` workflow for named issues or Work Items, as its High-tier design preflight step\. A caller must forward that request and exact target; a generic comparison request or a skill reference alone does not activate this workflow\./);
 });
 

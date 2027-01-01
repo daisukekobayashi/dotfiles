@@ -1,6 +1,6 @@
 ---
 name: change-review
-description: Use only when explicitly invoked with `$change-review` to review a repository change, branch, worktree, commit, pull request, or issue for material defects before shipping, or as the normal local review phase of an explicitly user-requested `task-delivery` workflow for named issues or Work Items.
+description: Use only when explicitly invoked with `$change-review` to review a repository change, branch, worktree, commit, pull request, or issue for material defects before shipping, or as the normal local review phase of an explicitly user-requested `task-delivery` workflow for named issues or Work Items. Also as a step of an `agent-workflow` workflow that the user explicitly requested.
 ---
 
 # Change Review
@@ -194,6 +194,12 @@ that the change was proven correct.
 - Run only when explicitly invoked, directly or through the user's explicit
   request for the full `task-delivery` workflow for named issues or Work Items. A
   caller must forward that request and exact target; a skill reference alone is insufficient.
+- An `agent-workflow` workflow that the user explicitly requested may also call
+  this skill when that workflow lists it as a step. A one-off plan that the user
+  agreed to counts when it names this skill. The caller names the workflow and
+  its source, and forwards the user's request and exact target. In its
+  `delivery` workflow, the limits for `task-delivery` apply. Accept no other
+  new caller.
 - Do not edit, stage, commit, push, switch branches, create worktrees, comment,
   submit reviews, resolve threads, or mutate remote state. The one exception is
   writing the `--report` file at a path that

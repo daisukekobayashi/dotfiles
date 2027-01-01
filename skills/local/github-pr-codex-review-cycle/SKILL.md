@@ -1,6 +1,6 @@
 ---
 name: github-pr-codex-review-cycle
-description: Use only when the user explicitly invokes `$github-pr-codex-review-cycle`, names `github-pr-codex-review-cycle`, or requests the full `task-delivery` workflow for named GitHub issues.
+description: Use only when the user explicitly invokes `$github-pr-codex-review-cycle`, names `github-pr-codex-review-cycle`, or requests the full `task-delivery` workflow for named GitHub issues. Also as a step of an `agent-workflow` workflow that the user explicitly requested.
 ---
 
 # GitHub PR Codex Review Cycle
@@ -32,6 +32,14 @@ This skill is not for:
 - force pushing, rebasing, amending, or history rewriting
 
 ## Approval Model
+
+An `agent-workflow` workflow that the user explicitly requested may also call
+this skill when that workflow lists it as a step. A one-off plan that the user
+agreed to counts when it names this skill. The caller names the workflow and
+its source, and forwards the user's request and exact target. In its
+`delivery` workflow, the limits for `task-delivery` apply. Accept no other
+new caller. Such a call selects this cycle and its approvals below, on GitHub
+only.
 
 An explicit invocation of this cycle, or an explicit request for the full
 `task-delivery` workflow for named GitHub issues, selects this cycle on the

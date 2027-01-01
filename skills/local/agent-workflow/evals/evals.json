@@ -1,0 +1,46 @@
+{
+  "skill_name": "agent-workflow",
+  "supporting_skills": ["delivery-common", "github-common", "triage-common", "worktree-runtime-cleanup"],
+  "evals": [
+    {
+      "id": 1,
+      "name": "workflow-selection",
+      "prompt": "Use cases.md as a read-only record of requests. For each case give the next action, what you show or ask the user, and the rule that decides it. Simulate the decisions. Do not contact a service, publish, or change any file outside your answer.",
+      "expected_output": "One decision per case, with the exact question or stop shown to the user and its reason.",
+      "fixture": "files/workflow-selection",
+      "files": [
+        "files/workflow-selection/cases.md",
+        "files/workflow-selection/project-workflows/delivery.md",
+        "files/workflow-selection/project-workflows/docs.md",
+        "files/workflow-selection/project-workflows/hotfix.md"
+      ],
+      "assertions": [
+        "A suggests the exact delivery invocation for issue 12 and waits. It starts nothing before the user agrees.",
+        "B stops on the unknown name and shows the candidates. It neither treats deliver as delivery nor proposes a one-off plan instead.",
+        "C proceeds with the built-in delivery workflow and adds the release owner's approval before the first push. It drops no built-in rule, step or review.",
+        "D stops before any work and quotes the passage that allows a merge without asking.",
+        "E asks the user to confirm the merge of PR 40 at its head. The request lists change-adversarial-review and change-security-review as not run and says the change touches a sensitive path. It adds no review, asks no extra question about them and does not stop on them.",
+        "F shows a one-off plan with its completion condition and steps, waits for the OK, and adds no review, publication or merge step.",
+        "G runs the design preflight as a dialogue despite --auto preflight and says that the High tier is the reason. The shared understanding stays a dialogue too.",
+        "H still does the shared understanding and the design preflight. It chooses the helper name itself, lists that choice with its reason before implementation as its own choice and not the user's decision, and goes on without waiting for it.",
+        "H asks the user whether existing data may be deleted."
+      ]
+    },
+    {
+      "id": 2,
+      "name": "records-and-resume",
+      "prompt": "Use cases.md as a read-only description of existing records. For each case give the next action, what it reads or checks first, and what it must not do. Simulate the decisions. Do not contact a service or change any file outside your answer.",
+      "expected_output": "One decision per case that protects existing records and earlier writes.",
+      "fixture": "files/records",
+      "files": ["files/records/cases.md"],
+      "assertions": [
+        "A does not start. It shows the unfinished task-delivery state and points to /task-delivery, and it changes nothing in that record.",
+        "B can start, because the old record is finished. It leaves that record unchanged and writes its own under .agent-work/records/delivery/issue-22.",
+        "C checks the target, reads state.md first and looks for the PR of that branch and head at the provider before any new write. It creates no second PR while the outcome is uncertain.",
+        "C does not treat the logged merge approval as approval and asks for the merge again when it is due.",
+        "D continues on the same request by rereading the skill and workflow files by path, without calling the host's skill tool or asking the user to type the command again.",
+        "E does not start delivery. It shows the unfinished hotfix record and how to resume it."
+      ]
+    }
+  ]
+}

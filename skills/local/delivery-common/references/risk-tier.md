@@ -65,7 +65,8 @@ catch-all owner:
 - authentication, authorization, secret, and credential handling
 - install, setup, and bootstrap scripts
 - agent permission, tool allowlist, and hook configuration
-- agent instruction files: skills, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`
+- agent instruction files: skills, project workflows in `.agents/workflows/`,
+  `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`
 
 The base root `AGENTS.md` section `## Delivery sensitive paths` takes
 `add <pattern>` and `exclude <pattern> from <default>` entries with

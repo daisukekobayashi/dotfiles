@@ -60,6 +60,7 @@ matches and no `add` entry matches is a `REVIEW.md` failure.
 - add `skills/local/principle-prove-it-works/SKILL.md`
 - add `skills/local/verification-audit/SKILL.md`
 - add `skills/local/*-delivery/SKILL.md`
+- add `skills/local/agent-workflow/**`
 - add `skills/local/task-delivery/evals/evals.json`
 - add `skills/local/worktree-cleanup/SKILL.md`
 - add `skills/local/worktree-runtime-cleanup/SKILL.md`
