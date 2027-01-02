@@ -18,7 +18,8 @@ const run = (args, input) => spawnSync(process.execPath, [script, ...args], {
 // Each fixture is replayable by hand:
 //   node skills/local/delivery-common/scripts/resolve-tier-procedure.mjs -- setup/test/fixtures/tier-procedure/<case>.state.json
 // <case>.expect.json holds the exit status and, for a printed result, the
-// output members the case pins; members it leaves out are not compared.
+// output members the case pins; members it leaves out are not compared. For
+// exit 2 it may pin the exact stderr, to prove the reason.
 const cases = readdirSync(fixtures)
   .filter((name) => name.endsWith(".state.json"))
   .map((name) => name.slice(0, -".state.json".length))
@@ -53,6 +54,7 @@ for (const name of cases) {
       if (expected.status === 2) {
         assert.equal(result.stdout, "");
         assert.match(result.stderr, /^resolve-tier-procedure: /);
+        if (expected.stderr !== undefined) assert.equal(result.stderr, expected.stderr);
         continue;
       }
       const output = JSON.parse(result.stdout);

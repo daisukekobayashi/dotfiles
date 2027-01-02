@@ -57,7 +57,10 @@
 //                    "extraLocalReviewRounds": N, "extraHostedReviewRounds": N}
 //                   the limits from the user's own messages, integers >= 0;
 //                   a limit applies only when lower than the tier's count, and
-//                   the extra rounds are extensions the user approved.
+//                   the extra rounds are extensions the user approved. A
+//                   local or hosted limit that its extra rounds raise above
+//                   Number.MAX_SAFE_INTEGER is invalid input, never a rounded
+//                   limit, even when hostedRoundsSpent is null.
 //
 // Rules applied:
 // - A "low" entry without "lowCheck": "confirmed" counts as "medium".
@@ -280,8 +283,10 @@ export function readState(state, { matching = false } = {}) {
 const applied = ({ tier, lowCheck }) => (tier === "low" && lowCheck !== "confirmed" ? "medium" : tier);
 const heavier = (a, b) => (TIERS.indexOf(a) >= TIERS.indexOf(b) ? a : b);
 
-function limitOf(tierCount, userLimit, extra) {
-  return (userLimit !== null && userLimit < tierCount ? userLimit : tierCount) + extra;
+function limitOf(tierCount, userLimit, extra, where) {
+  const limit = (userLimit !== null && userLimit < tierCount ? userLimit : tierCount) + extra;
+  if (!Number.isSafeInteger(limit)) fail(`${where} raises the round limit above ${Number.MAX_SAFE_INTEGER}`);
+  return limit;
 }
 
 export function resolve(input) {
@@ -338,13 +343,15 @@ export function resolve(input) {
   const reviewedFull = new Set(state.rounds.flatMap((round) => round.fullReviews));
   const owedFullReviews = state.head === null ? [] : localReviewers.filter((name) => !reviewedFull.has(name));
 
-  const localLimit = limitOf(row.localReviewRounds, state.userLimits.localReviewRounds, state.userLimits.extraLocalReviewRounds);
+  const localLimit = limitOf(row.localReviewRounds, state.userLimits.localReviewRounds, state.userLimits.extraLocalReviewRounds,
+    "state.userLimits.extraLocalReviewRounds");
   const localRounds = {
     spent: state.rounds.length,
     limit: localLimit,
     remaining: Math.max(0, localLimit - state.rounds.length),
   };
-  const hostedLimit = limitOf(row.hostedReviewRounds, state.userLimits.hostedReviewRounds, state.userLimits.extraHostedReviewRounds);
+  const hostedLimit = limitOf(row.hostedReviewRounds, state.userLimits.hostedReviewRounds, state.userLimits.extraHostedReviewRounds,
+    "state.userLimits.extraHostedReviewRounds");
   const hostedRounds = {
     spent: state.hostedRoundsSpent,
     limit: hostedLimit,
