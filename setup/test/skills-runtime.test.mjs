@@ -1773,7 +1773,7 @@ const inPlaceChanges = {
   "rewrites a file with the same content": 'printf helper > "${dir}/shared-helper/SKILL.md"',
   "adds a file": 'printf extra > "${dir}/shared-helper/extra.md"',
   "rewrites a nested file": 'printf later > "${dir}/shared-helper/scripts/run.sh"',
-  "changes a file's permissions": 'chmod 600 "${dir}/shared-helper/SKILL.md"',
+  "changes a file's permissions": 'chmod 700 "${dir}/shared-helper/SKILL.md"',
 };
 
 for (const [label, command] of Object.entries(inPlaceChanges)) {
