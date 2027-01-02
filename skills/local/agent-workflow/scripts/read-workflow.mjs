@@ -71,8 +71,8 @@ function git(base, ...args) {
   throw new Error(`git ${args[0]} failed: ${result.stderr.toString().split("\n")[0]}`);
 }
 
-// True only when the object is absent, not damaged, and the base lacks nothing
-// but objects that a partial clone's remote promised to send.
+// True only when Git does not find the object, whatever its exit code, and the
+// base lacks nothing but objects that a partial clone's remote promised to send.
 function notDownloaded(base, args) {
   let object = args.at(-1);
   if (args[0] === "ls-tree") {
@@ -81,7 +81,7 @@ function notDownloaded(base, args) {
       object = lookUp("rev-parse", "--verify", "--quiet", `${object}:${folder}`) ?? object;
     }
   }
-  if (run(["cat-file", "-e", object]).status !== 1) return false;
+  if (run(["cat-file", "-e", object]).status === 0) return false;
   try { // Slow in a large clone, and only used after a failure.
     return run(["rev-list", "--quiet", "--objects", "--no-walk", "--exclude-promisor-objects", base], 60000).status === 0;
   } catch {

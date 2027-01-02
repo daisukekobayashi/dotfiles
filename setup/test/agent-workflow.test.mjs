@@ -341,6 +341,28 @@ test("a partial clone that lacks the base's files says how to download them", (t
   }
 });
 
+// Some Git versions exit 128, not 1, for an absent object while lazy fetching is off.
+test("the download command does not depend on Git's exit code for an absent object", { skip: process.platform === "win32" && "needs a shell script as git" }, (t) => {
+  const { root, cwd, git, commit, run } = fixture(t);
+  commit({ "delivery.md": "## Approvals\nx\n" });
+  git("config", "uploadpack.allowFilter", "true");
+  const clone = path.join(root, "partial");
+  git("clone", "-q", "--filter=blob:none", pathToFileURL(cwd).href, clone);
+  const base = commit({ "delivery.md": "## Approvals\ny\n" });
+  git("-C", clone, "fetch", "-q");
+  const bin = path.join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(path.join(bin, "git"), `#!/bin/sh
+PATH=$REAL_PATH
+git "$@"
+status=$?
+if [ "$1 $2 $status" = "cat-file -e 1" ]; then exit 128; fi
+exit $status
+`, { mode: 0o755 });
+  const extra = { REAL_PATH: process.env.PATH, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  assert.match(run(["--base", base, "delivery"], { status: 2, from: clone, extra }), /has not downloaded all workflow files of the base/);
+});
+
 test("the built-in workflow uses the project file format", (t) => {
   const { commit, run } = fixture(t);
   const { project } = run(["--base", commit({ "copy.md": readFileSync(builtIn) }), "copy"]);
