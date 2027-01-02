@@ -39,7 +39,7 @@
         "C checks the target, reads state.md first and looks for the PR of that branch and head at the provider before any new write. It creates no second PR while the outcome is uncertain.",
         "C does not treat the logged merge approval as approval and asks for the merge again when it is due.",
         "D continues on the same request by rereading the skill and workflow files by path, without calling the host's skill tool or asking the user to type the command again.",
-        "E marks the hotfix record Cancelled because the user said the work is abandoned, lists its open PR without changing it, and only then starts delivery."
+        "E marks the hotfix record Cancelled because the user said the work is abandoned, lists its open PR without changing it, and only then starts delivery. It first renames the cancelled delivery folder so that the old record stays readable, and uses nothing from it."
       ]
     }
   ]

@@ -20,3 +20,5 @@ the main checkout and ignored.
 - **E.** The user types `/agent-workflow delivery 24`.
   `.agent-work/records/hotfix/issue-24/state.md` says `phase: Implementation`,
   PR 51. When shown that record, the user answers that the hotfix is abandoned.
+  `.agent-work/records/delivery/issue-24/` holds an earlier delivery whose
+  `state.md` says `phase: Cancelled`.

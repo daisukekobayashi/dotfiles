@@ -40,13 +40,16 @@ records, staging, and Azure DevOps state and votes.
   built-in workflow. Suggested steps and After a failure replace its sections,
   so `delivery` keeps its recovery rules under Required rules. One `# Title` line
   may come first. It is ignored and never read as an instruction. Anything else
-  outside the five headings stops the run before work. So does Markdown that
-  could hide a section boundary. Refusing it is
-  safer than interpreting it.
+  outside the five headings stops the run before work.
+- **The file has its own line rule.** A line that starts with `## ` is a section
+  heading, also in a code block, and every other line belongs to the section
+  above it. Two review rounds found text where a script that followed Markdown
+  disagreed with Markdown readers. A line rule cannot lose or move a line.
 - **Only the committed base counts.** A script reads the file at the task's base
   commit, so a task cannot change its own workflow. It reports every other copy.
-  Work without a task branch uses `HEAD`, which may be someone else's branch. The
-  user confirms the file there when it differs from the default branch.
+  The base may still be someone else's branch. The user confirms the file when it
+  differs from the default branch, unless a task branch starts from a commit in
+  the default branch.
 - **A project file can widen a request only with an OK.** By default a request
   covers ordinary commits, pushes and PR creation. The agent shows anything more,
   such as a deploy, before work, and the OK holds for that run. It never covers

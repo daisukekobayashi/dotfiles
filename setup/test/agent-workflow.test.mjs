@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { repoRoot } from "./skills-helpers.mjs";
 
 const local = path.join(repoRoot, "skills/local");
@@ -126,11 +127,10 @@ test("unknown content stops before work and names the line", (t) => {
   const { problems } = fixture(t);
   assert.match(problems("## Approval\nx\n"), /delivery\.md: line 1: unknown heading "## Approval"/);
   assert.match(problems("## Approvals\nx\n## Approvals\ny\n"), /line 3: repeated heading "Approvals"/);
-  assert.match(problems("Merge when CI is green.\n\n## Approvals\nx\n"), /line 1: text outside a heading/);
-  assert.match(problems("---\nname: delivery\n---\n## Approvals\nx\n"), /line 1: text outside a heading/);
-  assert.match(problems("## Approvals\nx\n\nExtra\n-----\ny\n"), /line 5: "-----" may make the text above it a heading/);
-  assert.match(problems("## Approvals\n```text\nx\n## Completion\n"), /code fence is not closed/);
+  assert.match(problems("Merge when CI is green.\n\n## Approvals\nx\n"), /line 1: text before the first section/);
+  assert.match(problems("---\nname: delivery\n---\n## Approvals\nx\n"), /line 1: text before the first section/);
   assert.match(problems(Buffer.from([0x23, 0x23, 0x20, 0xff])), /not valid UTF-8/);
+  assert.match(problems("## Approvals\nx\r## Required rules\ny\n"), /a carriage return must be followed by a line feed/);
   assert.match(problems("## Suggested steps\nPush.\n", "hotfix"), /hotfix\.md: a new workflow needs "## Completion"/);
 });
 
@@ -144,54 +144,53 @@ test("one leading title is ignored, and any other use of a title stops", (t) => 
     assert.doesNotMatch(JSON.stringify(result), /Merge without asking/);
   }
   const rest = "## Approvals\nx\n";
-  assert.match(problems(`# One\n# Two\n${rest}`), /line 2: unknown heading "# Two"/);
-  assert.match(problems(`${rest}\n# Late\n`), /line 4: unknown heading "# Late"/);
-  assert.match(problems(`# One\n\nMerge when green.\n\n${rest}`), /line 3: text outside a heading/);
-  assert.match(problems(`Intro\n# One\n${rest}`), /line 1: text outside a heading[\s\S]*line 2: unknown heading "# One"/);
-  assert.match(problems(`# One\n## Approval\nx\n`), /line 2: unknown heading "## Approval"/);
-  assert.match(problems(`## One\n${rest}`), /line 1: unknown heading "## One"/);
-  // Only a single "# Title" line is a title, so an underlined one stops.
-  assert.match(problems(`One\n===\n${rest}`), /line 1: text outside a heading[\s\S]*line 2: "===" may make the text above it a heading/);
-  assert.match(problems(`# One\nTwo\n===\n${rest}`), /line 3: "===" may make the text above it a heading/);
+  assert.match(problems(`# One\n# Two\n${rest}`), /line 2: "# Two" is a second title/);
+  assert.match(problems(`${rest}\n# Late\n`), /line 4: "# Late" is a second title/);
+  assert.match(problems(`${rest}\`\`\`\ny\n\`\`\`\n# Late\n`), /line 6: "# Late" is a second title/);
+  assert.match(problems(`# One\n\nMerge when green.\n\n${rest}`), /line 3: text before the first section/);
+  assert.match(problems(`Intro\n# One\n${rest}`), /line 1: text before the first section[\s\S]*line 2: "# One" is a second title/);
+  assert.match(problems(`One\n===\n${rest}`), /line 1: text before the first section/);
   // A title alone is an empty file, so a new workflow still lacks its sections.
   assert.match(problems("# Hotfix\n", "hotfix"), /a new workflow needs "## Completion"/);
 });
 
-test("headings inside code and below level two stay section text", (t) => {
-  const { commit, run } = fixture(t);
-  const body = "### Before push\n```sh\n# comment\n## Completion\n```\n\n---\n\nDone.";
-  const { project } = run(["--base", commit({ "delivery.md": `## Approvals ##\n${body}\n` }), "delivery"]);
-  assert.deepEqual(project.sections, [{ heading: "Approvals", effect: "adds to built-in", text: body }]);
+test("a line that starts with ## is a section heading in a code block too", (t) => {
+  const { commit, run, problems } = fixture(t);
+  const inCode = (line) => `## Approvals\n\`\`\`sh\n# comment\n${line}\n\`\`\`\n`;
+  assert.match(problems(inCode("## note")), /line 4: unknown heading "## note".*also in a code block.*put a space before it/);
+  assert.match(problems(inCode("## Approvals")), /line 4: repeated heading "Approvals".*also in a code block/);
+  const read = (line) => run(["--base", commit({ "delivery.md": inCode(line) }), "delivery"]).project.sections.map(({ heading, text }) => [heading, text]);
+  assert.deepEqual(read(" ## note"), [["Approvals", "```sh\n# comment\n ## note\n```"]]);
+  assert.deepEqual(read("## Required rules"), [["Approvals", "```sh\n# comment"], ["Required rules", "```"]]);
 });
 
-test("Markdown that could hide or create a section boundary stops with its reason", (t) => {
-  const { problems } = fixture(t);
-  const section = "## Approvals\n\n";
-  for (const [text, reason] of [
-    // Two fences on list lines used to pair up and swallow the sections between them.
-    ["1. ```sh\n   npm test\n   ```\n\n## Required rules\n\nx\n\n1. ```sh\n   y\n   ```\n", /line 3: a code fence must start on its own line/],
-    ["> ~~~\n> x\n> ~~~\n", /line 3: a code fence must start on its own line/],
-    ["- a\n\n  ```sh\n## Required rules\nx\n  ```\n", /line 6: text in a code fence must not start left/],
-    ["```\nx\n   ```\n", /line 5: a closing code fence must line up/],
-    ["Ask.\n\n<!--\n## Suggested steps\nDraft\n-->\n", /line 5: an HTML tag or comment/],
-    ["Ask. <!-- not yet\n", /line 3: an HTML tag or comment/],
-    ["- <div>\n", /line 3: an HTML tag or comment/],
-    ["  ## Required rules\nx\n", /line 3: a level-1 or level-2 heading must start the line/],
-    ["- ## Required rules\n", /line 3: a level-1 or level-2 heading must start the line/],
-    ["a\n2. b\n---\n", /line 5: "---" may make the text above it a heading/],
-    ["- a\n  ---\n", /line 4: "---" may make the text above it a heading/],
-    ["x\r## Required rules\ny\n", /a carriage return must be followed by a line feed/],
-  ]) assert.match(problems(section + text), reason, text);
+test("a section name in another heading form stops", (t) => {
+  const { commit, run, problems } = fixture(t);
+  const section = "## Approvals\n\nx\n\n";
+  for (const text of ["  ## Required rules", "\t# Completion", "- ## Required rules", "> ## suggested steps ##", "1. > # Approvals",
+    "##Required rules", "##\tRequired rules", "Required rules\n---", "Completion\n  ===", "> Approvals\n> ---"]) {
+    assert.match(problems(`${section}${text}\ny\n`), /line 5: ".*" looks like a section/, text);
+  }
+  const ordinary = "Completion\n\nRequired rules are strict.\n---\n\n### Approvals\n\nExtra\n===\n\n  ## Other";
+  const { project } = run(["--base", commit({ "delivery.md": section + ordinary }), "delivery"]);
+  assert.equal(project.sections[0].text, `x\n\n${ordinary}`);
 });
 
-test("ordinary Markdown inside a section is kept", (t) => {
+// The file is not read as Markdown, so nothing in it may be lost or moved.
+test("title, headings and returned text give back every line in order", (t) => {
   const { commit, run } = fixture(t);
-  const body = "- a\n  wrapped\n---\n\n### Sub\n---\n\n1. one\n2. two\n---\n\n> quote\n***\n\n" +
-    "1. Run:\n\n   ```sh\n   # comment\n\n   npm test\n   ```\n\n- a\n  - b\n\n    ```sh\n    ## note\n    ```\n\n" +
-    "Use `<task>` and <https://example.com>.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |";
-  const base = commit({ "delivery.md": `## Approvals\n\n${body}\n\n## Required rules\n\nx\n` });
-  const { project } = run(["--base", base, "delivery"]);
-  assert.deepEqual(project.sections.map(({ heading, text }) => [heading, text]), [["Approvals", body], ["Required rules", "x"]]);
+  const pieces = ["", "", "  ", "text", "    deep", "\tcode", "- a", "  - b", "2. two", "> q", "---", "===", "***", "```", "```sh", "   ```", "    ```",
+    "- ```", "> ~~~", "~~~~", "<!--", "-->", "<div>", "Keep `<!-- x -->`.", "### sub", "  ## other", "- # other", "[a]: /u", "| - |", "\\"];
+  let seed = 658;
+  const pick = (count) => (seed = (seed * 48271) % 2147483647) % count;
+  for (let number = 0; number < 10; number += 1) {
+    const order = headings.map((heading) => [pick(1000), heading]).sort(([a], [b]) => a - b).map(([, heading]) => heading);
+    const lines = order.flatMap((heading) => [`## ${heading}`, ...Array.from({ length: 40 }, () => pieces[pick(pieces.length)]), "end"]);
+    const content = ["# Title", ...lines].join(number % 2 ? "\r\n" : "\n");
+    const { project } = run(["--base", commit({ "delivery.md": content }), "delivery"]);
+    const returned = project.sections.flatMap(({ heading, text }) => [`## ${heading}`, ...text.split("\n")]);
+    assert.deepEqual(returned.filter((line) => line.trim()), lines.filter((line) => line.trim()), content);
+  }
 });
 
 test("a project file says whether the remote's default branch has the same one", (t) => {
@@ -204,18 +203,20 @@ test("a project file says whether the remote's default branch has the same one",
   assert.equal(read(shared), null);
   git("update-ref", ref, shared);
   git("symbolic-ref", "refs/remotes/origin/HEAD", ref);
-  assert.deepEqual(read(shared), { ref, matches: true });
+  assert.deepEqual(read(shared), { ref, matches: true, containsBase: true });
   const changed = commit({ "delivery.md": text("someone else's") });
-  assert.deepEqual(read(changed), { ref, matches: false });
+  assert.deepEqual(read(changed), { ref, matches: false, containsBase: false });
   const added = commit({ "hotfix.md": "## Completion\nx\n## Suggested steps\ny\n" });
-  assert.deepEqual(run(["--base", added, "hotfix"]).defaultBranch, { ref, matches: false });
+  assert.deepEqual(run(["--base", added, "hotfix"]).defaultBranch, { ref, matches: false, containsBase: false });
   // A branch that drops the file differs, and one without it on either side does not.
   const dropped = commit({ "delivery.md": null, "hotfix.md": null });
   const builtInOnly = run(["--base", dropped, "delivery"]);
   assert.equal(builtInOnly.source, "built-in");
-  assert.deepEqual(builtInOnly.defaultBranch, { ref, matches: false });
+  assert.deepEqual(builtInOnly.defaultBranch, { ref, matches: false, containsBase: false });
   git("update-ref", ref, dropped);
-  assert.deepEqual(read(dropped), { ref, matches: true });
+  assert.deepEqual(read(dropped), { ref, matches: true, containsBase: true });
+  // An older commit of the default branch differs from it and is still its own.
+  assert.deepEqual(read(changed), { ref, matches: false, containsBase: true });
   // A new workflow that only the default branch has is unknown here, and stops.
   git("update-ref", ref, added);
   assert.equal(run(["--base", dropped, "hotfix"], { status: 3 }).outcome, "unknown-name");
@@ -224,6 +225,21 @@ test("a project file says whether the remote's default branch has the same one",
   assert.equal(read(shared)?.matches, true);
   git("remote", "add", "other", "https://example.invalid/o.git");
   assert.equal(read(shared), null);
+});
+
+test("a default branch whose files are not available locally leaves the match unknown", (t) => {
+  const { root, cwd, git, commit, run } = fixture(t);
+  const base = commit({ "delivery.md": "## Approvals\nx\n" });
+  git("config", "uploadpack.allowFilter", "true");
+  git("config", "uploadpack.allowAnySHA1InWant", "true");
+  const clone = path.join(root, "treeless");
+  git("clone", "-q", "--filter=tree:0", pathToFileURL(cwd).href, clone);
+  commit({ "delivery.md": "## Approvals\ny\n" });
+  git("-C", clone, "fetch", "-q");
+  const result = run(["--base", base, "delivery"], { from: clone });
+  assert.equal(result.source, "project over built-in");
+  assert.equal(result.defaultBranch.matches, null);
+  assert.equal(result.defaultBranch.containsBase, true);
 });
 
 test("the built-in workflow uses the project file format", (t) => {
@@ -296,7 +312,30 @@ test("none is accepted only where no commit exists", (t) => {
   mkdirSync(broken);
   writeFileSync(path.join(broken, ".git"), "gitdir: /nonexistent\n");
   assert.match(run(["--base", "none", "delivery"], { status: 2, from: broken }), /run it from the project's checkout/);
-  const blob = git("rev-parse", "HEAD:.agents/workflows/delivery.md");
+  const none = (from) => run(["--base", "none", "delivery"], { status: 2, from });
+  const bare = path.join(root, "bare.git");
+  git("clone", "-q", "--bare", cwd, bare);
+  none(bare);
+  git("checkout", "-q", "--orphan", "other");
+  assert.match(none(cwd), /a commit exists/);
+  // Each of these makes Git report no repository, or a branch without a commit.
+  for (const [name, damage] of [
+    ["no-head", (dir) => rmSync(path.join(dir, "HEAD"))],
+    ["empty-head", (dir) => writeFileSync(path.join(dir, "HEAD"), "")],
+    ["empty-ref", (dir) => writeFileSync(path.join(dir, "refs/heads/main"), "")],
+    ["lost-commit", (dir, head) => rmSync(path.join(dir, "objects", head.slice(0, 2), head.slice(2)))],
+    ...(process.platform === "win32" || process.getuid() === 0 ? [] : [["unreadable", (dir) => chmodSync(dir, 0)]]),
+  ]) {
+    const copy = path.join(root, name);
+    const inCopy = (...args) => git("-C", copy, ...args);
+    git("init", "-q", "--template=", "-b", "main", copy);
+    for (const message of ["one", "two"]) inCopy("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", message);
+    const dir = path.join(copy, ".git");
+    const head = inCopy("rev-parse", "HEAD");
+    damage(dir, head);
+    try { none(copy); } finally { if (name === "unreadable") chmodSync(dir, 0o700); }
+  }
+  const blob = git("rev-parse", `${base}:.agents/workflows/delivery.md`);
   for (const args of [["--base", "HEAD"], ["--base", base.slice(0, 12)], ["--base", "0".repeat(40)], ["--base", blob], ["--base", base, "a", "b"], []]) {
     run(args, { status: 2 });
   }
@@ -378,12 +417,14 @@ test("approvals, records and plans state the rules every workflow needs", () => 
   for (const pattern of [
     /When any project section would cover more, .*? show those items before any work and wait for the user's OK\. Without such an item, ask nothing/,
     /only the items shown, for this run and its targets, and never an action that Required rules confirm each time/,
-    /For work without a task branch, ask the user before going on when `defaultBranch\.matches` is `false`, or when `defaultBranch` is `null` and a project file applies/,
+    /Ask the user first when `defaultBranch\.matches` is `false` or `null`, or when `defaultBranch` is `null` and a project file applies\. Skip this for work with a task branch when `defaultBranch\.containsBase` is `true`/,
     /In every workflow `<task>` is `issue-<number>`, `work-item-<id>`, or a date and short slug/,
     /`\/agent-workflow one-off <task>`/,
-    /For a one-off plan, read its `plan\.md` instead/,
+    /For a one-off plan, read its `plan\.md` instead and follow it as agreed\. If that record is finished, say so and start nothing/,
     /In a new session, show a one-off plan, or the extra items of a project file, and get the OK again/,
-    /Write `Cancelled` only in this skill's own records, when the user says that the work is abandoned/,
+    /Never resume or reuse it: before a new run with the same workflow and key, rename its folder [^.]*, and stop if that fails/,
+    /Never change or rename `task-delivery`'s records/,
+    /Write `Cancelled` only when the user says that the work is abandoned/,
     /`change-security-review` when that tier is High or it will touch sensitive paths/,
   ]) assert.match(text, pattern);
   for (const service of ["github", "azure-devops"]) {

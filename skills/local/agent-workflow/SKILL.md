@@ -52,14 +52,13 @@ Read the whole `builtIn` file when there is one, then apply `project`:
 | Suggested steps | Replaces the built-in steps | Required |
 | After a failure | Replaces the built-in section | Optional; without it, stop and report |
 
-A section the project file leaves out keeps the built-in one. The rules in
-this file always apply, and so do a built-in workflow's Required rules and
-Approvals.
+A section the project file leaves out keeps the built-in one. This file's rules
+and a built-in workflow's Required rules and Approvals always apply.
 
-For work without a task branch, ask the user before going on when
-`defaultBranch.matches` is `false`, or when `defaultBranch` is `null` and a
-project file applies. The checkout may be someone else's branch, which can also
-drop the project's file.
+The base may be someone else's branch. Ask the user first when
+`defaultBranch.matches` is `false` or `null`, or when `defaultBranch` is `null`
+and a project file applies. Skip this for work with a task branch when
+`defaultBranch.containsBase` is `true`.
 
 Before any work, read the project sections for a contradiction: a passage that
 permits what these rules forbid, drops or weakens one, or counts it as met
@@ -109,8 +108,6 @@ its own rules for findings and for which code it covered. Where the steps
 include `change-security-review`, only the user may go on without it or accept
 a material finding it reports, and recovery follows
 [Select the security review](../delivery-common/references/risk-tier.md#select-the-security-review).
-A workflow that only pushes reaches no merge confirmation, so it never shows
-the list of reviews not run.
 
 ## Approvals
 
@@ -171,11 +168,12 @@ root, and in `task-delivery`'s root: `.worktrees/delivery-records/` in the main
 checkout, unless the user or repository names another. On an unfinished or
 unreadable record, do not start. Show its state and point to the entry that
 owns it, such as `/task-delivery`. If both roots hold one, ask the user. Only a
-record that says `Complete` or `Cancelled` is finished, and it does not block.
-Write `Cancelled` only in this skill's own records, when the user says that the
-work is abandoned. List what stays open outside, such as a branch or PR, and
-change none of it. Never change `task-delivery`'s records. `task-delivery` has no
-check in the other direction.
+record that says `Complete` or `Cancelled` is finished. It does not block. Never
+resume or reuse it: before a new run with the same workflow and key, rename its
+folder to an unused `<task>-ended-<date>[-<n>]`, and stop if that fails. Write
+`Cancelled` only when the user says that the work is abandoned. List what stays
+open outside, such as a PR, and change none. Never change or rename
+`task-delivery`'s records.
 
 **Resume.** After compaction in the same session, the user's request still
 holds. Reopen this file and the workflow's file by path, because the host's
@@ -185,7 +183,8 @@ names `agent-workflow` and the workflow again. A one-off plan is named as
 
 1. Read `state.md` first. Repeat the target check before any service access,
    and load the workflow at the recorded base. For a one-off plan, read its
-   `plan.md` instead and follow it as agreed.
+   `plan.md` instead and follow it as agreed. If that record is finished, say so
+   and start nothing.
 2. Compare the record with the actual state. Where they differ, the actual
    state holds. Stop if they cannot be reconciled.
 3. Settle every intent without an outcome before a new write, under
@@ -203,9 +202,8 @@ condition, steps, and each required rule above that its actions reach. A plan
 that publishes or merges code starts with the recommended reviews in it: those
 the [Tier procedure](../delivery-common/references/risk-tier.md#tier-procedure)
 lists for the tier you expect, and `change-security-review` when that tier is
-High or it will touch sensitive paths. The user may remove any of them before
-the OK. The OK covers the steps shown, including the skills they name. Show a
-changed plan again.
+High or it will touch sensitive paths. The user may remove any before the OK.
+The OK covers the steps shown and the skills they name. Show a changed plan again.
 
 Save the agreed text as `plan.md` in `.agent-work/records/one-off/<task>/`.
 Never save it as a workflow file.

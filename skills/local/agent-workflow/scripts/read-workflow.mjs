@@ -6,16 +6,17 @@
 // Run from the project's checkout. Project workflows are the regular files
 // .agents/workflows/<name>.md committed at --base. Every other copy, such as
 // an uncommitted or changed one, is listed under notUsed and never read as a
-// workflow. Use "none" only where no commit exists: outside Git or before the
-// first commit. Any other Git failure stops.
+// workflow. Use "none" only outside Git or before the first commit.
 //
-// A project file holds only these level-2 headings, each at most once:
-//   Completion, Required rules, Approvals, Suggested steps, After a failure
-// One "# Title" line may come first, before any other text. It is ignored and
-// never returned. Any other level-1 or level-2 heading, a title underlined with
-// "===", or text before the first section is invalid. An empty section counts as
-// omitted. A new name needs Completion and Suggested steps. Markdown that could
-// move a section boundary is refused instead of interpreted; see parse().
+// A project file is read line by line, not as Markdown:
+// - One first line "# Title" is ignored and not returned.
+// - A line that starts with "## " is a section heading, also in a code block:
+//   Completion, Required rules, Approvals, Suggested steps or After a failure,
+//   each at most once. Every other line belongs to the section above it.
+// - Another heading, text before the first section, a later "# " line outside a
+//   code block, and a section name in another heading form stop.
+// An empty section counts as omitted. A new name needs Completion and Suggested
+// steps.
 //
 // stdout JSON: outcome, base, candidates [{name, source}], notUsed
 // [{path, reason}] and, for a resolved name:
@@ -24,9 +25,10 @@
 //            as the caller's path names it, so links stay unresolved
 //   project  null, or {path, blob, sections: [{heading, effect, text}]}, where
 //            effect is "adds to built-in", "replaces built-in", or "defines"
-//   defaultBranch  null when Git does not know it, or {ref, matches}: whether
-//            the remote's default branch, as last fetched, has the same project
-//            file, or also has none
+//   defaultBranch  null when Git does not know the remote's default branch, or
+//            {ref, matches, containsBase} for it as last fetched: whether it has
+//            the same project file, or also none, and whether it contains the
+//            base. null means that local data cannot tell
 // Exit 0: resolved or listed. Exit 3: unknown-name or invalid-file, with
 // problems. Exit 2: invalid usage or a Git failure, and no result.
 
@@ -65,65 +67,74 @@ function git(...args) {
   return result.stdout;
 }
 
-// Exit 1 means that the name does not exist. Any other failure is an error.
+// A failure only means that nothing is known. Never read it as a fact.
 function lookUp(...args) {
   const result = run(args);
-  if (result.status === 1) return null;
-  if (result.status !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.toString().split("\n")[0]}`);
-  return result.stdout.toString().trim();
+  return result.status === 0 ? result.stdout.toString().trim() : null;
+}
+
+// True only when Git opens no repository here and no folder from here up has a
+// .git entry, readable or not.
+function outsideGit() {
+  if (process.env.GIT_DIR || run(["rev-parse", "--git-dir"]).status === 0) return false;
+  for (let folder = process.cwd(); ; folder = path.dirname(folder)) {
+    if (lstatSync(path.join(folder, ".git"), { throwIfNoEntry: false })) return false;
+    if (folder === path.dirname(folder)) return true;
+  }
 }
 
 function locate(base) {
   const top = run(["rev-parse", "--show-toplevel"]);
-  // Only this message means outside Git. An ownership refusal, a broken
-  // repository or a call from inside .git must not hide committed workflows.
-  if (base === "none" && top.status !== 0 && /^fatal: not a git repository \(or any /m.test(top.stderr.toString())) return process.cwd();
-  if (top.status !== 0) throw new Error(`run it from the project's checkout: ${top.stderr.toString().split("\n")[0]}`);
-  const root = top.stdout.toString().replace(/\r?\n$/, "");
-  if (base === "none") {
-    if (lookUp("rev-parse", "--verify", "--quiet", "HEAD^{commit}") !== null) {
-      throw new Error("a commit exists, so pass its full ID as --base");
-    }
-    return root;
+  if (top.status !== 0) {
+    if (base === "none" && outsideGit()) return process.cwd();
+    throw new Error(`run it from the project's checkout: ${top.stderr.toString().split("\n")[0]}`);
   }
-  if (lookUp("rev-parse", "--verify", "--quiet", `${base}^{commit}`) !== base) {
+  if (base === "none") {
+    const types = git("cat-file", "--batch-all-objects", "--batch-check=%(objecttype)").toString().split("\n").filter(Boolean);
+    if (!types.every((type) => ["blob", "tree", "tag"].includes(type))) throw new Error("a commit exists, so pass its full ID as --base");
+  } else if (lookUp("rev-parse", "--verify", "--quiet", `${base}^{commit}`) !== base) {
     throw new Error("--base is not a full commit ID in this repository");
   }
-  return root;
+  return top.stdout.toString().replace(/\r?\n$/, "");
 }
 
-const rows = (revision, ...args) => git("ls-tree", "-z", "--full-tree", revision, "--", ...args)
-  .toString().split("\0").filter(Boolean).map((row) => {
-    const [, mode, type, blob, file] = /^(\d{6}) (\w+) ([0-9a-f]+)\t([\s\S]*)$/.exec(row);
-    return { mode, type, blob, file };
-  });
+const tree = (revision, ...args) => ["ls-tree", "-z", "--full-tree", revision, "--", ...args];
+const entries = (output) => output.toString().split("\0").filter(Boolean).map((row) => {
+  const [, mode, type, blob, file] = /^(\d{6}) (\w+) ([0-9a-f]+)\t([\s\S]*)$/.exec(row);
+  return { mode, type, blob, file };
+});
 
 function committed(base) {
   const files = new Map();
   const problems = [];
   if (base === "none") return { files, problems };
-  for (const { type, file } of rows(base, ".agents", directory)) {
+  for (const { type, file } of entries(git(...tree(base, ".agents", directory)))) {
     if (type !== "tree") problems.push(`${file} is not a directory at the base`);
   }
-  for (const { file } of rows(base, ".agents/")) {
+  for (const { file } of entries(git(...tree(base, ".agents/")))) {
     if (file !== directory && file.toLowerCase() === directory) problems.push(`${file} must be named ${directory}`);
   }
-  for (const entry of rows(base, `${directory}/`)) {
+  for (const entry of entries(git(...tree(base, `${directory}/`)))) {
     if (/\.md$/i.test(entry.file)) files.set(entry.file, entry);
   }
   return { files, problems };
 }
 
 // Compare the project file, or its absence, with the remote's default branch.
-function defaultBranch(file, entry) {
-  if (run(["rev-parse", "--git-dir"]).status !== 0) return null; // locate() allowed only outside Git.
-  const remotes = git("remote").toString().split("\n").filter(Boolean);
+function defaultBranch(base, file, entry) {
+  const remotes = lookUp("remote")?.split("\n").filter(Boolean) ?? [];
   const remote = remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : null;
   const ref = remote && lookUp("symbolic-ref", "--quiet", `refs/remotes/${remote}/HEAD`);
   const commit = ref && lookUp("rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
   if (!commit) return null;
-  const [other] = rows(commit, file);
-  return { ref, matches: entry ? other !== undefined && isFile(other) && other.blob === entry.blob : other === undefined };
+  const listed = run(tree(commit, file)); // A partial clone may lack this tree.
+  const other = listed.status === 0 ? entries(listed.stdout)[0] : null;
+  const ancestor = base === "none" ? null : run(["merge-base", "--is-ancestor", base, commit]).status;
+  return {
+    ref,
+    matches: other === null ? null : other?.blob === entry?.blob && other?.mode.slice(0, 3) === entry?.mode.slice(0, 3),
+    containsBase: { 0: true, 1: false }[ancestor] ?? null,
+  };
 }
 
 // Compare bytes, allowing only checkout line-ending conversion.
@@ -152,91 +163,51 @@ function notUsed(root, files) {
   return result;
 }
 
-// Section headings start in column 1, where CommonMark ends every list and
-// quote. What could still hide or create such a heading is refused with its
-// reason: HTML blocks, fences opened on a list or quote line, fence content
-// left of its fence, and lines that may underline a heading.
-const container = String.raw`(?:[ \t]|>|[-+*](?=[ \t])|\d{1,9}[.)](?=[ \t]))`;
-const fenceLine = new RegExp(String.raw`^(${container}*)(${"`{3,}(?=[^`]*$)"}|~{3,})(.*)$`, "s");
-const nestedHeading = new RegExp(String.raw`^${container}+#{1,2}(?:[ \t]|$)`);
-const html = new RegExp(String.raw`<!--|^${container}*<(?:[!?/]|[a-z][a-z0-9-]*(?:[\s/>]|$))`, "i");
-const rule = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
-// Text under one of these lines starts a new paragraph or stays in the list item.
-const listItem = /^( *(?:[-+*]|\d{1,9}[.)]) +)\S/;
-const interrupts = /^ {0,3}(?:#{3,6}(?:[ \t]|$)|>|(?:[-+*]|1[.)]) +\S)/;
+const names = Object.keys(headings).join("|");
+const marks = String.raw`(?:[ \t>*+-]|\d+[.)])*`; // Indentation, quote and list marks.
+const nearHeading = new RegExp(`^${marks}#{1,2}[ \\t]*(?:${names})[ \\t#]*$`, "i");
+const nearTitle = new RegExp(`^${marks}(?:${names})[ \\t]*$`, "i");
+const isBlank = (line) => /^[ \t]*$/.test(line);
 
 function parse(bytes) {
-  const problems = [];
-  const sections = [];
   let text;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    return { sections, problems: ["the file is not valid UTF-8"] };
+    return { sections: [], problems: ["the file is not valid UTF-8"] };
   }
-  // Markdown readers disagree on whether a lone carriage return ends a line.
-  if (/\r(?!\n)/.test(text)) return { sections, problems: ["a carriage return must be followed by a line feed"] };
-  let fence = null;
-  let started = false;
-  let paragraph = false; // The previous line may belong to a top-level paragraph.
-  let item = 0; // Text indented this far stays in the last list item; 0 is none.
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
+  if (/\r(?!\n)/.test(text)) return { sections: [], problems: ["a carriage return must be followed by a line feed"] };
+  const problems = [];
+  const sections = [];
+  const lines = text.split(/\r?\n/);
+  const first = lines.findIndex((line) => !isBlank(line));
+  let fence = null; // Decides only whether a "# " line is a comment in code.
+  for (const [index, line] of lines.entries()) {
     const stop = (problem) => problems.push(`line ${index + 1}: ${problem}`);
-    const blank = /^[ \t]*$/.test(line);
-    const first = !started && !blank;
-    started ||= first;
-    const marker = fenceLine.exec(line);
-    const heading = /^(#{1,2})(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$/s.exec(line);
-    if (fence) {
-      if (!blank && !line.startsWith(fence.indent)) {
-        stop("text in a code fence must not start left of the fence");
-        fence = null;
-      } else if (marker?.[2].startsWith(fence.marker) && /^[ \t]*$/.test(marker[3])) {
-        if (marker[1] === fence.indent) fence = null;
-        else stop("a closing code fence must line up with its opening");
-      }
-    } else if (heading) {
-      paragraph = false;
-      item = 0;
-      if (first && heading[1] === "#") continue;
-      const name = heading[2] ?? "";
-      if (heading[1] !== "##" || !Object.hasOwn(headings, name)) stop(`unknown heading "${line.trim()}"`);
-      else if (sections.some((section) => section.heading === name)) stop(`repeated heading "${name}"`);
-      sections.push({ heading: name, lines: [] });
+    if (index === first && line.startsWith("# ")) continue;
+    if (line.startsWith("## ")) {
+      const heading = line.slice(3).replace(/[ \t]+#+[ \t]*$/, "").replace(/^[ \t]+|[ \t]+$/g, "");
+      if (!Object.hasOwn(headings, heading)) stop(`unknown heading "${line}". "## " starts a section also in a code block; if this is text, put a space before it`);
+      else if (sections.some((section) => section.heading === heading)) stop(`repeated heading "${heading}". "## " starts a section also in a code block; use each name once`);
+      sections.push({ heading, lines: [] });
       continue;
-    } else if (marker) {
-      if (marker[1].trim()) stop("a code fence must start on its own line, below the list item or quote");
-      fence = { indent: marker[1], marker: marker[2] };
-      paragraph = false;
-      if (!line.startsWith(" ".repeat(item))) item = 0;
-    } else if (html.test(line)) {
-      stop("an HTML tag or comment must be inside a code fence or backticks");
-      paragraph = false;
-    } else if (nestedHeading.test(line)) {
-      stop("a level-1 or level-2 heading must start the line; put other # text in a code fence");
-    } else if (blank) {
-      paragraph = false;
-    } else if (/^[ \t]*(?:=+|-+)[ \t]*$/.test(line) && (paragraph || /^[ \t]/.test(line))) {
-      stop(`"${line.trim()}" may make the text above it a heading; put a blank line before it and do not indent it`);
-      paragraph = false;
-    } else if (rule.test(line) || /^ {0,3}#{3,6}(?:[ \t]|$)/.test(line)) {
-      paragraph = false;
-      if (!line.startsWith(" ".repeat(item))) item = 0;
-    } else if (interrupts.test(line) || (!paragraph && listItem.test(line))) {
-      paragraph = false;
-      item = listItem.exec(line)?.[1].length ?? 0;
-    } else if (!item || !line.startsWith(" ".repeat(item))) {
-      paragraph = true;
-      item = 0;
+    }
+    const marker = /^(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!fence) fence = marker?.[1] ?? null;
+    else if (marker?.[1].startsWith(fence) && isBlank(marker[2])) fence = null;
+    if ((nearHeading.test(line) && !line.startsWith("# ")) || (nearTitle.test(line) && /^[ \t>]*(?:=+|-+)[ \t]*$/.test(lines[index + 1] ?? ""))) {
+      stop(`"${line.trim()}" looks like a section; start the line with "## " and the name, or reword it`);
+    } else if (!fence && line.startsWith("# ")) {
+      stop(`"${line}" is a second title; only the first line can be one`);
     }
     if (sections.length) sections.at(-1).lines.push(line);
-    else if (!blank) stop("text outside a heading");
+    else if (!isBlank(line)) stop("text before the first section");
   }
-  if (fence) problems.push("a code fence is not closed");
-  return {
-    problems,
-    sections: sections.map(({ heading, lines }) => ({ heading, text: lines.join("\n").trim() })).filter((section) => section.text),
-  };
+  for (const { lines: body } of sections) {
+    while (body.length && isBlank(body[0])) body.shift();
+    while (body.length && isBlank(body.at(-1))) body.pop();
+  }
+  return { problems, sections: sections.filter(({ lines: body }) => body.length).map(({ heading, lines: body }) => ({ heading, text: body.join("\n") })) };
 }
 
 function main(args) {
@@ -268,7 +239,7 @@ function main(args) {
   if (entry && !project.includes(name)) return finish("invalid-file", { name, problems: [`${file} is not a usable regular file at the base`] });
   if (!candidates.some((candidate) => candidate.name === name)) return finish("unknown-name", { name, problems: [`no workflow is named "${name}"`] });
   const overrides = builtIn.includes(name);
-  const result = { name, source: source(name), builtIn: overrides ? path.join(builtIns, `${name}.md`) : null, project: null, defaultBranch: defaultBranch(file, entry) };
+  const result = { name, source: source(name), builtIn: overrides ? path.join(builtIns, `${name}.md`) : null, project: null, defaultBranch: defaultBranch(base, file, entry) };
   if (entry) {
     const parsed = parse(git("cat-file", "blob", entry.blob));
     const missing = overrides ? [] : ["Completion", "Suggested steps"]
