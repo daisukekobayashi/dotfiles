@@ -128,11 +128,12 @@ function committed(base) {
   const files = new Map();
   const problems = [];
   if (base === "none") return { files, problems };
-  for (const { type, file } of entries(git(base, ...tree(base, ".agents", directory)))) {
+  // "x" lists x itself and "x/" its children. Ask for one path at a time: with a
+  // path below x in the same call, "x" lists its children too.
+  const children = entries(git(base, ...tree(base, ".agents/"))).filter(({ file }) => file.toLowerCase() === directory);
+  for (const { type, file } of [...entries(git(base, ...tree(base, ".agents"))), ...children]) {
     if (type !== "tree") problems.push(`${file} is not a directory at the base`);
-  }
-  for (const { file } of entries(git(base, ...tree(base, ".agents/")))) {
-    if (file !== directory && file.toLowerCase() === directory) problems.push(`${file} must be named ${directory}`);
+    else if (file !== ".agents" && file !== directory) problems.push(`${file} must be named ${directory}`);
   }
   for (const entry of entries(git(base, ...tree(base, `${directory}/`)))) {
     if (/\.md$/i.test(entry.file)) files.set(entry.file, entry);
@@ -189,7 +190,7 @@ const marks = String.raw`(?:[ \t>*+-]|\d+[.)])*`; // Indentation, quote and list
 const plain = (line) => line.replace(/\p{DI}/gu, "").replace(/\s+/g, " ");
 const nearHeading = new RegExp(`^${marks}#{1,2}[ \\t]*(?:${names})[ \\t#]*$`, "i");
 const nearTitle = new RegExp(`^${marks}(?:${names})[ \\t]*$`, "i");
-const isBlank = (line) => /^[ \t]*$/.test(line);
+const isBlank = (line) => plain(line).trim() === "";
 
 function parse(bytes) {
   let text;

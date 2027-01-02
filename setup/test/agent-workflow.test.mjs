@@ -123,6 +123,59 @@ test("only the version committed at the base applies, and other copies are repor
   assert.deepEqual(clean.notUsed, []);
 });
 
+test("only .agents and .agents/workflows have to be directories", posix, (t) => {
+  const { root, cwd, git, write, commit, run } = fixture(t);
+  const at = (...parts) => path.join(cwd, ...parts);
+  // What setup's project install leaves, with every path committed.
+  for (const skills of [".agents/skills/a", ".claude/skills/a"]) {
+    mkdirSync(at(skills), { recursive: true });
+    writeFileSync(at(skills, "SKILL.md"), "s\n");
+  }
+  symlinkSync(path.join(local, "how"), at(".agents/skills/how"));
+  writeFileSync(at(".agents/skills-profile.json"), "{}\n");
+  writeFileSync(at("skills-lock.json"), "{}\n");
+  const installed = run(["--base", commit(), "delivery"]);
+  assert.equal(installed.source, "built-in");
+  assert.deepEqual(installed.notUsed, []);
+  write({ "delivery.md": "## Approvals\nx\n" });
+  mkdirSync(at(".agents/workflows/notes"));
+  writeFileSync(at(".agents/workflows/notes/a.txt"), "x");
+  const base = commit();
+  assert.equal(run(["--base", base, "delivery"]).source, "project over built-in");
+  assert.equal(run(["--base", base]).outcome, "listed");
+
+  const target = path.join(root, "target");
+  mkdirSync(target);
+  for (const folder of [".agents/workflows", ".agents"]) {
+    for (const make of [(file) => writeFileSync(file, "x"), (file) => symlinkSync(target, file), null]) {
+      git("rm", "-rq", "--cached", "--ignore-unmatch", folder);
+      rmSync(at(folder), { recursive: true, force: true });
+      if (make) {
+        make(at(folder));
+        git("add", "-f", folder);
+      } else git("update-index", "--add", "--cacheinfo", `160000,${base},${folder}`);
+      git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "Fixture");
+      const result = run(["--base", git("rev-parse", "HEAD"), "delivery"], { status: 3 });
+      assert.deepEqual(result.problems, [`${folder} is not a directory at the base`]);
+    }
+  }
+});
+
+test("a section with nothing visible in it counts as empty", (t) => {
+  const { commit, run } = fixture(t);
+  for (const blank of ["\t", "\u3000", "\u00a0", "\u200b"]) {
+    const base = commit({
+      "delivery.md": `${blank}\n# Title\n${blank}\n## Suggested steps\n${blank}\n\n## After a failure\n\n${blank}\n## Approvals\n${blank}\n${blank}Ask.${blank}\n${blank}\nx\n`,
+      "hotfix.md": `## Completion\n${blank}\n\n## Suggested steps\n${blank}\n`,
+    });
+    // Only blank edges go. The rest of the text is returned as written.
+    assert.deepEqual(run(["--base", base, "delivery"]).project.sections,
+      [{ heading: "Approvals", effect: "adds to built-in", text: `${blank}Ask.${blank}\n${blank}\nx` }]);
+    const { problems } = run(["--base", base, "hotfix"], { status: 3 });
+    assert.match(problems.join("\n"), /needs "## Completion"[\s\S]*needs "## Suggested steps"/);
+  }
+});
+
 test("unknown content stops before work and names the line", (t) => {
   const { problems } = fixture(t);
   assert.match(problems("## Approval\nx\n"), /delivery\.md: line 1: unknown heading "## Approval"/);
