@@ -61,7 +61,7 @@ test("a repository without project workflows gets the built-in one", (t) => {
   const base = commit();
   const result = run(["--base", base, "delivery"]);
   assert.deepEqual(result, {
-    outcome: "resolved", base, name: "delivery", source: "built-in", builtIn, project: null,
+    outcome: "resolved", base, name: "delivery", source: "built-in", builtIn, project: null, defaultBranch: null,
     candidates: [{ name: "delivery", source: "built-in" }], notUsed: [],
   });
   assert.equal(run(["--base", base]).outcome, "listed");
@@ -110,7 +110,7 @@ test("only the version committed at the base applies, and other copies are repor
   }
 
   // Without a remote, the default branch is unknown.
-  assert.equal(result.project.defaultBranch, null);
+  assert.equal(result.defaultBranch, null);
 
   // A subdirectory and a linked worktree read the same base.
   mkdirSync(path.join(cwd, "src"));
@@ -198,7 +198,7 @@ test("a project file says whether the remote's default branch has the same one",
   const { git, commit, run } = fixture(t);
   const text = (rule) => `## Approvals\n${rule}\n`;
   const shared = commit({ "delivery.md": text("shared") });
-  const read = (base) => run(["--base", base, "delivery"]).project.defaultBranch;
+  const read = (base) => run(["--base", base, "delivery"]).defaultBranch;
   const ref = "refs/remotes/origin/main";
   git("remote", "add", "origin", "https://example.invalid/r.git");
   assert.equal(read(shared), null);
@@ -208,7 +208,18 @@ test("a project file says whether the remote's default branch has the same one",
   const changed = commit({ "delivery.md": text("someone else's") });
   assert.deepEqual(read(changed), { ref, matches: false });
   const added = commit({ "hotfix.md": "## Completion\nx\n## Suggested steps\ny\n" });
-  assert.deepEqual(run(["--base", added, "hotfix"]).project.defaultBranch, { ref, matches: false });
+  assert.deepEqual(run(["--base", added, "hotfix"]).defaultBranch, { ref, matches: false });
+  // A branch that drops the file differs, and one without it on either side does not.
+  const dropped = commit({ "delivery.md": null, "hotfix.md": null });
+  const builtInOnly = run(["--base", dropped, "delivery"]);
+  assert.equal(builtInOnly.source, "built-in");
+  assert.deepEqual(builtInOnly.defaultBranch, { ref, matches: false });
+  git("update-ref", ref, dropped);
+  assert.deepEqual(read(dropped), { ref, matches: true });
+  // A new workflow that only the default branch has is unknown here, and stops.
+  git("update-ref", ref, added);
+  assert.equal(run(["--base", dropped, "hotfix"], { status: 3 }).outcome, "unknown-name");
+  git("update-ref", ref, shared);
   git("remote", "rename", "origin", "fork");
   assert.equal(read(shared)?.matches, true);
   git("remote", "add", "other", "https://example.invalid/o.git");
@@ -367,7 +378,7 @@ test("approvals, records and plans state the rules every workflow needs", () => 
   for (const pattern of [
     /When any project section would cover more, .*? show those items before any work and wait for the user's OK\. Without such an item, ask nothing/,
     /only the items shown, for this run and its targets, and never an action that Required rules confirm each time/,
-    /For work without a task branch, ask the user before using a project file unless `project\.defaultBranch\.matches` is `true`/,
+    /For work without a task branch, ask the user before going on when `defaultBranch\.matches` is `false`, or when `defaultBranch` is `null` and a project file applies/,
     /In every workflow `<task>` is `issue-<number>`, `work-item-<id>`, or a date and short slug/,
     /`\/agent-workflow one-off <task>`/,
     /For a one-off plan, read its `plan\.md` instead/,

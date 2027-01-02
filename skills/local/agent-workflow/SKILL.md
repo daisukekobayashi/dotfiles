@@ -56,9 +56,10 @@ A section the project file leaves out keeps the built-in one. The rules in
 this file always apply, and so do a built-in workflow's Required rules and
 Approvals.
 
-For work without a task branch, ask the user before using a project file unless
-`project.defaultBranch.matches` is `true`. The checkout may be someone else's
-branch.
+For work without a task branch, ask the user before going on when
+`defaultBranch.matches` is `false`, or when `defaultBranch` is `null` and a
+project file applies. The checkout may be someone else's branch, which can also
+drop the project's file.
 
 Before any work, read the project sections for a contradiction: a passage that
 permits what these rules forbid, drops or weakens one, or counts it as met

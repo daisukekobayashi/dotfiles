@@ -22,10 +22,11 @@
 //   source   "built-in", "project", or "project over built-in"
 //   builtIn  the absolute path of the built-in file to read, or null
 //            as the caller's path names it, so links stay unresolved
-//   project  null, or {path, blob, defaultBranch, sections: [{heading, effect,
-//            text}]}, where effect is "adds to built-in", "replaces built-in",
-//            or "defines". defaultBranch is null when Git does not know it, or
-//            {ref, matches} with the remote's default branch as last fetched
+//   project  null, or {path, blob, sections: [{heading, effect, text}]}, where
+//            effect is "adds to built-in", "replaces built-in", or "defines"
+//   defaultBranch  null when Git does not know it, or {ref, matches}: whether
+//            the remote's default branch, as last fetched, has the same project
+//            file, or also has none
 // Exit 0: resolved or listed. Exit 3: unknown-name or invalid-file, with
 // problems. Exit 2: invalid usage or a Git failure, and no result.
 
@@ -113,15 +114,16 @@ function committed(base) {
   return { files, problems };
 }
 
-// Compare the applied file with the remote's default branch, as last fetched.
-function defaultBranch(entry) {
+// Compare the project file, or its absence, with the remote's default branch.
+function defaultBranch(file, entry) {
+  if (run(["rev-parse", "--git-dir"]).status !== 0) return null; // locate() allowed only outside Git.
   const remotes = git("remote").toString().split("\n").filter(Boolean);
   const remote = remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : null;
   const ref = remote && lookUp("symbolic-ref", "--quiet", `refs/remotes/${remote}/HEAD`);
   const commit = ref && lookUp("rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
   if (!commit) return null;
-  const [other] = rows(commit, entry.file);
-  return { ref, matches: other !== undefined && isFile(other) && other.blob === entry.blob };
+  const [other] = rows(commit, file);
+  return { ref, matches: entry ? other !== undefined && isFile(other) && other.blob === entry.blob : other === undefined };
 }
 
 // Compare bytes, allowing only checkout line-ending conversion.
@@ -266,7 +268,7 @@ function main(args) {
   if (entry && !project.includes(name)) return finish("invalid-file", { name, problems: [`${file} is not a usable regular file at the base`] });
   if (!candidates.some((candidate) => candidate.name === name)) return finish("unknown-name", { name, problems: [`no workflow is named "${name}"`] });
   const overrides = builtIn.includes(name);
-  const result = { name, source: source(name), builtIn: overrides ? path.join(builtIns, `${name}.md`) : null, project: null };
+  const result = { name, source: source(name), builtIn: overrides ? path.join(builtIns, `${name}.md`) : null, project: null, defaultBranch: defaultBranch(file, entry) };
   if (entry) {
     const parsed = parse(git("cat-file", "blob", entry.blob));
     const missing = overrides ? [] : ["Completion", "Suggested steps"]
@@ -274,7 +276,7 @@ function main(args) {
     parsed.problems.push(...missing.map((heading) => `a new workflow needs "## ${heading}"`));
     if (parsed.problems.length) return finish("invalid-file", { name, problems: parsed.problems.map((problem) => `${file}: ${problem}`) });
     result.project = {
-      path: file, blob: entry.blob, defaultBranch: defaultBranch(entry),
+      path: file, blob: entry.blob,
       sections: parsed.sections.map(({ heading, text }) => ({ heading, effect: overrides ? headings[heading] : "defines", text })),
     };
   }
