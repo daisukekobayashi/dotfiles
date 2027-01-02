@@ -254,6 +254,8 @@ test("what a project file can replace holds no required delivery rule", () => {
   assert.match(required, /It leaves out the questions, not the work/);
   assert.match(required, /never as the user's decisions/);
   assert.match(required, /For a High risk tier, run the preflight as a dialogue even with `--auto preflight`/);
+  assert.match(required, /If the tier becomes High later, run that dialogue before the first full local review/);
+  assert.match(required, /Still ask a material question that only the user can decide, whenever it arises, and for every approval/);
   assert.doesNotMatch(text, /--skip/);
   assert.match(required, /no project file can remove one/);
   for (const name of ["Suggested steps", "After a failure"]) assert.doesNotMatch(section(name), /\b(?:[Nn]ever|must|only when)\b/, name);
