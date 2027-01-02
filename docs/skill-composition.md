@@ -94,10 +94,21 @@ service guides.
   that work without questions and lists its choices before implementation. It
   still asks what only the user can decide, and a High risk preflight stays a
   dialogue.
-- When no workflow fits, the agent proposes a one-off plan and waits.
+- A request covers the commits, pushes and PR creation that the steps reach. If a
+  project file would cover more, such as a deploy, the agent shows those items
+  and waits for one OK per run. Merges, cleanup and the other shared
+  confirmations are still asked each time.
+- Without a task branch, the agent asks before it uses a project file that
+  differs from the remote's default branch as last fetched.
+- When no workflow fits, the agent proposes a one-off plan and waits. Resume it
+  with `/agent-workflow one-off <task>`.
+- HTML, code fences that start on a list line, and headings that do not start
+  their line also stop a project file, because they can hide where a section
+  ends.
 - Records stay in the ignored `.agent-work/records/<workflow>/<task>/`.
-  `agent-workflow` stops on an unfinished `task-delivery` record for the same
-  task. The reverse check does not exist. Until #660, resume with
+  Tell the agent when work is abandoned, so that it can mark the record as
+  cancelled. `agent-workflow` stops on an unfinished `task-delivery` record for
+  the same task. The reverse check does not exist. Until #660, resume with
   `/agent-workflow delivery <task>`, because a plain request can still start
   `task-delivery`.
 

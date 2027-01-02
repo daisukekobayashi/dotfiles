@@ -36,9 +36,9 @@ function fixture(t) {
     return git("rev-parse", "HEAD");
   };
   // Exercise the script as the skill does, as its own process in the checkout.
-  const run = (args, { status = 0, from = cwd } = {}) => {
+  const run = (args, { status = 0, from = cwd, extra = {} } = {}) => {
     const result = spawnSync(process.execPath, [path.join(skill, "scripts/read-workflow.mjs"), ...args],
-      { cwd: from, env, encoding: "utf8", timeout: 10000 });
+      { cwd: from, env: { ...env, ...extra }, encoding: "utf8", timeout: 10000 });
     assert.equal(result.status, status, result.stderr + result.stdout);
     if (status === 2) {
       assert.equal(result.stdout, "");
@@ -109,6 +109,9 @@ test("only the version committed at the base applies, and other copies are repor
     assert.deepEqual(unknown.candidates.map((entry) => entry.name), ["delivery", "gone"]);
   }
 
+  // Without a remote, the default branch is unknown.
+  assert.equal(result.project.defaultBranch, null);
+
   // A subdirectory and a linked worktree read the same base.
   mkdirSync(path.join(cwd, "src"));
   assert.equal(approvals(run(["--base", base, "delivery"], { from: path.join(cwd, "src") })), "base rule");
@@ -125,7 +128,7 @@ test("unknown content stops before work and names the line", (t) => {
   assert.match(problems("## Approvals\nx\n## Approvals\ny\n"), /line 3: repeated heading "Approvals"/);
   assert.match(problems("Merge when CI is green.\n\n## Approvals\nx\n"), /line 1: text outside a heading/);
   assert.match(problems("---\nname: delivery\n---\n## Approvals\nx\n"), /line 1: text outside a heading/);
-  assert.match(problems("## Approvals\nx\n\nExtra\n-----\ny\n"), /line 5: unknown heading "Extra"/);
+  assert.match(problems("## Approvals\nx\n\nExtra\n-----\ny\n"), /line 5: "-----" may make the text above it a heading/);
   assert.match(problems("## Approvals\n```text\nx\n## Completion\n"), /code fence is not closed/);
   assert.match(problems(Buffer.from([0x23, 0x23, 0x20, 0xff])), /not valid UTF-8/);
   assert.match(problems("## Suggested steps\nPush.\n", "hotfix"), /hotfix\.md: a new workflow needs "## Completion"/);
@@ -148,8 +151,8 @@ test("one leading title is ignored, and any other use of a title stops", (t) => 
   assert.match(problems(`# One\n## Approval\nx\n`), /line 2: unknown heading "## Approval"/);
   assert.match(problems(`## One\n${rest}`), /line 1: unknown heading "## One"/);
   // Only a single "# Title" line is a title, so an underlined one stops.
-  assert.match(problems(`One\n===\n${rest}`), /line 1: text outside a heading[\s\S]*line 2: unknown heading "One"/);
-  assert.match(problems(`# One\nTwo\n===\n${rest}`), /line 3: unknown heading "Two"/);
+  assert.match(problems(`One\n===\n${rest}`), /line 1: text outside a heading[\s\S]*line 2: "===" may make the text above it a heading/);
+  assert.match(problems(`# One\nTwo\n===\n${rest}`), /line 3: "===" may make the text above it a heading/);
   // A title alone is an empty file, so a new workflow still lacks its sections.
   assert.match(problems("# Hotfix\n", "hotfix"), /a new workflow needs "## Completion"/);
 });
@@ -159,6 +162,57 @@ test("headings inside code and below level two stay section text", (t) => {
   const body = "### Before push\n```sh\n# comment\n## Completion\n```\n\n---\n\nDone.";
   const { project } = run(["--base", commit({ "delivery.md": `## Approvals ##\n${body}\n` }), "delivery"]);
   assert.deepEqual(project.sections, [{ heading: "Approvals", effect: "adds to built-in", text: body }]);
+});
+
+test("Markdown that could hide or create a section boundary stops with its reason", (t) => {
+  const { problems } = fixture(t);
+  const section = "## Approvals\n\n";
+  for (const [text, reason] of [
+    // Two fences on list lines used to pair up and swallow the sections between them.
+    ["1. ```sh\n   npm test\n   ```\n\n## Required rules\n\nx\n\n1. ```sh\n   y\n   ```\n", /line 3: a code fence must start on its own line/],
+    ["> ~~~\n> x\n> ~~~\n", /line 3: a code fence must start on its own line/],
+    ["- a\n\n  ```sh\n## Required rules\nx\n  ```\n", /line 6: text in a code fence must not start left/],
+    ["```\nx\n   ```\n", /line 5: a closing code fence must line up/],
+    ["Ask.\n\n<!--\n## Suggested steps\nDraft\n-->\n", /line 5: an HTML tag or comment/],
+    ["Ask. <!-- not yet\n", /line 3: an HTML tag or comment/],
+    ["- <div>\n", /line 3: an HTML tag or comment/],
+    ["  ## Required rules\nx\n", /line 3: a level-1 or level-2 heading must start the line/],
+    ["- ## Required rules\n", /line 3: a level-1 or level-2 heading must start the line/],
+    ["a\n2. b\n---\n", /line 5: "---" may make the text above it a heading/],
+    ["- a\n  ---\n", /line 4: "---" may make the text above it a heading/],
+    ["x\r## Required rules\ny\n", /a carriage return must be followed by a line feed/],
+  ]) assert.match(problems(section + text), reason, text);
+});
+
+test("ordinary Markdown inside a section is kept", (t) => {
+  const { commit, run } = fixture(t);
+  const body = "- a\n  wrapped\n---\n\n### Sub\n---\n\n1. one\n2. two\n---\n\n> quote\n***\n\n" +
+    "1. Run:\n\n   ```sh\n   # comment\n\n   npm test\n   ```\n\n- a\n  - b\n\n    ```sh\n    ## note\n    ```\n\n" +
+    "Use `<task>` and <https://example.com>.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |";
+  const base = commit({ "delivery.md": `## Approvals\n\n${body}\n\n## Required rules\n\nx\n` });
+  const { project } = run(["--base", base, "delivery"]);
+  assert.deepEqual(project.sections.map(({ heading, text }) => [heading, text]), [["Approvals", body], ["Required rules", "x"]]);
+});
+
+test("a project file says whether the remote's default branch has the same one", (t) => {
+  const { git, commit, run } = fixture(t);
+  const text = (rule) => `## Approvals\n${rule}\n`;
+  const shared = commit({ "delivery.md": text("shared") });
+  const read = (base) => run(["--base", base, "delivery"]).project.defaultBranch;
+  const ref = "refs/remotes/origin/main";
+  git("remote", "add", "origin", "https://example.invalid/r.git");
+  assert.equal(read(shared), null);
+  git("update-ref", ref, shared);
+  git("symbolic-ref", "refs/remotes/origin/HEAD", ref);
+  assert.deepEqual(read(shared), { ref, matches: true });
+  const changed = commit({ "delivery.md": text("someone else's") });
+  assert.deepEqual(read(changed), { ref, matches: false });
+  const added = commit({ "hotfix.md": "## Completion\nx\n## Suggested steps\ny\n" });
+  assert.deepEqual(run(["--base", added, "hotfix"]).project.defaultBranch, { ref, matches: false });
+  git("remote", "rename", "origin", "fork");
+  assert.equal(read(shared)?.matches, true);
+  git("remote", "add", "other", "https://example.invalid/o.git");
+  assert.equal(read(shared), null);
 });
 
 test("the built-in workflow uses the project file format", (t) => {
@@ -192,8 +246,29 @@ test("a link or an unusable name never selects a workflow", posix, (t) => {
   assert.match(directory.problems[0], /^\.agents\/workflows is not a directory at the base$/);
 });
 
+test("a name that differs only in letter case stops instead of falling back", posix, (t) => {
+  const { cwd, commit, run } = fixture(t);
+  for (const file of ["delivery.MD", "Delivery.md"]) {
+    const base = commit({ [file]: "## Approvals\nx\n" });
+    for (const args of [["delivery"], [], ["hotfix"]]) {
+      const result = run(["--base", base, ...args], { status: 3 });
+      assert.equal(result.outcome, "invalid-file");
+      assert.deepEqual(result.problems, [`.agents/workflows/${file} must be named .agents/workflows/delivery.md`]);
+    }
+    commit({ [file]: null });
+  }
+  const other = commit({ "Hotfix.md": "## Completion\nx\n## Suggested steps\ny\n" });
+  assert.match(run(["--base", other, "hotfix"], { status: 3 }).problems[0], /Hotfix\.md must be named .*hotfix\.md/);
+  assert.equal(run(["--base", other, "delivery"]).source, "built-in");
+  commit({ "Hotfix.md": null });
+  rmSync(path.join(cwd, ".agents"), { recursive: true });
+  mkdirSync(path.join(cwd, ".agents/Workflows"), { recursive: true });
+  writeFileSync(path.join(cwd, ".agents/Workflows/delivery.md"), "## Approvals\nx\n");
+  assert.match(run(["--base", commit(), "delivery"], { status: 3 }).problems[0], /\.agents\/Workflows must be named/);
+});
+
 test("none is accepted only where no commit exists", (t) => {
-  const { root, git, commit, write, run } = fixture(t);
+  const { root, cwd, git, commit, write, run } = fixture(t);
   write({ "delivery.md": "## Approvals\nx\n" });
   const unborn = run(["--base", "none", "delivery"]);
   assert.equal(unborn.source, "built-in");
@@ -203,6 +278,13 @@ test("none is accepted only where no commit exists", (t) => {
   assert.equal(run(["--base", "none", "delivery"], { from: plain }).source, "built-in");
   const base = commit();
   assert.match(run(["--base", "none", "delivery"], { status: 2 }), /a commit exists/);
+  // A Git failure other than "not a repository" must not look like the outside.
+  assert.match(run(["--base", "none", "delivery"], { status: 2, from: path.join(cwd, ".git") }), /run it from the project's checkout/);
+  assert.match(run(["--base", "none", "delivery"], { status: 2, extra: { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" } }), /dubious ownership/);
+  const broken = path.join(root, "broken");
+  mkdirSync(broken);
+  writeFileSync(path.join(broken, ".git"), "gitdir: /nonexistent\n");
+  assert.match(run(["--base", "none", "delivery"], { status: 2, from: broken }), /run it from the project's checkout/);
   const blob = git("rev-parse", "HEAD:.agents/workflows/delivery.md");
   for (const args of [["--base", "HEAD"], ["--base", base.slice(0, 12)], ["--base", "0".repeat(40)], ["--base", blob], ["--base", base, "a", "b"], []]) {
     run(args, { status: 2 });
@@ -246,6 +328,61 @@ test("the skills that accept task-delivery accept a listed agent-workflow step a
   for (const name of callers) assert.ok(steps.includes("`" + name + "`"), name);
 });
 
+test("a project file that replaces the steps leaves every required skill callable", (t) => {
+  const { commit, run } = fixture(t);
+  const { builtIn: file, project } = run(["--base", commit({ "delivery.md": "## Suggested steps\n\n1. Implement.\n2. Publish and merge.\n" }), "delivery"]);
+  assert.deepEqual(project.sections.map(({ effect }) => effect), ["replaces built-in"]);
+  // What remains in force must name the skills as steps, since the replacement does not.
+  const kept = readFileSync(file, "utf8").split("\n## Suggested steps\n")[0];
+  const skills = flat(kept.split("**Skills.**")[1].split("\n\n")[0]);
+  assert.match(skills, /These stay steps of `delivery`.* even where a project file replaces Suggested steps/);
+  for (const name of [...callers, "task-start", "design-preflight-with-docs", "worktree-cleanup"]) assert.ok(skills.includes("`" + name + "`"), name);
+});
+
+test("a linked installation keeps its own path, so a missing provider is found", posix, (t) => {
+  const { root, git, commit, cwd } = fixture(t);
+  const installed = path.join(root, "installed");
+  mkdirSync(installed);
+  for (const name of ["agent-workflow", "triage-common", "github-common"]) symlinkSync(path.join(local, name), path.join(installed, name));
+  const result = spawnSync(process.execPath, [path.join(installed, "agent-workflow/scripts/read-workflow.mjs"), "--base", commit(), "delivery"],
+    { cwd, encoding: "utf8", timeout: 10000 });
+  const file = JSON.parse(result.stdout).builtIn;
+  assert.equal(file, path.join(installed, "agent-workflow/workflows/delivery.md"));
+  const guide = (url) => {
+    git("remote", "add", "origin", url);
+    const target = spawnSync(process.execPath, [path.join(path.dirname(file), "../../triage-common/scripts/resolve-task-target.mjs"), "--guide", "task-delivery"],
+      { cwd, encoding: "utf8", timeout: 10000 });
+    git("remote", "remove", "origin");
+    return target;
+  };
+  const missing = guide("https://dev.azure.com/example/project/_git/repo");
+  assert.equal(missing.status, 3, missing.stdout + missing.stderr);
+  assert.match(missing.stdout, /missing-guide/);
+  const found = guide("https://github.com/example/repo.git");
+  assert.equal(found.status, 0, found.stdout + found.stderr);
+});
+
+test("approvals, records and plans state the rules every workflow needs", () => {
+  const text = flat(read("agent-workflow/SKILL.md"));
+  for (const pattern of [
+    /When any project section would cover more, .*? show those items before any work and wait for the user's OK\. Without such an item, ask nothing/,
+    /only the items shown, for this run and its targets, and never an action that Required rules confirm each time/,
+    /For work without a task branch, ask the user before using a project file unless `project\.defaultBranch\.matches` is `true`/,
+    /In every workflow `<task>` is `issue-<number>`, `work-item-<id>`, or a date and short slug/,
+    /`\/agent-workflow one-off <task>`/,
+    /For a one-off plan, read its `plan\.md` instead/,
+    /In a new session, show a one-off plan, or the extra items of a project file, and get the OK again/,
+    /Write `Cancelled` only in this skill's own records, when the user says that the work is abandoned/,
+    /`change-security-review` when that tier is High or it will touch sensitive paths/,
+  ]) assert.match(text, pattern);
+  for (const service of ["github", "azure-devops"]) {
+    const [, key] = flat(read(`${service}-common/references/task-delivery.md`)).match(/task key `([^`]+)`/);
+    assert.ok(text.includes("`" + key + "`"), key);
+  }
+  assert.match(flat(read("delivery-common/SKILL.md")), /only if the user explicitly invokes it, or an `agent-workflow` workflow or agreed plan that the user requested lists it\./);
+  assert.match(flat(read("delivery-common/references/repro-runs.md")), /only when it made every commit from the recorded base to the head and that base is not an external branch or pull request\. Otherwise the head is untrusted/);
+});
+
 test("the shared rules keep the fixed minimum for every workflow", () => {
   const rules = flat(read("agent-workflow/SKILL.md").split("## Required rules")[1].split("\n## ")[0]);
   for (const pattern of [
@@ -275,8 +412,9 @@ test("what a project file can replace holds no required delivery rule", () => {
   assert.match(required, /Only the user can change that, with `--auto understanding`/);
   assert.match(required, /It leaves out the questions, not the work/);
   assert.match(required, /never as the user's decisions/);
+  assert.match(required, /Treat a request to skip one, at any point, as its `--auto`/);
   assert.match(required, /For a High risk tier, run the preflight as a dialogue even with `--auto preflight`/);
-  assert.match(required, /If the tier becomes High later, run that dialogue before the first full local review/);
+  assert.match(required, /If the tier becomes High later, run that dialogue before the next local review of any kind, or before publication if none is left/);
   assert.match(required, /Still ask a material question that only the user can decide, whenever it arises, and for every approval/);
   assert.doesNotMatch(text, /--skip/);
   assert.match(required, /no project file can remove one/);

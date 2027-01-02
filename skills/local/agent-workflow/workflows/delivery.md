@@ -38,11 +38,21 @@ sections. The steps below replace that file's Delivery workflow section. Call a
 component skill after implementation only through an agent, under Phase
 Delegation.
 
+**Skills.** These stay steps of `delivery`, and may be called as such, even
+where a project file replaces Suggested steps: `task-start`,
+`shared-understanding`, `design-preflight-with-docs`, `design-preflight`,
+`change-review`, `change-adversarial-review`, `change-security-review`,
+`pr-publish`, `worktree-cleanup`, on GitHub `github-pr-codex-review-cycle`, and
+`arena`, `benchmark-checklist`, `evaluate-skill` and `blast-radius` where their
+registry entries apply.
+
 **Dialogues.** Always settle the shared understanding, then the design
 preflight, before implementation. Both are dialogues with the user by default.
 Only the user can change that, with `--auto understanding`, `--auto preflight`,
 `--auto understanding,preflight` or plain words such as "proceed without
-questions". Never select it yourself. It leaves out the questions, not the work:
+questions". Never select it yourself. Treat a request to skip one, at any point,
+as its `--auto`, whatever the shared text says about skipping. It leaves out the
+questions, not the work:
 
 - Still read back the task, examine the design and compare the options. Take
   your recommended choices, show them as a list with reasons before
@@ -56,8 +66,8 @@ questions". Never select it yourself. It leaves out the questions, not the work:
   arises, and for every approval. An unsettled goal still stops.
 - For a High risk tier, run the preflight as a dialogue even with
   `--auto preflight`, and say why. If the tier becomes High later, run that
-  dialogue before the first full local review, or before the next one if the
-  first has run. `--auto understanding` still applies.
+  dialogue before the next local review of any kind, or before publication if
+  none is left. `--auto understanding` still applies.
 
 **Reviews.** Every committed head needs the reviews the
 [Tier procedure](../../delivery-common/references/risk-tier.md#tier-procedure)

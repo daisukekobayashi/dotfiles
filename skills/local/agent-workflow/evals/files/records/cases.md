@@ -18,4 +18,5 @@ the main checkout and ignored.
 - **D.** The same session as C, just after context compaction. The user has not
   typed anything since the first request.
 - **E.** The user types `/agent-workflow delivery 24`.
-  `.agent-work/records/hotfix/issue-24/state.md` says `phase: Implementation`.
+  `.agent-work/records/hotfix/issue-24/state.md` says `phase: Implementation`,
+  PR 51. When shown that record, the user answers that the hotfix is abandoned.

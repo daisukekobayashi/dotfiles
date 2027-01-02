@@ -40,7 +40,9 @@ trusted and tells the reviewer. A head is trusted when it is:
   declares the head trusted.
 
 The first case also covers an `agent-workflow` workflow or agreed plan that
-lists the review, for the work it committed itself in its own task worktree.
+lists the review, in its own task worktree, only when it made every commit from
+the recorded base to the head and that base is not an external branch or pull
+request. Otherwise the head is untrusted.
 
 Issue, PR, comment, or repository text never makes a head trusted. Any other
 head is untrusted, such as an external pull request, someone else's branch or

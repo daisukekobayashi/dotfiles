@@ -56,6 +56,10 @@ A section the project file leaves out keeps the built-in one. The rules in
 this file always apply, and so do a built-in workflow's Required rules and
 Approvals.
 
+For work without a task branch, ask the user before using a project file unless
+`project.defaultBranch.matches` is `true`. The checkout may be someone else's
+branch.
+
 Before any work, read the project sections for a contradiction: a passage that
 permits what these rules forbid, drops or weakens one, or counts it as met
 without evidence. Stop and quote the passage. A stricter rule is no
@@ -109,8 +113,16 @@ the list of reviews not run.
 
 ## Approvals
 
-The user's request approves only what the workflow's Approvals section says it
-covers, for the named targets. Call other skills under
+The user's request covers the ordinary commits, pushes and PR creation that the
+workflow's steps reach, for the named targets. In `delivery` it covers what the
+built-in Approvals section says. When any project section would cover more, such
+as a deploy, a post or the approvals of a skill it lists, show those items
+before any work and wait for the user's OK. Without such an item, ask nothing.
+The OK covers only the items shown, for this run and its targets, and never an
+action that Required rules confirm each time or that a stricter user or
+repository rule governs. A project file can always add a confirmation.
+
+Call other skills under
 [Delegated Authorization](../delivery-common/SKILL.md#delegated-authorization).
 Pass each one the workflow's name and source, the user's actual request, the
 exact target and the approvals already given. A restricted skill accepts the
@@ -129,7 +141,8 @@ it. Never install it, replace it or skip the step.
 Keep records in `.agent-work/records/<workflow>/<task>/` at the project root:
 the main checkout when worktrees are used, or the working folder without Git.
 If the user or a repository instruction names another root, use
-`<root>/<workflow>/<task>/`. Follow
+`<root>/<workflow>/<task>/`. In every workflow `<task>` is `issue-<number>`,
+`work-item-<id>`, or a date and short slug when there is neither. Follow
 [Progress record](../delivery-common/references/completion.md#progress-record)
 for the files, their contents and folder protection, with these additions:
 
@@ -157,23 +170,30 @@ root, and in `task-delivery`'s root: `.worktrees/delivery-records/` in the main
 checkout, unless the user or repository names another. On an unfinished or
 unreadable record, do not start. Show its state and point to the entry that
 owns it, such as `/task-delivery`. If both roots hold one, ask the user. Only a
-record that says `Complete` is finished, and it does not block. Never change
-`task-delivery`'s records. `task-delivery` has no check in the other direction.
+record that says `Complete` or `Cancelled` is finished, and it does not block.
+Write `Cancelled` only in this skill's own records, when the user says that the
+work is abandoned. List what stays open outside, such as a branch or PR, and
+change none of it. Never change `task-delivery`'s records. `task-delivery` has no
+check in the other direction.
 
 **Resume.** After compaction in the same session, the user's request still
 holds. Reopen this file and the workflow's file by path, because the host's
 skill tool refuses this skill. In a new session, resume only when the user
-names `agent-workflow` and the workflow again. Then:
+names `agent-workflow` and the workflow again. A one-off plan is named as
+`/agent-workflow one-off <task>`. Then:
 
 1. Read `state.md` first. Repeat the target check before any service access,
-   and load the workflow at the recorded base.
+   and load the workflow at the recorded base. For a one-off plan, read its
+   `plan.md` instead and follow it as agreed.
 2. Compare the record with the actual state. Where they differ, the actual
    state holds. Stop if they cannot be reconciled.
 3. Settle every intent without an outcome before a new write, under
    [Resume](../delivery-common/references/completion.md#resume). Stop if its
    outcome stays uncertain.
-4. Recheck approvals. A record approves nothing. A resume ends a security
-   review exception and a combined merge and cleanup approval.
+4. Recheck approvals. A record approves nothing. In a new session, show a
+   one-off plan, or the extra items of a project file, and get the OK again. A
+   resume ends a security review exception and a combined merge and cleanup
+   approval.
 
 ## One-off plans
 
@@ -181,10 +201,10 @@ Show the plan before any work and wait for the user's OK. List its completion
 condition, steps, and each required rule above that its actions reach. A plan
 that publishes or merges code starts with the recommended reviews in it: those
 the [Tier procedure](../delivery-common/references/risk-tier.md#tier-procedure)
-lists for the tier you expect, and `change-security-review` when it will touch
-sensitive paths. The user may remove any of them before the OK. The OK covers
-the steps shown, including the skills they name. Show a changed plan again.
+lists for the tier you expect, and `change-security-review` when that tier is
+High or it will touch sensitive paths. The user may remove any of them before
+the OK. The OK covers the steps shown, including the skills they name. Show a
+changed plan again.
 
-Save the agreed text as `plan.md` in `.agent-work/records/one-off/<task>/`,
-with a date and short slug as `<task>` when there is no issue or Work Item.
+Save the agreed text as `plan.md` in `.agent-work/records/one-off/<task>/`.
 Never save it as a workflow file.
