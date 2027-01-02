@@ -168,10 +168,12 @@ test("a section name in another heading form stops", (t) => {
   const { commit, run, problems } = fixture(t);
   const section = "## Approvals\n\nx\n\n";
   for (const text of ["  ## Required rules", "\t# Completion", "- ## Required rules", "> ## suggested steps ##", "1. > # Approvals",
-    "##Required rules", "##\tRequired rules", "Required rules\n---", "Completion\n  ===", "> Approvals\n> ---"]) {
+    "##Required rules", "##\tRequired rules", "##\u3000Approvals", "##\u00a0Required\u3000rules", "\u3000## Approvals", "\u00a0# Completion",
+    "- ##\u3000Approvals\u3000", "\u200b## Approvals", "##\u2060Approvals\u200b", "Required\u00a0rules\u3000\n\u3000---", "Required rules\n---", "Completion\n  ===", "> Approvals\n> ---"]) {
     assert.match(problems(`${section}${text}\ny\n`), /line 5: ".*" looks like a section/, text);
   }
-  const ordinary = "Completion\n\nRequired rules are strict.\n---\n\n### Approvals\n\nExtra\n===\n\n  ## Other";
+  const ordinary = "Completion\n\nRequired rules are strict.\n---\n\n### Approvals\n\nExtra\n===\n\n  ## Other\n" +
+    "\u3000承認の前に、Approvals\u3000を確認する。\n##\u3000手順\n- Approvals\u3000承認\n\u3000---";
   const { project } = run(["--base", commit({ "delivery.md": section + ordinary }), "delivery"]);
   assert.equal(project.sections[0].text, `x\n\n${ordinary}`);
 });
@@ -242,6 +244,50 @@ test("a default branch whose files are not available locally leaves the match un
   assert.equal(result.defaultBranch.containsBase, true);
 });
 
+test("a partial clone that lacks the base's files says how to download them", (t) => {
+  const { root, cwd, git, commit, run } = fixture(t);
+  const file = ".agents/workflows/delivery.md";
+  commit({ "delivery.md": "## Approvals\nx\n" });
+  git("config", "uploadpack.allowFilter", "true");
+  git("config", "uploadpack.allowAnySHA1InWant", "true");
+  const clone = (name, ...options) => {
+    git("clone", "-q", ...options, pathToFileURL(cwd).href, path.join(root, name));
+    return path.join(root, name);
+  };
+  const partial = ["blob:none", "tree:0"].map((filter, index) => clone(`partial${index}`, `--filter=${filter}`));
+  const damaged = clone("damaged", "--filter=blob:none");
+  const full = clone("full");
+  const base = commit({ "delivery.md": "## Approvals\ny\n" });
+  for (const from of partial) {
+    git("-C", from, "fetch", "-q");
+    const advice = run(["--base", base, "delivery"], { status: 2, from });
+    assert.match(advice, /this partial clone has not downloaded all workflow files of the base/);
+    // Follow the printed command exactly.
+    const [command, ...args] = advice.trim().split("\n").at(-1).trim().split(" ");
+    assert.equal(command, "git");
+    git("-C", from, ...args);
+    assert.equal(run(["--base", base, "delivery"], { from }).project.sections[0].text, "y");
+  }
+  // A lost or damaged object is not a missing download, in any clone.
+  const corrupt = (object) => {
+    chmodSync(object, 0o600);
+    writeFileSync(object, "x");
+  };
+  for (const from of [damaged, full]) {
+    for (const [target, damage] of [["HEAD:.agents", rmSync], [`HEAD:${file}`, rmSync], [`HEAD:${file}`, corrupt]]) {
+      writeFileSync(path.join(from, file), `## Approvals\n${target} ${damage.name}\n`);
+      git("-C", from, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qam", "Local");
+      const [head, id] = ["HEAD", target].map((name) => git("-C", from, "rev-parse", name));
+      const object = path.join(from, ".git/objects", id.slice(0, 2), id.slice(2));
+      const kept = readFileSync(object);
+      damage(object);
+      assert.doesNotMatch(run(["--base", head, "delivery"], { status: 2, from }), /partial clone/, `${target} ${damage.name}`);
+      rmSync(object, { force: true });
+      writeFileSync(object, kept);
+    }
+  }
+});
+
 test("the built-in workflow uses the project file format", (t) => {
   const { commit, run } = fixture(t);
   const { project } = run(["--base", commit({ "copy.md": readFileSync(builtIn) }), "copy"]);
@@ -294,17 +340,16 @@ test("a name that differs only in letter case stops instead of falling back", po
   assert.match(run(["--base", commit(), "delivery"], { status: 3 }).problems[0], /\.agents\/Workflows must be named/);
 });
 
-test("none is accepted only where no commit exists", (t) => {
+test("none is accepted only outside Git", (t) => {
   const { root, cwd, git, commit, write, run } = fixture(t);
   write({ "delivery.md": "## Approvals\nx\n" });
-  const unborn = run(["--base", "none", "delivery"]);
-  assert.equal(unborn.source, "built-in");
-  assert.equal(unborn.notUsed[0].reason, "not committed at the base");
+  // Not even before the first commit: lost objects can look the same.
+  assert.match(run(["--base", "none", "delivery"], { status: 2 }), /only for work outside Git\. Pass a full commit ID, or make a first commit/);
   const plain = path.join(root, "plain");
   mkdirSync(plain);
   assert.equal(run(["--base", "none", "delivery"], { from: plain }).source, "built-in");
   const base = commit();
-  assert.match(run(["--base", "none", "delivery"], { status: 2 }), /a commit exists/);
+  assert.match(run(["--base", "none", "delivery"], { status: 2 }), /only for work outside Git/);
   // A Git failure other than "not a repository" must not look like the outside.
   assert.match(run(["--base", "none", "delivery"], { status: 2, from: path.join(cwd, ".git") }), /run it from the project's checkout/);
   assert.match(run(["--base", "none", "delivery"], { status: 2, extra: { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" } }), /dubious ownership/);
@@ -317,8 +362,8 @@ test("none is accepted only where no commit exists", (t) => {
   git("clone", "-q", "--bare", cwd, bare);
   none(bare);
   git("checkout", "-q", "--orphan", "other");
-  assert.match(none(cwd), /a commit exists/);
-  // Each of these makes Git report no repository, or a branch without a commit.
+  assert.match(none(cwd), /only for work outside Git/);
+  // Each of these makes Git report no repository, or no readable commit.
   for (const [name, damage] of [
     ["no-head", (dir) => rmSync(path.join(dir, "HEAD"))],
     ["empty-head", (dir) => writeFileSync(path.join(dir, "HEAD"), "")],

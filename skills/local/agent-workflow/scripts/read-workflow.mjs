@@ -6,7 +6,7 @@
 // Run from the project's checkout. Project workflows are the regular files
 // .agents/workflows/<name>.md committed at --base. Every other copy, such as
 // an uncommitted or changed one, is listed under notUsed and never read as a
-// workflow. Use "none" only outside Git or before the first commit.
+// workflow. Use "none" only outside Git.
 //
 // A project file is read line by line, not as Markdown:
 // - One first line "# Title" is ignored and not returned.
@@ -52,19 +52,41 @@ const validName = (name) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) && name !== 
 
 const isFile = (entry) => entry.mode.startsWith("100");
 
-function run(args) {
+function run(args, timeout = 15000) {
   const result = spawnSync("git", args, {
-    timeout: 15000, maxBuffer: 16 * 1024 * 1024,
+    timeout, maxBuffer: 16 * 1024 * 1024,
     env: { ...process.env, LC_ALL: "C", GIT_NO_REPLACE_OBJECTS: "1", GIT_NO_LAZY_FETCH: "1" },
   });
   if (result.error) throw new Error(`git ${args[0]} failed`);
   return result;
 }
 
-function git(...args) {
+// Read the base's files: "ls-tree ..." or "cat-file blob <blob>".
+function git(base, ...args) {
   const result = run(args);
-  if (result.status !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.toString().split("\n")[0]}`);
-  return result.stdout;
+  if (result.status === 0) return result.stdout;
+  if (notDownloaded(base, args)) {
+    throw new Error(`this partial clone has not downloaded all workflow files of the base. Download them, then run this again:\n  git ls-tree -r -l --full-tree ${base} ${directory}/`);
+  }
+  throw new Error(`git ${args[0]} failed: ${result.stderr.toString().split("\n")[0]}`);
+}
+
+// True only when the object is absent, not damaged, and the base lacks nothing
+// but objects that a partial clone's remote promised to send.
+function notDownloaded(base, args) {
+  let object = args.at(-1);
+  if (args[0] === "ls-tree") {
+    object = /^tree (\w+)/.exec(lookUp("cat-file", "commit", base))?.[1];
+    for (const folder of [".agents", "workflows"]) {
+      object = lookUp("rev-parse", "--verify", "--quiet", `${object}:${folder}`) ?? object;
+    }
+  }
+  if (run(["cat-file", "-e", object]).status !== 1) return false;
+  try { // Slow in a large clone, and only used after a failure.
+    return run(["rev-list", "--quiet", "--objects", "--no-walk", "--exclude-promisor-objects", base], 60000).status === 0;
+  } catch {
+    return false;
+  }
 }
 
 // A failure only means that nothing is known. Never read it as a fact.
@@ -89,10 +111,8 @@ function locate(base) {
     if (base === "none" && outsideGit()) return process.cwd();
     throw new Error(`run it from the project's checkout: ${top.stderr.toString().split("\n")[0]}`);
   }
-  if (base === "none") {
-    const types = git("cat-file", "--batch-all-objects", "--batch-check=%(objecttype)").toString().split("\n").filter(Boolean);
-    if (!types.every((type) => ["blob", "tree", "tag"].includes(type))) throw new Error("a commit exists, so pass its full ID as --base");
-  } else if (lookUp("rev-parse", "--verify", "--quiet", `${base}^{commit}`) !== base) {
+  if (base === "none") throw new Error("\"none\" is only for work outside Git. Pass a full commit ID, or make a first commit if the repository has none");
+  if (lookUp("rev-parse", "--verify", "--quiet", `${base}^{commit}`) !== base) {
     throw new Error("--base is not a full commit ID in this repository");
   }
   return top.stdout.toString().replace(/\r?\n$/, "");
@@ -108,13 +128,13 @@ function committed(base) {
   const files = new Map();
   const problems = [];
   if (base === "none") return { files, problems };
-  for (const { type, file } of entries(git(...tree(base, ".agents", directory)))) {
+  for (const { type, file } of entries(git(base, ...tree(base, ".agents", directory)))) {
     if (type !== "tree") problems.push(`${file} is not a directory at the base`);
   }
-  for (const { file } of entries(git(...tree(base, ".agents/")))) {
+  for (const { file } of entries(git(base, ...tree(base, ".agents/")))) {
     if (file !== directory && file.toLowerCase() === directory) problems.push(`${file} must be named ${directory}`);
   }
-  for (const entry of entries(git(...tree(base, `${directory}/`)))) {
+  for (const entry of entries(git(base, ...tree(base, `${directory}/`)))) {
     if (/\.md$/i.test(entry.file)) files.set(entry.file, entry);
   }
   return { files, problems };
@@ -138,7 +158,7 @@ function defaultBranch(base, file, entry) {
 }
 
 // Compare bytes, allowing only checkout line-ending conversion.
-function notUsed(root, files) {
+function notUsed(root, base, files) {
   const result = [];
   const report = (file, reason) => result.push({ path: file, reason });
   const text = (bytes) => bytes.toString("latin1").replaceAll("\r\n", "\n");
@@ -156,7 +176,7 @@ function notUsed(root, files) {
     else if (!isFile(entry)) report(file, "not a regular file at the base");
     else if (!onDisk) report(file, "the checkout deletes it; the base version applies");
     else if (!lstatSync(path.join(root, file)).isFile() ||
-      text(readFileSync(path.join(root, file))) !== text(git("cat-file", "blob", entry.blob))) {
+      text(readFileSync(path.join(root, file))) !== text(git(base, "cat-file", "blob", entry.blob))) {
       report(file, "the checkout has a different copy; the base version applies");
     }
   }
@@ -165,6 +185,8 @@ function notUsed(root, files) {
 
 const names = Object.keys(headings).join("|");
 const marks = String.raw`(?:[ \t>*+-]|\d+[.)])*`; // Indentation, quote and list marks.
+// How a line looks: invisible characters are dropped, and every Unicode space counts.
+const plain = (line) => line.replace(/\p{DI}/gu, "").replace(/\s+/g, " ");
 const nearHeading = new RegExp(`^${marks}#{1,2}[ \\t]*(?:${names})[ \\t#]*$`, "i");
 const nearTitle = new RegExp(`^${marks}(?:${names})[ \\t]*$`, "i");
 const isBlank = (line) => /^[ \t]*$/.test(line);
@@ -195,7 +217,7 @@ function parse(bytes) {
     const marker = /^(`{3,}|~{3,})(.*)$/.exec(line);
     if (!fence) fence = marker?.[1] ?? null;
     else if (marker?.[1].startsWith(fence) && isBlank(marker[2])) fence = null;
-    if ((nearHeading.test(line) && !line.startsWith("# ")) || (nearTitle.test(line) && /^[ \t>]*(?:=+|-+)[ \t]*$/.test(lines[index + 1] ?? ""))) {
+    if ((nearHeading.test(plain(line)) && !line.startsWith("# ")) || (nearTitle.test(plain(line)) && /^[ \t>]*(?:=+|-+)[ \t]*$/.test(plain(lines[index + 1] ?? "")))) {
       stop(`"${line.trim()}" looks like a section; start the line with "## " and the name, or reword it`);
     } else if (!fence && line.startsWith("# ")) {
       stop(`"${line}" is a second title; only the first line can be one`);
@@ -228,7 +250,7 @@ function main(args) {
   const source = (id) => !project.includes(id) ? "built-in" : builtIn.includes(id) ? "project over built-in" : "project";
   const candidates = [...new Set([...builtIn, ...project])].sort().map((id) => ({ name: id, source: source(id) }));
   const finish = (outcome, fields = {}) => {
-    process.stdout.write(JSON.stringify({ outcome, base, ...fields, candidates, notUsed: notUsed(root, files) }, null, 2) + "\n");
+    process.stdout.write(JSON.stringify({ outcome, base, ...fields, candidates, notUsed: notUsed(root, base, files) }, null, 2) + "\n");
     return ["resolved", "listed"].includes(outcome) ? 0 : 3;
   };
   if (problems.length) return finish("invalid-file", { problems });
@@ -241,7 +263,7 @@ function main(args) {
   const overrides = builtIn.includes(name);
   const result = { name, source: source(name), builtIn: overrides ? path.join(builtIns, `${name}.md`) : null, project: null, defaultBranch: defaultBranch(base, file, entry) };
   if (entry) {
-    const parsed = parse(git("cat-file", "blob", entry.blob));
+    const parsed = parse(git(base, "cat-file", "blob", entry.blob));
     const missing = overrides ? [] : ["Completion", "Suggested steps"]
       .filter((heading) => !parsed.sections.some((section) => section.heading === heading));
     parsed.problems.push(...missing.map((heading) => `a new workflow needs "## ${heading}"`));

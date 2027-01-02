@@ -36,7 +36,7 @@ Run `node <script> --base <commit> [<name>]` from the project's checkout.
 this skill's directory. Without a name it lists the candidates. `<commit>` is
 the full ID of the recorded base on resume, otherwise of the commit the task's
 branch starts from, or of `HEAD` for work without a task branch. Pass `none`
-only where no commit exists. If the base recorded later differs, load again at
+only outside Git. If the base recorded later differs, load again at
 that base before going on.
 
 Continue only on exit 0. On exit 3, report its problems and candidates and
