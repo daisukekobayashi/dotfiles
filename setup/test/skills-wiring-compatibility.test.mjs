@@ -27,7 +27,7 @@ test("current inventory reconciles profile expansion, overlaps and source/name p
   assert.equal(profiles.length, 10);
   const files = readdirSync(path.join(repoRoot, "skills/profiles")).filter((file) => file.endsWith(".json"));
   assert.deepEqual(files.sort(), profiles.map((p) => p + ".json").sort());
-  assert.equal(names.length, 60);
+  assert.equal(names.length, 61);
   assert.deepEqual(readdirSync(directory).filter((name) => existsSync(path.join(directory, name, "SKILL.md"))).sort(), names);
   const expectedPairs = new Set();
   for (const profile of profiles) {
@@ -96,6 +96,7 @@ test("named workflow calls retain their invocation sites", () => {
     const root = path.join(directory, caller);
     const files = ["SKILL.md"];
     if (caller === "github-common") files.push("references/task-delivery.md");
+    if (caller === "agent-workflow") files.push("workflows/delivery.md");
     if (caller === "delivery-common") {
       files.push(...readdirSync(path.join(root, "references")).map((file) => "references/" + file));
     }
@@ -126,7 +127,7 @@ test("named workflow calls retain their invocation sites", () => {
       } else if (target === "github-pr-ai-review-followup") {
         directive = "Use only the **Prepare** phase of `github-pr-ai-review-followup`";
       } else {
-        const verbs = ["use", "use the", "delegate", "running", "worker runs", "runs"];
+        const verbs = ["use", "use the", "delegate", "running", "worker runs", "runs", "call", "run"];
         assert.ok(verbs.some((verb) => body.toLowerCase().includes(verb + " `" + target + "`")), `${caller} -> ${target}`);
         continue;
       }

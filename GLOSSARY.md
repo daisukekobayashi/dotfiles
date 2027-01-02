@@ -29,6 +29,14 @@ _Avoid_: Workflow
 and stopping conditions across a **Task** or part of one.
 _Avoid_: Plan
 
+**Project workflow**: A **Workflow** that a repository defines or overrides for
+itself in `.agents/workflows/`. Only the version committed at a **Task**'s base
+applies.
+
+**Required rule**: A **Policy** that a **Workflow** must keep whatever steps its
+**Plan** chooses. A **Project workflow** can add one and never remove one.
+_Avoid_: Suggested step
+
 **Capability**: A unit of work with a result useful to a caller on its own,
 such as selecting a test command or creating a pull request.
 _Avoid_: Operation

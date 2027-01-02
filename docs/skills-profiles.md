@@ -255,6 +255,8 @@ verified provider identifies the family even if the model ID is unknown.
 A user or repository instruction requiring hosted review always takes precedence.
 Invoke delivery with issue numbers, for example `/task-delivery GitHub issues 12 36` in Claude Code or
 `$task-delivery GitHub issues 12 36` in Codex. Use `base,github` for its prerequisites.
+[`agent-workflow`](skill-composition.md#a-user-names-a-workflow) offers the same delivery
+as a named workflow, `/agent-workflow delivery 12`, with the same prerequisites.
 Both hosts use the `change-review` and `change-adversarial-review` skills and
 run each in a fresh subagent of the current host, reporting the reduced
 independence. Another tool, such as Codex through the installed Codex plugin's
@@ -304,7 +306,8 @@ skips a sensitive path or lowers material or security criteria.
 Delivery workflows run it as a third local reviewer when the change's risk tier
 is High or the diff touches a sensitive path. A repository can add or exclude
 default sensitive paths in a `## Delivery sensitive paths` section of its root
-`AGENTS.md`; this repository keeps sensitive only the files that grant, limit,
+`AGENTS.md`. Project workflows in `.agents/workflows/` are sensitive by default,
+as agent instruction files, and a repository can exclude them there. This repository keeps sensitive only the files that grant, limit,
 or gate agent authority (approval for commit, push, merge, cleanup, or remote
 writes, read-only limits, code execution, permission, allowlist, or hook rules,
 and the tier and security review selection) and the setup code that installs
@@ -472,7 +475,8 @@ smaller.
 `skills/local/triage-common/scripts/`, which both provider profiles install, so
 the three [standalone task skills](#standalone-read-only-skills) can run it
 without `base`. `task-create`, `task-delivery`, `task-spec-review`, `task-start`,
-`task-triage`, `pr-create`, `pr-publish`, `pr-review` and `worktree-cleanup` run
+`task-triage`, `pr-create`, `pr-publish`, `pr-review`, `worktree-cleanup` and
+`agent-workflow`'s `delivery` run
 it before their first service access, on resume and after a target change. It
 reads the checkout's remotes, the installed guide and the profile or bundle
 record, and prints one JSON result: `resolved` with the service, repository and
@@ -891,7 +895,8 @@ explicit user invocation outside their designated delivery steps. Codex
 keeps `policy.allow_implicit_invocation: false`. For Claude Code,
 `arena`, `blast-radius`, `evaluate-skill`, and `benchmark-checklist` omit
 `disable-model-invocation` so their designated steps can invoke them in an
-explicitly requested `task-delivery` workflow. Their descriptions and body guards
+explicitly requested `task-delivery` workflow, or an `agent-workflow` workflow
+that lists them as a step. Their descriptions and body guards
 enforce that scope. The other skills set `disable-model-invocation: true`.
 Use `$skill-name` in Codex or `/skill-name` in Claude Code. References from
 another skill do not activate these workflows; `architect` compares alternatives
@@ -1039,7 +1044,7 @@ listed above. A later comparison updates this pin and the rows together.
 GitHub workflow skills:
 
 - custom GitHub issue, pull request, AI review, and merge cleanup skills from `skills/local/`
-- `task-delivery`, `worktree-cleanup`, `pr-publish`, `pr-create`, `pr-review`, `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
+- `task-delivery`, `agent-workflow`, `worktree-cleanup`, `pr-publish`, `pr-create`, `pr-review`, `task-create`, `task-spec-review`, `task-triage`, `task-start` and their GitHub guides in `github-common`
 - `triage-common` for the [triage lenses](#triage-lenses)
 
 GitHub `issue` skills map to Azure DevOps `work-item` skills when using the Azure DevOps provider profile.
@@ -1086,6 +1091,7 @@ Azure DevOps workflow skills:
 - `triage-common`
 - `task-start`
 - `task-delivery`
+- `agent-workflow`
 - `pr-create`
 - `pr-publish`
 - `pr-review`
@@ -1131,6 +1137,7 @@ GitHub to Azure DevOps workflow mapping:
 | `task-triage` | `task-triage` |
 | `task-start` | `task-start` |
 | `task-delivery` | `task-delivery` |
+| `agent-workflow` | `agent-workflow` |
 | `pr-create` | `pr-create` |
 | `pr-publish` | `pr-publish` |
 | `pr-review` | `pr-review` |

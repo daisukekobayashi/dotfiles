@@ -1,6 +1,6 @@
 ---
 name: evaluate-skill
-description: Use only when explicitly invoked to compare a skill against a baseline or previous version on Codex or Claude Code, or as the Local Review smoke step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items.
+description: Use only when explicitly invoked to compare a skill against a baseline or previous version on Codex or Claude Code, or as the Local Review smoke step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items. Also as a step of an `agent-workflow` workflow that the user explicitly requested.
 license: MIT
 ---
 
@@ -12,6 +12,13 @@ explicit request for `task-delivery`.
 A caller must forward that request and exact target. For the delivery step,
 follow Delivery smoke below. Direct invocation uses the comparison
 workflow below.
+
+An `agent-workflow` workflow that the user explicitly requested may also call
+this skill when that workflow lists it as a step. A one-off plan that the user
+agreed to counts when it names this skill. The caller names the workflow and
+its source, and forwards the user's request and exact target. In its
+`delivery` workflow, the limits for `task-delivery` apply. Accept no other
+new caller.
 
 ## Step sections
 

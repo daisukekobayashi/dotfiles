@@ -108,6 +108,7 @@ test("provider baseline: base policy selects authority-bearing skills, reference
       ["claude-settings.json", "evals.json"].map((file) => name + "/evals/" + file)),
     "task-triage/evals/files/tasklet/bin/gh",
     "github-pr-codex-review-cycle/evals/evals.json", "task-delivery/evals/evals.json",
+    "agent-workflow/evals/evals.json", "agent-workflow/workflows/delivery.md",
     "verification-audit/evals/grade_gate.py", "verification-audit/evals/run.sh", "verification-audit/evals/codex-profile.txt",
   ];
   const files = [...entries, ...references, ...evals].map((file) => "skills/local/" + file);
@@ -441,4 +442,28 @@ test("a repeated rating for one head must agree with the earlier known match", (
   state.tiers.push({ ...state.tiers[0], head: state.head, taskDiffSensitive: "unknown" });
   match(base, state, null, 2);
   resolve(state, 2);
+});
+
+test("project workflows are agent instruction files that a project can exclude", (t) => {
+  const { commit, match } = fixture(t);
+  const files = {
+    ".agents/workflows/delivery.md": "changed", ".agents/workflows/hotfix.md": "new",
+    ".agents/notes.md": "unrelated", "docs/.agents/workflows/delivery.md": "not read as a workflow",
+  };
+  const outside = [".agents/notes.md", "docs/.agents/workflows/delivery.md"];
+  const defaults = commit({ ".agents/workflows/delivery.md": "base", "readme.md": "" });
+  const first = match(defaults, full(commit(files)), null, 3);
+  assert.deepEqual(first.task.matchedPaths, [".agents/workflows/delivery.md", ".agents/workflows/hotfix.md"]);
+  assert.deepEqual(first.unknown.map((fact) => fact.path), outside);
+
+  // Only the base decides, and an exclusion names the default it narrows.
+  const added = commit({ "AGENTS.md": policy + "- exclude `.agents/workflows/**` from agent instruction files" });
+  const late = match(defaults, full(added), null, 3);
+  assert.ok(late.task.matchedPaths.includes(".agents/workflows/delivery.md"));
+  const head = commit({ ".agents/workflows/delivery.md": "again", ".agents/workflows/hotfix.md": null });
+  const excluded = match(added, full(head), null, 3);
+  assert.deepEqual(excluded.ignoredEntries, []);
+  assert.deepEqual(excluded.task.matchedPaths, []);
+  const answers = excluded.unknown.map((fact) => ({ ...fact, defaults: ["instructions"], reason: "Excluded by the base" }));
+  assert.equal(match(added, full(head), { scope: excluded.scope, answers }).task.outcome, "none");
 });

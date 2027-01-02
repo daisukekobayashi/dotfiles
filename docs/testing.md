@@ -228,9 +228,10 @@ In #430, the `beads` profile and its four exclusive skills were removed.
 The [nine consolidations](../setup/test/skills-current.mjs) through #602
 leave 11 profiles, 60 local skills and the same 64 external pairs. In #655,
 the `research` profile and 11 external skills were removed, leaving 10
-profiles and 53 external pairs. The
+profiles and 53 external pairs. In #658, `agent-workflow` joined both service
+profiles, making 61 local skills. The
 [policy fixture](../setup/test/delivery-sensitive-paths.test.mjs) selects
-50 of 60 entry files. The other ten still need classification. The previous
+51 of 61 entry files. The other ten still need classification. The previous
 63 and 53 counts predate shared publication, cleanup and delivery. The checks
 also reject resolving or exporting `beads` and confirm both service profiles
 include `triage-common`. The inventory below describes the original revision.
@@ -729,7 +730,7 @@ for (const candidate of ["task-review", "pr-review-request"]) {
 JS
 ```
 
-Expect 60 local and 53 external rows across 10 profiles. The earlier count
+Expect 61 local and 53 external rows across 10 profiles. The earlier count
 of 62 predates shared cleanup and delivery. For example,
 `pr-create` belongs to both `github` and `azure-devops`. Its recorded caller is
 `pr-publish`. Both flags are false, yet the procedure still
@@ -782,8 +783,8 @@ local packages. A pair can occur in both lists.
 
 | Sources | Link destination across roles |
 | --- | --- |
-| `azure-devops-common`, `task-create`, `task-spec-review`, `task-start`, `task-triage` | `triage-common` |
-| `azure-devops-common`, `task-start`, `task-delivery`, `worktree-cleanup`, `pr-create`, `pr-publish`, all four GitHub review entries, all three `change-*` reviews, `blast-radius`, `evaluate-skill` | `delivery-common` |
+| `azure-devops-common`, `task-create`, `task-spec-review`, `task-start`, `task-triage`, `task-delivery`, `agent-workflow`, `pr-create`, `pr-publish`, `pr-review`, `worktree-cleanup` | `triage-common` |
+| `azure-devops-common`, `task-start`, `task-delivery`, `agent-workflow`, `worktree-cleanup`, `pr-create`, `pr-publish`, all four GitHub review entries, all three `change-*` reviews, `blast-radius`, `evaluate-skill` | `delivery-common` |
 | `delivery-common`, `worktree-cleanup` | `worktree-runtime-cleanup` |
 | `github-pr-codex-review-cycle` | `github-pr-review-request` |
 | `architect` | `arena` |
@@ -798,8 +799,8 @@ name `git-commit`, `architect` consults available `codebase-design`,
 uses `grilling`. Check the external source in `base` before relying on a name.
 
 For a clean source tree on Node 24, run the [compatibility tests](#skill-compatibility-before-migration)
-first, then regenerate the list below. Expect 17 of 33 records between
-local groups, five external and eleven within groups. Expect 30 of 59
+first, then regenerate the list below. Expect 17 of 36 records between
+local groups, five external and 14 within groups. Expect 38 of 67
 direct links between groups. Check both totals and pairs. For a move,
 also inspect within-group references by dropping the final role filter.
 
@@ -854,10 +855,10 @@ JS
 
 The probe uses the [export parser](../setup/src/skills-export.ts) and omits
 top-level skill `evals` and links within a package. It does not check
-transitive bundle contents or discover prose prerequisites. The nine
+transitive bundle contents or discover prose prerequisites. The ten
 shared calls (`task-create`,
 `task-spec-review`, `task-triage`, `task-start`, `task-delivery`, `pr-review`,
-`pr-create`, `pr-publish`, `worktree-cleanup`) each require the selected
+`pr-create`, `pr-publish`, `worktree-cleanup`, `agent-workflow`) each require the selected
 `github-common` or `azure-devops-common` guide. Naming it adds no link.
 For example, the [GitHub delivery guide](../skills/local/github-common/references/task-delivery.md)
 requires the Codex procedure in `github-pr-review-request` by name. Reading

@@ -46,7 +46,7 @@ const categories = {
   auth: ["authentication, authorization, secret, and credential handling", /(?:^|\/)(?:auth(?:entication|orization)?|credentials?|secrets?)\.(?:py|rb|go|rs|ex|[cm]?[jt]s)$/i],
   setup: ["install, setup, and bootstrap scripts", /(?:^|\/)(?:install|setup|bootstrap)\.(?:sh|bash|ps1|cmd|py|[cm]?[jt]s)$/i],
   permissions: ["agent permission, tool allowlist, and hook configuration", /(?:^|\/)(?:\.claude\/settings(?:\.local)?\.json|\.codex\/config\.toml|\.githooks\/[^/]+)$/],
-  instructions: ["agent instruction files", /(?:^|\/)skills\/|(?:^|\/)SKILL\.md$/],
+  instructions: ["agent instruction files", /(?:^|\/)skills\/|(?:^|\/)SKILL\.md$|^\.agents\/workflows\//],
 };
 const ids = Object.keys(categories);
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });

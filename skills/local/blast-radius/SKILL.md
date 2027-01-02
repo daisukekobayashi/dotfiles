@@ -1,6 +1,6 @@
 ---
 name: blast-radius
-description: Use only when the user explicitly invokes `blast-radius` to test the assumptions a change's safety depends on, or as the High-tier Local Review step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items. May create isolated verification artifacts. Never repairs the implementation.
+description: Use only when the user explicitly invokes `blast-radius` to test the assumptions a change's safety depends on, or as the High-tier Local Review step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items. Also as a step of an `agent-workflow` workflow that the user explicitly requested. May create isolated verification artifacts. Never repairs the implementation.
 license: MIT
 ---
 
@@ -14,6 +14,13 @@ A caller must forward that request and exact target under
 [Blast radius](../delivery-common/references/local-review.md#blast-radius).
 A generic impact question or a reference from another skill does not activate
 this workflow.
+
+An `agent-workflow` workflow that the user explicitly requested may also call
+this skill when that workflow lists it as a step. A one-off plan that the user
+agreed to counts when it names this skill. The caller names the workflow and
+its source, and forwards the user's request and exact target. In its
+`delivery` workflow, the limits for `task-delivery` apply. Accept no other
+new caller.
 
 ## Delivery invocation
 

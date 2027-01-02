@@ -18,7 +18,8 @@ within the request. For example, compare the built CLI's actual output with
 the expected result. A successful build with stale output fails that check.
 Report any unobserved behavior. Naming a required reviewer does not invoke
 it. Outside delivery, use a `change-*` review skill only if the user
-explicitly invokes it. Report any remaining requirements and stop
+explicitly invokes it, or an `agent-workflow` workflow or agreed plan that the
+user requested lists it. Report any remaining requirements and stop
 before publication. Only a full delivery request selects the sequence below.
 
 Read the references with the [section reader](scripts/read-sections.mjs), by

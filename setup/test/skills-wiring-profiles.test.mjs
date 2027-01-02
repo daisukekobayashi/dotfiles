@@ -23,6 +23,7 @@ const githubLocalSkills = [
   "triage-common",
   "task-start",
   "task-delivery",
+  "agent-workflow",
   "worktree-cleanup",
   "pr-create",
   "github-pr-ai-review-followup",
@@ -40,6 +41,7 @@ const azureDevOpsLocalSkills = [
   "triage-common",
   "task-start",
   "task-delivery",
+  "agent-workflow",
   "pr-create",
   "pr-publish",
   "pr-review",
@@ -199,6 +201,7 @@ test("delivery references resolve in copied profiles without the other provider"
       }
 
       const pending = [path.join(skillsDir, delivery, "SKILL.md"),
+        path.join(skillsDir, "agent-workflow/SKILL.md"), path.join(skillsDir, "agent-workflow/workflows/delivery.md"),
         path.join(skillsDir, provider + "-common/references/task-delivery.md")];
       assert.equal(existsSync(path.join(skillsDir, provider === "github" ? "azure-devops-common" : "github-common")), false);
       const visited = new Set();

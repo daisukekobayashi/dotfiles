@@ -9,6 +9,7 @@
     "triage-common",
     "task-start",
     "task-delivery",
+    "agent-workflow",
     "worktree-cleanup",
     "pr-create",
     "github-pr-ai-review-followup",

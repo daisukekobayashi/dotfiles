@@ -70,6 +70,55 @@ and rollback for approval. Authority or safety changes also need prior approval.
    The user confirms the specific merge and exact cleanup targets, together
    only where [the procedure allows](../skills/local/delivery-common/references/completion.md#merge-confirmation).
 
+### A user names a workflow
+
+[`agent-workflow`](../skills/local/agent-workflow/SKILL.md) starts only when the
+user names it, as in `/agent-workflow delivery 12`. Its `SKILL.md` holds the
+rules of every workflow and each `workflows/<name>.md` holds one workflow. It
+sits beside `task-delivery`, and both read the same `delivery-common` rules and
+service guides.
+
+- A project can override or add a workflow in `.agents/workflows/<name>.md`.
+  Only the version committed at the task's base applies, so a repository that
+  ignores `.agents/` has to add the file with `git add -f`. The file uses the five
+  headings Completion, Required rules, Approvals, Suggested steps and After a
+  failure. The first three add to a built-in workflow. The last two replace.
+  One `# Title` line may come first and is ignored. Other headings, or text
+  outside them, stop the run before work.
+- The file is read line by line, not as Markdown. Every line that starts with
+  `## ` is a section heading, also in a code block. Put a space before `## ` when
+  it is only text. A section name as an indented, nested or underlined heading
+  stops. All other lines belong to the section above them, so an HTML comment
+  hides nothing from the agent.
+- `delivery` always keeps the reviews its risk tier selects. Another workflow
+  runs only the reviews it lists. Before a merge it tells the user which ones
+  did not run and whether the change touches sensitive paths. A workflow that
+  only pushes never reaches that point.
+- `delivery` settles the shared understanding and the design preflight in
+  dialogue. With `--auto understanding,preflight`, or either one, the agent does
+  that work without questions and lists its choices before implementation. It
+  still asks what only the user can decide, and a High risk preflight stays a
+  dialogue.
+- A request covers the commits, pushes and PR creation that the steps reach. If a
+  project file would cover more, such as a deploy, the agent shows those items
+  and waits for one OK per run. Merges, cleanup and the other shared
+  confirmations are still asked each time.
+- The agent asks before it starts when the project file, or its absence, differs
+  from the remote's default branch as last fetched. It also asks when it cannot
+  compare a project file with that branch. A task branch that starts from a
+  commit in the default branch needs no question.
+- When no workflow fits, the agent proposes a one-off plan and waits. Resume it
+  with `/agent-workflow one-off <task>`.
+- Records stay in the ignored `.agent-work/records/<workflow>/<task>/`.
+  Tell the agent when work is abandoned, so that it can mark the record as
+  cancelled. A new run of the same task renames the finished folder and keeps it.
+  `agent-workflow` stops on an unfinished `task-delivery` record for
+  the same task. The reverse check does not exist. Until #660, resume with
+  `/agent-workflow delivery <task>`, because a plain request can still start
+  `task-delivery`.
+
+[ADR 0010](adr/0010-attach-workflow-rules-to-actions.md) gives the reasons.
+
 ### An agent builds a plan
 
 The user asks which test to run after changing references between skills
@@ -447,7 +496,7 @@ The suffix indicates sharing. The caller still owns the action.
 ### Two rejected alternatives
 
 The [name check](testing.md#look-up-a-call) found no collision for either
-candidate among the current 60 local entries and 53 external pairs.
+candidate among the current 61 local entries and 53 external pairs.
 Extra installations and downstream callers remain unverified.
 
 - `task-review` saves a word but obscures the object. Keep `task-spec-review`.
@@ -662,7 +711,7 @@ no invocation rights. A [profile](skills-profiles.md) selects what to install.
 
 | Primary role (entries) | Test and boundary |
 | --- | --- |
-| Workflow (11) | What would be lost if the caller took over sequencing or recovery? Publication supplies a usable result but must verify the push before creating the PR. |
+| Workflow (12) | What would be lost if the caller took over sequencing or recovery? Publication supplies a usable result but must verify the push before creating the PR. |
 | Capability (21) | Which result can a caller use on its own? PR identity and acknowledgement checks are operations inside a review request. Follow-up offers Prepare alone and needs separate authority for replies and resolutions. |
 | Provider (2) | How does this service establish identity or success? The GitHub and Azure guides own that evidence. The GitHub-only combined request is primarily a workflow because it holds the next target. |
 | Policy (2) | What must happen or stop? The earlier Core label described sharing but obscured scope. Readiness and delivery rules apply in different contexts. Delivery rules also coordinate steps. |
@@ -714,7 +763,7 @@ The [comparison](testing.md#skill-compatibility-before-migration) starts at
 entries and 64 external source/name pairs. Sharing one recommendation entry
 leaves 67 local entries. Replacing two reviews with one call and a GitHub
 helper keeps that total. Sharing Start leaves 66 and sharing Create leaves 65.
-Sharing PR review leaves 64 and sharing PR creation leaves 63. Shared publication leaves 62, shared cleanup leaves 61 and shared delivery leaves 60. Removing the `research` profile and 11 external skills (#655) leaves 10 profiles and 53 external pairs. GitHub and Azure DevOps still
+Sharing PR review leaves 64 and sharing PR creation leaves 63. Shared publication leaves 62, shared cleanup leaves 61 and shared delivery leaves 60. `agent-workflow` (#658) makes 61. Removing the `research` profile and 11 external skills (#655) leaves 10 profiles and 53 external pairs. GitHub and Azure DevOps still
 share `triage-common`. [Current expectations](../setup/test/skills-current.mjs)
 apply the retirement to the [fixed inventory](../setup/test/skills-baseline.mjs).
 `workbench` includes `base`, `docs` and `browser`.
@@ -797,6 +846,7 @@ Use the [call inventory](../setup/test/skills-current.mjs) and each [skill](../s
 | `task-spec-review`, `pr-review` | Capability · Named | Assess one specification and its readiness, or a PR diff and review state before merge. Both return judgments without posting or starting work. |
 | `task-triage` | Capability · Named | Rank open items and propose parallel groups with `triage-common`. Recommendation needs comparison across items but never starts them. |
 | `task-start` | Workflow · Task, delivery | Use provider evidence for advice, readiness or limited preparation as well as implementation. Use `repo-execution-context` for unclear setup. |
+| `agent-workflow` | Workflow · Named | Hold the rules every named workflow shares and load one workflow at the task's base. `delivery` keeps the same gates as `task-delivery` and reads the same shared rules. |
 | `task-delivery` | Workflow · Full request | Keep the gates for named items from Start through preflight with docs, reviews, publication, approved merge and confirmed cleanup. Share recovery via `delivery-common`. Only GitHub adds the Codex cycle. |
 | `pr-create` | Capability · Named, delegated | Create or reuse a verified PR from a pushed branch, directly or via Publish. Never push from Create. Keep head identity and Work Item links with their providers. GitHub refers to delivery's image rules. |
 | `pr-publish` | Workflow · Named, delegated | Order verification, conditional `git-commit`, push and PR creation with shared publication rules. Delivery may delegate. GitHub also accepts the two composing workflows below. Neither provider adds review requests here. |

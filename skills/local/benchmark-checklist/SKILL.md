@@ -1,6 +1,6 @@
 ---
 name: benchmark-checklist
-description: Use only when the user explicitly invokes benchmark-checklist to vet a performance measurement (limiter, tuning, limits, errors, repeatability, relevance, and whether the work happened) before reporting or acting on it, or as the implementation and fix verification step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items. Runs only the existing measurement of trusted code and installed, unprivileged profilers; asks before running unconfirmed code or making other changes.
+description: Use only when the user explicitly invokes benchmark-checklist to vet a performance measurement (limiter, tuning, limits, errors, repeatability, relevance, and whether the work happened) before reporting or acting on it, or as the implementation and fix verification step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items. Also as a step of an `agent-workflow` workflow that the user explicitly requested. Runs only the existing measurement of trusted code and installed, unprivileged profilers; asks before running unconfirmed code or making other changes.
 license: MIT
 ---
 
@@ -16,6 +16,13 @@ forward that request and exact target under the verification step of
 A generic performance question or a reference from another skill, including
 [principle-explain-the-number](../principle-explain-the-number/SKILL.md), does not activate this
 workflow.
+
+An `agent-workflow` workflow that the user explicitly requested may also call
+this skill when that workflow lists it as a step. A one-off plan that the user
+agreed to counts when it names this skill. The caller names the workflow and
+its source, and forwards the user's request and exact target. In its
+`delivery` workflow, the limits for `task-delivery` apply. Accept no other
+new caller.
 
 Use it when you produce a performance number: a change's before and after, a
 regression claim, a tuning harness, or a library or configuration choice.

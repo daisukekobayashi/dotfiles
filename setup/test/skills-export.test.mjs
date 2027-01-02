@@ -2135,7 +2135,7 @@ for (const renamed of [false, true]) {
           const profile = p === "github" ? "github" : "azure-devops";
           const file = path.join(fixture.dotfiles, "skills/profiles", profile + ".json");
           const data = JSON.parse(await readFile(file, "utf8"));
-          data.local = data.local.filter(n => n !== "github-common");
+          data.local = data.local.filter(n => !["github-common", "agent-workflow"].includes(n));
           for (const role of ["review", "start", "create", "delivery", "pr-review", "pr-create", "pr-publish", "worktree-cleanup"]) {
             const sharedRole = role.startsWith("pr-") || role === "worktree-cleanup";
             const name = sharedRole ? profile + "-" + role : calls[p].replace("-triage", "-" + role);

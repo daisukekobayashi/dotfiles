@@ -1,6 +1,6 @@
 ---
 name: shared-understanding
-description: Use only when explicitly requested with `$shared-understanding`, or through the full `task-delivery` workflow before design preflight, to build a shared understanding of an existing written request, GitHub issue, or Azure DevOps Work Item with the user by reading back what it decides and settling what it leaves undecided. Frame an unsettled problem with `find-unknowns`; decide how to build in `design-preflight`.
+description: Use only when explicitly requested with `$shared-understanding`, or through the full `task-delivery` workflow before design preflight, or as a step of an `agent-workflow` workflow that the user explicitly requested, to build a shared understanding of an existing written request, GitHub issue, or Azure DevOps Work Item with the user by reading back what it decides and settling what it leaves undecided. Frame an unsettled problem with `find-unknowns`; decide how to build in `design-preflight`.
 ---
 
 # Shared Understanding
@@ -15,6 +15,13 @@ Framing a problem that is still unsettled is `find-unknowns`; deciding how to
 build is `design-preflight`.
 
 Use read-only inspection. Propose issue edits; leave the issue itself unchanged.
+
+An `agent-workflow` workflow that the user explicitly requested may also call
+this skill when that workflow lists it as a step. A one-off plan that the user
+agreed to counts when it names this skill. The caller names the workflow and
+its source, and forwards the user's request and exact target. In its
+`delivery` workflow, the limits for `task-delivery` apply. Accept no other
+new caller.
 
 ## Workflow
 

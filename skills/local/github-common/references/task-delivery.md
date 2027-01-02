@@ -1,6 +1,7 @@
 # GitHub Task Delivery
 
-Use only within `task-delivery` for GitHub issues. Keep the common workflow
+Use only within `task-delivery`, or the `delivery` workflow of
+`agent-workflow`, for GitHub issues. Keep the common workflow
 and its safe branch name check throughout.
 
 ## Prepare and Coordinate
@@ -55,7 +56,7 @@ IDs. Use the same decision on first publication, reuse, resume and before merge.
    from the verified task worktree. Resolve the script from github-common.
    Pass the verified GitHub host and PR number, the reviewed repositories
    (`owner/repo`) and refs, the recorded merge-base and the published head.
-   Apply the safe branch name check in task-delivery to both refs before using them.
+   Apply the calling workflow's safe branch name check to both refs before using them.
 
    ```text
    node "<script>" -- '<host>' '<base-repo>' '<number>' '<base-ref>' '<head-repo>' '<head-ref>' '<reviewed-merge-base>' '<published-head>'

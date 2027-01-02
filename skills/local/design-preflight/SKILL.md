@@ -1,6 +1,6 @@
 ---
 name: design-preflight
-description: Use only when explicitly requested with $design-preflight, through design-preflight-with-docs, or through the full task-delivery workflow before implementation, to examine hard-to-change design decisions, durable architecture, compatibility assumptions, and one-way-door risks.
+description: Use only when explicitly requested with $design-preflight, through design-preflight-with-docs, or through the full task-delivery workflow before implementation, or as a step of an `agent-workflow` workflow that the user explicitly requested, to examine hard-to-change design decisions, durable architecture, compatibility assumptions, and one-way-door risks.
 ---
 
 # Design Preflight
@@ -11,6 +11,13 @@ A user's explicit request for `design-preflight-with-docs`, the full
 `task-delivery`
 workflow delegates this preflight. A caller must forward the request and issue
 or Work Item context; a reference to this skill alone is insufficient.
+
+An `agent-workflow` workflow that the user explicitly requested may also call
+this skill when that workflow lists it as a step. A one-off plan that the user
+agreed to counts when it names this skill. The caller names the workflow and
+its source, and forwards the user's request and exact target. In its
+`delivery` workflow, the limits for `task-delivery` apply. Accept no other
+new caller.
 
 ## Required Sub-Skill
 

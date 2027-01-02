@@ -1,6 +1,6 @@
 ---
 name: arena
-description: Use only when explicitly invoked with `$arena` to compare independent solutions to the same design or implementation problem, then synthesize and verify a result, or as the High-tier design preflight step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items.
+description: Use only when explicitly invoked with `$arena` to compare independent solutions to the same design or implementation problem, then synthesize and verify a result, or as the High-tier design preflight step of an explicitly user-requested `task-delivery` workflow for named issues or Work Items. Also as a step of an `agent-workflow` workflow that the user explicitly requested.
 license: MIT
 ---
 
@@ -12,6 +12,13 @@ or `/arena` in Claude Code, or through the user's explicit request for the full
 issues or Work Items, as its High-tier design preflight step. A caller must
 forward that request and exact target; a generic comparison request or a skill
 reference alone does not activate this workflow.
+
+An `agent-workflow` workflow that the user explicitly requested may also call
+this skill when that workflow lists it as a step. A one-off plan that the user
+agreed to counts when it names this skill. The caller names the workflow and
+its source, and forwards the user's request and exact target. In its
+`delivery` workflow, the limits for `task-delivery` apply. Accept no other
+new caller.
 
 Compare alternatives to one problem. Different slices of a task are ordinary
 delegation, not an arena.

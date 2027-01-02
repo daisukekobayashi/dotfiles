@@ -23,6 +23,8 @@ for (const profile of providers) {
     if (!reviews.includes(n)) return n;
     return profile === "github" ? ["github-common", "task-spec-review"] : "task-spec-review";
   });
+  // #658 adds the workflow entry beside Delivery.
+  local[profile].splice(local[profile].indexOf("task-delivery") + 1, 0, "agent-workflow");
 }
 // #655 drops these external skills, leaving the research profile empty, and follows the moved UI skills.
 const removedExternal = [
@@ -34,7 +36,7 @@ export const external = Object.fromEntries(Object.entries(originalExternal).map(
     [source === "ibelick/ui-skills" ? "ibelick/skills" : source, skills.filter(n => !removedExternal.includes(n))],
   ).filter(([, skills]) => skills.length))],
 ).filter(([, sources]) => Object.keys(sources).length));
-const shared = ["pr-review", "task-triage", "task-spec-review"];
+const shared = ["pr-review", "task-triage", "task-spec-review", "agent-workflow"];
 export const indirectOnly = [...previousIndirect, "github-common"];
 export const disabled = [...previousDisabled, "github-common", ...shared];
 export const noImplicit = [...previousNoImplicit, ...shared];
@@ -58,6 +60,7 @@ export const calls = Object.fromEntries(Object.entries(originalCalls).map(([call
   [current(caller), targets.map(current)]));
 calls["task-delivery"] = calls["azure-devops-work-item-delivery"];
 calls["github-common"] = ["github-pr-codex-review-cycle"];
+calls["agent-workflow"] = ["task-start", "pr-publish", "worktree-cleanup"];
 delete calls["github-issue-delivery"];
 delete calls["azure-devops-work-item-delivery"];
 delete calls["beads-issue-worktree"];
