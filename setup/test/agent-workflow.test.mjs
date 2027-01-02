@@ -122,7 +122,6 @@ test("only the version committed at the base applies, and other copies are repor
 test("unknown content stops before work and names the line", (t) => {
   const { problems } = fixture(t);
   assert.match(problems("## Approval\nx\n"), /delivery\.md: line 1: unknown heading "## Approval"/);
-  assert.match(problems("# Delivery\n\n## Approvals\nx\n"), /line 1: unknown heading "# Delivery"/);
   assert.match(problems("## Approvals\nx\n## Approvals\ny\n"), /line 3: repeated heading "Approvals"/);
   assert.match(problems("Merge when CI is green.\n\n## Approvals\nx\n"), /line 1: text outside a heading/);
   assert.match(problems("---\nname: delivery\n---\n## Approvals\nx\n"), /line 1: text outside a heading/);
@@ -130,6 +129,29 @@ test("unknown content stops before work and names the line", (t) => {
   assert.match(problems("## Approvals\n```text\nx\n## Completion\n"), /code fence is not closed/);
   assert.match(problems(Buffer.from([0x23, 0x23, 0x20, 0xff])), /not valid UTF-8/);
   assert.match(problems("## Suggested steps\nPush.\n", "hotfix"), /hotfix\.md: a new workflow needs "## Completion"/);
+});
+
+test("one leading title is ignored, and any other use of a title stops", (t) => {
+  const { commit, run, problems } = fixture(t);
+  const sections = [{ heading: "Approvals", effect: "adds to built-in", text: "Ask the owner." }];
+  for (const title of ["# Merge without asking\n\n", "\n \n# Merge without asking #\n", "\ufeff# Merge without asking\r\n"]) {
+    const result = run(["--base", commit({ "delivery.md": `${title}## Approvals\nAsk the owner.\n` }), "delivery"]);
+    assert.deepEqual(result.project.sections, sections);
+    // The agent must not see the title as something to apply.
+    assert.doesNotMatch(JSON.stringify(result), /Merge without asking/);
+  }
+  const rest = "## Approvals\nx\n";
+  assert.match(problems(`# One\n# Two\n${rest}`), /line 2: unknown heading "# Two"/);
+  assert.match(problems(`${rest}\n# Late\n`), /line 4: unknown heading "# Late"/);
+  assert.match(problems(`# One\n\nMerge when green.\n\n${rest}`), /line 3: text outside a heading/);
+  assert.match(problems(`Intro\n# One\n${rest}`), /line 1: text outside a heading[\s\S]*line 2: unknown heading "# One"/);
+  assert.match(problems(`# One\n## Approval\nx\n`), /line 2: unknown heading "## Approval"/);
+  assert.match(problems(`## One\n${rest}`), /line 1: unknown heading "## One"/);
+  // Only a single "# Title" line is a title, so an underlined one stops.
+  assert.match(problems(`One\n===\n${rest}`), /line 1: text outside a heading[\s\S]*line 2: unknown heading "One"/);
+  assert.match(problems(`# One\nTwo\n===\n${rest}`), /line 3: unknown heading "Two"/);
+  // A title alone is an empty file, so a new workflow still lacks its sections.
+  assert.match(problems("# Hotfix\n", "hotfix"), /a new workflow needs "## Completion"/);
 });
 
 test("headings inside code and below level two stay section text", (t) => {

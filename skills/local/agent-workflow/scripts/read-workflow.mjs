@@ -11,9 +11,10 @@
 //
 // A project file holds only these level-2 headings, each at most once:
 //   Completion, Required rules, Approvals, Suggested steps, After a failure
-// Any other level-1 or level-2 heading, or text before the first heading, is
-// invalid. An empty section counts as omitted. A new name needs Completion
-// and Suggested steps.
+// One "# Title" line may come first, before any other text. It is ignored and
+// never returned. Any other level-1 or level-2 heading, a title underlined with
+// "===", or text before the first section is invalid. An empty section counts as
+// omitted. A new name needs Completion and Suggested steps.
 //
 // stdout JSON: outcome, base, candidates [{name, source}], notUsed
 // [{path, reason}] and, for a resolved name:
@@ -124,10 +125,14 @@ function parse(bytes) {
   }
   let fence;
   let previous = "";
+  let started = false;
   for (const [index, line] of text.split(/\r?\n/).entries()) {
     const at = `line ${index + 1}`;
     const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     const heading = /^ {0,3}(#{1,2})(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    const first = !started && line.trim() !== "";
+    started ||= first;
+    if (first && heading?.[1] === "#") continue;
     if (fence) {
       if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = undefined;
       previous = "";

@@ -83,7 +83,8 @@ service guides.
   ignores `.agents/` has to add the file with `git add -f`. The file uses the five
   headings Completion, Required rules, Approvals, Suggested steps and After a
   failure. The first three add to a built-in workflow. The last two replace.
-  Other headings, or text outside them, stop the run before work.
+  One `# Title` line may come first and is ignored. Other headings, or text
+  outside them, stop the run before work.
 - `delivery` always keeps the reviews its risk tier selects. Another workflow
   runs only the reviews it lists. Before a merge it tells the user which ones
   did not run and whether the change touches sensitive paths. A workflow that

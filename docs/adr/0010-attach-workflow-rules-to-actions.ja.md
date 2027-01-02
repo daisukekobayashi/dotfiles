@@ -30,7 +30,8 @@ status: accepted
   #641 の広い解釈をユーザーの判断で狭めたものです。
 - **プロジェクトのファイルは組み込みと同じ形式にします。** `.agents/workflows/<name>.md` に使える見出しは5つです。
   Completion、Required rules、Approvals は組み込みの内容に追加します。Suggested steps と After a failure は置き換えます。
-  そのため、`delivery` の復旧の規則は Required rules に置きます。5つの見出し以外の内容があれば、作業前に止まります。
+  そのため、`delivery` の復旧の規則は Required rules に置きます。先頭の `# タイトル` 1行は無視し、指示として扱いません。
+  5つの見出し以外の内容がほかにあれば、作業前に止まります。
 - **基点にコミットされた版だけを使います。** スクリプトがタスクの基点のコミットからファイルを読むため、
   タスクが自分のワークフローを書き換えることはできません。他の版は報告だけします。
 - **プロジェクトのワークフローは既定で sensitive です。** agent instruction files として扱い、

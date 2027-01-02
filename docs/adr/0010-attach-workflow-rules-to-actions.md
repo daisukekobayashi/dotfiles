@@ -38,8 +38,9 @@ records, staging, and Azure DevOps state and votes.
 - **Project workflows use the built-in format.** `.agents/workflows/<name>.md`
   holds five fixed headings. Completion, Required rules and Approvals add to a
   built-in workflow. Suggested steps and After a failure replace its sections,
-  so `delivery` keeps its recovery rules under Required rules. Anything outside
-  the five headings stops the run before work.
+  so `delivery` keeps its recovery rules under Required rules. One `# Title` line
+  may come first. It is ignored and never read as an instruction. Anything else
+  outside the five headings stops the run before work.
 - **Only the committed base counts.** A script reads the file at the task's base
   commit, so a task cannot change its own workflow. It reports every other copy.
 - **Project workflows are sensitive by default,** as agent instruction files. A
