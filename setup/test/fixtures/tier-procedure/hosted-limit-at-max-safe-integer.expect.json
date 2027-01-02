@@ -1,0 +1,10 @@
+{
+  "status": 0,
+  "output": {
+    "hostedRounds": {
+      "spent": 1,
+      "limit": 9007199254740991,
+      "remaining": 9007199254740990
+    }
+  }
+}
